@@ -37,8 +37,9 @@ jobs:
     runs-on: windows-2025-vs2026
     timeout-minutes: 240
     env:
-      VCPKG_BINARY_CACHE: ${{ github.workspace }}\..\vcpkg-binary-cache
-      OUT: ${{ github.workspace }}\..\release-out
+      # Folders beside the workspace; actions/cache refuses paths with "..".
+      VCPKG_BINARY_CACHE: ${{ github.workspace }}-vcpkg-cache
+      OUT: ${{ github.workspace }}-release-out
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
@@ -178,7 +179,7 @@ jobs:
     permissions:
       contents: write
     env:
-      OUT: ${{ github.workspace }}\..\release-out
+      OUT: ${{ github.workspace }}-release-out
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
