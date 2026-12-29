@@ -32,6 +32,7 @@
 // USER INCLUDES //////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include "Common/SpecialPower.h"
 #include "Common/ThingTemplate.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
@@ -44,6 +45,48 @@
 
 
 //-------------------------------------------------------------------------------------------------
+// Two buttons of different units that do the same: a special power of the same type (capturing with Ranger, Rebel
+// and Red Guard, each with its own power template) or the same object upgrade.
+static Bool isSameEffect( const CommandButton *a, const CommandButton *b )
+{
+	if( a == b )
+		return TRUE;
+	if( a == nullptr || b == nullptr || a->getCommandType() != b->getCommandType() || a->getOptions() != b->getOptions() )
+		return FALSE;
+	switch( a->getCommandType() )
+	{
+		case GUI_COMMAND_SPECIAL_POWER:
+			return a->getSpecialPowerTemplate() && b->getSpecialPowerTemplate() &&
+						 a->getSpecialPowerTemplate()->getSpecialPowerType() == b->getSpecialPowerTemplate()->getSpecialPowerType();
+		case GUI_COMMAND_OBJECT_UPGRADE:
+			return a->getUpgradeTemplate() != nullptr && a->getUpgradeTemplate() == b->getUpgradeTemplate();
+		default:
+			return FALSE;
+	}
+}
+
+// Whether a command set offers the same effect on any slot. Units place the same ability on different slots (Evacuate
+// on the Humvee and the Ambulance); the common button stays on the slot of the first selected unit, and each unit is
+// later asked with its own button wherever it sits.
+static Bool offersSameEffect( const CommandSet *commandSet, const CommandButton *command )
+{
+	for( Int k = 0; k < MAX_COMMANDS_PER_SET; ++k )
+	{
+		if( isSameEffect( commandSet->getCommandButton( k ), command ) )
+			return TRUE;
+	}
+	return FALSE;
+}
+
+// An object upgrade stays in a multi-selection when only some units offer it (Overlords whose add-on is built switch
+// to a command set without the add-on buttons); the logic queues it for the units that can build it.
+static Bool isPartialSelectionCommand( const CommandButton *command )
+{
+	return command && command->getCommandType() == GUI_COMMAND_OBJECT_UPGRADE &&
+				 BitTest( command->getOptions(), OK_FOR_MULTI_SELECT );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Reset the common command data */
 //-------------------------------------------------------------------------------------------------
 void ControlBar::resetCommonCommandData( void )
@@ -53,6 +96,7 @@ void ControlBar::resetCommonCommandData( void )
 	for( i = 0; i < MAX_COMMANDS_PER_SET; i++ )
 	{
 		m_commonCommands[ i ] = nullptr;
+		m_commonConflict[ i ] = FALSE;
 		//Clear out any remnant overlays.
 		GadgetButtonDrawOverlayImage( m_commandWindows[ i ], nullptr );
 	}
@@ -171,8 +215,34 @@ void ControlBar::addCommonCommands( Drawable *draw, Bool firstDrawable )
 				// set the command into the control
 				setControlCommand( m_commandWindows[ i ], command );
 			}
-			else if( command != m_commonCommands[ i ] && !attackMove )
+			else if( attackMove || command == m_commonCommands[ i ] )
 			{
+				// nothing changes
+			}
+			else if( m_commonCommands[ i ] && isSameEffect( command, m_commonCommands[ i ] ) )
+			{
+				// the same command for this unit (another faction's button); the common one stays
+			}
+			else if( isPartialSelectionCommand( m_commonCommands[ i ] ) &&
+							 (command == nullptr || BitTest( command->getOptions(), OK_FOR_MULTI_SELECT ) == FALSE) )
+			{
+				// this unit does not offer the upgrade; the others still can
+			}
+			else if( m_commonCommands[ i ] == nullptr && m_commonConflict[ i ] == FALSE && isPartialSelectionCommand( command ) )
+			{
+				// the units before did not offer anything here
+				m_commonCommands[ i ] = command;
+				m_commandWindows[ i ]->winHide( FALSE );
+				m_commandWindows[ i ]->winEnable( TRUE );
+				setControlCommand( m_commandWindows[ i ], command );
+			}
+			else if( m_commonCommands[ i ] && offersSameEffect( commandSet, m_commonCommands[ i ] ) )
+			{
+				// this unit has the common command on another slot; it stays where the first unit has it
+			}
+			else
+			{
+				m_commonConflict[ i ] = TRUE;
 				//
 				// if this command does not match the command that is in the common command set then
 				// *neither* this command OR the command in the common command set are really common
@@ -353,8 +423,21 @@ void ControlBar::updateContextMultiSelect( void )
 			if( command == nullptr )
 				continue;
 
-			// can we do the command
-			CommandAvailability availability = getCommandAvailability( command, obj, win );
+			// can we do the command; a unit of another faction is asked with its own button for the same command
+			const CommandButton *ownCommand = command;
+			if( const CommandSet *ownSet = findCommandSet( obj->getCommandSetString() ) )
+			{
+				for( Int k = 0; k < MAX_COMMANDS_PER_SET; ++k )
+				{
+					const CommandButton *candidate = ownSet->getCommandButton( k );
+					if( candidate && candidate != command && isSameEffect( candidate, command ) )
+					{
+						ownCommand = candidate;
+						break;
+					}
+				}
+			}
+			CommandAvailability availability = getCommandAvailability( ownCommand, obj, win );
 
 			win->winClearStatus( WIN_STATUS_NOT_READY );
 			win->winClearStatus( WIN_STATUS_ALWAYS_COLOR );

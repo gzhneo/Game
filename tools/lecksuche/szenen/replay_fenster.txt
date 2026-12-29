@@ -1,5 +1,5 @@
-# Referenzreplay im Fenster mit Zeichnen und Ton bis zum Ende (tools/lecksuche setzt -replay). Danach je nach
-# Weg Punkteanzeige oder Hauptmenue; dann beenden.
+# Reference replay in a window with drawing and sound to the end (tools/lecksuche sets -replay). Afterwards, depending on the
+# path, score screen or main menu; then quit.
 game 20000
 noGame 400000
 clickIf ScoreScreen.wnd:ButtonOk 600

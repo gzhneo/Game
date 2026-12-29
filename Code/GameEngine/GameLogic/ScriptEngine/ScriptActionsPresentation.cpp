@@ -189,9 +189,10 @@ static void showCinematicText( const AsciiString& displayText, const AsciiString
 		else
 			break;
 	}
-	while( *c != ':' )
-		*c++;
-	*c++;  // eat through " - Size:"
+	while( *c != '\0' && *c != ':' )
+		c++;
+	if( *c == ':' )
+		c++;  // eat through " - Size:"
 
 	// get font size
 	AsciiString fontSize = AsciiString::TheEmptyString;

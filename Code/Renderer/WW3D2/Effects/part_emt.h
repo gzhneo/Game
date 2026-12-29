@@ -194,12 +194,19 @@ class ParticleEmitterClass : public RenderObjClass
 		void Reset_Frames(ParticlePropertyStruct<float> &new_props)								{ if (Buffer) Buffer->Reset_Frames(new_props); }
 		void Reset_Blur_Times(ParticlePropertyStruct<float> &new_props)								{ if (Buffer) Buffer->Reset_Blur_Times(new_props); }
 
+		// Milliseconds between two bursts for a rate per second. Never 0: the emission loop counts down by it.
+		static unsigned int	Emit_Interval (float rate)
+		{
+			const float interval = rate > 0.0f ? 1000.0f / rate : 1000.0f;
+			return interval < 1.0f ? 1U : interval > 10000000.0f ? 10000000U : static_cast<unsigned int>(interval);
+		}
+
 		// Change emission/burst rate, or tell the emitter to emit a one-time burst.
 		// NOTE: default buffer size fits the emission/burst rate that the emitter was created with.
 		// Setting the rates too high will cause particles to be prematurely killed (to make space
 		// for new ones) - setting it too low will cause wasted space in the particle buffer.
 		// These problems can be avoided by specifying the desired buffer size in the emitter CTor.
-		void						Set_Emission_Rate (float rate)	{ EmitRate = rate > 0.0f ? static_cast<unsigned int>(1000.0f / rate) : 1000U; }
+		void						Set_Emission_Rate (float rate)	{ EmitRate = Emit_Interval(rate); }
 		void						Set_Burst_Size (int size)			{ BurstSize	= size != 0 ? size : 1; }
 		void						Set_One_Time_Burst(int size)		{ OneTimeBurstSize = size != 0 ? size : 1; OneTimeBurst = true; }
 

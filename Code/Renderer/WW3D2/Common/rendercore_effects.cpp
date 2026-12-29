@@ -157,8 +157,8 @@ bool RenderCore::Fx_Ensure_Resources()
 }
 
 /// Handle to a copy (shader view only), bindable like an ordinary texture via Set_Device_Texture.
-static WW3DTextureObject* Fx_Make_Handle(GpuTexture2D* texture, GpuShaderResourceView* srv,
-										 GPU_FORMAT format, unsigned width, unsigned height)
+WW3DTextureObject* Fx_Make_Handle(GpuTexture2D* texture, GpuShaderResourceView* srv,
+								  GPU_FORMAT format, unsigned width, unsigned height)
 {
 	WW3DTextureObject* obj = W3DNEW WW3DTextureObject;
 	::ZeroMemory(obj, sizeof(*obj));
@@ -394,13 +394,21 @@ void RenderCore::Fx_Release_Targets()
 		Gpu_Release(M->fx_ao_rtv[i]);
 		Gpu_Release(M->fx_ao_tex[i]);
 	}
+	Rt_Release_Mask_Target();
+	Gm_Release_Target();
+	Sl_Release_Targets();
+	Tm_Release_Targets();
 	Fx_Release_GTAO_Targets();
 	Taa_Release_Targets();
+	Taa_Release_Effects_Targets();
+	Lt_Release_Targets();
 }
 
 void RenderCore::Fx_Release_Resources()
 {
 	Sh_Release_Resources();
+	Sl_Release_Resources();
+	Ls_Release_Resources();
 	Rs_Release_Resources();
 	Fx_Release_Targets();
 	Gpu_Release(M->fx_vs);
@@ -408,6 +416,9 @@ void RenderCore::Fx_Release_Resources()
 	for (int i = 0; i < FX_SSAO_PASSES; ++i) Gpu_Release(M->fx_ssao_ps[i]);
 	Fx_Release_GTAO_Shaders();
 	Taa_Release_Resources();
+	Lt_Release_Shaders();
+	M->lt_failed = false;
+	M->lt_ray_failed = false;
 	for (int i = 0; i < FX_GLOW_SHADERS; ++i) Gpu_Release(M->fx_glow_ps[i]);
 	Gpu_Release(M->fx_gamma_ps);		// fx_gamma_active/-curve stay (no GPU object)
 	Gpu_Release(M->fx_convert_ps);
@@ -417,7 +428,7 @@ void RenderCore::Fx_Release_Resources()
 	M->ffp_soft_failed = false;
 	if (M->ffp_ps_coverage) { Release_Resource(M->ffp_ps_coverage); M->ffp_ps_coverage = nullptr; }
 	M->ffp_coverage_failed = false;
-	for (int i = 0; i < 2; ++i) {
+	for (int i = 0; i < 4; ++i) {
 		if (M->ffp_ps_light[i]) { Release_Resource(M->ffp_ps_light[i]); M->ffp_ps_light[i] = nullptr; }
 		M->ffp_light_failed[i] = false;
 	}
@@ -426,13 +437,19 @@ void RenderCore::Fx_Release_Resources()
 	Td_Release_Resources();
 	M->td_failed = false;
 	Tr_Release_Resources();
+	Tm_Release_Ground();
 	M->tr_failed = false;
 	Tn_Release_Resources();
 	M->tn_failed = false;
 	Tt_Release_Resources();
 	M->tt_failed = false;
+	Sw_Release_Resources();
+	Wm_Release_Map();
+	Ww_Release_Waves();
+	Wk_Release_Ripples();
 	Gpu_Release(M->fx_cb);
 	Gpu_Release(M->fx_light_cb);
+	Gpu_Release(M->fx_shock_cb);
 	Gpu_Release(M->fx_linear);
 	Gpu_Release(M->fx_blend_copy);
 	Gpu_Release(M->fx_blend_all);
@@ -460,6 +477,9 @@ void* RenderCore::Fx_Post_Shader(unsigned variant)
 			macros[n].Name = "HEAT_PASS"; macros[n].Definition = "1"; ++n;
 			macros[n].Name = nullptr; macros[n].Definition = nullptr;
 			M->fx_post_ps[variant] = Fx_Create_Pixel_Shader(M->device, "heat.ps.hlsl", macros);
+		}
+		else if (variant == FX_POST_SHOCK) {	// its own shader as well
+			M->fx_post_ps[variant] = Fx_Create_Pixel_Shader(M->device, "shockwave.ps.hlsl", nullptr);
 		}
 		else {
 			if (variant & FX_POST_FXAA)  { macros[n].Name = "DO_FXAA";  macros[n].Definition = "1"; ++n; }
@@ -637,16 +657,17 @@ void RenderCore::Set_Model_Normal_Texture(WW3DTextureHandle owner, WW3DTextureHa
 	if (srv) srv->AddRef();
 }
 
-// The PIXEL_LIGHT pair of the uber shaders; with coverage also ALPHA_COVERAGE (ps_5_0 as above).
-WW3DPixelShaderHandle RenderCore::Get_FFP_Light_Pixel_Shader(bool coverage)
+// The PIXEL_LIGHT pair of the uber shaders; with coverage also ALPHA_COVERAGE (ps_5_0 as above), with snow also SNOW_COVER.
+WW3DPixelShaderHandle RenderCore::Get_FFP_Light_Pixel_Shader(bool coverage, bool snow)
 {
-	const int k = coverage ? 1 : 0;
+	const int k = (coverage ? 1 : 0) + (snow ? 2 : 0);
 	if (M->ffp_ps_light[k]) return M->ffp_ps_light[k];
 	if (M->ffp_light_failed[k] || !M->ffp_ps_source) return nullptr;
-	GPU_SHADER_MACRO macros[3];
+	GPU_SHADER_MACRO macros[4];
 	unsigned n = 0;
 	macros[n].Name = "PIXEL_LIGHT"; macros[n].Definition = "1"; ++n;
 	if (coverage) { macros[n].Name = "ALPHA_COVERAGE"; macros[n].Definition = "1"; ++n; }
+	if (snow) { macros[n].Name = "SNOW_COVER"; macros[n].Definition = "1"; ++n; }
 	macros[n].Name = nullptr; macros[n].Definition = nullptr;
 	GpuBlob* code = nullptr;
 	if (SUCCEEDED(Compile_FFP_Shader(M->ffp_ps_source, M->ffp_ps_source_len, "ffp.ps.hlsl", macros,
@@ -661,8 +682,8 @@ WW3DPixelShaderHandle RenderCore::Get_FFP_Light_Pixel_Shader(bool coverage)
 	}
 	if (code) code->Release();
 	if (!M->ffp_ps_light[k]) {
-		WWDEBUG_SAY(("D3D11 effects: ffp.ps.hlsl with PIXEL_LIGHT%s does not compile, models stay lit per vertex\n",
-					 coverage ? " and ALPHA_COVERAGE" : ""));
+		WWDEBUG_SAY(("D3D11 effects: ffp.ps.hlsl with PIXEL_LIGHT%s%s does not compile, models stay %s\n",
+					 coverage ? ", ALPHA_COVERAGE" : "", snow ? ", SNOW_COVER" : "", snow ? "without snow" : "lit per vertex"));
 		M->ffp_light_failed[k] = true;
 	}
 	return M->ffp_ps_light[k];
@@ -926,6 +947,7 @@ void RenderCore::Fx_Glow_Pass(unsigned level, void* ps, void* srv0, void* srv1, 
 void RenderCore::Fx_Run_Bloom_Down(void* scene_srv)
 {
 	Fx_Glow_Pass(0, M->fx_glow_ps[FX_GLOW_BLOOM_PREFILTER], scene_srv, nullptr, M->scene_width, M->scene_height, M->fx_blend_copy);
+	if (M->fx_glow_from_hdr && M->taa_jittered) Taa_Smooth_Bloom();
 	for (unsigned i = 1; i < 4; ++i)
 		Fx_Glow_Pass(i, M->fx_glow_ps[FX_GLOW_BLOOM_DOWN], M->fx_glow_srv[i - 1], nullptr,
 					 M->fx_glow_w[i - 1], M->fx_glow_h[i - 1], M->fx_blend_copy);
@@ -976,12 +998,13 @@ void RenderCore::Scene_Opaque_Done()
 	const RenderEffectSettings& fx = RenderDevice::Get_Effect_Settings();
 	// Shadow caster recording always ends here; the casters are drawn below and dropped afterwards
 	// (at the latest in Fx_End_Frame).
-	const bool want_shadow = M->sh_recording && M->sh_count > 0;
+	const bool want_scene = M->sh_recording && M->sh_count > 0;
+	const bool want_shadow = want_scene && !M->sh_rays_only;
 	M->sh_recording = false;
 	M->sh_caster_only = false;
 	const bool want_depth = (fx.flags & (RENDER_EFFECT_SOFT_PARTICLES | RENDER_EFFECT_SSAO | RENDER_EFFECT_GTAO | RENDER_EFFECT_TAA | RENDER_EFFECT_HAZE |
 										  RENDER_EFFECT_LIGHTS)) != 0
-						 || (M->fx_copy_requests & RENDER_SCENE_COPY_DEPTH) != 0 || want_shadow;
+						 || (M->fx_copy_requests & RENDER_SCENE_COPY_DEPTH) != 0 || want_shadow || fx.snow_cover > 0.0f || M->pw_count > 0;
 	const bool want_color = (M->fx_copy_requests & RENDER_SCENE_COPY_COLOR) != 0;
 	if (!want_depth && !want_color) return;
 	// Only in the scene target (not in the water reflection, not under a screen filter) and once per frame.
@@ -1000,17 +1023,26 @@ void RenderCore::Scene_Opaque_Done()
 
 	Fx_Timestamp(Fx_Ts_Begin(FX_RANGE_DEPTH_SSAO));
 	if (want_depth) Fx_Copy_Depth();
+	Sw_Run();
+	if (want_scene && M->fx_depth_valid) Rt_Build();		// before the map: casters whose sun shadow comes from the rays are left out of it
 	if (want_shadow && M->fx_depth_valid) {
 		Sh_Render_Map();
+		Ss_Render_Map();
 		Sh_Apply();
+		Sh_Add_Ray_Casters();		// after the mask, which gets their shadows from the rays
+		Sn_Render_Cover();
 	}
-	if (M->sh_count) Sh_Clear_Records();
-	M->sh_ter_valid = false;				// valid only for this scene pass
-	if (fx.flags & RENDER_EFFECT_GTAO) Fx_Run_GTAO();		// replaces the SSAO method
+	if (Sl_Run()) {}										// replaces both kinds of ambient occlusion
+	else if (fx.flags & RENDER_EFFECT_GTAO) Fx_Run_GTAO();	// replaces the SSAO method
 	else if (fx.flags & RENDER_EFFECT_SSAO) Fx_Run_SSAO();
+	Ls_Run_Glitter();						// before the lights of explosions: they would pass for sun
+	Lt_Run();					// before the fog and the color copy as well: fog lies over the light, water refracts it
+	if (M->sh_count) Sh_Clear_Records();
 	// after the occlusion (it would darken the fog) and before the color copy (water refraction sees the fog)
-	if (M->sh_apply_valid) Sh_Atmosphere();
+	if (M->sh_apply_valid) Sh_Atmosphere();		// reads the terrain map and the ray traced scene of this pass
 	M->sh_apply_valid = false;
+	M->sh_ter_valid = false;				// valid only for this scene pass
+	if (!M->sr_valid) Rt_Release_Scene();	// else kept for water and smoke, until Sr_End
 	if (want_color && Fx_Ensure_Color_Copy()) {
 		if (M->fx_color_rtv) {
 			WW3DViewport full;
@@ -1028,66 +1060,64 @@ void RenderCore::Scene_Opaque_Done()
 	Fx_Timestamp(Fx_Ts_End(FX_RANGE_DEPTH_SSAO));
 }
 
-void RenderCore::Set_Dynamic_Lights(const RenderDynamicLight* lights, unsigned count)
+void RenderCore::Set_Shock_Waves(const RenderShockWave* waves, unsigned count)
 {
-	if (!lights) count = 0;
-	if (count > RENDER_MAX_DYNAMIC_LIGHT_CANDIDATES) count = RENDER_MAX_DYNAMIC_LIGHT_CANDIDATES;
-	for (unsigned i = 0; i < count; ++i) M->dl_lights[i] = lights[i];
-	M->dl_count = count;
+	if (!waves) count = 0;
+	if (count > RENDER_MAX_SHOCK_WAVES) count = RENDER_MAX_SHOCK_WAVES;
+	for (unsigned i = 0; i < count; ++i) M->pw_waves[i] = waves[i];
+	M->pw_count = count;
 }
 
-bool RenderCore::Fx_Ensure_Light_Buffer()
+bool RenderCore::Fx_Upload_Shock_Waves()
 {
-	if (!M->fx_light_cb && M->device) M->fx_light_cb = Create_Constant_Buffer(M->device, sizeof(FFPDynLightsCB));
-	return M->fx_light_cb != nullptr;
-}
-
-/// Moves the submitted lights to view space (the camera of the depth copy), drops those outside the view
-/// and keeps the RENDER_MAX_DYNAMIC_LIGHTS strongest (color times radius squared). Returns how many.
-unsigned RenderCore::Fx_Build_Lights(FFPDynLightsCB& out)
-{
-	static_assert(static_cast<int>(FFP_DYN_LIGHTS) == static_cast<int>(RENDER_MAX_DYNAMIC_LIGHTS), "constant buffer and interface capacity differ");
-	struct Item { float x, y, z, radius, r, g, b, score; };
-	Item items[RENDER_MAX_DYNAMIC_LIGHT_CANDIDATES];
-	unsigned n = 0;
+	static_assert(static_cast<int>(FFP_SHOCK_WAVES) == static_cast<int>(RENDER_MAX_SHOCK_WAVES), "constant buffer and interface capacity differ");
+	FFPShockWavesCB cb;
+	::ZeroMemory(&cb, sizeof(cb));
 	const WW3DMatrixRaw& v = M->fx_view;
-	const FFPEffectsCB& fx = M->fx_cb_data;			// projection of the depth copy
-	const float side_x = sqrtf(fx.projA.x * fx.projA.x + 1.0f);
-	const float side_y = sqrtf(fx.projA.y * fx.projA.y + 1.0f);
-	for (unsigned i = 0; i < M->dl_count; ++i) {
-		const RenderDynamicLight& l = M->dl_lights[i];
-		if (!(l.radius > 0.0f)) continue;
-		const float cx = l.x * v.m[0][0] + l.y * v.m[1][0] + l.z * v.m[2][0] + v.m[3][0];
-		const float cy = l.x * v.m[0][1] + l.y * v.m[1][1] + l.z * v.m[2][1] + v.m[3][1];
-		const float cz = l.x * v.m[0][2] + l.y * v.m[1][2] + l.z * v.m[2][2] + v.m[3][2];
-		// Sphere against the frustum in clip space: w is the distance along the view axis, the side planes
-		// are |clip| = w. (The sign of the view space z depends on the projection, so nothing assumes it.)
-		const float w  = cz * fx.projB.y + fx.projB.w;
-		const float px = cx * fx.projA.x + cz * fx.projA.z;
-		const float py = cy * fx.projA.y + cz * fx.projA.w;
-		const float near_extent = l.radius * ((fx.projB.y < 0.0f) ? -fx.projB.y : fx.projB.y);
-		if (w + near_extent <= 0.0f) continue;				// behind the camera
-		if (((px < 0.0f) ? -px : px) - w > l.radius * side_x) continue;	// outside the side planes
-		if (((py < 0.0f) ? -py : py) - w > l.radius * side_y) continue;
-		const float peak = (l.r > l.g) ? ((l.r > l.b) ? l.r : l.b) : ((l.g > l.b) ? l.g : l.b);
-		Item& it = items[n++];
-		it.x = cx; it.y = cy; it.z = cz; it.radius = l.radius;
-		it.r = l.r; it.g = l.g; it.b = l.b;
-		it.score = peak * l.radius * l.radius;
+	const FFPEffectsCB& fx = M->fx_cb_data;		// projection of the depth copy
+	unsigned n = 0;
+	for (unsigned i = 0; i < M->pw_count; ++i) {
+		const RenderShockWave& s = M->pw_waves[i];
+		if (!(s.width > 0.0f)) continue;
+		const float x = s.x * v.m[0][0] + s.y * v.m[1][0] + s.z * v.m[2][0] + v.m[3][0];
+		const float y = s.x * v.m[0][1] + s.y * v.m[1][1] + s.z * v.m[2][1] + v.m[3][1];
+		const float z = s.x * v.m[0][2] + s.y * v.m[1][2] + s.z * v.m[2][2] + v.m[3][2];
+		if (z * fx.projB.y + fx.projB.w + s.radius + s.width <= 0.0f) continue;		// behind the camera
+		Fx_Set_Float4(cb.pos[n], x, y, z, s.radius);
+		Fx_Set_Float4(cb.shape[n], 1.0f / s.width, s.shift, s.gain, 0.0f);
+		++n;
 	}
-	// Strongest first (few items, insertion sort).
-	for (unsigned i = 1; i < n; ++i) {
-		const Item key = items[i];
-		unsigned j = i;
-		while (j > 0 && items[j - 1].score < key.score) { items[j] = items[j - 1]; --j; }
-		items[j] = key;
+	if (!n) return false;
+	cb.info.x = (float)n;
+	if (!M->fx_shock_cb) M->fx_shock_cb = Create_Constant_Buffer(M->device, sizeof(cb));
+	if (!M->fx_shock_cb) return false;
+	Upload_Constant_Buffer(M->context, M->fx_shock_cb, &cb, sizeof(cb));
+	++number_of_API_calls;
+	return true;
+}
+
+bool RenderCore::Bind_Water_Lights(bool bind)
+{
+	if (!M->context) return false;
+	GpuBuffer* none = nullptr;
+	bool ready = false;
+	const RenderEffectSettings& fx = RenderDevice::Get_Effect_Settings();
+	// The lights are placed with the camera of the depth copy, so only in the scene that it belongs to.
+	if (bind && (fx.flags & RENDER_EFFECT_LIGHTS) && M->dl_count > 0 && M->fx_depth_valid
+		&& ::memcmp(&M->transforms[WW3D_TS_VIEW], &M->fx_view, sizeof(WW3DMatrixRaw)) == 0) {
+		FFPDynLightsCB cb;
+		::ZeroMemory(&cb, sizeof(cb));
+		const unsigned count = Lt_Build(cb, nullptr, true);
+		if (count > 0 && Lt_Ensure_Buffer()) {
+			cb.info.x = (float)count;
+			cb.info.y = fx.lights;
+			Upload_Constant_Buffer(M->context, M->fx_light_cb, &cb, sizeof(cb));
+			ready = true;
+		}
 	}
-	if (n > RENDER_MAX_DYNAMIC_LIGHTS) n = RENDER_MAX_DYNAMIC_LIGHTS;
-	for (unsigned i = 0; i < n; ++i) {
-		Fx_Set_Float4(out.pos[i], items[i].x, items[i].y, items[i].z, items[i].radius);
-		Fx_Set_Float4(out.color[i], items[i].r, items[i].g, items[i].b, 0.0f);
-	}
-	return n;
+	M->context->PSSetConstantBuffers(RENDER_SLOT_CB_DYN_LIGHTS, 1, ready ? &M->fx_light_cb : &none);
+	number_of_API_calls++;
+	return ready;
 }
 
 void RenderCore::Fx_Scene_3D_Done(int x, int y, int width, int height)
@@ -1100,7 +1130,7 @@ void RenderCore::Fx_Scene_3D_Done(int x, int y, int width, int height)
 	const unsigned wanted = fx.flags & (RENDER_EFFECT_FXAA | RENDER_EFFECT_SHARPEN | RENDER_EFFECT_COLOR_GRADE |
 										RENDER_EFFECT_BLOOM | RENDER_EFFECT_HEAT | RENDER_EFFECT_HAZE | RENDER_EFFECT_LIGHTS |
 										RENDER_EFFECT_DEBAND | RENDER_EFFECT_TAA);
-	if (!wanted || !M->context || M->current_render_target) return;
+	if ((!wanted && !M->pw_count) || !M->context || M->current_render_target) return;
 	if (!M->fx_logged) {
 		M->fx_logged = true;
 		WWDEBUG_SAY(("D3D11 effects: flags 0x%X, sharpen %.2f, %u sample(s)\n", fx.flags, fx.sharpen, M->sample_count));
@@ -1113,7 +1143,9 @@ void RenderCore::Fx_Scene_3D_Done(int x, int y, int width, int height)
 	const int x1 = (x + width  < (int)M->scene_width)  ? x + width  : (int)M->scene_width;
 	const int y1 = (y + height < (int)M->scene_height) ? y + height : (int)M->scene_height;
 	if (x1 <= x0 || y1 <= y0) return;
-	// TAA first: bloom, sharpening, grading and dithering work on the smoothed image.
+	// TAA first: bloom, sharpening, grading and dithering work on the smoothed image. With HDR the bloom levels already
+	// come from the float scene (Fx_Hdr_Bloom_Down) and have a history of their own (Taa_Smooth_Bloom): the tone curve before
+	// this pass cuts what lies above white.
 	if (fx.flags & RENDER_EFFECT_TAA) Fx_Run_TAA(x0, y0, x1, y1);
 
 	// Haze needs this frame's depth copy; bloom and heat read the resolved image with multisampling.
@@ -1124,14 +1156,15 @@ void RenderCore::Fx_Scene_3D_Done(int x, int y, int width, int height)
 	bool heat  = depth_effects && (fx.flags & RENDER_EFFECT_HEAT) != 0;
 	const bool haze = depth_effects && (fx.flags & RENDER_EFFECT_HAZE) && M->fx_depth_valid && M->fx_depth_handle;
 	if (!single && !Fx_Ensure_Post_Target()) return;
-	// Dynamic lights: only with this frame's depth copy and at least one light in view (otherwise no pass).
+	// Dynamic lights on the finished image, when the pass on the opaque scene (Lt_Run) does not cover them: only with this
+	// frame's depth copy and at least one light in view (otherwise no pass).
 	FFPDynLightsCB lights_cb;
-	bool lights = depth_effects && (fx.flags & RENDER_EFFECT_LIGHTS) && M->fx_depth_valid && M->fx_depth_handle && M->dl_count > 0;
+	bool lights = depth_effects && (fx.flags & RENDER_EFFECT_LIGHTS) && !Lights_In_Scene_Pass() && M->fx_depth_valid && M->fx_depth_handle && M->dl_count > 0;
 	if (lights) {
 		::ZeroMemory(&lights_cb, sizeof(lights_cb));
-		lights_cb.info.x = (float)Fx_Build_Lights(lights_cb);
+		lights_cb.info.x = (float)Lt_Build(lights_cb);
 		lights_cb.info.y = fx.lights;
-		lights = lights_cb.info.x > 0.0f && Fx_Ensure_Light_Buffer();
+		lights = lights_cb.info.x > 0.0f && Lt_Ensure_Buffer();
 	}
 	if (bloom || heat) {
 		bool glow_ok = Fx_Ensure_Glow_Targets();
@@ -1162,10 +1195,12 @@ void RenderCore::Fx_Scene_3D_Done(int x, int y, int width, int height)
 		}
 	}
 
-	// Passes: heat distortion first (own shader), then FXAA (needs the unmodified image), then CAS; grading
+	// Passes: the distortions first (shock waves, heat; own shaders), then FXAA (needs the unmodified image), then CAS; grading
 	// and haze are folded into the last of FXAA/CAS, or run as a pass of their own.
-	unsigned passes[4];
+	unsigned passes[5];
 	unsigned n = 0;
+	const bool shock = M->pw_count > 0 && depth_effects && M->fx_depth_valid && M->fx_depth_handle && Fx_Upload_Shock_Waves();
+	if (shock)                            passes[n++] = FX_POST_SHOCK;
 	if (heat)                             passes[n++] = FX_POST_HEAT;
 	if ((fx.flags & RENDER_EFFECT_FXAA) && !M->taa_jittered) passes[n++] = FX_POST_FXAA;	// TAA replaces FXAA
 	if (fx.flags & RENDER_EFFECT_SHARPEN) passes[n++] = FX_POST_CAS;
@@ -1175,7 +1210,7 @@ void RenderCore::Fx_Scene_3D_Done(int x, int y, int width, int height)
 	if (lights)                               tail |= FX_POST_LIGHTS;
 	if (fx.flags & RENDER_EFFECT_DEBAND)      tail |= FX_POST_DEBAND;	// in the pass that writes the scene
 	if (tail) {
-		if (n && passes[n - 1] != FX_POST_HEAT) passes[n - 1] |= tail;
+		if (n && passes[n - 1] != FX_POST_HEAT && passes[n - 1] != FX_POST_SHOCK) passes[n - 1] |= tail;
 		else                                    passes[n++] = tail;
 	}
 	if (n == 0) {
@@ -1224,6 +1259,11 @@ void RenderCore::Fx_Scene_3D_Done(int x, int y, int width, int height)
 		number_of_API_calls += 2;
 	}
 
+	if (shock) {
+		M->context->PSSetConstantBuffers(RENDER_SLOT_CB_SHOCK_WAVES, 1, &M->fx_shock_cb);
+		++number_of_API_calls;
+	}
+
 	WW3DViewport vp;
 	vp.X = (unsigned)x0;  vp.Y = (unsigned)y0;
 	vp.Width = (unsigned)(x1 - x0);  vp.Height = (unsigned)(y1 - y0);
@@ -1243,7 +1283,7 @@ void RenderCore::Fx_Scene_3D_Done(int x, int y, int width, int height)
 		}
 		GpuShaderResourceView* extra = nullptr;
 		if (passes[i] == FX_POST_HEAT)      extra = M->fx_glow_srv[FX_GLOW_MASK_LEVEL + 1];
-		else if (passes[i] & (FX_POST_HAZE | FX_POST_LIGHTS)) extra = M->fx_depth_handle->srv;
+		else if (passes[i] & (FX_POST_HAZE | FX_POST_LIGHTS | FX_POST_SHOCK)) extra = M->fx_depth_handle->srv;
 		// Fx_Scene_Out: the R11G11B10 grid only for passes that write the scene target.
 		const float out_mode = (M->scene_format == GPU_FORMAT_B8G8R8A8_UNORM) ? 0.0f :
 			((target == M->scene_rtv && M->scene_format == GPU_FORMAT_R11G11B10_FLOAT) ? 2.0f : 1.0f);
@@ -1357,6 +1397,10 @@ void RenderCore::Fx_End_Frame()
 	M->sh_recording = false;				// drop a recording that got no Scene_Opaque_Done
 	M->sh_caster_only = false;
 	M->sh_ter_valid = false;
+	M->cf_active = false;
+	M->ss_shade = false;
+	Sr_End();
+	Rt_Release_Scene();
 	if (M->sh_count) Sh_Clear_Records();
 	if (M->fx_soft_open) {
 		Fx_Timestamp(Fx_Ts_End(FX_RANGE_PARTICLES));
@@ -1368,6 +1412,7 @@ void RenderCore::Fx_End_Frame()
 	}
 	M->td_mode = false;
 	M->tl_mode = false;
+	Set_Terrain_Mantle(RENDER_MANTLE_OFF);
 	if (M->tt_query_open) Tt_Query_End();
 	if (M->tt_bound) Tt_Unbind();
 	M->tt_mode = false;
@@ -1421,6 +1466,19 @@ void RenderCore::Get_Device_Statistics(char* text, unsigned size)
 	if (!text || !size) return;
 	text[0] = 0;
 	if (M->device) M->device->Get_Device_Statistics(text, size);
+	if (M->rt_status[0]) {
+		// The result of the ray tracing self-test is a line of its own after the device's.
+		const size_t used = strlen(text);
+		_snprintf_s(text + used, size - used, _TRUNCATE, "%s%s", used ? "\n" : "", M->rt_status);
+	}
+	if (RenderDevice::Get_Effect_Settings().rt_shadows > 0 || RenderDevice::Get_Effect_Settings().rt_lights > 0 ||
+		RenderDevice::Get_Effect_Settings().rt_reflections > 0 || RenderDevice::Get_Effect_Settings().rt_smoke > 0) {
+		// Ray traced shadows: the line of their own, or why they are not used.
+		char line[700];
+		Rt_Statistics(line, sizeof(line));
+		const size_t used = strlen(text);
+		_snprintf_s(text + used, size - used, _TRUNCATE, "%s%s", used ? "\n" : "", line);
+	}
 }
 
 void RenderCore::Get_Effect_Statistics(char* text, unsigned size)
@@ -1430,7 +1488,7 @@ void RenderCore::Get_Effect_Statistics(char* text, unsigned size)
 	const RenderEffectSettings& fx = RenderDevice::Get_Effect_Settings();
 	static const char* names[FX_RANGES] = { "depth_ssao", "particles", "post", "shadowmap", "shadowmask",
 											"terrain_depth", "terrain", "glow_heat", "upscale", "scene", "frame",
-											"reflection", "objects", "trees", "water", "transparent", "surface",
+											"rt_build", "rt_mask", "rt_rock", "snow_cover", "snow", "light_pass", "sky_light", "smoke_map", "glitter", "reflection", "objects", "trees", "water", "transparent", "surface",
 											"projected_shadows", "screen_filter" };
 	char part[FX_RANGES][64];
 	for (unsigned r = 0; r < FX_RANGES; ++r) {
@@ -1486,7 +1544,7 @@ void RenderCore::Get_Effect_Statistics(char* text, unsigned size)
 	// Terrain lighting in the vertex shader: lit terrain draws and renders with static prelighting per frame,
 	// most dynamic lights in one frame
 	// and model draws lit per pixel
-	char lights[224];
+	char lights[544];
 	lights[0] = 0;
 	if (M->tl_stat_draws > 0.0 || M->tb_stat_draws > 0.0) {
 		const double frames = M->fx_frame ? (double)M->fx_frame : 1.0;
@@ -1504,6 +1562,39 @@ void RenderCore::Get_Effect_Statistics(char* text, unsigned size)
 		char atmo[48];
 		_snprintf_s(atmo, sizeof(atmo), _TRUNCATE, " atmosphere frames %.0f", M->at_stat_frames);
 		strncat_s(lights, sizeof(lights), atmo, _TRUNCATE);
+	}
+	if (M->cf_stat_frames > 0.0 || M->gm_stat_frames > 0.0) {
+		char atmo[64];
+		_snprintf_s(atmo, sizeof(atmo), _TRUNCATE, " clouds frames %.0f mist frames %.0f", M->cf_stat_frames, M->gm_stat_frames);
+		strncat_s(lights, sizeof(lights), atmo, _TRUNCATE);
+	}
+	if (M->sn_stat_frames > 0.0) {
+		char snow[192];
+		_snprintf_s(snow, sizeof(snow), _TRUNCATE, "%s%s snow frames %.0f flakes %.0f covers %.0f", part[FX_RANGE_SNOW], part[FX_RANGE_SNOW_DRAW], M->sn_stat_frames,
+			M->sn_stat_flakes / M->sn_stat_frames, M->sn_stat_covers);
+		strncat_s(lights, sizeof(lights), snow, _TRUNCATE);
+	}
+	if (M->sl_stat_frames > 0.0) {
+		char sky[96];
+		_snprintf_s(sky, sizeof(sky), _TRUNCATE, "%s sky_light frames %.0f", part[FX_RANGE_SKY_LIGHT], M->sl_stat_frames);
+		strncat_s(lights, sizeof(lights), sky, _TRUNCATE);
+	}
+	if (M->ls_stat_frames > 0.0) {
+		char lying[128];
+		_snprintf_s(lying, sizeof(lying), _TRUNCATE, "%s lying_snow frames %.0f draws %.0f covers %.0f", part[FX_RANGE_GLITTER], M->ls_stat_frames,
+			M->ls_stat_draws / M->ls_stat_frames, M->sn_stat_covers);
+		strncat_s(lights, sizeof(lights), lying, _TRUNCATE);
+	}
+	if (M->ls_stat_tracks > 0.0) {
+		char tracks[64];
+		_snprintf_s(tracks, sizeof(tracks), _TRUNCATE, " snow_tracks draws %.0f", M->ls_stat_tracks);
+		strncat_s(lights, sizeof(lights), tracks, _TRUNCATE);
+	}
+	if (M->ss_stat_frames > 0.0) {
+		char smoke[128];
+		_snprintf_s(smoke, sizeof(smoke), _TRUNCATE, "%s smoke_map frames %.0f particles %.0f", part[FX_RANGE_SMOKE], M->ss_stat_frames,
+			M->ss_stat_particles / M->ss_stat_frames);
+		strncat_s(lights, sizeof(lights), smoke, _TRUNCATE);
 	}
 	// Constant buffer ring: writes and wraps per frame
 	char ring[96];
@@ -1526,8 +1617,8 @@ void RenderCore::Get_Effect_Statistics(char* text, unsigned size)
 	particles[0] = 0;
 	if (M->pa_stat_draws > 0.0) {
 		const double frames = M->fx_frame ? (double)M->fx_frame : 1.0;
-		_snprintf_s(particles, sizeof(particles), _TRUNCATE, " particles draws %.1f count %.1f",
-			M->pa_stat_draws / frames, M->pa_stat_particles / frames);
+		_snprintf_s(particles, sizeof(particles), _TRUNCATE, " particles draws %.1f count %.1f quads %.1f",
+			M->pa_stat_draws / frames, M->pa_stat_particles / frames, M->pa_stat_quads / frames);
 	}
 	// Instanced meshes: instanced draws and the single draws they replace per frame
 	char meshes[96];
@@ -1547,7 +1638,7 @@ void RenderCore::Get_Effect_Statistics(char* text, unsigned size)
 	passes[0] = 0;
 	for (unsigned r = FX_RANGE_PASS_FIRST; r < FX_RANGES; ++r)
 		strncat_s(passes, sizeof(passes), part[r], _TRUNCATE);
-	_snprintf_s(text, size, _TRUNCATE, "GPUEFFECTS flags 0x%X samples %u frames %u%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s",
+	_snprintf_s(text, size, _TRUNCATE, "GPUEFFECTS flags 0x%X samples %u frames %u%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s",
 		fx.flags, M->sample_count, M->fx_frames_measured, part[0], part[1], part[2], part[3], part[4], part[5], part[6], part[7],
-		part[8], part[9], part[10], passes, shadow, detail, rock, relief, tess, lights, ring, skin, particles, meshes, rscale);
+		part[8], part[9], part[10], part[FX_RANGE_RT_BUILD], part[FX_RANGE_RT_MASK], part[FX_RANGE_RT_ROCK], part[FX_RANGE_LIGHTS], passes, shadow, detail, rock, relief, tess, lights, ring, skin, particles, meshes, rscale);
 }

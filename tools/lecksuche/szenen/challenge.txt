@@ -1,5 +1,5 @@
-# Zero Hour, Generals-Herausforderung (leicht): ersten General waehlen, spielen, Sieg per Strg+W, Punkteanzeige,
-# "Weiter" zum zweiten Gegner, spielen, beenden.
+# Zero Hour, Generals Challenge (easy): choose the first general, play, win with Ctrl+W, score screen,
+# "Continue" to the second opponent, play, quit.
 mainMenu
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonChallenge

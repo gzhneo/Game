@@ -1,0 +1,66 @@
+# Copyright (C) 2026 GZH Neo
+# Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
+# (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
+#
+# Builds both games natively on Linux and runs the menu test, a short skirmish and the sound test with the free test
+# data set (tools/wine/testdaten), drawn with Mesa's software Vulkan driver under Xvfb, sound recorded to a file. No game data of Electronic Arts,
+# no secrets, nothing is published.
+#
+# Start: only "Run workflow" on the Actions page.
+
+name: Linux
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  game:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Packages, SDL3, DirectXTex, the Vulkan headers and the shader compiler, each pinned in the script.
+      - name: Tool chain
+        run: sudo tools/linux_einrichten.sh
+
+      - name: Configure
+        run: cmake --preset linux-release
+
+      - name: Build
+        run: cmake --build --preset linux-release --target GZHNeo GZHNeoZH SoftwareAudioTests
+
+      - name: Software mixer tests
+        run: ctest --test-dir build-linux-release -R SoftwareAudioTests --output-on-failure
+
+      - name: Menu test
+        env:
+          GZH_NATIVE: ${{ github.workspace }}/build-linux-release
+        run: |
+          tools/wine/menuetest.sh
+          tools/wine/menuetest.sh --generals
+
+      - name: Short skirmish
+        env:
+          GZH_NATIVE: ${{ github.workspace }}/build-linux-release
+        run: |
+          tools/wine/smoketest.sh
+          tools/wine/smoketest.sh --generals
+
+      - name: Sound and video
+        run: tools/linuxnativ/sound_test.sh build-linux-release build-linux-release/sound-test
+
+      - name: Logs of a failed run
+        if: failure()
+        run: |
+          find build-linux-release/game-tests build-linux-release/sound-test -name '*.log' -o -name '*.out' 2>/dev/null |
+            while read -r f; do echo "=== $f"; tail -n 60 "$f"; done

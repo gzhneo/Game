@@ -580,11 +580,11 @@ void Object::setVisionSpied(Bool setting, Int byWhom)
 
 	if( setting )
 	{
-		m_visionSpiedBy[ byWhom ] = m_visionSpiedBy[ byWhom ] + 1;
+		m_visionSpiedBy[ byWhom ] = max( m_visionSpiedBy[ byWhom ], 0 ) + 1;	// older saves may hold negative counts
 		if( m_visionSpiedBy[ byWhom ] == 1 )
 			needRefresh = TRUE;
 	}
-	else
+	else if( m_visionSpiedBy[ byWhom ] > 0 )	// units created after the spying started were never counted
 	{
 		m_visionSpiedBy[ byWhom ] = m_visionSpiedBy[ byWhom ] - 1;
 		if( m_visionSpiedBy[ byWhom ] == 0 )

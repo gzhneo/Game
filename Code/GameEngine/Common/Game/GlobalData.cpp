@@ -51,6 +51,7 @@
 #include "Common/LogicVersion.h"
 #include "Common/UserSettings.h"
 #include "Common/version.h"
+#include "Engine/RenderEffectList.h"
 #include "Engine/UserDataFiles.h"
 
 #include "GameLogic/AI.h"
@@ -70,6 +71,14 @@ GlobalData* GlobalData::m_theOriginal = nullptr;
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
+/// The lights of the time of day are arrays of MAX_GLOBAL_LIGHTS.
+static void parseLightCount( INI *ini, void *instance, void *store, const void *userData )
+{
+	INI::parseInt( ini, instance, store, userData );
+	Int &count = *static_cast<Int *>(store);
+	count = (count < 0) ? 0 : ((count > MAX_GLOBAL_LIGHTS) ? MAX_GLOBAL_LIGHTS : count);
+}
+
 /*static*/ const FieldParse GlobalData::s_GlobalDataFieldParseTable[] = 
 {
 	{ "Windowed",									INI::parseBool,				nullptr,			offsetof( GlobalData, m_windowed ) },
@@ -313,7 +322,7 @@ GlobalData* GlobalData::m_theOriginal = nullptr;
 	{ "TerrainObjectsLightingNightLightPos3",			INI::parseCoord3D,			nullptr,			offsetof( GlobalData, m_terrainObjectsLighting[ TIME_OF_DAY_NIGHT ][2].lightPos ) },
 
 	
-	{ "NumberGlobalLights",								INI::parseInt,				nullptr,			offsetof( GlobalData, m_numGlobalLights)},
+	{ "NumberGlobalLights",								parseLightCount,			nullptr,			offsetof( GlobalData, m_numGlobalLights)},
 	{ "InfantryLightMorningScale",				INI::parseReal,			nullptr,			offsetof( GlobalData, m_infantryLightScale[TIME_OF_DAY_MORNING] ) },
 	{ "InfantryLightAfternoonScale",				INI::parseReal,			nullptr,			offsetof( GlobalData, m_infantryLightScale[TIME_OF_DAY_AFTERNOON] ) },
 	{ "InfantryLightEveningScale",				INI::parseReal,			nullptr,			offsetof( GlobalData, m_infantryLightScale[TIME_OF_DAY_EVENING] ) },
@@ -701,6 +710,7 @@ GlobalData::GlobalData()
 	m_terrainLOD = TERRAIN_LOD_AUTOMATIC;
 	m_terrainLODTargetTimeMS = 0;
 	m_enableDynamicLOD = TRUE;
+	m_noDynamicLOD = FALSE;
 	m_enableStaticLOD = TRUE;
 	m_rightMouseAlwaysScrolls = FALSE;
 	m_useWaterPlane = FALSE;
@@ -869,7 +879,10 @@ GlobalData::GlobalData()
 	m_autoSkirmishSuperweaponLimit = FALSE;
 	m_autoSkirmishStartingCash = 0;
 	m_aiStatsInterval = 0;
-	m_aiPartsOff = AI_PARTS_OFF_BY_DEFAULT;
+	m_aiParts = AIPartSwitches();
+	m_aiParts.all = AI_PARTS_OFF_BY_DEFAULT;
+	m_trafficSteering = TRUE;
+	m_trafficWideGroups = FALSE;
 	m_blockedDeadlockFix = TRUE;
 	m_blockedDeadlockFixFrame = 0;
 	m_affinityLogicalProcessors = 0;
@@ -922,13 +935,34 @@ GlobalData::GlobalData()
 	m_renderEffectFlatSnow = 0.6f;		// same as RenderEffectSettings
 	m_renderEffectHeightFog = 0.0f;
 	m_renderEffectSunShafts = 0.0f;
+	m_renderEffectGpuSmoke = 0.0f;
+	m_renderEffectRtShadows = 0;
+	m_renderEffectRtLights = 0;
+	m_renderEffectRtReflections = 0;
+	m_renderEffectRtSmoke = 0;
+	m_renderEffectBeamGlow = 0.0f;
+	m_renderEffectShockWave = 0.0f;
+	m_renderEffectEmbers = 0.0f;
+	m_renderEffectClouds = 0.0f;
+	m_renderEffectGroundMist = 0.0f;
+	m_renderEffectSnowfall = 0.0f;
+	m_renderEffectSkyLight = 0.0f;
+	m_renderEffectSmokeShadows = 0.0f;
+	m_renderEffectSnowCover = 0.0f;
+	m_renderEffectSnowTracks = 0.0f;
+	m_renderEffectRockMantle = 0.0f;
+	m_renderEffectRtRock = 0;
 	m_terrainTessMax = 16.0f;
 	m_terrainTessPixels = 8.0f;
 	m_terrainTessProbe = 0;
+	m_noWeaponLights = FALSE;
+	m_noSmokeLights = FALSE;
+	m_postLights = FALSE;
 	m_cpuTerrainLights = FALSE;
 	m_cpuSkinning = FALSE;
 	m_cpuParticles = FALSE;
 	m_noMeshInstancing = FALSE;
+	m_rtSelfTest = FALSE;
 	m_simThread = FALSE;
 	m_failTextureEvery = 0;
 	m_simulateDeviceLoss = 0;
@@ -1271,12 +1305,17 @@ GlobalData::GlobalData()
 //-------------------------------------------------------------------------------------------------
 GlobalData::~GlobalData( void )
 {
-	DEBUG_ASSERTCRASH( TheWritableGlobalData->m_next == nullptr, ("~GlobalData: theOriginal is not original\n") );
-
 	if (m_weaponBonusSet)
 		deleteInstanceOf(m_weaponBonusSet);
 
 	if( m_theOriginal == this )	{
+		// overrides of a map that was still loaded
+		while( TheWritableGlobalData != nullptr && TheWritableGlobalData != this )
+		{
+			GlobalData *next = TheWritableGlobalData->m_next;
+			delete TheWritableGlobalData;
+			::Engine::context().writableGlobalData = next;
+		}
 		m_theOriginal = nullptr;
 		::Engine::context().writableGlobalData = nullptr;
 	}
@@ -1314,7 +1353,10 @@ GlobalData *GlobalData::newOverride( void )
 
 	// copy the data from the latest override (TheWritableGlobalData) to the newly created instance
 	DEBUG_ASSERTCRASH( TheWritableGlobalData, ("GlobalData::newOverride() - no existing data\n") );
+	WeaponBonusSet *bonusSet = override->m_weaponBonusSet;
 	*override = *TheWritableGlobalData;
+	override->m_weaponBonusSet = bonusSet;	// each instance owns its set
+	*bonusSet = *TheWritableGlobalData->m_weaponBonusSet;
 
 	//
 	// link the override to the previously created one, the link order is important here
@@ -1331,6 +1373,80 @@ GlobalData *GlobalData::newOverride( void )
 }  // end newOveride
 
 //-------------------------------------------------------------------------------------------------
+/** Options, command line and the state of the running program. A map does not change them, and what the
+	* player changes during a game on a map with overrides stays after that game. */
+//-------------------------------------------------------------------------------------------------
+void GlobalData::takeUserAndRuntimeValues( const GlobalData &from )
+{
+	auto take = [this, &from]( auto... field ) { ((this->*field = from.*field), ...); };
+
+	// display and detail
+	take( &GlobalData::m_xResolution, &GlobalData::m_yResolution, &GlobalData::m_windowed, &GlobalData::m_displayGamma,
+		&GlobalData::m_antiAliasBoxValue, &GlobalData::m_textureReductionFactor, &GlobalData::m_terrainAnisotropy,
+		&GlobalData::m_useShadowDecals, &GlobalData::m_useCloudMap, &GlobalData::m_useLightMap, &GlobalData::m_showSoftWaterEdge,
+		&GlobalData::m_waterQuality, &GlobalData::m_maxParticleCount, &GlobalData::m_useTreeSway, &GlobalData::m_useTrees,
+		&GlobalData::m_useDrawModuleLOD, &GlobalData::m_useHeatEffects, &GlobalData::m_enableDynamicLOD,
+		&GlobalData::m_enableBehindBuildingMarkers, &GlobalData::m_maxTankTrackEdges, &GlobalData::m_maxTankTrackOpaqueEdges,
+		&GlobalData::m_maxTankTrackFadeDelay );
+	take( &GlobalData::m_renderEffects, &GlobalData::m_renderEffectBloom, &GlobalData::m_renderEffectHaze,
+		&GlobalData::m_renderEffectHeat, &GlobalData::m_renderEffectLights, &GlobalData::m_renderEffectMsaa,
+		&GlobalData::m_renderEffectParticleLight, &GlobalData::m_renderEffectRockTess, &GlobalData::m_renderEffectRtShadows, &GlobalData::m_renderEffectRtLights,
+		&GlobalData::m_renderEffectRtReflections, &GlobalData::m_renderEffectRtSmoke,
+		&GlobalData::m_renderEffectBeamGlow, &GlobalData::m_renderEffectShockWave, &GlobalData::m_renderEffectEmbers,
+		&GlobalData::m_renderEffectShadowMapSize, &GlobalData::m_renderEffectShadowSoft, &GlobalData::m_renderEffectShadowTerrain,
+		&GlobalData::m_renderEffectSharpen, &GlobalData::m_renderEffectTerrainDetail, &GlobalData::m_renderEffectTerrainNormal,
+		&GlobalData::m_renderEffectTerrainRock, &GlobalData::m_renderEffectTerrainTess, &GlobalData::m_renderScale,
+		&GlobalData::m_renderScaleFilter );
+	// sound and controls
+	take( &GlobalData::m_musicVolumeFactor, &GlobalData::m_SFXVolumeFactor, &GlobalData::m_voiceVolumeFactor,
+		&GlobalData::m_useAlternateMouse, &GlobalData::m_clientRetaliationModeEnabled, &GlobalData::m_doubleClickAttackMove,
+		&GlobalData::m_keyboardScrollFactor, &GlobalData::m_scrollFactorKeyboard, &GlobalData::m_scrollFactorEdge,
+		&GlobalData::m_scrollFactorDrag, &GlobalData::m_edgeScrollInWindow, &GlobalData::m_maxZoomFactor,
+		&GlobalData::m_saveCameraInReplay, &GlobalData::m_useCameraInReplay, &GlobalData::m_languageFilterPref,
+		&GlobalData::m_defaultIP );
+	// running program
+	take( &GlobalData::m_mapName, &GlobalData::m_pendingFile, &GlobalData::m_initialFile, &GlobalData::m_loadScreenRender,
+		&GlobalData::m_useFpsLimit, &GlobalData::m_TiVOFastMode, &GlobalData::m_playIntro, &GlobalData::m_afterIntro,
+		&GlobalData::m_breakTheMovie, &GlobalData::m_allowExitOutOfMovies );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The map.ini of a map comes from other players too. Buffers that outlive a map are allocated with these values before
+	* it is read, and what uses them later goes by the current value; so a map keeps the values of the game, and may only
+	* lower the length of a wall. The network values belong to the running connection. */
+//-------------------------------------------------------------------------------------------------
+void GlobalData::limitMapValues( const GlobalData &from )
+{
+	auto keep = [this, &from]( const char *name, auto field )
+	{
+		if( this->*field == from.*field )
+			return;
+		char line[128];
+		WWFormat::Into( line, "MAPINI GameData {} = {} not allowed in a map, stays {}", name, this->*field, from.*field );
+		DEBUG_LOG(( "%s\n", line ));
+		GameEngine_RunnerLog( line );
+		this->*field = from.*field;
+	};
+	keep( "MaxTranslucentObjects", &GlobalData::m_maxVisibleTranslucentObjects );
+	keep( "MaxTerrainTracks", &GlobalData::m_maxTerrainTracks );
+	keep( "MaxRoadSegments", &GlobalData::m_maxRoadSegments );
+	keep( "MaxRoadVertex", &GlobalData::m_maxRoadVertex );
+	keep( "MaxRoadIndex", &GlobalData::m_maxRoadIndex );
+	keep( "MaxRoadTypes", &GlobalData::m_maxRoadTypes );
+	keep( "NetworkFPSHistoryLength", &GlobalData::m_networkFPSHistoryLength );
+	keep( "NetworkLatencyHistoryLength", &GlobalData::m_networkLatencyHistoryLength );
+	keep( "NetworkRunAheadMetricsTime", &GlobalData::m_networkRunAheadMetricsTime );
+	keep( "NetworkCushionHistoryLength", &GlobalData::m_networkCushionHistoryLength );
+	keep( "NetworkRunAheadSlack", &GlobalData::m_networkRunAheadSlack );
+	keep( "NetworkKeepAliveDelay", &GlobalData::m_networkKeepAliveDelay );
+	keep( "NetworkDisconnectTime", &GlobalData::m_networkDisconnectTime );
+	keep( "NetworkPlayerTimeoutTime", &GlobalData::m_networkPlayerTimeoutTime );
+	keep( "NetworkDisconnectScreenNotifyTime", &GlobalData::m_networkDisconnectScreenNotifyTime );
+	if( m_maxLineBuildObjects < 1 || m_maxLineBuildObjects > from.m_maxLineBuildObjects )
+		keep( "MaxLineBuildObjects", &GlobalData::m_maxLineBuildObjects );
+}
+
+//-------------------------------------------------------------------------------------------------
 void GlobalData::init( void )
 {
 	// nothing
@@ -1342,7 +1458,10 @@ void GlobalData::init( void )
 //-------------------------------------------------------------------------------------------------
 void GlobalData::reset( void )
 {
-	DEBUG_ASSERTCRASH(this == TheWritableGlobalData, ("calling reset on wrong GlobalData"));
+	DEBUG_ASSERTCRASH(this == m_theOriginal, ("calling reset on wrong GlobalData"));
+
+	if( TheWritableGlobalData != m_theOriginal )
+		m_theOriginal->takeUserAndRuntimeValues( *TheWritableGlobalData );
 
 	//
 	// delete	any data instances that were loaded as an override and set the original
@@ -1380,289 +1499,19 @@ void GlobalData::reset( void )
 Bool GlobalData::parseRenderEffects( const char *list, UnsignedInt *flags, Real *sharpen, Int *msaa, UnsignedInt base, Int *shadowMapSize,
 	Real *shadowTerrain, Real *terrainDetail, Real *terrainRock, Real *bloom, Real *heat, Real *haze, Real *lights,
 	Real *particleLight, Real *terrainNormal, Real *terrainTess, Real *rockTess, Real *shadowSoft, Real *flatSnow,
-	Real *heightFog, Real *sunShafts )
+	Real *heightFog, Real *sunShafts, Real *gpuSmoke, Int *rtShadows, Int *rtLights, Int *rtReflections, Int *rtSmoke,
+	Real *beamGlow, Real *shockWave, Real *embers,
+	Real *clouds, Real *groundMist, Real *snowfall, Real *skyLight, Real *smokeShadows, Real *snowCover, Real *snowTracks, Real *rockMantle, Int *rtRock )
 {
-	if (list == nullptr || flags == nullptr)
-		return FALSE;
-	// An entry prefixed with "-" removes an effect from the default base (e.g. "-colorgrade" against the
-	// detail level's list). If at least one entry without "-" is present, the list applies completely and
-	// base is ignored; "none" clears, "all" sets all.
-	UnsignedInt absolute = 0;
-	UnsignedInt removed = 0;
-	Bool hasAbsolute = FALSE;
-	Bool ok = TRUE;
-	const char *p = list;
-	while (*p)
+	const Bool ok = Engine::parseRenderEffects(
+		list, flags, sharpen, msaa, base, shadowMapSize, shadowTerrain, terrainDetail, terrainRock, bloom, heat, haze,
+		lights, particleLight, terrainNormal, terrainTess, rockTess, shadowSoft, flatSnow, heightFog, sunShafts, gpuSmoke,
+		rtShadows, rtLights, rtReflections, rtSmoke, beamGlow, shockWave, embers, clouds, groundMist, snowfall, skyLight,
+		smokeShadows, snowCover, snowTracks, rockMantle, rtRock);
+	if (!ok)
 	{
-		while (*p == ',' || *p == '+' || *p == ' ' || *p == '\t')
-			++p;
-		if (*p == 0)
-			break;
-		char token[64];
-		Int n = 0;
-		while (*p && *p != ',' && *p != '+' && *p != ' ' && *p != '\t')
-		{
-			if (n < static_cast<Int>(sizeof(token)) - 1)
-				token[n++] = static_cast<char>(tolower(static_cast<unsigned char>(*p)));
-			++p;
-		}
-		token[n] = 0;
-		char *name = token;
-		const Bool remove = (*name == '-');
-		if (remove)
-			++name;
-		char *value = strchr(name, '=');
-		if (value)
-			*value++ = 0;
-
-		UnsignedInt bit = 0;
-		if (strcmp(name, "none") == 0 || strcmp(name, "off") == 0 || strcmp(name, "aus") == 0)
-		{
-			if (!remove)
-			{
-				hasAbsolute = TRUE;
-				absolute = 0;
-			}
-			continue;
-		}
-		else if (strcmp(name, "all") == 0 || strcmp(name, "alle") == 0)
-			bit = 0x1F;
-		else if (strcmp(name, "fxaa") == 0)
-			bit = 1 << 0;
-		else if (strcmp(name, "sharpen") == 0 || strcmp(name, "cas") == 0)
-		{
-			bit = 1 << 1;
-			if (value && sharpen && !remove)
-			{
-				Real s = static_cast<Real>(atof(value));
-				*sharpen = (s < 0.0f) ? 0.0f : ((s > 1.0f) ? 1.0f : s);
-			}
-		}
-		else if (strcmp(name, "softparticles") == 0 || strcmp(name, "soft") == 0)
-			bit = 1 << 2;
-		else if (strcmp(name, "ssao") == 0)
-			bit = 1 << 3;
-		else if (strcmp(name, "colorgrade") == 0 || strcmp(name, "grade") == 0)
-			bit = 1 << 4;
-		else if (strcmp(name, "msaa") == 0 && value && msaa)
-		{
-			*msaa = atoi(value);
-			continue;
-		}
-		// Sun shadows via shadow map, not included in "all".
-		else if (strcmp(name, "shadowmap") == 0 || strcmp(name, "schatten") == 0)
-		{
-			bit = 1 << 5;
-			if (value && shadowMapSize && !remove)
-			{
-				Int s = atoi(value);
-				*shadowMapSize = (s < 512) ? 512 : ((s > 8192) ? 8192 : s);
-			}
-		}
-		// Share of the shadows the terrain casts onto the terrain (1 = full like the other shadows); only a
-		// value, no bit of its own.
-		else if (strcmp(name, "shadowterrain") == 0 || strcmp(name, "schattengelaende") == 0)
-		{
-			if (value && shadowTerrain && !remove)
-			{
-				Real s = static_cast<Real>(atof(value));
-				*shadowTerrain = (s < 0.0f) ? 0.0f : ((s > 1.0f) ? 1.0f : s);
-			}
-			continue;
-		}
-		// Terrain detail layer from CC0 photo scans, not in "all". "detailboden" is a German alias (like
-		// "schatten"); "=x" sets the strength.
-		else if (strcmp(name, "terraindetail") == 0 || strcmp(name, "detailboden") == 0)
-		{
-			bit = 1 << 6;
-			if (value && terrainDetail && !remove)
-			{
-				Real s = static_cast<Real>(atof(value));
-				*terrainDetail = (s < 0.0f) ? 0.0f : ((s > 2.0f) ? 2.0f : s);
-			}
-		}
-		// Triplanar rock layer on steep slopes, not in "all"; "berge" is a German alias, "=x" sets the
-		// strength (0..1).
-		else if (strcmp(name, "terrainrock") == 0 || strcmp(name, "berge") == 0)
-		{
-			bit = 1 << 7;
-			if (value && terrainRock && !remove)
-			{
-				Real s = static_cast<Real>(atof(value));
-				*terrainRock = (s < 0.0f) ? 0.0f : ((s > 1.0f) ? 1.0f : s);
-			}
-		}
-		// Bloom, heat shimmer and distance haze, not in "all"; "hitze" and "dunst" are German aliases. "=x" sets
-		// the strength (bloom and heat 0..2, haze 0..1).
-		else if (strcmp(name, "bloom") == 0)
-		{
-			bit = 1 << 8;
-			if (value && bloom && !remove)
-			{
-				Real s = static_cast<Real>(atof(value));
-				*bloom = (s < 0.0f) ? 0.0f : ((s > 2.0f) ? 2.0f : s);
-			}
-		}
-		else if (strcmp(name, "heat") == 0 || strcmp(name, "hitze") == 0)
-		{
-			bit = 1 << 9;
-			if (value && heat && !remove)
-			{
-				Real s = static_cast<Real>(atof(value));
-				*heat = (s < 0.0f) ? 0.0f : ((s > 2.0f) ? 2.0f : s);
-			}
-		}
-		else if (strcmp(name, "haze") == 0 || strcmp(name, "dunst") == 0)
-		{
-			bit = 1 << 10;
-			if (value && haze && !remove)
-			{
-				Real s = static_cast<Real>(atof(value));
-				*haze = (s < 0.0f) ? 0.0f : ((s > 1.0f) ? 1.0f : s);
-			}
-		}
-		// Per-pixel point lights from explosions, fire and muzzle flashes, not in "all"; "=x" is the strength (0..2).
-		else if (strcmp(name, "lights") == 0 || strcmp(name, "dynlights") == 0 || strcmp(name, "lichter") == 0)
-		{
-			bit = 1 << 11;
-			if (value && lights && !remove)
-			{
-				Real s = static_cast<Real>(atof(value));
-				*lights = (s < 0.0f) ? 0.0f : ((s > 2.0f) ? 2.0f : s);
-			}
-		}
-		// Particles on the GPU, not in "all": smoke and dust take the time of day and the dynamic lights
-		// ("=x" strength 0..1); billboards stay above the terrain.
-		else if (strcmp(name, "particlelight") == 0 || strcmp(name, "partikellicht") == 0)
-		{
-			bit = 1 << 12;
-			if (value && particleLight && !remove)
-			{
-				Real s = static_cast<Real>(atof(value));
-				*particleLight = (s < 0.0f) ? 0.0f : ((s > 1.0f) ? 1.0f : s);
-			}
-		}
-		else if (strcmp(name, "particleground") == 0 || strcmp(name, "partikelboden") == 0)
-			bit = 1 << 13;
-		// Relief of the terrain textures (normal maps and gloss next to them), not in "all"; "relief" is a German
-		// alias, "=x" sets the strength (0..2).
-		else if (strcmp(name, "terrainnormal") == 0 || strcmp(name, "relief") == 0)
-		{
-			bit = 1 << 14;
-			if (value && terrainNormal && !remove)
-			{
-				Real s = static_cast<Real>(atof(value));
-				*terrainNormal = (s < 0.0f) ? 0.0f : ((s > 2.0f) ? 2.0f : s);
-			}
-		}
-		// Terrain tessellation with displacement from the heights of the terrain textures, not in "all";
-		// "=x" sets the displacement strength (0..2; 0 tessellates without displacement, for comparisons).
-		else if (strcmp(name, "terraintess") == 0 || strcmp(name, "tessellation") == 0)
-		{
-			bit = 1 << 15;
-			if (value && terrainTess && !remove)
-			{
-				Real s = static_cast<Real>(atof(value));
-				*terrainTess = (s < 0.0f) ? 0.0f : ((s > 2.0f) ? 2.0f : s);
-			}
-		}
-		// Rock slopes in the tessellation (needs terraintess and terrainrock), not in "all"; "felstess" is a German
-		// alias, "=x" sets the strength (0..2).
-		else if (strcmp(name, "rocktess") == 0 || strcmp(name, "felstess") == 0)
-		{
-			bit = 1 << 16;
-			if (value && rockTess && !remove)
-			{
-				Real s = static_cast<Real>(atof(value));
-				*rockTess = (s < 0.0f) ? 0.0f : ((s > 2.0f) ? 2.0f : s);
-			}
-		}
-		// Alpha test as coverage with multisampling (cut-out edges smoothed like geometry), not in "all"; without
-		// multisampling it does nothing.
-		else if (strcmp(name, "alphacoverage") == 0 || strcmp(name, "a2c") == 0)
-			bit = 1 << 17;
-		// Sun shadows (with shadowmap), not in "all": penumbra by the distance to the caster ("=x" light size 0..2),
-		// contact shadows from short screen space rays.
-		else if (strcmp(name, "softshadows") == 0 || strcmp(name, "weicheschatten") == 0)
-		{
-			bit = 1 << 18;
-			if (value && shadowSoft && !remove)
-			{
-				Real s = static_cast<Real>(atof(value));
-				*shadowSoft = (s < 0.0f) ? 0.0f : ((s > 2.0f) ? 2.0f : s);
-			}
-		}
-		else if (strcmp(name, "contactshadows") == 0 || strcmp(name, "kontaktschatten") == 0)
-			bit = 1 << 19;
-		// Two shadow cascades (near map plus a far map over twice the range), not in "all".
-		else if (strcmp(name, "shadowcascades") == 0 || strcmp(name, "schattenkaskaden") == 0)
-			bit = 1 << 20;
-		// Depth and color effects with multisampling (resolved depth), not in "all". They are on with multisampling anyway;
-		// "-msaadepth" switches them off explicitly (bit 28).
-		else if (strcmp(name, "msaadepth") == 0 || strcmp(name, "msaatiefe") == 0)
-			bit = 1 << 21;
-		// Values above 1 in the 3D scene and a tone curve into 8 bits, not in "all".
-		else if (strcmp(name, "hdr") == 0)
-			bit = 1 << 22;
-		// Dithering against banding, water reflection, horizon based ambient occlusion; none of them in "all".
-		else if (strcmp(name, "deband") == 0 || strcmp(name, "entbaenderung") == 0)
-			bit = 1 << 23;
-		else if (strcmp(name, "waterssr") == 0 || strcmp(name, "wasserspiegelung") == 0)
-			bit = 1 << 24;
-		else if (strcmp(name, "gtao") == 0)
-			bit = 1 << 25;
-		// Temporal anti-aliasing (replaces fxaa), not in "all".
-		else if (strcmp(name, "taa") == 0)
-			bit = 1 << 26;
-		// Terrain light per pixel instead of per vertex, not in "all"; "bodenlicht" is a German alias.
-		else if (strcmp(name, "terrainlight") == 0 || strcmp(name, "bodenlicht") == 0)
-			bit = 1 << 27;
-		// Snow on flat ground of winter maps (needs terrainrock), not in "all"; "schneeflach" is a German alias, "=x"
-		// sets the share of snow (0..1).
-		else if (strcmp(name, "flatsnow") == 0 || strcmp(name, "schneeflach") == 0)
-		{
-			bit = 1 << 29;
-			if (value && flatSnow && !remove)
-			{
-				Real s = static_cast<Real>(atof(value));
-				*flatSnow = (s < 0.0f) ? 0.0f : ((s > 1.0f) ? 1.0f : s);
-			}
-		}
-		// Models lit per pixel instead of per vertex, not in "all"; "modelllicht" is a German alias.
-		else if (strcmp(name, "modellight") == 0 || strcmp(name, "modelllicht") == 0)
-			bit = 1 << 30;
-		// Atmosphere (needs shadowmap), not in "all": height fog and sun shafts share bit 31, each with its own strength
-		// (0..2, 1 without a value); "-heightfog" sets the fog strength to 0 and keeps the bit for the shafts.
-		else if (strcmp(name, "heightfog") == 0 || strcmp(name, "hoehennebel") == 0 ||
-				 strcmp(name, "sunshafts") == 0 || strcmp(name, "lichtstrahlen") == 0)
-		{
-			const Bool fog = (name[0] == 'h');
-			Real *strength = fog ? heightFog : sunShafts;
-			Real s = value ? static_cast<Real>(atof(value)) : 1.0f;
-			s = (s < 0.0f) ? 0.0f : ((s > 2.0f) ? 2.0f : s);
-			if (strength)
-				*strength = remove ? 0.0f : s;
-			if (remove)
-				continue;
-			bit = 1u << 31;
-		}
-		else
-		{
-			DEBUG_LOG(("D3D11Effects: unknown entry '%s' (fxaa, sharpen[=0..1], softparticles, ssao, colorgrade, shadowmap[=n], shadowterrain=0..1, terraindetail[=0..2], terrainrock[=0..1], bloom[=0..2], heat[=0..2], haze[=0..1], lights[=0..2], particlelight[=0..1], particleground, terrainnormal[=0..2], terraintess[=0..2], rocktess[=0..2], alphacoverage, softshadows[=0..2], contactshadows, shadowcascades, msaadepth, hdr, deband, waterssr, gtao, taa, terrainlight, flatsnow[=0..1], modellight, heightfog[=0..2], sunshafts[=0..2], all, none, msaa=n; a leading '-' removes)\n", token));
-			ok = FALSE;
-			continue;
-		}
-		if (remove)
-			removed |= bit;
-		else
-		{
-			hasAbsolute = TRUE;
-			absolute |= bit;
-		}
+		DEBUG_LOG(("D3D11Effects: unknown entry in '%s' (fxaa, sharpen[=0..1], softparticles, ssao, colorgrade, shadowmap[=n], shadowterrain=0..1, terraindetail[=0..2], terrainrock[=0..1], bloom[=0..2], heat[=0..2], haze[=0..1], lights[=0..2], particlelight[=0..1], particleground, terrainnormal[=0..2], terraintess[=0..2], rocktess[=0..2], alphacoverage, softshadows[=0..2], contactshadows, shadowcascades, msaadepth, hdr, deband, waterssr, gtao, taa, terrainlight, flatsnow[=0..1], modellight, heightfog[=0..2], sunshafts[=0..2], gpusmoke[=0..2], rockmantle[=0..2], rtshadows[=1..8], rtlights[=1..32], rtreflections, rtrock[=1..4], rtsmoke, beamglow[=0..2], shockwave[=0..2], embers[=0..2], all, none, msaa=n; a leading '-' removes, clouds[=0..2], groundmist[=0..2], snowfall[=0..2], skylight[=0..2], smokeshadows[=0..2], snowcover[=0..2], snowtracks[=0..2])\n", list ? list : ""));
 	}
-	*flags = (hasAbsolute ? absolute : base) & ~removed;
-	if (removed & (1u << 21))
-		*flags |= 1u << 28;
 	return ok;
 }
 
@@ -1737,7 +1586,25 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 		// be loading into a new override item
 		//
 		if( ini->getLoadType() == INILoadType::INI_LOAD_CREATE_OVERRIDES )
-			TheWritableGlobalData->newOverride();
+		{
+			const GlobalData *base = TheWritableGlobalData;
+			GlobalData *override = TheWritableGlobalData->newOverride();
+			try
+			{
+				ini->initFromINI( override, s_GlobalDataFieldParseTable );
+			}
+			catch (...)
+			{
+				// the values read up to the error stay in use until the game data is cleared
+				override->takeUserAndRuntimeValues( *base );
+				override->limitMapValues( *base );
+				throw;
+			}
+			// The copy already holds the user's settings and the command line.
+			override->takeUserAndRuntimeValues( *base );
+			override->limitMapValues( *base );
+			return;
+		}
 
 	}  // end if
 	else if (!TheWritableGlobalData)

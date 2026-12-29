@@ -25,6 +25,8 @@
 #endif
 
 #include "always.h"
+#include <stdint.h>
+#include <atomic>
 #include "Vector.H"
 
 struct _EXCEPTION_POINTERS;
@@ -84,7 +86,7 @@ protected:
 	// User defined thread function. The thread function should check for "running" flag every now and then
 	// and exit the thread if running is false.
 	virtual void Thread_Function() = 0;
-	volatile bool running;
+	std::atomic<bool> running;
 
 	// Name of thread.
 	char ThreadName[64];
@@ -97,7 +99,7 @@ protected:
 
 private:
 	static void __cdecl Internal_Thread_Function(void*);
-	volatile uintptr_t handle;	// return value of _beginthread, pointer sized
+	std::atomic<uintptr_t> handle;	// return value of _beginthread, pointer sized
 	int thread_priority;
 };
 

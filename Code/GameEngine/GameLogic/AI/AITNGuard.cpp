@@ -139,6 +139,12 @@ Bool TunnelNetworkExitConditions::shouldExit(const StateMachine* machine) const
 	return false;
 }
 
+//--------------------------------------------------------------------------------------
+void TunnelNetworkExitConditions::xferConditions( Xfer *xfer )
+{
+	xfer->xferUnsignedInt( &m_attackGiveUpFrame );
+}
+
 
 //-- AITNGuardMachine -------------------------------------------------------------------------------
 //--------------------------------------------------------------------------------------
@@ -271,7 +277,7 @@ void AITNGuardMachine::crc( Xfer *xfer )
 void AITNGuardMachine::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 2;
+  XferVersion currentVersion = 3;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -281,6 +287,10 @@ void AITNGuardMachine::xfer( Xfer *xfer )
 
 	xfer->xferObjectID(&m_nemesisToAttack);
 	xfer->xferCoord3D(&m_positionToGuard);
+
+	if (version>=3) {
+		xfer->xferUser(&m_guardMode, sizeof(m_guardMode));
+	}
 
 }  // end xfer
 
@@ -304,10 +314,22 @@ void AITNGuardInnerState::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void AITNGuardInnerState::xfer( Xfer *xfer )
 {
-  // version
-  XferVersion currentVersion = 1;
-  XferVersion version = currentVersion;
-  xfer->xferVersion( &version, currentVersion );
+	// version
+	// 2: the running attack; entering the state again on load would aim and count its time anew
+	XferVersion currentVersion = (xfer->getXferMode() == XFER_CRC) ? 1 : 2;
+	XferVersion version = currentVersion;
+	xfer->xferVersion( &version, currentVersion );
+
+	if (version >= 2)
+	{
+		m_exitConditions.xferConditions( xfer );
+		m_attackState = AIAttackState::xferNested( xfer, m_attackState, getMachine(), false, &m_exitConditions );
+		xfer->xferBool( &m_scanForEnemy );
+	}
+	else if (xfer->getXferMode() == XFER_LOAD)
+	{
+		m_reenterAfterLoad = TRUE;
+	}
 
 }  // end xfer
 
@@ -316,7 +338,9 @@ void AITNGuardInnerState::xfer( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void AITNGuardInnerState::loadPostProcess( void )
 {
-	onEnter();
+	if (m_reenterAfterLoad)
+		onEnter();
+	m_reenterAfterLoad = FALSE;
 }  // end loadPostProcess
 
 // ------------------------------------------------------------------------------------------------
@@ -334,6 +358,7 @@ StateReturnType AITNGuardInnerState::onEnter( void )
 		DEBUG_LOG(("Unexpected NULL nemesis in AITNGuardInnerState.\n"));
 		return STATE_SUCCESS;
 	}
+	m_scanForEnemy = true;	// one scan for another enemy per attack
 	m_exitConditions.m_attackGiveUpFrame = TheGameLogic->getFrame() + TheAI->getAiData()->m_guardChaseUnitFrames;
 
 	m_attackState = newInstance(AIAttackState)(getMachine(), false, true, false, &m_exitConditions);
@@ -417,7 +442,9 @@ StateReturnType AITNGuardInnerState::update( void )
 		}
 	} else {
 		if (nemesis != teamVictim && teamVictim != nullptr) {
-			tunnels->updateNemesis(nemesis);
+			if (tunnels && nemesis) {
+				tunnels->updateNemesis(nemesis);
+			}
 			getGuardMachine()->setNemesisID(teamVictim->getID());	
 		}
 	}
@@ -448,10 +475,21 @@ void AITNGuardOuterState::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void AITNGuardOuterState::xfer( Xfer *xfer )
 {
-  // version
-  XferVersion currentVersion = 1;
-  XferVersion version = currentVersion;
-  xfer->xferVersion( &version, currentVersion );
+	// version
+	// 2: the running attack; entering the state again on load would aim and count its time anew
+	XferVersion currentVersion = (xfer->getXferMode() == XFER_CRC) ? 1 : 2;
+	XferVersion version = currentVersion;
+	xfer->xferVersion( &version, currentVersion );
+
+	if (version >= 2)
+	{
+		m_exitConditions.xferConditions( xfer );
+		m_attackState = AIAttackState::xferNested( xfer, m_attackState, getMachine(), false, &m_exitConditions );
+	}
+	else if (xfer->getXferMode() == XFER_LOAD)
+	{
+		m_reenterAfterLoad = TRUE;
+	}
 
 }  // end xfer
 
@@ -460,7 +498,9 @@ void AITNGuardOuterState::xfer( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void AITNGuardOuterState::loadPostProcess( void )
 {
-	onEnter();
+	if (m_reenterAfterLoad)
+		onEnter();
+	m_reenterAfterLoad = FALSE;
 }  // end loadPostProcess
 
 // ------------------------------------------------------------------------------------------------
@@ -659,11 +699,15 @@ void AITNGuardIdleState::crc( Xfer *xfer )
 void AITNGuardIdleState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  // 2: where the guarded object was last
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 	
 	xfer->xferUnsignedInt(&m_nextEnemyScanTime);
+
+	if (version >= 2)
+		xfer->xferCoord3D(&m_guardeePos);
 }  // end xfer
 
 // ------------------------------------------------------------------------------------------------
@@ -876,16 +920,29 @@ void AITNGuardAttackAggressorState::crc( Xfer *xfer )
 //-------------------------------------------------------------------------------------------------
 void AITNGuardAttackAggressorState::xfer( Xfer *xfer )
 {
-  // version
-  XferVersion currentVersion = 1;
-  XferVersion version = currentVersion;
-  xfer->xferVersion( &version, currentVersion );
+	// version
+	// 2: the running attack; entering the state again on load would aim and count its time anew
+	XferVersion currentVersion = (xfer->getXferMode() == XFER_CRC) ? 1 : 2;
+	XferVersion version = currentVersion;
+	xfer->xferVersion( &version, currentVersion );
+
+	if (version >= 2)
+	{
+		m_exitConditions.xferConditions( xfer );
+		m_attackState = AIAttackState::xferNested( xfer, m_attackState, getMachine(), true, &m_exitConditions );
+	}
+	else if (xfer->getXferMode() == XFER_LOAD)
+	{
+		m_reenterAfterLoad = TRUE;
+	}
 
 }
 
 //-------------------------------------------------------------------------------------------------
 void AITNGuardAttackAggressorState::loadPostProcess()
 {
-	onEnter();
+	if (m_reenterAfterLoad)
+		onEnter();
+	m_reenterAfterLoad = FALSE;
 }
 

@@ -16,4 +16,5 @@ endif()
 target_include_directories(WWDebug PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../WWLib)
 # Common/debug.h and Engine/FormatCheck.h via wwdebug.h: PUBLIC so that targets without their own
 # GameEngine (WW3D2, tools) find the headers too.
-target_include_directories(WWDebug PUBLIC ${SHARED_GAMEENGINE_DIR} ${SHARED_ENGINE_DIR})
+# Code/Core for "Lib/GzhTypes.h" and "Lib/GzhCompat.h".
+target_include_directories(WWDebug PUBLIC ${SHARED_GAMEENGINE_DIR} ${SHARED_ENGINE_DIR} ${SHARED_LIB_INCLUDE})

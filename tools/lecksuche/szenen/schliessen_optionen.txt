@@ -1,9 +1,9 @@
-# Optionsmenue oeffnen und bei offenem Menue das Fenster schliessen (WM_CLOSE, wie Alt+F4).
+# Open the options menu and close the window while the menu is open (WM_CLOSE, like Alt+F4).
 mainMenu
 click MainMenu.wnd:ButtonOptions
 window OptionsMenu.wnd:ButtonBack
 wait 60
 close
 wait 600
-log WM_CLOSE ohne Wirkung
+log WM_CLOSE without effect
 quit

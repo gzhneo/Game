@@ -1,5 +1,5 @@
 # Strassen frei, Nahpruefung zh tournament urban
-# frame   x      y      zoom       drehung   neigung
+# frame   x      y      zoom       rotation   pitch
 # kreuzung4 dirtroadtracks
 0         0.914  0.919  0.45       0         standard
 120       0.914  0.919  0.45       0         standard

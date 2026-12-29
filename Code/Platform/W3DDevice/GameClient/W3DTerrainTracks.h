@@ -90,10 +90,13 @@ protected:
 		Vector2	endPointUV[2];			///< uv coordinates at each end point
 		Int		timeAdded;				///< time when edge was created.
 		Real	alpha;					///< current alpha value for rendering
+		Real	snow[2];				///< share of snow ground at each end point
+		Real	takesSnow[2];			///< share of flat ground there that takes snow (flat snow of the terrain)
 	};
 
 	edgeInfo	m_edges[MAX_TRACK_EDGE_COUNT];	///<edges at each segment break
 	Vector3		m_lastAnchor;						///<location of last edge center
+	void findSnow(edgeInfo &edge, const Vector3 &normal) const;	///<looks up the ground below a new edge
 	Int			m_bottomIndex;						///<points at oldest edge on track
 	Int			m_topIndex;						///<points to newest edge on track
 	Bool		m_haveAnchor;					///<set to false until first edge is added
@@ -139,6 +142,7 @@ public:
 
 protected:
 	DeviceVertexBufferClass		*m_vertexBuffer;	///<vertex buffer used to draw all tracks
+	DeviceVertexBufferClass		*m_snowVertexBuffer;	///<the same with the share of snow, created on first use
 	DeviceIndexBufferClass			*m_indexBuffer;	///<indices defining triangles in maximum length track
 	VertexMaterialClass	  	  *m_vertexMaterialClass;	///< vertex lighting material
 	ShaderClass m_shaderClass; ///<shader or rendering state for heightmap
@@ -146,6 +150,9 @@ protected:
 	TerrainTracksRenderObjClass *m_usedModules;	///<active objects being rendered in the scene
 	TerrainTracksRenderObjClass *m_freeModules;	//<unused modules that are free to use again
 	SceneClass	*m_TerrainTracksScene;		///<scene that will contain all the TerrainTracks
+
+	Bool flushSnow(UnsignedInt diffuseLight);	///<draws all tracks as ruts where there is snow; false: not possible
+	Real edgeAlpha(const TerrainTracksRenderObjClass *mod, Int fromBottom, Int index) const;	///<opacity of an edge by age and place on the track
 
 	Int	m_edgesToFlush;			///< number of edges to flush on next render.
 

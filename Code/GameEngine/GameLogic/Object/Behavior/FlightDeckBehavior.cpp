@@ -1686,7 +1686,7 @@ void FlightDeckBehavior::xfer( Xfer *xfer )
 			xfer->xferUnsignedInt( &m_rampUpFrame[ i ] );					
 			xfer->xferUnsignedInt( &m_catapultSystemFrame[ i ] ); 
 			xfer->xferUnsignedInt( &m_lowerRampFrame[ i ] );			
-			xfer->xferBool( &m_rampUp[ MAX_RUNWAYS ] );
+			xfer->xferBool( &m_rampUp[ i ] );
 		}
 		else
 		{

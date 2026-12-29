@@ -2,13 +2,13 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Quellliste des Spiels fuer tools/wine/build_game.sh, gelesen aus den CMakeLists.
+"""Source list of the game for tools/wine/build_game.sh, read from the CMakeLists.
 
-  quellen.py <Spiegel>          je Zeile "<Gruppe> <Datei>"
+  quellen.py <mirror>          one line per file "<group> <file>"
 
-Gruppen: wwdebug wwlib wwmath wwsaveload compression (Bibliotheken), ww3d2, engine (Engine und GameEngine),
-device (GameEngineDevice), main (Code/App). Die Gruppe bestimmt die zusaetzlichen Schalter
-(build_game.sh). Ausgelassen wird, was der Wine-Build ersetzt (AUSGELASSEN)."""
+Groups: wwdebug wwlib wwmath wwsaveload compression logicmath (libraries), ww3d2, engine (engine and GameEngine),
+device (GameEngineDevice), main (Code/App). The group determines the additional switches
+(build_game.sh). Left out is what the Wine build replaces (AUSGELASSEN)."""
 import os, re, sys
 
 WWV = "Core/"
@@ -18,17 +18,26 @@ BIBLIOTHEKEN = (
     ("wwmath", WWV + "WWMath"),
     ("wwsaveload", WWV + "WWSaveLoad"),
     ("compression", "Core/Compression"),
+    ("logicmath", WWV + "LogicMath"),
 )
 
-# FFmpeg und XAudio2 gibt es unter MinGW nicht; GZH_NULL_MEDIA setzt stumme Klassen ein
+# there is no FFmpeg and XAudio2 under MinGW; GZH_NULL_MEDIA substitutes silent classes
 # (Platform/NullMedia).
 AUSGELASSEN = {
     "Platform/VideoDevice/FFmpeg/FFmpegFile.cpp",
     "Platform/VideoDevice/FFmpeg/FFmpegVideoPlayer.cpp",
     "Platform/XAudio2Device/Mp3Parser.cpp",
     "Platform/XAudio2Device/XAudio2AudioManager.cpp",
-    # je Spiel mit eigenem Titel uebersetzt (build_game.sh)
+    # compiled once per game with its own title (build_game.sh)
     "App/CpuCheck.cpp",
+    # the program entry of the Linux build (App/CMakeLists.txt, branch without WIN32)
+    "App/PosixMain.cpp",
+    "App/PosixCpuCheck.cpp",
+    # the local file system for platforms other than Windows
+    "Platform/PosixDevice/Common/PosixLocalFile.cpp",
+    "Platform/PosixDevice/Common/PosixLocalFileSystem.cpp",
+    # text of the platforms without GDI
+    "Renderer/WW3D2/Render2D/fontraster.cpp",
 }
 
 
@@ -42,7 +51,7 @@ def lesen(tree, rel):
 
 
 def liste(text):
-    """Dateien aus add_library/add_executable und target_sources (PRIVATE)."""
+    """Files from add_library/add_executable and target_sources (PRIVATE)."""
     out = []
     for m in re.finditer(r"(?:add_library|add_executable)\([^\n]*\n(.*?)\n\s*\)", text, re.S):
         out += m.group(1).split("\n")
@@ -58,6 +67,9 @@ def main():
     def ausgeben(gruppe, rel):
         if rel in gesehen or rel in AUSGELASSEN or not rel.lower().endswith(".cpp"):
             return
+        # the SDL window package and the software mixer are for platforms other than Windows
+        if rel.startswith(("Platform/SdlDevice/", "Platform/SoftwareAudio/")):
+            return
         gesehen.add(rel)
         print(gruppe, os.path.join(tree, rel))
 
@@ -66,10 +78,10 @@ def main():
             ausgeben(gruppe, sub + "/" + f)
     for f in liste(lesen(tree, "Renderer/WW3D2/CMakeLists.txt")):
         ausgeben("ww3d2", "Renderer/WW3D2/" + f)
-    # EngineCore (Code/Core/EngineCore): Bausteine ohne Engine-Kopf, Pfade relativ zu Code/Core/EngineCore
+    # EngineCore (Code/Core/EngineCore): building blocks without engine header, paths relative to Code/Core/EngineCore
     for f in liste(lesen(tree, "Core/EngineCore/CMakeLists.txt")):
         ausgeben("engine", "Core/EngineCore/" + f)
-    # GameEngine: mehrere Bibliotheken in einer Datei, Pfade mit ${SHARED_GAMEENGINE_DIR}
+    # GameEngine: several libraries in one file, paths with ${SHARED_GAMEENGINE_DIR}
     text = lesen(tree, "GameEngine/CMakeLists.txt")
     for m in re.finditer(r"\$\{SHARED_GAMEENGINE_DIR\}/([^\"\n)]+?\.cpp)", text):
         ausgeben("engine", "GameEngine/" + m.group(1))

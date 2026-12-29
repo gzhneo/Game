@@ -44,11 +44,13 @@
 #include "Common/PerfMetrics.h"
 #include "Common/PerfTimer.h"
 #include "Engine/Clock.h"
-#include <algorithm>	// std::sort in PathfindOpenList::releaseAll
+#include "Engine/GridLine.h"
+#include <algorithm>
 
 #include "AIPathfindInternal.h"
 
-enum { PATHFIND_CELLS_PER_FRAME=5000}; // Number of cells we will search pathfinding per frame.
+enum { PATHFIND_CELLS_PER_FRAME=10000}; // No further batch of requests starts in a tick after this many cells.
+enum { PATHFIND_FIRST_BATCH=8, PATHFIND_MIN_BATCH=4 }; // Requests in the first batch of a tick, and the fewest in a later one.
 
 // Path queue and searches: A*, ground and hierarchical paths, closest paths, path building
 
@@ -89,10 +91,12 @@ Bool Pathfinder::queueForPath(ObjectID id)
 		nextSlot = 0;
 	}
 	if (nextSlot==m_queuePRHead) {
+		++m_statQueueFull;
 		DEBUG_CRASH(("Ran out of pathfind queue slots."));
 		return false;
 	}
 	m_queuedPathfindRequests[m_queuePRTail] = id;
+	m_statQueuedAt[m_queuePRTail] = TheGameLogic->getFrame();
 	m_queuePRTail = nextSlot;
 	return true;
 }
@@ -287,40 +291,48 @@ void Pathfinder::formatStatistics( char *text, size_t size ) const
 	if (m_statTicks == 0)
 		return;
 	const double ticks = static_cast<double>(m_statTicks);
+	// ticks between request and search: mean, 95th percentile, longest
+	double waitSum = 0.0;
+	UnsignedInt waitCount = 0, waitP95 = 0, waitMax = 0;
+	for (UnsignedInt i = 0; i < STAT_WAIT_TICKS; ++i) {
+		waitSum += static_cast<double>(m_statWait[i]) * i;
+		waitCount += m_statWait[i];
+		if (m_statWait[i] > 0) waitMax = i;
+	}
+	for (UnsignedInt seen = 0; waitP95 < STAT_WAIT_TICKS - 1; ++waitP95) {
+		seen += m_statWait[waitP95];
+		if (seen >= waitCount * 0.95) break;
+	}
 	snprintf(text, size, "PATHFINDING %.4f ms per tick with requests (%u ticks, max %.3f ms) requests %u cells %.0f "
-		"queue %.1f max %u rest %.2f requests_per_tick %u %u %u %u single_max %.3f ms",
+		"queue %.1f max %u rest %.2f requests_per_tick %u %u %u %u batch_max %.3f ms "
+		"wait_ticks mean %.1f p95 %u max %u queue_full %u batches %u goal_taken %u resumed %u searched_again %u search_ahead %.4f ms",
 		m_statQueueMs / ticks, m_statTicks, m_statMaxMs, m_statRequests, m_statCells,
 		m_statQueueLength / ticks, m_statQueueMax, m_statLeftOver / ticks,
-		m_statPerTick[0], m_statPerTick[1], m_statPerTick[2], m_statPerTick[3], m_statRequestMaxMs);
+		m_statPerTick[0], m_statPerTick[1], m_statPerTick[2], m_statPerTick[3], m_statBatchMaxMs,
+		waitCount ? waitSum / waitCount : 0.0, waitP95, waitMax, m_statQueueFull,
+		m_statBatches, m_statGoalTaken, m_statResumed, m_statSearchedAgain, m_statSearchMs / ticks);
 }
 
-void Pathfinder::noteFailedPath( const Object *obj, const PathfindCell *goalCell )
+Bool Pathfinder::wasSearchedInVain( void ) const
 {
-	++m_statPathFailed;
-	if (s_statInfoExhausted != m_statExhaustedAtSearchStart)
-	{
-		++m_statPathFailedExhausted;
-		m_statFreeSumExhausted += m_statFreeAtSearchStart;
-	}
-	if (obj == nullptr || goalCell == nullptr)
-		return;
-	const UnsignedInt frame = TheGameLogic->getFrame();
-	FailedPath &last = m_statLastFailed[obj->getID() & 1023];
-	if (last.id == obj->getID() && last.x == goalCell->getXIndex() && last.y == goalCell->getYIndex()
-		&& frame - last.frame <= 300)
-		++m_statPathFailedRepeat;
-	last.id = obj->getID();
-	last.x = goalCell->getXIndex();
-	last.y = goalCell->getYIndex();
-	last.frame = frame;
+	const PathfindContext *active = PathfindContext::getActive();
+	return (active != nullptr ? *active : m_context).isSearchedInVain();
 }
 
-void Pathfinder::nextLineMemoGeneration( void )
+void Pathfinder::noteFailedPath( Bool exhausted )
 {
-	// 31 bits; 0 means "no memo"
-	m_lineMemoGeneration = (m_lineMemoGeneration + 1) & 0x7FFFFFFFu;
-	if (m_lineMemoGeneration == 0)
-		m_lineMemoGeneration = 1;
+	PathfindCounters &counters = currentContext().counters();
+	++counters.pathFailed;
+	if (exhausted)
+		++counters.pathFailedExhausted;
+}
+
+/// Adds the counters of a search to those of the whole run.
+void Pathfinder::addCounters( PathfindCounters &from )
+{
+	m_context.counters().add(from);
+	m_cumulativeCellsAllocated += static_cast<Int>(from.cells);
+	from = PathfindCounters();
 }
 
 void Pathfinder::formatSearchStatistics( char *text, size_t size ) const
@@ -328,9 +340,10 @@ void Pathfinder::formatSearchStatistics( char *text, size_t size ) const
 	static const char *const names[SEARCH_KINDS] = { "path", "nearest", "attack", "safe", "patch", "cost",
 		"ground", "hierarchical", "evade" };
 	size_t used = static_cast<size_t>(snprintf(text, size, "PATHFINDING_KINDS"));
+	const PathfindCounters &counters = m_context.counters();
 	for (Int i = 0; i < SEARCH_KINDS && used < size; ++i)
 	{
-		const SearchStats &s = m_statSearch[i];
+		const PathfindCounters::Search &s = counters.search[i];
 		if (s.searches == 0)
 			continue;
 		used += static_cast<size_t>(snprintf(text + used, size - used, " %s %u cells %.0f ms %.1f max %.2f",
@@ -338,12 +351,9 @@ void Pathfinder::formatSearchStatistics( char *text, size_t size ) const
 	}
 	if (used < size)
 		snprintf(text + used, size - used, " line_of_sight %.0f steps %.0f aborts %.0f pool_empty %u"
-			" path_failures %u of_pool_empty %u repeated %u free_at_start mean %.0f smallest %u"
-			" free_when_pool_empty %.0f",
-			m_statLineCalls, m_statLineSteps, m_statLineAborts, s_statInfoExhausted,
-			m_statPathFailed, m_statPathFailedExhausted, m_statPathFailedRepeat,
-			m_statFreeSamples ? m_statFreeSum / m_statFreeSamples : 0.0, m_statFreeSamples ? m_statFreeMin : 0u,
-			m_statPathFailedExhausted ? m_statFreeSumExhausted / m_statPathFailedExhausted : 0.0);
+			" path_failures %u of_pool_empty %u",
+			counters.lineCalls, counters.lineSteps, counters.lineAborts, counters.exhausted,
+			counters.pathFailed, counters.pathFailedExhausted);
 }
 
 /** 
@@ -400,29 +410,23 @@ void Pathfinder::processPathfindQueue(void)
 	const Bool anyRequest = m_queuePRTail != m_queuePRHead;
 	const UnsignedInt queueLength = static_cast<UnsignedInt>((m_queuePRTail - m_queuePRHead + PATHFIND_QUEUE_LEN) % PATHFIND_QUEUE_LEN);
 	UnsignedInt requestsThisTick = 0;
-	while (m_cumulativeCellsAllocated < PATHFIND_CELLS_PER_FRAME && 
-		m_queuePRTail!=m_queuePRHead) {
-		++m_statRequests;
-		++requestsThisTick;
-		const Engine::ScopedTimer requestTimer;
-		Object *obj = TheGameLogic->findObjectByID(m_queuedPathfindRequests[m_queuePRHead]);
-		m_queuedPathfindRequests[m_queuePRHead] = INVALID_ID;
-		if (obj) {
-			AIUpdateInterface *ai = obj->getAIUpdateInterface();
-			if (ai) {
-				ai->doPathfind(this);
-#ifdef DEBUG_QPF
-				pathsFound++;
-#endif
-			}
+	while (m_cumulativeCellsAllocated < PATHFIND_CELLS_PER_FRAME && m_queuePRTail != m_queuePRHead) {
+		const Engine::ScopedTimer batchTimer;
+		const Int queued = (m_queuePRTail - m_queuePRHead + PATHFIND_QUEUE_LEN) % PATHFIND_QUEUE_LEN;
+		// The first batch of a tick is small, since nothing is known yet about the length of its searches: this bounds the
+		// longest tick. Later ones take as many requests as the rest of the budget is likely to pay for.
+		Int size = PATHFIND_FIRST_BATCH;
+		if (requestsThisTick > 0) {
+			const Int cellsEach = std::max<Int>(1, m_cumulativeCellsAllocated / static_cast<Int>(requestsThisTick));
+			size = std::clamp<Int>((PATHFIND_CELLS_PER_FRAME - m_cumulativeCellsAllocated) / cellsEach, PATHFIND_MIN_BATCH, PATHFIND_BATCH_SIZE);
 		}
-		m_queuePRHead = m_queuePRHead+1;
-		if (m_queuePRHead >= PATHFIND_QUEUE_LEN) {
-			m_queuePRHead = 0;
-		}
-		const double requestMs = requestTimer.elapsedMilliseconds();
-		if (requestMs > m_statRequestMaxMs) m_statRequestMaxMs = requestMs;
+		requestsThisTick += processBatch(std::min<Int>(queued, size));
+		const double batchMs = batchTimer.elapsedMilliseconds();
+		if (batchMs > m_statBatchMaxMs) m_statBatchMaxMs = batchMs;
 	}
+#ifdef DEBUG_QPF
+	pathsFound = static_cast<Int>(requestsThisTick);
+#endif
 	if (anyRequest) {
 		const double ms = queueTimer.elapsedMilliseconds();
 		m_statQueueMs += ms;
@@ -456,11 +460,12 @@ void Pathfinder::processPathfindQueue(void)
 
 void Pathfinder::checkChangeLayers(PathfindCell *parentCell)
 {
+	PathfindContext &context = currentContext();
 		ICoord2D newCellCoord;
 		PathfindCell *newCell;
 		if (parentCell->getConnectLayer() != LAYER_INVALID) {
-			newCellCoord.x = parentCell->getXIndex();
-			newCellCoord.y = parentCell->getYIndex();
+			newCellCoord.x = context.getX(parentCell);
+			newCellCoord.y = context.getY(parentCell);
 
 			if (parentCell->getConnectLayer() == LAYER_GROUND) {
 				newCell = getCell(LAYER_GROUND, newCellCoord.x, newCellCoord.y );
@@ -470,26 +475,26 @@ void Pathfinder::checkChangeLayers(PathfindCell *parentCell)
 			DEBUG_ASSERTCRASH(newCell, ("Couldn't find cell."));
 			if (newCell) {
 				Bool onList = false;
-				if (newCell->hasInfo()) {
-					if (newCell->getOpen() || newCell->getClosed())
+				if (context.hasInfo(newCell)) {
+					if (context.isOpen(newCell) || context.isClosed(newCell))
 					{
 						// already on one of the lists 
 						onList = true;
 					}
 				}
 				if (!onList) {
-					if (!newCell->allocateInfo(newCellCoord)) {
+					if (!context.allocateInfo(newCell, newCellCoord)) {
 						// Out of cells for pathing...
 						return;
 					}
 					// compute cost of path thus far
 					// keep track of path we're building - point back to cell we moved here from
-					newCell->setParentCell(parentCell) ;
+					context.setParent(newCell, parentCell) ;
 					// store cost of this path
-					newCell->setCostSoFar(parentCell->getCostSoFar()); // same as parent cost
-					newCell->setTotalCost(parentCell->getTotalCost()) ;
+					context.setCostSoFar(newCell, context.getCostSoFar(parentCell)); // same as parent cost
+					context.setTotalCost(newCell, context.getTotalCost(parentCell)) ;
 					// insert newCell in open list such that open list is sorted, smallest total path cost first
-					m_openList.insert(newCell);
+					context.insertOpen(newCell);
 
 				}
 			}
@@ -499,86 +504,43 @@ void Pathfinder::checkChangeLayers(PathfindCell *parentCell)
 struct ExamineCellsStruct
 {
 	Pathfinder					*thePathfinder;
+	PathfindContext			*context;
 	const LocomotorSet	*theLoco;
 	Bool								centerInCell;
 	Bool								isHuman;
 	Int									radius;
 	const Object				*obj;
 	PathfindCell				*goalCell;
+	// The cell the line reached last and its node: the origin of the next step.
+	const PathfindCell	*lastCell = nullptr;
+	PathfindContext::Node	*lastNode = nullptr;
 };
 
-// The Bresenham walk of Pathfinder::iterateCellsAlongLine with the step as a template argument, so the work per cell
-// is inlined: the line toward the goal in examineNeighboringCells runs billions of steps on large maps. Same cells,
-// same order, same stop.
+// Pathfinder::iterateCellsAlongLine with the step as a template argument, so the work per cell is inlined: the line
+// toward the goal in examineNeighboringCells runs billions of steps on large maps. Same cells, same order, same stop.
 template <class Step>
-static Int walkCellsAlongLine(Pathfinder &pathfinder, const ICoord2D &start, const ICoord2D &end, PathfindLayerEnum layer,
+static void walkCellsAlongLine(Pathfinder &pathfinder, const ICoord2D &start, const ICoord2D &end, PathfindLayerEnum layer,
 	Step step)
 {
-	const Int delta_x = abs(end.x - start.x);
-	const Int delta_y = abs(end.y - start.y);
-	Int x = start.x;
-	Int y = start.y;
-	Int xinc1 = (end.x >= start.x) ? 1 : -1;
-	Int xinc2 = xinc1;
-	Int yinc1 = (end.y >= start.y) ? 1 : -1;
-	Int yinc2 = yinc1;
-	Int den, num, numadd, numpixels;
-	if (delta_x >= delta_y)
-	{
-		xinc1 = 0;
-		yinc2 = 0;
-		den = delta_x;
-		num = delta_x / 2;
-		numadd = delta_y;
-		numpixels = delta_x;
-	}
-	else
-	{
-		xinc2 = 0;
-		yinc1 = 0;
-		den = delta_y;
-		num = delta_y / 2;
-		numadd = delta_x;
-		numpixels = delta_y;
-	}
-
 	PathfindCell* from = nullptr;
-	for (Int curpixel = 0; curpixel <= numpixels; curpixel++)
+	Engine::walkGridLine(start.x, start.y, end.x, end.y, [&](Int x, Int y)
 	{
 		PathfindCell* to = pathfinder.getCell( layer, x, y );
-		if (to == nullptr) return 0;
-		const Int ret = step(from, to, x, y);
-		if (ret != 0)
-			return ret;
-
-		num += numadd;
-		if (num >= den)
-		{
-			num -= den;
-			x += xinc1;
-			y += yinc1;
-			from = to;
-			to = pathfinder.getCell( layer, x, y );
-			if (to == nullptr) return 0;
-			const Int ret2 = step(from, to, x, y);
-			if (ret2 != 0)
-				return ret2;
-		}
-		x += xinc2;
-		y += yinc2;
-
+		if (to == nullptr || step(from, to, x, y) != 0)
+			return false;
 		from = to;
-	}
-	return 0;
+		return true;
+	});
 }
 
 /*static*/ Int Pathfinder::examineCellsCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData)
 {
 	ExamineCellsStruct* d = static_cast<ExamineCellsStruct*>(userData);
 	const Int result = examineCellsStep(from, to, to_x, to_y, d);
-	++d->thePathfinder->m_statLineSteps;
+	PathfindCounters &counters = d->context->counters();
+	++counters.lineSteps;
 	if (result != 0)
-		++d->thePathfinder->m_statLineAborts;
+		++counters.lineAborts;
 	return result;
 }
 
@@ -590,7 +552,7 @@ static Int walkCellsAlongLine(Pathfinder &pathfinder, const ICoord2D &start, con
 	if (!d->thePathfinder->validMovementPosition( isCrusher, d->theLoco->getValidSurfaces(), to, from )) {
 		return true;
 	}
-	if ( (to->getLayer() == LAYER_GROUND) && !d->thePathfinder->m_zoneManager.isPassable(to_x, to_y) ) {
+	if ( (to->getLayer() == LAYER_GROUND) && !d->context->isPassable(to_x, to_y) ) {
 		return true;
 	}
 	if (to->getPinched()) {
@@ -625,71 +587,72 @@ static Int walkCellsAlongLine(Pathfinder &pathfinder, const ICoord2D &start, con
 
 /*static*/ Int Pathfinder::examineCellsStep(PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, ExamineCellsStruct* d)
 {
-	if (d->thePathfinder->m_isTunneling) return 1; // abort.
+	PathfindContext &context = *d->context;
+	if (context.isTunneling()) return 1; // abort.
 	if (from && to) {
 			// The same cells are walked again from many parents; the memo needs the layer of the origin to be the
 			// cell's own, since checkForMovement looks around on the origin's layer.
-			const UnsignedInt generation = d->thePathfinder->m_lineMemoGeneration;
+			const UnsignedInt generation = context.getLineMemoGeneration();
 			const Bool sameLayer = from->getLayer() == to->getLayer();
 			Bool blocked = false;
-			if (!(sameLayer && to->getLineMemo(generation, blocked))) {
+			PathfindContext::Node *toNode = &context.node(to);
+			const Bool hadInfo = !context.isEmpty(*toNode);
+			if (!(sameLayer && toNode->getLineMemo(generation, blocked))) {
 				blocked = lineStepBlocked(from, to, to_x, to_y, d);
-				if (sameLayer)
-					to->setLineMemo(generation, blocked);
+				if (sameLayer && hadInfo)
+					toNode->setLineMemo(generation, blocked);
 			}
 			if (blocked) {
 				return 1; // abort.
 			}
-			Bool onList = false;
-			if (to->hasInfo()) {
-				if (to->getOpen() || to->getClosed())
-				{
-					// already on one of the lists 
-					onList = true;
-				}
-			}
+			const Bool onList = toNode->isListed();
 			ICoord2D newCellCoord;
 			newCellCoord.x = to_x;
 			newCellCoord.y = to_y;
 
-			UnsignedInt newCostSoFar = static_cast<UnsignedInt>(from->getCostSoFar( ) + 0.5f*COST_ORTHOGONAL);
+			UnsignedInt newCostSoFar = (from == d->lastCell ? *d->lastNode : context.node(from)).costSoFar + COST_ORTHOGONAL/2;
 
-			if (!to->allocateInfo(newCellCoord)) {
-				// Out of cells for pathing...
- 				return 1;
-			}								
+			if (!hadInfo) {
+				if (!context.allocateInfo(to, newCellCoord)) {
+					// Out of cells for pathing...
+					return 1;
+				}
+				toNode = &context.node(to);
+			}
+			d->lastCell = to;
+			d->lastNode = toNode;
 			if (sameLayer)
-				to->setLineMemo(generation, false);
-			to->setBlockedByAlly(false);
+				toNode->setLineMemo(generation, false);
+			toNode->blockedByAlly = 0;
 			// check if this neighbor cell is already on the open (waiting to be tried) 
 			// or closed (already tried) lists
 			if (onList)
 			{
 				// already on one of the lists - if existing costSoFar is less, 
 				// the new cell is on a longer path, so skip it
-				if (to->getCostSoFar() <= newCostSoFar)
+				if (toNode->costSoFar <= newCostSoFar)
 					return 0; // keep going.
 			}
-			const Int costRemaining = to->costToGoal( d->goalCell );
-			to->setCostSoFar(newCostSoFar);
+			const Int costRemaining = context.costToGoal(to, d->goalCell );
+			toNode->costSoFar = PathfindContext::clampCost(newCostSoFar);
 			// keep track of path we're building - point back to cell we moved here from
-			to->setParentCell(from) ;
-			to->setTotalCost(to->getCostSoFar() + costRemaining) ;
+			context.setParent(*toNode, from);
+			toNode->totalCost = PathfindContext::clampCost(toNode->costSoFar + costRemaining);
 
 			//DEBUG_LOG(("Cell (%d,%d), Parent cost %d, newCostSoFar %d, cost rem %d, tot %d\n", 
-			//	to->getXIndex(), to->getYIndex(), 
-			//	to->costSoFar(from), newCostSoFar, costRemaining, to->getCostSoFar() + costRemaining));
+			//	context.getX(to), context.getY(to), 
+			//	context.costFromParent(to, from), newCostSoFar, costRemaining, context.getCostSoFar(to) + costRemaining));
 
 			// if to was on closed list, remove it from the list
-			if (to->getClosed())
-				d->thePathfinder->m_closedList = to->removeFromClosedList( d->thePathfinder->m_closedList );
+			if (toNode->closed)
+				context.removeClosed(to);
 
 			// if the to was already on the open list, remove it so it can be re-inserted in order
-			if (to->getOpen())
-				d->thePathfinder->m_openList.remove(to);
+			if (toNode->open)
+				context.removeOpen(to);
 
 			// insert to in open list such that open list is sorted, smallest total path cost first
-			d->thePathfinder->m_openList.insert(to);
+			context.insertOpen(to);
 	}
 
 	return 0;	// keep going
@@ -699,28 +662,27 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 																				 Bool isHuman, Bool centerInCell, Int radius, const ICoord2D &startCellNdx,
 																				 const Object *obj, Int attackDistance)
 {
+	PathfindContext &context = currentContext();
 		Bool canPathThroughUnits = false;
 		if (obj && obj->getAIUpdateInterface()) {
 			canPathThroughUnits = obj->getAIUpdateInterface()->canPathThroughUnits();
 		}
 		Bool isCrusher = obj ? obj->getCrusherLevel() > 0 : false;
-		if (attackDistance==NO_ATTACK && !m_isTunneling && !locomotorSet.isDownhillOnly() && goalCell) {
-			LineMemoContext context;
-			context.obj = obj;
-			context.objID = obj ? obj->getID() : INVALID_ID;
-			context.radius = radius;
-			context.centerInCell = centerInCell;
-			context.isHuman = isHuman;
-			context.isCrusher = isCrusher;
-			context.surfaces = locomotorSet.getValidSurfaces();
-			context.ignoreObstacleID = m_ignoreObstacleID;
-			context.logicalExtent = m_logicalExtent;
-			if (!context.sameAs(m_lineMemoContext)) {
-				m_lineMemoContext = context;
-				nextLineMemoGeneration();
-			}
+		if (attackDistance==NO_ATTACK && !context.isTunneling() && !locomotorSet.isDownhillOnly() && goalCell) {
+			PathfindContext::LineMemoContext what;
+			what.obj = obj;
+			what.objID = obj ? obj->getID() : INVALID_ID;
+			what.radius = radius;
+			what.centerInCell = centerInCell;
+			what.isHuman = isHuman;
+			what.isCrusher = isCrusher;
+			what.surfaces = locomotorSet.getValidSurfaces();
+			what.ignoreObstacleID = context.getIgnoreObstacleID();
+			what.logicalExtent = m_logicalExtent;
+			context.useLineMemoFor(what);
 			ExamineCellsStruct info;
 			info.thePathfinder = this;
+			info.context = &context;
 			info.theLoco = &locomotorSet;
 			info.centerInCell = centerInCell;
 			info.radius = radius;
@@ -728,11 +690,11 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 			info.isHuman = isHuman;
 			info.goalCell = goalCell;
 			ICoord2D start, end;
-			start.x = parentCell->getXIndex();
-			start.y = parentCell->getYIndex();
-			end.x = goalCell->getXIndex();
-			end.y = goalCell->getYIndex();
-			++m_statLineCalls;
+			start.x = context.getX(parentCell);
+			start.y = context.getY(parentCell);
+			end.x = context.getX(goalCell);
+			end.y = context.getY(goalCell);
+			++context.counters().lineCalls;
 			walkCellsAlongLine(*this, start, end, parentCell->getLayer(),
 				[&info](PathfindCell* from, PathfindCell* to, Int x, Int y) { return examineCellsCallback(nullptr, from, to, x, y, &info); });
 		}
@@ -755,12 +717,19 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 
 
 
+		const Int parentX = context.getX(parentCell);
+		const Int parentY = context.getY(parentCell);
+		// Read at the first neighbor that gets a cost: often all of them are listed already.
+		PathfindContext::StepOrigin origin;
+		Bool haveOrigin = false;
+		const Int goalX = goalCell ? context.getX(goalCell) : 0;
+		const Int goalY = goalCell ? context.getY(goalCell) : 0;
 		for( int i=0; i<numNeighbors; i++ )
 		{
 			neighborFlags[i] = false;
 			// determine neighbor cell to try
-			newCellCoord.x = parentCell->getXIndex() + delta[i].x;
-			newCellCoord.y = parentCell->getYIndex() + delta[i].y;
+			newCellCoord.x = parentX + delta[i].x;
+			newCellCoord.y = parentY + delta[i].y;
 
 			// get the neighboring cell
 			newCell = getCell(parentCell->getLayer(), newCellCoord.x, newCellCoord.y );
@@ -769,8 +738,12 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 			if (newCell == nullptr)
 				continue;
 
+			// Most neighbors are on the open (waiting to be tried) or closed (already tried) list already.
+			if (context.isListed(newCell))
+				continue;
+
 			Bool notZonePassable = false;
-			if ((newCell->getLayer()==LAYER_GROUND) && !m_zoneManager.isPassable(newCellCoord.x, newCellCoord.y)) {
+			if ((newCell->getLayer()==LAYER_GROUND) && !context.isPassable(newCellCoord.x, newCellCoord.y)) {
 				notZonePassable = true;
 			}
 			if (isHuman) {
@@ -781,20 +754,6 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 				if (newCellCoord.y > m_logicalExtent.hi.y) continue; 
 			}
 
-			// check if this neighbor cell is already on the open (waiting to be tried) 
-			// or closed (already tried) lists
-			Bool onList = false;
-			if (newCell->hasInfo()) {
-				if (newCell->getOpen() || newCell->getClosed())
-				{
-					// already on one of the lists 
-					onList = true;
-				}
-			}
-			if (onList) {
-				// we have already examined this one, so continue.
-				continue;
-			}
 			if (i>=firstDiagonal) {
 				// make sure one of the adjacent sides is open.
 				if (!neighborFlags[adjacent[i-4]] && !neighborFlags[adjacent[i-3]]) {
@@ -806,8 +765,8 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 			if ( locomotorSet.isDownhillOnly() )
 			{
 				Coord3D fromPos;
-				fromPos.x = parentCell->getXIndex() * PATHFIND_CELL_SIZE_F ;
-				fromPos.y = parentCell->getYIndex() * PATHFIND_CELL_SIZE_F ;
+				fromPos.x = parentX * PATHFIND_CELL_SIZE_F ;
+				fromPos.y = parentY * PATHFIND_CELL_SIZE_F ;
 				fromPos.z = TheTerrainLogic->getGroundHeight(fromPos.x , fromPos.y);
 
 				Coord3D toPos;
@@ -835,7 +794,7 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 						}
 					}
 				}
-				if (!movementValid && !m_isTunneling) {
+				if (!movementValid && !context.isTunneling()) {
 					continue;
 				}
 			}	
@@ -856,31 +815,37 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 			if (dx>1+radius) info.considerTransient = false;
 			if (dy>1+radius) info.considerTransient = false;
 			if (!checkForMovement(obj, info) || info.enemyFixed) {
-				if (!m_isTunneling) {
+				if (!context.isTunneling()) {
 					continue;
 				}
 				movementValid = false;
 			}	
 			if (movementValid && !newCell->getPinched()) {
 				//Note to self - only turn off tunneling after check for movement.jba. 
-				m_isTunneling = false;
+				context.setTunneling(false);
 			}
-			if (!newCell->hasInfo()) {
-				if (!newCell->allocateInfo(newCellCoord)) {
+			if (!context.hasInfo(newCell)) {
+				if (!context.allocateInfo(newCell, newCellCoord)) {
 					// Out of cells for pathing...
  					return cellCount;
 				}								
-				cellCount++;
+				if (!newCell->isClaimed())
+					cellCount++;
 			}
+			PathfindContext::Node *newNode = &context.node(newCell);
 
-			newCostSoFar = newCell->costSoFar( parentCell );
+			if (!haveOrigin) {
+				origin = context.getStepOrigin(parentCell);
+				haveOrigin = true;
+			}
+			newCostSoFar = PathfindContext::stepCost(newCell, *newNode, origin);
 			if (info.allyMoving && dx<10 && dy<10) {
 				newCostSoFar += 3*COST_DIAGONAL;
 			}
 			if (newCell->getType() == PathfindCell::CELL_CLIFF && !newCell->getPinched() ) {
 				Coord3D fromPos;
-				fromPos.x = parentCell->getXIndex() * PATHFIND_CELL_SIZE_F ;
-				fromPos.y = parentCell->getYIndex() * PATHFIND_CELL_SIZE_F ;
+				fromPos.x = parentX * PATHFIND_CELL_SIZE_F ;
+				fromPos.y = parentY * PATHFIND_CELL_SIZE_F ;
 				fromPos.z = TheTerrainLogic->getGroundHeight(fromPos.x , fromPos.y);
 
 				Coord3D toPos;
@@ -894,7 +859,7 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 			} else if (newCell->getPinched()) {
 				newCostSoFar += COST_ORTHOGONAL;
 			}
-			newCell->setBlockedByAlly(false);
+			newNode->blockedByAlly = 0;
 			if (info.allyFixedCount>0) {
 				Int costFactor = 3*COST_DIAGONAL;
 				if (attackDistance != NO_ATTACK) {
@@ -903,17 +868,17 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 				if (canPathThroughUnits) {
 					newCostSoFar += costFactor;
 				}	else {
-					newCell->setBlockedByAlly(true);
+					newNode->blockedByAlly = 1;
 					newCostSoFar += costFactor;
 				}
 			} 
 			Int costRemaining = 0;
 			if (goalCell) {
 				if (attackDistance == NO_ATTACK)  {
-					costRemaining = newCell->costToGoal( goalCell );
+					costRemaining = context.costToGoal(newCell, goalCell );
 				}	else {
-					dx = newCellCoord.x - goalCell->getXIndex();
-					dy = newCellCoord.y - goalCell->getYIndex();
+					dx = newCellCoord.x - goalX;
+					dy = newCellCoord.y - goalY;
 					costRemaining = static_cast<Int>(COST_ORTHOGONAL*sqrt(dx*dx + dy*dy));
 					costRemaining -= attackDistance/2;
 					if (costRemaining<0) costRemaining=0;
@@ -933,42 +898,25 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 			if (newCell->getType()==PathfindCell::CELL_OBSTACLE) {
 				newCostSoFar += 100*COST_ORTHOGONAL;
 			}
-			// check if this neighbor cell is already on the open (waiting to be tried) 
-			// or closed (already tried) lists
-			if (onList)
-			{
-				// already on one of the lists - if existing costSoFar is less, 
-				// the new cell is on a longer path, so skip it
-				if (newCell->getCostSoFar() <= newCostSoFar)
-					continue;
-			}
-			if (m_isTunneling) {
+			if (context.isTunneling()) {
 				if (!validMovementPosition( isCrusher, locomotorSet.getValidSurfaces(), newCell, parentCell )) {
 					newCostSoFar += 10*COST_ORTHOGONAL;
 				}
 			}
-			newCell->setCostSoFar(newCostSoFar);
+			newNode->costSoFar = PathfindContext::clampCost(newCostSoFar);
 			// keep track of path we're building - point back to cell we moved here from
-			newCell->setParentCell(parentCell) ;
-			if (m_isTunneling) {
+			context.setParent(*newNode, parentCell);
+			if (context.isTunneling()) {
 				costRemaining = 0; // find the closest valid cell.
 			}
-			newCell->setTotalCost(newCell->getCostSoFar() + costRemaining) ;
+			newNode->totalCost = PathfindContext::clampCost(newNode->costSoFar + costRemaining);
 
 			//DEBUG_LOG(("Cell (%d,%d), Parent cost %d, newCostSoFar %d, cost rem %d, tot %d\n", 
-			//	newCell->getXIndex(), newCell->getYIndex(), 
-			//	newCell->costSoFar(parentCell), newCostSoFar, costRemaining, newCell->getCostSoFar() + costRemaining));
-
-			// if newCell was on closed list, remove it from the list
-			if (newCell->getClosed())
-				m_closedList = newCell->removeFromClosedList( m_closedList );
-
-			// if the newCell was already on the open list, remove it so it can be re-inserted in order
-			if (newCell->getOpen())
-				m_openList.remove(newCell);
+			//	context.getX(newCell), context.getY(newCell), 
+			//	context.costFromParent(newCell, parentCell), newCostSoFar, costRemaining, context.getCostSoFar(newCell) + costRemaining));
 
 			// insert newCell in open list such that open list is sorted, smallest total path cost first
-			m_openList.insert(newCell);
+			context.insertOpen(newCell);
 		}
 	return cellCount;
 }
@@ -977,10 +925,12 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
  * Find a short, valid path between given locations.
  * Uses A* algorithm.
  */
-Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, 
+Path *Pathfinder::findPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, 
 													 const Coord3D *rawTo)
 {
-	const SearchStatScope statScope( *this, SEARCH_PATH );
+	PathfindContext &context = currentContext();
+	const SearchScope searchScope( *this, SEARCH_PATH );
+	context.setSearchedInVain(false);
 	if (!clientSafeQuickDoesPathExist(locomotorSet, from, rawTo)) {
 		return nullptr;
 	}
@@ -989,12 +939,12 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 		isHuman = false; // computer gets to cheat.
 	}
 
-	m_zoneManager.clearPassableFlags();
+	context.setAllPassable(false);
 	Path *hPat = findHierarchicalPath(isHuman, locomotorSet, from, rawTo, false);
 	if (hPat) {
 		deleteInstanceOf(hPat);
 	}	else {
-		m_zoneManager.setAllPassable();
+		context.setAllPassable(true);
 	}
 
 	Path *pat = internalFindPath(obj, locomotorSet, from, rawTo);
@@ -1053,15 +1003,11 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
  * Find a short, valid path between given locations.
  * Uses A* algorithm.
  */
-Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, 
+Path *Pathfinder::internalFindPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, 
 													 const Coord3D *rawTo)
 {
-	m_statExhaustedAtSearchStart = s_statInfoExhausted;
-	m_statFreeAtSearchStart = s_statInfoFree;
-	if (s_statInfoFree < m_statFreeMin)
-		m_statFreeMin = s_statInfoFree;
-	m_statFreeSum += s_statInfoFree;
-	++m_statFreeSamples;
+	PathfindContext &context = currentContext();
+	const UnsignedInt exhaustedBefore = context.counters().exhausted;
 	//CRCDEBUG_LOG(("Pathfinder::findPath()\n"));
 #ifdef INTENSE_DEBUG
 	DEBUG_LOG(("internal find path...\n"));
@@ -1085,7 +1031,7 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 		DEBUG_LOG(("Attempting pathfind to 0,0, generally a bug.\n"));
 		return nullptr;
 	}
-	DEBUG_ASSERTCRASH(m_openList.isEmpty() && m_closedList == nullptr, ("Dangling lists."));
+	DEBUG_ASSERTCRASH(context.listsAreEmpty(), ("Dangling lists."));
 	if (m_isMapReady == false) {
 		return nullptr;
 	}
@@ -1100,7 +1046,7 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 		adjustTo.y += PATHFIND_CELL_SIZE_F/2;
 	}
 
-	m_isTunneling = false;
+	context.setTunneling(false);
 
 	PathfindLayerEnum destinationLayer = TheTerrainLogic->getLayerForDestination(to);
 	// determine goal cell
@@ -1129,13 +1075,13 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 
 	ICoord2D pos2d;
 	worldToCell(to, &pos2d);
-	if (!goalCell->allocateInfo(pos2d)) {
+	if (!context.allocateInfo(goalCell, pos2d)) {
 		return nullptr;
 	}
 	if (parentCell!=goalCell) {
 		worldToCell(&clipFrom, &pos2d);
-		if (!parentCell->allocateInfo(pos2d)) {
-			goalCell->releaseInfo();
+		if (!context.allocateInfo(parentCell, pos2d)) {
+			context.releaseInfo(goalCell);
 			return nullptr;
 		}
 	}
@@ -1146,10 +1092,10 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 	// classified as an obstacle.  At that point, the pathfind behaves normally.
 	//
 	if (parentCell->getType() == PathfindCell::CELL_OBSTACLE)	{
-		m_isTunneling = true;
+		context.setTunneling(true);
 	}
 	else {
-		m_isTunneling = false;
+		context.setTunneling(false);
 	}
 
 	Int zone1, zone2;
@@ -1165,7 +1111,7 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 		return nullptr;
 	}
 
-	if (goalCell->isObstaclePresent(m_ignoreObstacleID) || m_isTunneling) {
+	if (goalCell->isObstaclePresent(context.getIgnoreObstacleID()) || context.isTunneling()) {
 		// Use terrain zones instead of building zones, since we are moving into or out of a building.
 		zone2 = m_zoneManager.getEffectiveTerrainZone(static_cast<zoneStorageType>(zone2));
 		zone2 =  m_zoneManager.getEffectiveZone(locomotorSet.getValidSurfaces(), isCrusher, static_cast<zoneStorageType>(zone2));
@@ -1177,32 +1123,32 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 
 	if ( zone1 != zone2) {
 		//DEBUG_LOG(("Intense Debug Info - Pathfind Zone screen failed-cannot reach desired location.\n"));
-		goalCell->releaseInfo();
-		parentCell->releaseInfo();
+		context.releaseInfo(goalCell);
+		context.releaseInfo(parentCell);
 		return nullptr;
 	}
 
 	// sanity check - if destination is invalid, can't path there
 	if (validMovementPosition( isCrusher, destinationLayer, locomotorSet, to ) == false)	{
-		m_isTunneling = false;
-		goalCell->releaseInfo();
-		parentCell->releaseInfo();
+		context.setTunneling(false);
+		context.releaseInfo(goalCell);
+		context.releaseInfo(parentCell);
 		return nullptr;
 	}
 
 	// sanity check - if source is invalid, we have to cheat
 	if (validMovementPosition( isCrusher, layer, locomotorSet, from ) == false)	{
 		// somehow we got to an impassable location.
-		m_isTunneling = true;
+		context.setTunneling(true);
 	}
 
-	parentCell->startPathfind(goalCell);
+	context.startWith(parentCell, goalCell);
 
 	// initialize "open" list to contain start cell
-	m_openList.initWithStartCell(parentCell);
+	context.initOpen(parentCell);
 
 	// "closed" list is initially empty
-	m_closedList = nullptr;
+	context.dropClosed();
 
 	Int cellCount = 0;
 
@@ -1210,11 +1156,11 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 	// Continue search until "open" list is empty, or
 	// until goal is found.
 	//
-	while( !m_openList.isEmpty() )
+	while( !context.openIsEmpty() )
 	{
 		// take head cell off of open list - it has lowest estimated total path cost
-		parentCell = m_openList.getHead();
-		m_openList.remove(parentCell);
+		parentCell = context.getOpenHead();
+		context.removeOpen(parentCell);
 
 		if (parentCell == goalCell)
 		{
@@ -1238,16 +1184,16 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 			if (show)
 				debugShowSearch(true);
 
-			m_isTunneling = false;
+			context.setTunneling(false);
 			// construct and return path
 			Path *path =  buildActualPath( obj, locomotorSet.getValidSurfaces(), from, goalCell, centerInCell, false );
-			parentCell->releaseInfo();
+			context.releaseInfo(parentCell);
 			cleanOpenAndClosedLists();
 			return path;
 		}	
 
 		// put parent cell onto closed list - its evaluation is finished
-		m_closedList = parentCell->putOnClosedList( m_closedList );
+		context.insertClosed(parentCell);
 
 		// Check to see if we can change layers in this cell.
 		checkChangeLayers(parentCell);
@@ -1311,9 +1257,10 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 #endif
 	}
 #endif
-	m_isTunneling = false;
-	noteFailedPath(obj, goalCell);
-	goalCell->releaseInfo();
+	context.setTunneling(false);
+	noteFailedPath(context.counters().exhausted != exhaustedBefore);
+	context.setSearchedInVain(true);
+	context.releaseInfo(goalCell);
 	cleanOpenAndClosedLists();
 	return nullptr;
 }
@@ -1446,20 +1393,17 @@ Path *Pathfinder::buildHierachicalPath( const Coord3D *fromPos, PathfindCell *go
 
 	// Expand the hierarchical path around the starting point. jba [8/24/2003]
 	// This allows the unit to get around friendly units that may be near it.
-	Coord3D pos = *path->getFirstNode()->getPosition();
-	Coord3D minPos = pos;
-	minPos.x -= static_cast<Real>(PathfindZoneManager::ZONE_BLOCK_SIZE)*PATHFIND_CELL_SIZE_F;
-	minPos.y -= static_cast<Real>(PathfindZoneManager::ZONE_BLOCK_SIZE)*PATHFIND_CELL_SIZE_F;
-	Coord3D maxPos = pos;
-	maxPos.x += static_cast<Real>(PathfindZoneManager::ZONE_BLOCK_SIZE)*PATHFIND_CELL_SIZE_F;
-	maxPos.y += static_cast<Real>(PathfindZoneManager::ZONE_BLOCK_SIZE)*PATHFIND_CELL_SIZE_F;
-	ICoord2D cellNdxMin, cellNdxMax;
-	worldToCell(&minPos, &cellNdxMin);
-	worldToCell(&maxPos, &cellNdxMax);
-	Int i, j;
-	for (i=cellNdxMin.x; i<=cellNdxMax.x; i++) {
-		for (j=cellNdxMin.y; j<=cellNdxMax.y; j++) {
-			m_zoneManager.setPassable(i, j, true);
+	// The same goes for the end, where units with a common destination spread out.
+	const Int margin = PathfindZoneManager::ZONE_BLOCK_SIZE;
+	for (const PathNode *endNode : { path->getFirstNode(), path->getLastNode() }) {
+		ICoord2D center;
+		worldToCell(endNode->getPosition(), &center);
+		for (Int i=center.x-margin; i<=center.x+margin; i++) {
+			for (Int j=center.y-margin; j<=center.y+margin; j++) {
+				if (i>=m_extent.lo.x && i<=m_extent.hi.x && j>=m_extent.lo.y && j<=m_extent.hi.y) {
+					currentContext().setPassable(i, j, true);
+				}
+			}
 		}
 	}
 
@@ -1550,6 +1494,7 @@ void Pathfinder::moveAlliesAwayFromDestination(Object *obj,const Coord3D& destin
 struct GroundCellsStruct
 {
 	Pathfinder					*thePathfinder;
+	PathfindContext			*context;
 	Bool								centerInCell;
 	Int									pathDiameter;
 	PathfindCell				*goalCell;
@@ -1559,9 +1504,10 @@ struct GroundCellsStruct
 /*static*/ Int Pathfinder::groundCellsCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData)
 {
 	GroundCellsStruct* d = static_cast<GroundCellsStruct*>(userData);
+	PathfindContext &context = *d->context;
 	if (from && to) {
-			if (to->hasInfo()) {
-				if (to->getOpen() || to->getClosed())
+			if (context.hasInfo(to)) {
+				if (context.isOpen(to) || context.isClosed(to))
 				{
 					// already on one of the lists 
 					return 1; // abort.
@@ -1575,23 +1521,23 @@ struct GroundCellsStruct
 			ICoord2D newCellCoord;
 			newCellCoord.x = to_x;
 			newCellCoord.y = to_y;
-			if (!to->allocateInfo(newCellCoord)) {
+			if (!context.allocateInfo(to, newCellCoord)) {
 				// Out of cells for pathing...
  				return 1;
 			}								
 
-			UnsignedInt newCostSoFar = static_cast<UnsignedInt>(from->getCostSoFar( ) + 0.5f*COST_ORTHOGONAL);
-			to->setBlockedByAlly(false);
+			UnsignedInt newCostSoFar = static_cast<UnsignedInt>(context.getCostSoFar(from) + 0.5f*COST_ORTHOGONAL);
+			context.setBlockedByAlly(to, false);
 
 			Int costRemaining = 0;
-			costRemaining = to->costToGoal( d->goalCell );
-			to->setCostSoFar(newCostSoFar);
+			costRemaining = context.costToGoal(to, d->goalCell );
+			context.setCostSoFar(to, newCostSoFar);
 			// keep track of path we're building - point back to cell we moved here from
-			to->setParentCell(from) ;
-			to->setTotalCost(to->getCostSoFar() + costRemaining) ;
+			context.setParent(to, from) ;
+			context.setTotalCost(to, context.getCostSoFar(to) + costRemaining) ;
 
 			// insert to in open list such that open list is sorted, smallest total path cost first
-			d->thePathfinder->m_openList.insert(to);
+			context.insertOpen(to);
 	}
 
 	return 0;	// keep going
@@ -1604,7 +1550,28 @@ struct GroundCellsStruct
 Path *Pathfinder::findGroundPath( const Coord3D *from, 
 													 const Coord3D *rawTo, Int pathDiameter, Bool crusher)
 {
-	const SearchStatScope statScope( *this, SEARCH_GROUND );
+	PathfindContext &context = currentContext();
+	const SearchScope searchScope( *this, SEARCH_GROUND );
+	context.setAllPassable(false);
+	Bool isHuman = true;
+
+	Path *hPat = internal_findHierarchicalPath(isHuman, LOCOMOTORSURFACE_GROUND, from, rawTo, false, false);
+	if (hPat) {
+		deleteInstanceOf(hPat);
+		Path *path = internalFindGroundPath(from, rawTo, pathDiameter, crusher);
+		if (path) {
+			return path;
+		}
+		// The coarse path ignores the width, so it may lead through a gap that is too narrow for the group.
+	}
+	context.setAllPassable(true);
+	return internalFindGroundPath(from, rawTo, pathDiameter, crusher);
+}
+
+Path *Pathfinder::internalFindGroundPath( const Coord3D *from, 
+													 const Coord3D *rawTo, Int pathDiameter, Bool crusher)
+{
+	PathfindContext &context = currentContext();
 	//CRCDEBUG_LOG(("Pathfinder::findGroundPath()\n"));
 #if defined _DEBUG
 	Int startTimeMS = Engine::Clock::milliseconds();
@@ -1613,22 +1580,12 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 	DEBUG_LOG(("Find ground path..."));
 #endif	
 	Bool centerInCell = false;
-	
-	m_zoneManager.clearPassableFlags();
-	Bool isHuman = true;
-
-	Path *hPat = internal_findHierarchicalPath(isHuman, LOCOMOTORSURFACE_GROUND, from, rawTo, false, false);
-	if (hPat) {
-		deleteInstanceOf(hPat);
-	}	else {
-		m_zoneManager.setAllPassable();
-	}
 
 	if (rawTo->x == 0.0f && rawTo->y == 0.0f) {
 		DEBUG_LOG(("Attempting pathfind to 0,0, generally a bug.\n"));
 		return nullptr;
 	}
-	DEBUG_ASSERTCRASH(m_openList.isEmpty() && m_closedList == nullptr, ("Dangling lists."));
+	DEBUG_ASSERTCRASH(context.listsAreEmpty(), ("Dangling lists."));
 	if (m_isMapReady == false) {
 		return nullptr;
 	}
@@ -1638,7 +1595,7 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 	Coord3D clipFrom = *from;
 	clip(&clipFrom, &adjustTo);
 
-	m_isTunneling = false;
+	context.setTunneling(false);
 
 	PathfindLayerEnum destinationLayer = TheTerrainLogic->getLayerForDestination(to);
 	
@@ -1680,7 +1637,7 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 	if (goalCell == nullptr) {
 		return nullptr;
 	}
-	if (!goalCell->allocateInfo(cell)) {
+	if (!context.allocateInfo(goalCell, cell)) {
 		return nullptr;
 	}
 
@@ -1693,8 +1650,8 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 	}
 	if (parentCell!=goalCell) {
 		worldToCell(&clipFrom, &startCellNdx);
-		if (!parentCell->allocateInfo(startCellNdx)) {
-			goalCell->releaseInfo();
+		if (!context.allocateInfo(parentCell, startCellNdx)) {
+			context.releaseInfo(goalCell);
 			return nullptr;
 		}
 	}
@@ -1708,28 +1665,28 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 	//DEBUG_LOG(("Zones %d to %d\n", zone1, zone2));
 
 	if ( zone1 != zone2) {
-		goalCell->releaseInfo();
-		parentCell->releaseInfo();
+		context.releaseInfo(goalCell);
+		context.releaseInfo(parentCell);
 		return nullptr;
 	}
-	parentCell->startPathfind(goalCell);
+	context.startWith(parentCell, goalCell);
 
 	// initialize "open" list to contain start cell
-	m_openList.initWithStartCell(parentCell);
+	context.initOpen(parentCell);
 
 	// "closed" list is initially empty
-	m_closedList = nullptr;
+	context.dropClosed();
 
 	//
 	// Continue search until "open" list is empty, or
 	// until goal is found.
 	//
 	Int cellCount = 0;
-	while( !m_openList.isEmpty() )
+	while( !context.openIsEmpty() )
 	{
 		// take head cell off of open list - it has lowest estimated total path cost
-		parentCell = m_openList.getHead();
-		m_openList.remove(parentCell);
+		parentCell = context.getOpenHead();
+		context.removeOpen(parentCell);
 
 		if (parentCell == goalCell)
 		{
@@ -1743,31 +1700,32 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 			if (show)
 				debugShowSearch(true);
 #endif
-			m_isTunneling = false;
+			context.setTunneling(false);
 			// construct and return path
 			Path *path =  buildGroundPath(crusher, from, goalCell, centerInCell, pathDiameter );
-			parentCell->releaseInfo();
+			context.releaseInfo(parentCell);
 			cleanOpenAndClosedLists();
 			return path;
 		}	
 
 		// put parent cell onto closed list - its evaluation is finished
-		m_closedList = parentCell->putOnClosedList( m_closedList );
+		context.insertClosed(parentCell);
 
 		// Check to see if we can change layers in this cell.
 		checkChangeLayers(parentCell);
 
 		GroundCellsStruct info;
 		info.thePathfinder = this;
+		info.context = &context;
 		info.centerInCell = centerInCell;
 		info.pathDiameter = pathDiameter;
 		info.goalCell = goalCell;
 		info.crusher = crusher;
 		ICoord2D start, end;
-		start.x = parentCell->getXIndex();
-		start.y = parentCell->getYIndex();
-		end.x = goalCell->getXIndex();
-		end.y = goalCell->getYIndex();
+		start.x = context.getX(parentCell);
+		start.y = context.getY(parentCell);
+		end.x = context.getX(goalCell);
+		end.y = context.getY(goalCell);
 		iterateCellsAlongLine(start, end, parentCell->getLayer(), groundCellsCallback, &info);
 
 		// expand search to neighboring orthogonal cells
@@ -1789,8 +1747,8 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 		{
 			neighborFlags[i] = false;
 			// determine neighbor cell to try
-			newCellCoord.x = parentCell->getXIndex() + delta[i].x;
-			newCellCoord.y = parentCell->getYIndex() + delta[i].y;
+			newCellCoord.x = context.getX(parentCell) + delta[i].x;
+			newCellCoord.y = context.getY(parentCell) + delta[i].y;
 
 			// get the neighboring cell
 			newCell = getCell(parentCell->getLayer(), newCellCoord.x, newCellCoord.y );
@@ -1799,21 +1757,21 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 			if (newCell == nullptr)
 				continue;
 
-			if ((newCell->getLayer()==LAYER_GROUND) && !m_zoneManager.isPassable(newCellCoord.x, newCellCoord.y)) {
+			if ((newCell->getLayer()==LAYER_GROUND) && !context.isPassable(newCellCoord.x, newCellCoord.y)) {
 				// check if we are within 3.
 				Bool passable = false;
-				if (m_zoneManager.clipIsPassable(newCellCoord.x+3, newCellCoord.y+3)) passable = true;
-				if (m_zoneManager.clipIsPassable(newCellCoord.x-3, newCellCoord.y+3)) passable = true;
-				if (m_zoneManager.clipIsPassable(newCellCoord.x+3, newCellCoord.y-3)) passable = true;
-				if (m_zoneManager.clipIsPassable(newCellCoord.x-3, newCellCoord.y-3)) passable = true;
+				if (context.clipIsPassable(newCellCoord.x+3, newCellCoord.y+3)) passable = true;
+				if (context.clipIsPassable(newCellCoord.x-3, newCellCoord.y+3)) passable = true;
+				if (context.clipIsPassable(newCellCoord.x+3, newCellCoord.y-3)) passable = true;
+				if (context.clipIsPassable(newCellCoord.x-3, newCellCoord.y-3)) passable = true;
 				if (!passable) continue;
 			}
 
 			// check if this neighbor cell is already on the open (waiting to be tried) 
 			// or closed (already tried) lists
 			Bool onList = false;
-			if (newCell->hasInfo()) {
-				if (newCell->getOpen() || newCell->getClosed())
+			if (context.hasInfo(newCell)) {
+				if (context.isOpen(newCell) || context.isClosed(newCell))
 				{
 					// already on one of the lists 
 					onList = true;
@@ -1839,26 +1797,26 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 				}
 				neighborFlags[i] = true;
 
-				if (!newCell->allocateInfo(newCellCoord)) {
+				if (!context.allocateInfo(newCell, newCellCoord)) {
 					// Out of cells for pathing...
  					continue;
 				}								
 				cellCount++;
 
-				newCostSoFar = newCell->costSoFar( parentCell );
+				newCostSoFar = context.costFromParent(newCell, parentCell );
 				if (clearDiameter<pathDiameter) {
 					int delta2 = pathDiameter-clearDiameter;
 					newCostSoFar = static_cast<UnsignedInt>(newCostSoFar + (0.6f*(delta2*COST_ORTHOGONAL)));
 				}
-				newCell->setBlockedByAlly(false);
+				context.setBlockedByAlly(newCell, false);
 			}
 			else
 			{
 				// newCostSoFar is not set for the goal cell, but it is read right below
-				newCostSoFar = newCell->costSoFar( parentCell );
+				newCostSoFar = context.costFromParent(newCell, parentCell );
 			}
 			Int costRemaining = 0;
-			costRemaining = newCell->costToGoal( goalCell );
+			costRemaining = context.costToGoal(newCell, goalCell );
 
 			// check if this neighbor cell is already on the open (waiting to be tried) 
 			// or closed (already tried) lists
@@ -1866,31 +1824,31 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 			{
 				// already on one of the lists - if existing costSoFar is less, 
 				// the new cell is on a longer path, so skip it
-				if (newCell->getCostSoFar() <= newCostSoFar)
+				if (context.getCostSoFar(newCell) <= newCostSoFar)
 					continue;
 			}
-			//DEBUG_LOG(("CELL(%d,%d)L%d CD%d CSF %d, CR%d // ",newCell->getXIndex(), newCell->getYIndex(), 
+			//DEBUG_LOG(("CELL(%d,%d)L%d CD%d CSF %d, CR%d // ",context.getX(newCell), context.getY(newCell), 
 			//	newCell->getLayer(), clearDiameter, newCostSoFar, costRemaining));
 			//if ((cellCount&7)==0) DEBUG_LOG(("\n"));
-			newCell->setCostSoFar(newCostSoFar);
+			context.setCostSoFar(newCell, newCostSoFar);
 			// keep track of path we're building - point back to cell we moved here from
-			newCell->setParentCell(parentCell) ;
-			newCell->setTotalCost(newCell->getCostSoFar() + costRemaining) ;
+			context.setParent(newCell, parentCell) ;
+			context.setTotalCost(newCell, context.getCostSoFar(newCell) + costRemaining) ;
 
 			//DEBUG_LOG(("Cell (%d,%d), Parent cost %d, newCostSoFar %d, cost rem %d, tot %d\n", 
-			//	newCell->getXIndex(), newCell->getYIndex(), 
-			//	newCell->costSoFar(parentCell), newCostSoFar, costRemaining, newCell->getCostSoFar() + costRemaining));
+			//	context.getX(newCell), context.getY(newCell), 
+			//	context.costFromParent(newCell, parentCell), newCostSoFar, costRemaining, context.getCostSoFar(newCell) + costRemaining));
 
 			// if newCell was on closed list, remove it from the list
-			if (newCell->getClosed())
-				m_closedList = newCell->removeFromClosedList( m_closedList );
+			if (context.isClosed(newCell))
+				context.removeClosed(newCell);
 
 			// if the newCell was already on the open list, remove it so it can be re-inserted in order
-			if (newCell->getOpen())
-				m_openList.remove(newCell);
+			if (context.isOpen(newCell))
+				context.removeOpen(newCell);
 
 			// insert newCell in open list such that open list is sorted, smallest total path cost first
-			m_openList.insert(newCell);
+			context.insertOpen(newCell);
 		}
 
 
@@ -1939,98 +1897,81 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 #ifdef DUMP_PERF_STATS
 	TheGameLogic->incrementOverallFailedPathfinds();
 #endif
-	m_isTunneling = false;
-	goalCell->releaseInfo();
+	context.setTunneling(false);
+	context.releaseInfo(goalCell);
 	cleanOpenAndClosedLists();
 	return nullptr;
 }
 
 /**
- * Find a short, valid path between given locations.
- * Uses A* algorithm.
+ * Puts the cell through which the coarse search enters a zone of a block on the open list, or gives it the cheaper
+ * way if it is there already.
  */
-void Pathfinder::processHierarchicalCell( const ICoord2D &scanCell, const ICoord2D &delta, PathfindCell *parentCell, 
+void Pathfinder::openHierarchicalCell( PathfindCell *cell, const ICoord2D &pos, PathfindCell *parentCell,
+																			 PathfindCell *goalCell, UnsignedInt extraCost )
+{
+	PathfindContext &context = currentContext();
+	if (!context.allocateInfo(cell, pos)) {
+		return; // Out of nodes for pathing...
+	}
+	if (context.isClosed(cell)) {
+		return;
+	}
+	const UnsignedInt cost = context.getCostSoFar(parentCell) + context.costToHierGoal(cell, parentCell) + extraCost;
+	if (context.isOpen(cell)) {
+		if (context.getCostSoFar(cell) <= cost) {
+			return;
+		}
+		context.removeOpen(cell);
+	}
+	context.setCostSoFar(cell, cost);
+	context.setTotalCost(cell, cost + context.costToHierGoal(cell, goalCell));
+	context.setParentHierarchical(cell, parentCell);
+	context.insertOpen(cell);
+}
+
+/**
+ * Coarse search: steps from scanCell, a border cell of the block of parentCell, into the neighboring block.
+ * examinedZones are the zones of the neighbor already reached over this border.
+ */
+void Pathfinder::processHierarchicalCell( LocomotorSurfaceTypeMask locomotorSurface,
+																				 const ICoord2D &scanCell, const ICoord2D &delta, PathfindCell *parentCell, 
 																				 PathfindCell *goalCell, zoneStorageType parentZone, 
 																				 zoneStorageType *examinedZones, Int &numExZones,
-																				 Bool crusher, Int &cellCount)
+																				 Bool crusher)
 {
-	if (scanCell.x<m_extent.lo.x || scanCell.x>m_extent.hi.x ||
-		scanCell.y<m_extent.lo.y || scanCell.y>m_extent.hi.y) {
-		return;
-	}
-	if (parentZone == PathfindZoneManager::UNINITIALIZED_ZONE) {
-		return;
-	}
-	if (parentZone == m_zoneManager.getBlockZone(LOCOMOTORSURFACE_GROUND,
-		crusher, scanCell.x, scanCell.y, m_map)) { 
-		PathfindCell *newCell = getCell(LAYER_GROUND, scanCell.x, scanCell.y);
-		if( !newCell->hasInfo() )
-		{
- 			return;
-		}
-
-		if( newCell->getOpen() || newCell->getClosed() ) 
-			return; // already looked at this one.
-
-		ICoord2D adjacentCell = scanCell;
-		//DEBUG_ASSERTCRASH(parentZone==newCell->getZone(), ("Different zones?"));
-		if (parentZone!=newCell->getZone()) return;
-		adjacentCell.x += delta.x;
-		adjacentCell.y += delta.y;
-		if (adjacentCell.x<m_extent.lo.x || adjacentCell.x>m_extent.hi.x ||
-			adjacentCell.y<m_extent.lo.y || adjacentCell.y>m_extent.hi.y) {
+	const ICoord2D adjacentCell = { scanCell.x + delta.x, scanCell.y + delta.y };
+	for (const ICoord2D &pos : { scanCell, adjacentCell }) {
+		if (pos.x<m_extent.lo.x || pos.x>m_extent.hi.x || pos.y<m_extent.lo.y || pos.y>m_extent.hi.y) {
 			return;
 		}
-		PathfindCell *adjNewCell = getCell(LAYER_GROUND, adjacentCell.x, adjacentCell.y); 
-		if (adjNewCell->hasInfo() && (adjNewCell->getOpen() || adjNewCell->getClosed())) return; // already looked at this one.
-		zoneStorageType parentGlobalZone = m_zoneManager.getEffectiveZone(LOCOMOTORSURFACE_GROUND, crusher, parentZone);
-
-		/// @todo - somehow out of bounds or bogus newZone.
-		zoneStorageType newZone = m_zoneManager.getBlockZone(LOCOMOTORSURFACE_GROUND,
-							crusher, adjacentCell.x, adjacentCell.y, m_map);
-		zoneStorageType newGlobalZone = m_zoneManager.getEffectiveZone(LOCOMOTORSURFACE_GROUND, crusher, newZone);
-		if (newGlobalZone != parentGlobalZone) {
-			return; // can't step over. jba.
-		}
-		Int j;
-		Bool found=false;
-		for (j=0; j<numExZones; j++) {
-			if (examinedZones[j] == newZone) {
-				found = true;
-				break;
-			}
-		}
-		if (found) {
+	}
+	if (parentZone == PathfindZoneManager::UNINITIALIZED_ZONE ||
+			parentZone != m_zoneManager.getBlockZone(locomotorSurface, crusher, scanCell.x, scanCell.y, m_map)) {
+		return;
+	}
+	const zoneStorageType newZone = m_zoneManager.getBlockZone(locomotorSurface,
+		crusher, adjacentCell.x, adjacentCell.y, m_map);
+	if (m_zoneManager.getEffectiveZone(locomotorSurface, crusher, newZone) !=
+			m_zoneManager.getEffectiveZone(locomotorSurface, crusher, parentZone)) {
+		return; // can't step over. jba.
+	}
+	for (Int i=0; i<numExZones; i++) {
+		if (examinedZones[i] == newZone) {
 			return;
 		}
-		
-		newCell->allocateInfo(scanCell);
-		if (!newCell->getClosed() && !newCell->getOpen()) {
-			m_closedList = newCell->putOnClosedList(m_closedList);
-		}
-
-		adjNewCell->allocateInfo(adjacentCell);
-		if( adjNewCell->hasInfo() )
-		{
-
-			cellCount++;
-			Int curCost = adjNewCell->costToHierGoal(parentCell);
-			Int remCost = adjNewCell->costToHierGoal(goalCell);
-			if (adjNewCell->getPinched() || newCell->getPinched()) {
-				curCost += 2*COST_ORTHOGONAL;
-			}	else {
-				examinedZones[numExZones] = newZone;
-				numExZones++;
-			}
-
-			adjNewCell->setCostSoFar(parentCell->getCostSoFar() + curCost);
-			adjNewCell->setTotalCost(adjNewCell->getCostSoFar()+remCost);
-			adjNewCell->setParentCellHierarchical(parentCell);
-			// insert newCell in open list such that open list is sorted, smallest total path cost first
-			m_openList.insert(adjNewCell);
-		}
-
 	}
+
+	// A pinched way costs more, and a better one into the same zone may follow.
+	UnsignedInt extraCost = 0;
+	PathfindCell *adjNewCell = getCell(LAYER_GROUND, adjacentCell.x, adjacentCell.y); 
+	if (adjNewCell->getPinched() || getCell(LAYER_GROUND, scanCell.x, scanCell.y)->getPinched()) {
+		extraCost = 2*COST_ORTHOGONAL;
+	}	else {
+		examinedZones[numExZones] = newZone;
+		numExZones++;
+	}
+	openHierarchicalCell(adjNewCell, adjacentCell, parentCell, goalCell, extraCost);
 }
 
 /**
@@ -2060,7 +2001,8 @@ Path *Pathfinder::findClosestHierarchicalPath( Bool isHuman, const LocomotorSet&
 Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSurfaceTypeMask locomotorSurface, const Coord3D *from, 
 													 const Coord3D *rawTo, Bool crusher, Bool closestOK)
 {
-	const SearchStatScope statScope( *this, SEARCH_HIERARCHICAL );
+	PathfindContext &context = currentContext();
+	const SearchScope searchScope( *this, SEARCH_HIERARCHICAL );
 	//CRCDEBUG_LOG(("Pathfinder::findGroundPath()\n"));
 #if defined _DEBUG
 	Int startTimeMS = Engine::Clock::milliseconds();
@@ -2070,7 +2012,7 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 		DEBUG_LOG(("Attempting pathfind to 0,0, generally a bug.\n"));
 		return nullptr;
 	}
-	DEBUG_ASSERTCRASH(m_openList.isEmpty() && m_closedList == nullptr, ("Dangling lists."));
+	DEBUG_ASSERTCRASH(context.listsAreEmpty(), ("Dangling lists."));
 	if (m_isMapReady == false) {
 		return nullptr;
 	}
@@ -2080,7 +2022,7 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 	Coord3D clipFrom = *from;
 	clip(&clipFrom, &adjustTo);
 
-	m_isTunneling = false;
+	context.setTunneling(false);
 
 	PathfindLayerEnum destinationLayer = TheTerrainLogic->getLayerForDestination(to);
 	
@@ -2092,7 +2034,7 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 	if (goalCell == nullptr) {
 		return nullptr;
 	}
-	if (!goalCell->allocateInfo(cell)) {
+	if (!context.allocateInfo(goalCell, cell)) {
 		return nullptr;
 	}
 
@@ -2105,8 +2047,8 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 	}
 	if (parentCell!=goalCell) {
 		worldToCell(&clipFrom, &startCellNdx);
-		if (!parentCell->allocateInfo(startCellNdx)) {
-			goalCell->releaseInfo();
+		if (!context.allocateInfo(parentCell, startCellNdx)) {
+			context.releaseInfo(goalCell);
 			return nullptr;
 		}
 	}
@@ -2117,26 +2059,24 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 	zone2 =  m_zoneManager.getEffectiveZone(locomotorSurface, false, goalCell->getZone());
 
 	if ( zone1 != zone2) {
-		goalCell->releaseInfo();
-		parentCell->releaseInfo();
+		context.releaseInfo(goalCell);
+		context.releaseInfo(parentCell);
 		return nullptr;
 	}
 
-	parentCell->startPathfind(goalCell);
+	context.startWith(parentCell, goalCell);
 
 	// "closed" list is initially empty
-	m_closedList = nullptr;
-
-	Int cellCount = 0;
+	context.dropClosed();
 
 	zoneStorageType goalBlockZone;
 	ICoord2D goalBlockNdx;
 	if (goalCell->getLayer()==LAYER_GROUND) {
 		goalBlockZone = m_zoneManager.getBlockZone(locomotorSurface,
-			crusher, goalCell->getXIndex(), goalCell->getYIndex(), m_map);
+			crusher, context.getX(goalCell), context.getY(goalCell), m_map);
 		
-		goalBlockNdx.x = goalCell->getXIndex()/PathfindZoneManager::ZONE_BLOCK_SIZE;
-		goalBlockNdx.y = goalCell->getYIndex()/PathfindZoneManager::ZONE_BLOCK_SIZE;
+		goalBlockNdx.x = context.getX(goalCell)/PathfindZoneManager::ZONE_BLOCK_SIZE;
+		goalBlockNdx.y = context.getY(goalCell)/PathfindZoneManager::ZONE_BLOCK_SIZE;
 	}	else {
 		goalBlockZone = goalCell->getZone();
 		goalBlockNdx.x = -1;
@@ -2145,9 +2085,9 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 
 	if (parentCell->getLayer()==LAYER_GROUND) {
 		// initialize "open" list to contain start cell
-		m_openList.initWithStartCell(parentCell);
+		context.initOpen(parentCell);
 	}	else {
-		m_openList.initWithStartCell(parentCell);
+		context.initOpen(parentCell);
 		PathfindLayerEnum layer2 = parentCell->getLayer();
 		// We're starting on a bridge, so link to land at the bridge end points.
 		ICoord2D ndx;
@@ -2156,30 +2096,17 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 		m_layers[layer2].getEndCellIndex(&toNdx);
  		PathfindCell *cell7 = getCell(LAYER_GROUND, toNdx.x, toNdx.y);
 		PathfindCell *startCell = getCell(LAYER_GROUND, ndx.x, ndx.y);
-		if (cell7 && startCell) {
+		Bool gotNodes = cell7 && startCell && context.allocateInfo(startCell, ndx);
+		if (gotNodes && !context.allocateInfo(cell7, toNdx)) {
+			context.releaseInfo(startCell);
+			gotNodes = false;
+		}
+		if (gotNodes) {
 			// Close parent cell;
-			m_openList.remove(parentCell);
-			m_closedList = parentCell->putOnClosedList(m_closedList);
-			startCell->allocateInfo(ndx);
-			startCell->setParentCellHierarchical(parentCell);
-			cellCount++;
-			Int curCost = startCell->costToHierGoal(parentCell);
-			Int remCost = startCell->costToHierGoal(goalCell);
-			startCell->setCostSoFar(curCost);
-			startCell->setTotalCost(remCost);
-			startCell->setParentCellHierarchical(parentCell);
-			// insert newCell in open list such that open list is sorted, smallest total path cost first
-			m_openList.insert(startCell);
-
-			cellCount++;
-			cell7->allocateInfo(toNdx);
-			curCost = cell7->costToHierGoal(parentCell);
-			remCost = cell7->costToHierGoal(goalCell);
-			cell7->setCostSoFar(curCost);
-			cell7->setTotalCost(remCost);
-			cell7->setParentCellHierarchical(parentCell);
-			// insert newCell in open list such that open list is sorted, smallest total path cost first
-			m_openList.insert(cell7);
+			context.removeOpen(parentCell);
+			context.insertClosed(parentCell);
+			openHierarchicalCell(startCell, ndx, parentCell, goalCell, 0);
+			openHierarchicalCell(cell7, toNdx, parentCell, goalCell, 0);
 		}
 	}
 
@@ -2190,36 +2117,34 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 	// Continue search until "open" list is empty, or
 	// until goal is found.
 	//
-	while( !m_openList.isEmpty() )
+	while( !context.openIsEmpty() )
 	{
 		// take head cell off of open list - it has lowest estimated total path cost
-		parentCell = m_openList.getHead();
-		m_openList.remove(parentCell);
+		parentCell = context.getOpenHead();
+		context.removeOpen(parentCell);
 
 		zoneStorageType parentZone;
 		if (parentCell->getLayer()==LAYER_GROUND) {
 			parentZone = m_zoneManager.getBlockZone(locomotorSurface,
-				crusher, parentCell->getXIndex(), parentCell->getYIndex(), m_map);
+				crusher, context.getX(parentCell), context.getY(parentCell), m_map);
 		}	else {
 			parentZone = parentCell->getZone();
 		}
 
 		Bool reachedGoal = false;
 		
-		Int blockX = parentCell->getXIndex()/PathfindZoneManager::ZONE_BLOCK_SIZE;
-		Int blockY = parentCell->getYIndex()/PathfindZoneManager::ZONE_BLOCK_SIZE;
+		Int blockX = context.getX(parentCell)/PathfindZoneManager::ZONE_BLOCK_SIZE;
+		Int blockY = context.getY(parentCell)/PathfindZoneManager::ZONE_BLOCK_SIZE;
 		if (parentZone == goalBlockZone) {
 			if (goalBlockNdx.x == -1 || (blockX==goalBlockNdx.x && blockY == goalBlockNdx.y)) {
 				reachedGoal = true;
-			} else {
-				DEBUG_LOG(("Hmm, got match before correct cell."));
 			}
 		}
 
 		ICoord2D zoneBlockExtent;
 		m_zoneManager.getExtent(zoneBlockExtent);
 		
-		if (!reachedGoal && m_zoneManager.interactsWithBridge(parentCell->getXIndex(), parentCell->getYIndex())) {
+		if (!reachedGoal && m_zoneManager.interactsWithBridge(context.getX(parentCell), context.getY(parentCell))) {
 			Int i;
 			for (i=0; i<=LAYER_LAST; i++) {
 				if (m_layers[i].isUnused() || m_layers[i].isDestroyed()) {
@@ -2250,31 +2175,7 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 					}
  					PathfindCell *cell6 = getCell(LAYER_GROUND, toNdx.x, toNdx.y);
 					if (cell6==nullptr) continue;
-					if (cell6->hasInfo() && (cell6->getClosed() || cell6->getOpen())) {
-						continue;
-					}
-					PathfindCell *startCell = getCell(LAYER_GROUND, ndx.x, ndx.y); 
-					if (startCell==nullptr) continue;
-					if (startCell != parentCell) {
-						startCell->allocateInfo(ndx);
-						startCell->setParentCellHierarchical(parentCell);
-						if (!startCell->getClosed() && !startCell->getOpen()) {
-							m_closedList = startCell->putOnClosedList(m_closedList);
-						}
-					}
-					cell6->allocateInfo(toNdx);
-					cell6->setParentCellHierarchical(startCell);
-
-					cellCount++;
-					Int curCost = cell6->costToHierGoal(startCell);
-					Int remCost = cell6->costToHierGoal(goalCell);
-
-					cell6->setCostSoFar(startCell->getCostSoFar() + curCost);
-					cell6->setTotalCost(cell6->getCostSoFar()+remCost);
-					cell6->setParentCellHierarchical(startCell);
-					// insert newCell in open list such that open list is sorted, smallest total path cost first
-					m_openList.insert(cell6);
-
+					openHierarchicalCell(cell6, toNdx, parentCell, goalCell, 0);
 				}
 			}
 		}
@@ -2282,11 +2183,11 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 		if (reachedGoal)
 		{
 			if (parentCell != goalCell) {
-				goalCell->setParentCellHierarchical(parentCell);
+				context.setParentHierarchical(goalCell, parentCell);
 			}
 			// success - found a path to the goal	 
 
-			m_isTunneling = false;
+			context.setTunneling(false);
 			// construct and return path
 			Path *path =  buildHierachicalPath( from, goalCell );
 #if defined _DEBUG
@@ -2296,18 +2197,18 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 				debugShowSearch(true);
 			}
 #endif
-			if (goalCell->hasInfo() && !goalCell->getClosed() && !goalCell->getOpen()) {
-				goalCell->releaseInfo();
+			if (context.hasInfo(goalCell) && !context.isClosed(goalCell) && !context.isOpen(goalCell)) {
+				context.releaseInfo(goalCell);
 			}
-			parentCell->releaseInfo();
+			context.releaseInfo(parentCell);
 			cleanOpenAndClosedLists();
 			return path;
 		}	
 
 #if defined _DEBUG
 #endif
-		Real dx = static_cast<Real>(IABS(goalCell->getXIndex()-parentCell->getXIndex()));
-		Real dy = static_cast<Real>(IABS(goalCell->getYIndex()-parentCell->getYIndex()));
+		Real dx = static_cast<Real>(IABS(context.getX(goalCell)-context.getX(parentCell)));
+		Real dy = static_cast<Real>(IABS(context.getY(goalCell)-context.getY(parentCell)));
 		Real distSqr = dx*dx+dy*dy;
 		if (distSqr < closestDistSqr) {
 			closestCell = parentCell;
@@ -2315,64 +2216,27 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 		}
 
 		// put parent cell onto closed list - its evaluation is finished
-		m_closedList = parentCell->putOnClosedList( m_closedList );
+		context.insertClosed(parentCell);
 
-		Int i;
-		zoneStorageType examinedZones[PathfindZoneManager::ZONE_BLOCK_SIZE];
-		Int numExZones = 0;
-		// Left side.
-		if (blockX>0) {
-			for (i=1; i<=PathfindZoneManager::ZONE_BLOCK_SIZE; i++) {
-			ICoord2D scanCell;
-				scanCell.x = blockX*PathfindZoneManager::ZONE_BLOCK_SIZE;
-				scanCell.y = (blockY*PathfindZoneManager::ZONE_BLOCK_SIZE);
-				scanCell.y += PathfindZoneManager::ZONE_BLOCK_SIZE/2;
-				Int offset = i>>1;
-				if (i&1) offset = -offset;
-				scanCell.y += offset;	
-				ICoord2D delta;
-				delta.x = -1; // left side moves -1.
-				delta.y = 0;
-				PathfindCell *cell5 = getCell(LAYER_GROUND, scanCell.x, scanCell.y);
-				if (cell5==nullptr) continue;
-				if (cell5->hasInfo() && (cell5->getClosed() || cell5->getOpen())) {
-					if (parentZone == m_zoneManager.getBlockZone(locomotorSurface,
-						crusher, scanCell.x, scanCell.y, m_map)) { 
-						break;
-					}
-				}
-				if (isHuman) {
-					if (scanCell.x < m_logicalExtent.lo.x || scanCell.x > m_logicalExtent.hi.x ||
-							scanCell.y < m_logicalExtent.lo.y || scanCell.y > m_logicalExtent.hi.y) {
-						continue;
-					}
-				}
-				processHierarchicalCell(scanCell, delta, parentCell, 
-					goalCell, parentZone, examinedZones, numExZones, crusher, cellCount);
+		// Step over the borders of the block: left, right, top, bottom.
+		const ICoord2D borders[] = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } };
+		for (const ICoord2D &delta : borders) {
+			if (blockX+delta.x<0 || blockX+delta.x>=zoneBlockExtent.x ||
+					blockY+delta.y<0 || blockY+delta.y>=zoneBlockExtent.y) {
+				continue;
 			}
-		}
-		// Right side.
-		if (blockX<zoneBlockExtent.x-1) {
-			numExZones = 0;
-			for (i=1; i<=PathfindZoneManager::ZONE_BLOCK_SIZE; i++) {
-			ICoord2D scanCell;
-				scanCell.x = blockX*PathfindZoneManager::ZONE_BLOCK_SIZE;
-				scanCell.x += PathfindZoneManager::ZONE_BLOCK_SIZE-1;
-				scanCell.y = (blockY*PathfindZoneManager::ZONE_BLOCK_SIZE);
-				scanCell.y += PathfindZoneManager::ZONE_BLOCK_SIZE/2;
-				Int offset = i>>1;
-				if (i&1) offset = -offset;
-				scanCell.y += offset;	
-				ICoord2D delta;
-				delta.x = 1; // right side moves +1.
-				delta.y = 0;
-				PathfindCell *cell4 = getCell(LAYER_GROUND, scanCell.x, scanCell.y);
-				if (cell4==nullptr) continue;
-				if (cell4->hasInfo() && (cell4->getClosed() || cell4->getOpen())) {
-					if (parentZone == m_zoneManager.getBlockZone(locomotorSurface,
-						crusher, scanCell.x, scanCell.y, m_map)) { 
-						break;
-					}
+			zoneStorageType examinedZones[PathfindZoneManager::ZONE_BLOCK_SIZE];
+			Int numExZones = 0;
+			for (Int i=1; i<=PathfindZoneManager::ZONE_BLOCK_SIZE; i++) {
+				// From the middle of the border outward: 0, -1, 1, -2, ...
+				const Int offset = (i&1) ? i>>1 : -(i>>1);
+				ICoord2D scanCell;
+				scanCell.x = blockX*PathfindZoneManager::ZONE_BLOCK_SIZE + PathfindZoneManager::ZONE_BLOCK_SIZE/2 + offset;
+				scanCell.y = blockY*PathfindZoneManager::ZONE_BLOCK_SIZE + PathfindZoneManager::ZONE_BLOCK_SIZE/2 + offset;
+				if (delta.x != 0) {
+					scanCell.x = blockX*PathfindZoneManager::ZONE_BLOCK_SIZE + (delta.x>0 ? PathfindZoneManager::ZONE_BLOCK_SIZE-1 : 0);
+				}	else {
+					scanCell.y = blockY*PathfindZoneManager::ZONE_BLOCK_SIZE + (delta.y>0 ? PathfindZoneManager::ZONE_BLOCK_SIZE-1 : 0);
 				}
 				if (isHuman) {
 					if (scanCell.x < m_logicalExtent.lo.x || scanCell.x > m_logicalExtent.hi.x ||
@@ -2380,85 +2244,20 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 						continue;
 					}
 				}
-				processHierarchicalCell(scanCell, delta, parentCell, 
-					goalCell, parentZone, examinedZones, numExZones, crusher, cellCount);
-			}
-		}
-		// Top side.
-		if (blockY>0) {
-			numExZones = 0;
-			for (i=1; i<=PathfindZoneManager::ZONE_BLOCK_SIZE; i++) {
-			ICoord2D scanCell;
-				scanCell.y = blockY*PathfindZoneManager::ZONE_BLOCK_SIZE;
-				scanCell.x = (blockX*PathfindZoneManager::ZONE_BLOCK_SIZE);
-				scanCell.x += PathfindZoneManager::ZONE_BLOCK_SIZE/2;
-				Int offset = i>>1;
-				if (i&1) offset = -offset;
-				scanCell.x += offset;	
-				ICoord2D delta;
-				delta.x = 0; 
-				delta.y = -1;	// Top side moves -1.
-				PathfindCell *cell3 = getCell(LAYER_GROUND, scanCell.x, scanCell.y);
-				if (cell3==nullptr) continue;
-				if (cell3->hasInfo() && (cell3->getClosed() || cell3->getOpen())) {
-					if (parentZone == m_zoneManager.getBlockZone(locomotorSurface,
-						crusher, scanCell.x, scanCell.y, m_map)) { 
-						break;
-					}
-				}
-				if (isHuman) {
-					if (scanCell.x < m_logicalExtent.lo.x || scanCell.x > m_logicalExtent.hi.x ||
-							scanCell.y < m_logicalExtent.lo.y || scanCell.y > m_logicalExtent.hi.y) {
-						continue;
-					}
-				}
-				processHierarchicalCell(scanCell, delta, parentCell, 
-					goalCell, parentZone, examinedZones, numExZones, crusher, cellCount);
-			}
-		}
-		// Bottom side.
-		if (blockY<zoneBlockExtent.y-1) {
-			numExZones = 0;
-			for (i=1; i<=PathfindZoneManager::ZONE_BLOCK_SIZE; i++) {
-			ICoord2D scanCell;
-				scanCell.y = blockY*PathfindZoneManager::ZONE_BLOCK_SIZE;
-				scanCell.y += PathfindZoneManager::ZONE_BLOCK_SIZE-1;
-				scanCell.x = (blockX*PathfindZoneManager::ZONE_BLOCK_SIZE);
-				scanCell.x += PathfindZoneManager::ZONE_BLOCK_SIZE/2;
-				Int offset = i>>1;
-				if (i&1) offset = -offset;
-				scanCell.x += offset;	
-				ICoord2D delta;
-				delta.x = 0; 
-				delta.y = 1; // Top side moves +1.
-				PathfindCell *cell2 = getCell(LAYER_GROUND, scanCell.x, scanCell.y);
-				if (cell2==nullptr) continue;
-				if (cell2->hasInfo() && (cell2->getClosed() || cell2->getOpen())) {
-					if (parentZone == m_zoneManager.getBlockZone(locomotorSurface,
-						crusher, scanCell.x, scanCell.y, m_map)) { 
-						break;
-					}
-				}
-				if (isHuman) {
-					if (scanCell.x < m_logicalExtent.lo.x || scanCell.x > m_logicalExtent.hi.x ||
-							scanCell.y < m_logicalExtent.lo.y || scanCell.y > m_logicalExtent.hi.y) {
-						continue;
-					}
-				}
-				processHierarchicalCell(scanCell, delta, parentCell, 
-					goalCell, parentZone, examinedZones, numExZones, crusher, cellCount);
+				processHierarchicalCell(locomotorSurface, scanCell, delta, parentCell, 
+					goalCell, parentZone, examinedZones, numExZones, crusher);
 			}
 		}
 	}
 
 	if (closestOK && closestCell) {
-		m_isTunneling = false;
+		context.setTunneling(false);
 		// construct and return path
 		Path *path =  buildHierachicalPath( from, closestCell );
 #if defined _DEBUG
 #endif
-		if (goalCell->hasInfo() && !goalCell->getClosed() && !goalCell->getOpen()) {
-			goalCell->releaseInfo();
+		if (context.hasInfo(goalCell) && !context.isClosed(goalCell) && !context.isOpen(goalCell)) {
+			context.releaseInfo(goalCell);
 		}
 		cleanOpenAndClosedLists();
 		return path;
@@ -2505,8 +2304,8 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 #ifdef DUMP_PERF_STATS
 	TheGameLogic->incrementOverallFailedPathfinds();
 #endif
-	m_isTunneling = false;
-	goalCell->releaseInfo();
+	context.setTunneling(false);
+	context.releaseInfo(goalCell);
 	cleanOpenAndClosedLists();
 	return nullptr;
 }
@@ -2680,14 +2479,15 @@ Bool Pathfinder::slowDoesPathExist( Object *obj,
 																const Coord3D *to,
 																ObjectID ignoreObject)
 {
+	PathfindContext &context = currentContext();
 	AIUpdateInterface *ai = obj->getAI();
 	if (ai==nullptr) {
 		return false;
 	}
 	const LocomotorSet &locoSet = ai->getLocomotorSet();
-	m_ignoreObstacleID = ignoreObject;
+	context.setIgnoreObstacleID(ignoreObject);
 	Path *path = findPath(obj, locoSet, from, to);
-	m_ignoreObstacleID = INVALID_ID;
+	context.setIgnoreObstacleID(INVALID_ID);
 	Bool found = (path!=nullptr);
 	if (path) {
 		deleteInstanceOf(path);
@@ -2720,6 +2520,8 @@ void Pathfinder::clip( Coord3D *from, Coord3D *to )
 Bool Pathfinder::pathDestination( 	Object *obj, const LocomotorSet& locomotorSet, Coord3D *dest, 
 		PathfindLayerEnum layer, const Coord3D *groupDest)
 {
+	PathfindContext &context = currentContext();
+	const SearchScope searchScope( *this, SEARCH_COST );
 	//CRCDEBUG_LOG(("Pathfinder::pathDestination()\n"));
 	if (m_isMapReady == false) return NULL;
 	
@@ -2730,7 +2532,7 @@ Bool Pathfinder::pathDestination( 	Object *obj, const LocomotorSet& locomotorSet
 
 	Coord3D adjustTo = *groupDest;
 	Coord3D *to = &adjustTo;
-	DEBUG_ASSERTCRASH(m_openList.isEmpty() && m_closedList == nullptr, ("Dangling lists."));
+	DEBUG_ASSERTCRASH(context.listsAreEmpty(), ("Dangling lists."));
 	// create unique "mark" values for open and closed cells for this pathfind invocation
 
 	Bool isCrusher = obj ? obj->getCrusherLevel() > 0 : false;
@@ -2764,14 +2566,14 @@ Bool Pathfinder::pathDestination( 	Object *obj, const LocomotorSet& locomotorSet
 		return FALSE;
 	ICoord2D pos2d;
 	worldToCell(to, &pos2d);
-	if (!goalCell->allocateInfo(pos2d)) {
+	if (!context.allocateInfo(goalCell, pos2d)) {
 		return FALSE;
 	}
 
 	if (parentCell!=goalCell) {
-		if (!parentCell->allocateInfo(startCellNdx)) {
-			desiredCell->releaseInfo();
-			goalCell->releaseInfo();
+		if (!context.allocateInfo(parentCell, startCellNdx)) {
+			context.releaseInfo(desiredCell);
+			context.releaseInfo(goalCell);
 			return FALSE;
 		}
 	}
@@ -2781,38 +2583,38 @@ Bool Pathfinder::pathDestination( 	Object *obj, const LocomotorSet& locomotorSet
 	Coord3D closestPos = {};
 
 	if (validMovementPosition( isCrusher, locomotorSet.getValidSurfaces(), parentCell ) == false) {
-		parentCell->releaseInfo();
-		goalCell->releaseInfo();
+		context.releaseInfo(parentCell);
+		context.releaseInfo(goalCell);
 		return FALSE;
 	}
 
-	parentCell->startPathfind(goalCell);
+	context.startWith(parentCell, goalCell);
 
 	// initialize "open" list to contain start cell
-	m_openList.initWithStartCell(parentCell);
+	context.initOpen(parentCell);
 
 	// "closed" list is initially empty
-	m_closedList = nullptr;
+	context.dropClosed();
 
 	//
 	// Continue search until "open" list is empty, or
 	// until goal is found.
 	//
-	while( !m_openList.isEmpty() )
+	while( !context.openIsEmpty() )
 	{
 		// take head cell off of open list - it has lowest estimated total path cost
-		parentCell = m_openList.getHead();
-		m_openList.remove(parentCell);
+		parentCell = context.getOpenHead();
+		context.removeOpen(parentCell);
 
 		Coord3D pos;
 		// put parent cell onto closed list - its evaluation is finished
-		m_closedList = parentCell->putOnClosedList( m_closedList );
-		if (checkForAdjust(obj, locomotorSet, isHuman, parentCell->getXIndex(), parentCell->getYIndex(), parentCell->getLayer(), 
+		context.insertClosed(parentCell);
+		if (checkForAdjust(obj, locomotorSet, isHuman, context.getX(parentCell), context.getY(parentCell), parentCell->getLayer(), 
 			radius, center, &pos, groupDest)) { 
-			Int dx = IABS(goalCell->getXIndex()-parentCell->getXIndex());
-			Int dy = IABS(goalCell->getYIndex()-parentCell->getYIndex());
+			Int dx = IABS(context.getX(goalCell)-context.getX(parentCell));
+			Int dy = IABS(context.getY(goalCell)-context.getY(parentCell));
 			Real distSqr = static_cast<Real>(dx*dx+dy*dy);
-			//Real cost = (parentCell->getCostSoFar()*(parentCell->getCostSoFar()*COST_TO_DISTANCE_FACTOR))*0.5f;
+			//Real cost = (context.getCostSoFar(parentCell)*(context.getCostSoFar(parentCell)*COST_TO_DISTANCE_FACTOR))*0.5f;
 			//distSqr += sqr(cost);
 			if (distSqr < closestDistanceSqr) {
 				closestCell = parentCell;
@@ -2850,8 +2652,8 @@ Bool Pathfinder::pathDestination( 	Object *obj, const LocomotorSet& locomotorSet
 		{
 			neighborFlags[i] = false;
 			// determine neighbor cell to try
-			newCellCoord.x = parentCell->getXIndex() + delta[i].x;
-			newCellCoord.y = parentCell->getYIndex() + delta[i].y;
+			newCellCoord.x = context.getX(parentCell) + delta[i].x;
+			newCellCoord.y = context.getY(parentCell) + delta[i].y;
 
 			// get the neighboring cell
 			newCell = getCell(parentCell->getLayer(), newCellCoord.x, newCellCoord.y );
@@ -2863,8 +2665,8 @@ Bool Pathfinder::pathDestination( 	Object *obj, const LocomotorSet& locomotorSet
 			// check if this neighbor cell is already on the open (waiting to be tried) 
 			// or closed (already tried) lists
 			Bool onList = false;
-			if (newCell->hasInfo()) {
-				if (newCell->getOpen() || newCell->getClosed())
+			if (context.hasInfo(newCell)) {
+				if (context.isOpen(newCell) || context.isClosed(newCell))
 				{
 					// already on one of the lists 
 					onList = true;
@@ -2883,14 +2685,14 @@ Bool Pathfinder::pathDestination( 	Object *obj, const LocomotorSet& locomotorSet
 
 			neighborFlags[i] = true;
 
-			if (!newCell->allocateInfo(newCellCoord)) {
+			if (!context.allocateInfo(newCell, newCellCoord)) {
 				// Out of cells for pathing...
  				return cellCount;
 			}								
 			cellCount++;
 
-			newCostSoFar = newCell->costSoFar( parentCell );
-			newCell->setBlockedByAlly(false);
+			newCostSoFar = context.costFromParent(newCell, parentCell );
+			context.setBlockedByAlly(newCell, false);
 
 			// check if this neighbor cell is already on the open (waiting to be tried) 
 			// or closed (already tried) lists
@@ -2898,37 +2700,37 @@ Bool Pathfinder::pathDestination( 	Object *obj, const LocomotorSet& locomotorSet
 			{
 				// already on one of the lists - if existing costSoFar is less, 
 				// the new cell is on a longer path, so skip it
-				if (newCell->getCostSoFar() <= newCostSoFar)
+				if (context.getCostSoFar(newCell) <= newCostSoFar)
 					continue;
 			}
 
 			// keep track of path we're building - point back to cell we moved here from
-			newCell->setParentCell(parentCell) ;
+			context.setParent(newCell, parentCell) ;
 
 			// store cost of this path
-			newCell->setCostSoFar(newCostSoFar);
+			context.setCostSoFar(newCell, newCostSoFar);
 			
 			Int costRemaining = 0;
 			if (goalCell) {
-				costRemaining = newCell->costToGoal( goalCell );
+				costRemaining = context.costToGoal(newCell, goalCell );
 			}
 
-			newCell->setTotalCost(newCell->getCostSoFar() + costRemaining) ;
+			context.setTotalCost(newCell, context.getCostSoFar(newCell) + costRemaining) ;
 
 			//DEBUG_LOG(("Cell (%d,%d), Parent cost %d, newCostSoFar %d, cost rem %d, tot %d\n", 
-			//	newCell->getXIndex(), newCell->getYIndex(), 
-			//	newCell->costSoFar(parentCell), newCostSoFar, costRemaining, newCell->getCostSoFar() + costRemaining));
+			//	context.getX(newCell), context.getY(newCell), 
+			//	context.costFromParent(newCell, parentCell), newCostSoFar, costRemaining, context.getCostSoFar(newCell) + costRemaining));
 
 			// if newCell was on closed list, remove it from the list
-			if (newCell->getClosed())
-				m_closedList = newCell->removeFromClosedList( m_closedList );
+			if (context.isClosed(newCell))
+				context.removeClosed(newCell);
 
 			// if the newCell was already on the open list, remove it so it can be re-inserted in order
-			if (newCell->getOpen())
-				m_openList.remove(newCell);
+			if (context.isOpen(newCell))
+				context.removeOpen(newCell);
 
 			// insert newCell in open list such that open list is sorted, smallest total path cost first
-			m_openList.insert(newCell);
+			context.insertOpen(newCell);
 		}
 	}
 
@@ -2940,9 +2742,9 @@ Bool Pathfinder::pathDestination( 	Object *obj, const LocomotorSet& locomotorSet
 		debugShowSearch(true);
 	}
 #endif
-	m_isTunneling = false;
+	context.setTunneling(false);
 	cleanOpenAndClosedLists();
-	goalCell->releaseInfo();
+	context.releaseInfo(goalCell);
 	return false;
 }
 
@@ -2964,7 +2766,8 @@ struct TightenPathStruct
 	if (d->layer != to->getLayer()) {
 		return 0; // abort.
 	}
-	Coord3D pos;
+	// checkForAdjust reads it as the destination the cell stands in for: the last one accepted on the line.
+	Coord3D pos = d->destPos;
 	if (!TheAI->pathfinder()->checkForAdjust(d->obj, *d->locomotorSet, true, to_x, to_y, to->getLayer(), d->radius, d->center, &pos, nullptr)) 
 	{
 		return 0;	// bail early
@@ -2986,6 +2789,7 @@ void Pathfinder::tightenPath(Object *obj, const LocomotorSet& locomotorSet, Coor
 	info.obj = obj;
 	info.locomotorSet = &locomotorSet;
 	info.foundDest = false;
+	info.destPos = *from;
 	iterateCellsAlongLine(*from, *to, info.layer, tightenPathCallback, &info);
 	if (info.foundDest) {
 		*from = info.destPos;
@@ -2996,7 +2800,8 @@ void Pathfinder::tightenPath(Object *obj, const LocomotorSet& locomotorSet, Coor
 Int Pathfinder::checkPathCost(Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, 
 		const Coord3D *rawTo)
 {
-	const SearchStatScope statScope( *this, SEARCH_COST );
+	PathfindContext &context = currentContext();
+	const SearchScope searchScope( *this, SEARCH_COST );
 	//CRCDEBUG_LOG(("Pathfinder::checkPathCost()\n"));
 	if (m_isMapReady == false) return NULL;
 	enum {MAX_COST = 0x7fff0000};	
@@ -3007,7 +2812,7 @@ Int Pathfinder::checkPathCost(Object *obj, const LocomotorSet& locomotorSet, con
 
 	Coord3D adjustTo = *rawTo;
 	Coord3D *to = &adjustTo;
-	DEBUG_ASSERTCRASH(m_openList.isEmpty() && m_closedList == nullptr, ("Dangling lists."));
+	DEBUG_ASSERTCRASH(context.listsAreEmpty(), ("Dangling lists."));
 	// create unique "mark" values for open and closed cells for this pathfind invocation
 
 	Bool isCrusher = obj ? obj->getCrusherLevel() > 0 : false;
@@ -3032,47 +2837,47 @@ Int Pathfinder::checkPathCost(Object *obj, const LocomotorSet& locomotorSet, con
 		return MAX_COST;
 	ICoord2D pos2d;
 	worldToCell(to, &pos2d);
-	if (!goalCell->allocateInfo(pos2d)) {
+	if (!context.allocateInfo(goalCell, pos2d)) {
 		return MAX_COST;
 	}
 
 	if (parentCell!=goalCell) {
-		if (!parentCell->allocateInfo(startCellNdx)) {
-			goalCell->releaseInfo();
+		if (!context.allocateInfo(parentCell, startCellNdx)) {
+			context.releaseInfo(goalCell);
 			return MAX_COST;
 		}
 	}
 
 	if (validMovementPosition( isCrusher, locomotorSet.getValidSurfaces(), parentCell ) == false) {
-		parentCell->releaseInfo();
-		goalCell->releaseInfo();
+		context.releaseInfo(parentCell);
+		context.releaseInfo(goalCell);
 		return MAX_COST;
 	}
 
-	parentCell->startPathfind(goalCell);
+	context.startWith(parentCell, goalCell);
 
 	// initialize "open" list to contain start cell
-	m_openList.initWithStartCell(parentCell);
+	context.initOpen(parentCell);
 
 	// "closed" list is initially empty
-	m_closedList = nullptr;
+	context.dropClosed();
 
 	//
 	// Continue search until "open" list is empty, or
 	// until goal is found.
 	//
-	while( !m_openList.isEmpty() )
+	while( !context.openIsEmpty() )
 	{
 		// take head cell off of open list - it has lowest estimated total path cost
-		parentCell = m_openList.getHead();
-		m_openList.remove(parentCell);
+		parentCell = context.getOpenHead();
+		context.removeOpen(parentCell);
 
 		// put parent cell onto closed list - its evaluation is finished
-		m_closedList = parentCell->putOnClosedList( m_closedList );
+		context.insertClosed(parentCell);
 
 		if (parentCell==goalCell) {	 
-			Int cost = parentCell->getTotalCost();
-			m_isTunneling = false;
+			Int cost = context.getTotalCost(parentCell);
+			context.setTunneling(false);
 			cleanOpenAndClosedLists();
 			return cost;
 		}
@@ -3102,8 +2907,8 @@ Int Pathfinder::checkPathCost(Object *obj, const LocomotorSet& locomotorSet, con
 		{
 			neighborFlags[i] = false;
 			// determine neighbor cell to try
-			newCellCoord.x = parentCell->getXIndex() + delta[i].x;
-			newCellCoord.y = parentCell->getYIndex() + delta[i].y;
+			newCellCoord.x = context.getX(parentCell) + delta[i].x;
+			newCellCoord.y = context.getY(parentCell) + delta[i].y;
 
 			// get the neighboring cell
 			newCell = getCell(parentCell->getLayer(), newCellCoord.x, newCellCoord.y );
@@ -3115,8 +2920,8 @@ Int Pathfinder::checkPathCost(Object *obj, const LocomotorSet& locomotorSet, con
 			// check if this neighbor cell is already on the open (waiting to be tried) 
 			// or closed (already tried) lists
 			Bool onList = false;
-			if (newCell->hasInfo()) {
-				if (newCell->getOpen() || newCell->getClosed())
+			if (context.hasInfo(newCell)) {
+				if (context.isOpen(newCell) || context.isClosed(newCell))
 				{
 					// already on one of the lists 
 					onList = true;
@@ -3135,14 +2940,19 @@ Int Pathfinder::checkPathCost(Object *obj, const LocomotorSet& locomotorSet, con
 
 			neighborFlags[i] = true;
 
-			if (!newCell->allocateInfo(newCellCoord)) {
-				// Out of cells for pathing...
- 				return cellCount;
+			if (!context.allocateInfo(newCell, newCellCoord)) {
+				// Out of cells for pathing: no cost known, and the cells go back to the pool.
+				context.setTunneling(false);
+				if (context.hasInfo(goalCell) && !context.isClosed(goalCell) && !context.isOpen(goalCell)) {
+					context.releaseInfo(goalCell);
+				}
+				cleanOpenAndClosedLists();
+				return MAX_COST;
 			}								
 			cellCount++;
 
-			newCostSoFar = newCell->costSoFar( parentCell );
-			newCell->setBlockedByAlly(false);
+			newCostSoFar = context.costFromParent(newCell, parentCell );
+			context.setBlockedByAlly(newCell, false);
 
 			// check if this neighbor cell is already on the open (waiting to be tried) 
 			// or closed (already tried) lists
@@ -3150,43 +2960,43 @@ Int Pathfinder::checkPathCost(Object *obj, const LocomotorSet& locomotorSet, con
 			{
 				// already on one of the lists - if existing costSoFar is less, 
 				// the new cell is on a longer path, so skip it
-				if (newCell->getCostSoFar() <= newCostSoFar)
+				if (context.getCostSoFar(newCell) <= newCostSoFar)
 					continue;
 			}
 
 			// keep track of path we're building - point back to cell we moved here from
-			newCell->setParentCell(parentCell) ;
+			context.setParent(newCell, parentCell) ;
 
 			// store cost of this path
-			newCell->setCostSoFar(newCostSoFar);
+			context.setCostSoFar(newCell, newCostSoFar);
 			
 			Int costRemaining = 0;
 			if (goalCell) {
-				costRemaining = newCell->costToGoal( goalCell );
+				costRemaining = context.costToGoal(newCell, goalCell );
 			}
 
-			newCell->setTotalCost(newCell->getCostSoFar() + costRemaining) ;
+			context.setTotalCost(newCell, context.getCostSoFar(newCell) + costRemaining) ;
 
 			//DEBUG_LOG(("Cell (%d,%d), Parent cost %d, newCostSoFar %d, cost rem %d, tot %d\n", 
-			//	newCell->getXIndex(), newCell->getYIndex(), 
-			//	newCell->costSoFar(parentCell), newCostSoFar, costRemaining, newCell->getCostSoFar() + costRemaining));
+			//	context.getX(newCell), context.getY(newCell), 
+			//	context.costFromParent(newCell, parentCell), newCostSoFar, costRemaining, context.getCostSoFar(newCell) + costRemaining));
 
 			// if newCell was on closed list, remove it from the list
-			if (newCell->getClosed())
-				m_closedList = newCell->removeFromClosedList( m_closedList );
+			if (context.isClosed(newCell))
+				context.removeClosed(newCell);
 
 			// if the newCell was already on the open list, remove it so it can be re-inserted in order
-			if (newCell->getOpen())
-				m_openList.remove(newCell);
+			if (context.isOpen(newCell))
+				context.removeOpen(newCell);
 
 			// insert newCell in open list such that open list is sorted, smallest total path cost first
-			m_openList.insert(newCell);
+			context.insertOpen(newCell);
 		}
 	}
 
-	m_isTunneling = false;
-	if (goalCell->hasInfo() && !goalCell->getClosed() && !goalCell->getOpen()) {
-		goalCell->releaseInfo();
+	context.setTunneling(false);
+	if (context.hasInfo(goalCell) && !context.isClosed(goalCell) && !context.isOpen(goalCell)) {
+		context.releaseInfo(goalCell);
 	}
 	cleanOpenAndClosedLists();
 	return MAX_COST;
@@ -3196,10 +3006,11 @@ Int Pathfinder::checkPathCost(Object *obj, const LocomotorSet& locomotorSet, con
  * Find a short, valid path between the FROM location and a location NEAR the to location.
  * Uses A* algorithm.
  */
-Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, 
+Path *Pathfinder::findClosestPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, 
 																	Coord3D *rawTo, Bool blocked, Real pathCostMultiplier, Bool moveAllies)
 {
-	const SearchStatScope statScope( *this, SEARCH_CLOSEST );
+	PathfindContext &context = currentContext();
+	const SearchScope searchScope( *this, SEARCH_CLOSEST );
 	//CRCDEBUG_LOG(("Pathfinder::findClosestPath()\n"));
 #if defined _DEBUG
 	Int startTimeMS = Engine::Clock::milliseconds();
@@ -3210,13 +3021,14 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 	}
 
 	if (locomotorSet.getValidSurfaces() == 0) {
-		DEBUG_CRASH(("Attempting to path immobile unit."));
+		DEBUG_CRASH(("Attempting to path immobile unit (%s, frame %u, findClosestPath).",
+			obj ? obj->getTemplate()->getName().str() : "null", TheGameLogic ? TheGameLogic->getFrame() : 0u));
 		return nullptr;
 	}
 
 	if (m_isMapReady == false) return nullptr;
 
-	m_isTunneling = false;
+	context.setTunneling(false);
 
 	if (!obj) return nullptr;
 
@@ -3234,7 +3046,7 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 		adjustTo.x += PATHFIND_CELL_SIZE_F/2;
 		adjustTo.y += PATHFIND_CELL_SIZE_F/2;
 	}
-	DEBUG_ASSERTCRASH(m_openList.isEmpty() && m_closedList == nullptr, ("Dangling lists."));
+	DEBUG_ASSERTCRASH(context.listsAreEmpty(), ("Dangling lists."));
 	// create unique "mark" values for open and closed cells for this pathfind invocation
 
 	Bool isCrusher = obj ? obj->getCrusherLevel() > 0 : false;
@@ -3254,24 +3066,24 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 	}
 
 	Bool goalOnObstacle = false;
-	if (m_ignoreObstacleID != INVALID_ID) {
+	if (context.getIgnoreObstacleID() != INVALID_ID) {
 		// Check for object on structure.
 		// srj sez: check for obstacle on AIRFIELD... only want to do this for things
 		// that are "parked" on the airfield, but not for things hovering over an obstacle
 		// (eg, a chinook over a supply dock).
-		Object *goalObj = TheGameLogic->findObjectByID(m_ignoreObstacleID);
+		Object *goalObj = TheGameLogic->findObjectByID(context.getIgnoreObstacleID());
 		if (goalObj) {
 			PathfindCell *ignoreCell = getClippedCell(goalObj->getLayer(), goalObj->getPosition());
 			if ( (goalCell->getObstacleID()==ignoreCell->getObstacleID()) && (goalCell->getObstacleID() != INVALID_ID) ) {
 				Object* newObstacle = TheGameLogic->findObjectByID(goalCell->getObstacleID());
 				if (newObstacle != nullptr && newObstacle->isKindOf(KINDOF_FS_AIRFIELD))
 				{
-					m_ignoreObstacleID = goalCell->getObstacleID();
+					context.setIgnoreObstacleID(goalCell->getObstacleID());
 					goalOnObstacle = true;
 				}	
 				else 
 				{
-					if (m_ignoreObstacleID == goalCell->getObstacleID()) {
+					if (context.getIgnoreObstacleID() == goalCell->getObstacleID()) {
 						goalOnObstacle = true;
 					}
 				}
@@ -3287,7 +3099,7 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 		return nullptr;
 
 	if (validMovementPosition( isCrusher, locomotorSet.getValidSurfaces(), parentCell ) == false) {
-		m_isTunneling = true; // We can't move from our current location.  So relax the constraints.
+		context.setTunneling(true); // We can't move from our current location.  So relax the constraints.
 	}
 	TCheckMovementInfo info;
 	info.cell = startCellNdx;
@@ -3297,67 +3109,67 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 	info.considerTransient = blocked;
 	info.acceptableSurfaces = locomotorSet.getValidSurfaces();
 	if (!checkForMovement(obj, info) || info.enemyFixed) {
-		m_isTunneling = true; // We can't move from our current location.  So relax the constraints.
+		context.setTunneling(true); // We can't move from our current location.  So relax the constraints.
 	}
 
 	Bool gotHierarchicalPath = false;
-	if (m_isTunneling) {
-		m_zoneManager.setAllPassable(); // can't optimize.
+	if (context.isTunneling()) {
+		context.setAllPassable(true); // can't optimize.
 	}	else {
-		m_zoneManager.clearPassableFlags();
+		context.setAllPassable(false);
 		Path *hPat = findClosestHierarchicalPath(isHuman, locomotorSet, from, rawTo, false);
 		if (hPat) {
 			deleteInstanceOf(hPat);
 			gotHierarchicalPath = true;
 		}	else {
-			m_zoneManager.setAllPassable();
+			context.setAllPassable(true);
 		}
 	}
-	const Bool startedStuck = m_isTunneling;
+	const Bool startedStuck = context.isTunneling();
 
 	ICoord2D pos2d;
 	worldToCell(to, &pos2d);
-	if (!goalCell->allocateInfo(pos2d)) {
+	if (!context.allocateInfo(goalCell, pos2d)) {
 		return nullptr;
 	}
 	if (parentCell!=goalCell) {
 		worldToCell(&clipFrom, &pos2d);
-		if (!parentCell->allocateInfo(pos2d)) {
+		if (!context.allocateInfo(parentCell, pos2d)) {
 			return nullptr;
 		}
 	}
-	parentCell->startPathfind(goalCell);
+	context.startWith(parentCell, goalCell);
 
 	PathfindCell *closesetCell = nullptr;
 	Real closestDistanceSqr = FLT_MAX;
 	Real closestDistScreenSqr = FLT_MAX;
 
 	// initialize "open" list to contain start cell
-	m_openList.initWithStartCell(parentCell);
+	context.initOpen(parentCell);
 
 	// "closed" list is initially empty
-	m_closedList = nullptr;
+	context.dropClosed();
 	Int count = 0;
 	//
 	// Continue search until "open" list is empty, or
 	// until goal is found.
 	//
 	Bool foundGoal = false;
-	while( !m_openList.isEmpty() )
+	while( !context.openIsEmpty() )
 	{
 		Real dx;
 		Real dy;
 		Real distSqr;
 		// take head cell off of open list - it has lowest estimated total path cost
-		parentCell = m_openList.getHead();
-		m_openList.remove(parentCell);
+		parentCell = context.getOpenHead();
+		context.removeOpen(parentCell);
 
 		if (parentCell == goalCell)
 		{
 			// success - found a path to the goal
 			if (!goalOnObstacle) {
 				// See if the goal is a valid destination.  If not, accept closest cell.
-				if (closesetCell!=nullptr && !canPathThroughUnits && !checkDestination(obj, parentCell->getXIndex(), parentCell->getYIndex(), parentCell->getLayer(), radius, centerInCell)) {
+				if (closesetCell!=nullptr && !canPathThroughUnits && !checkDestination(obj, context.getX(parentCell), context.getY(parentCell), parentCell->getLayer(), radius, centerInCell)) {
 					foundGoal = true;
 					// Continue processing the open list to find a possibly closer cell. jba. [8/25/2003]
 					continue;
@@ -3368,7 +3180,7 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 #ifdef INTENSE_DEBUG
 			Int count = 0;
 			PathfindCell *cur;
-			for (cur = m_closedList; cur; cur=cur->getNextOpen()) {
+			for (cur = context.getFirstClosed(); cur; cur = context.getNextClosed(cur)) {
 				count++;
 			}
 			if (count>1000) {
@@ -3385,25 +3197,25 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 #endif
 			if (show)
 				debugShowSearch(true);
-			m_isTunneling = false;
+			context.setTunneling(false);
 			// construct and return path
 			Path *path = buildActualPath( obj, locomotorSet.getValidSurfaces(), from, goalCell, centerInCell, blocked);
-			parentCell->releaseInfo();
-			goalCell->releaseInfo();
+			context.releaseInfo(parentCell);
+			context.releaseInfo(goalCell);
 			cleanOpenAndClosedLists();
 			return path;
 		}	
 		// put parent cell onto closed list - its evaluation is finished
-		m_closedList = parentCell->putOnClosedList( m_closedList );
-		if (!m_isTunneling && checkDestination(obj, parentCell->getXIndex(), parentCell->getYIndex(), parentCell->getLayer(), radius, centerInCell)) {
+		context.insertClosed(parentCell);
+		if (!context.isTunneling() && checkDestination(obj, context.getX(parentCell), context.getY(parentCell), parentCell->getLayer(), radius, centerInCell)) {
 			if (!startedStuck || validMovementPosition( isCrusher, locomotorSet.getValidSurfaces(), parentCell )) {
-				dx = static_cast<Real>(IABS(goalCell->getXIndex()-parentCell->getXIndex()));
-				dy = static_cast<Real>(IABS(goalCell->getYIndex()-parentCell->getYIndex()));
+				dx = static_cast<Real>(IABS(context.getX(goalCell)-context.getX(parentCell)));
+				dy = static_cast<Real>(IABS(context.getY(goalCell)-context.getY(parentCell)));
 				distSqr = dx*dx+dy*dy;		
 				if (distSqr<closestDistScreenSqr) {
 					closestDistScreenSqr = distSqr;
 				}
-				distSqr += (parentCell->getCostSoFar()*(parentCell->getCostSoFar()*COST_TO_DISTANCE_FACTOR_SQR))*pathCostMultiplier;
+				distSqr += (context.getCostSoFar(parentCell)*(context.getCostSoFar(parentCell)*COST_TO_DISTANCE_FACTOR_SQR))*pathCostMultiplier;
 				if (distSqr < closestDistanceSqr) {
 					closesetCell = parentCell;
 					closestDistanceSqr = distSqr;
@@ -3411,8 +3223,8 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 			}
 		}
 
-		dx = static_cast<Real>(IABS(goalCell->getXIndex()-parentCell->getXIndex()));
-		dy = static_cast<Real>(IABS(goalCell->getYIndex()-parentCell->getYIndex()));
+		dx = static_cast<Real>(IABS(context.getX(goalCell)-context.getX(parentCell)));
+		dy = static_cast<Real>(IABS(context.getY(goalCell)-context.getY(parentCell)));
 		distSqr = dx*dx+dy*dy;
 		// If we are 2x farther than the closest location already found, don't continue.
 		if (distSqr > closestDistScreenSqr*4) {
@@ -3465,12 +3277,12 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 		if (show)
 			debugShowSearch(true);
 
-		m_isTunneling = false;
-		rawTo->x = closesetCell->getXIndex()*PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F/2.0f;
-		rawTo->y = closesetCell->getYIndex()*PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F/2.0f;
+		context.setTunneling(false);
+		rawTo->x = context.getX(closesetCell)*PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F/2.0f;
+		rawTo->y = context.getY(closesetCell)*PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F/2.0f;
 		// construct and return path
 		Path *path = buildActualPath( obj, locomotorSet.getValidSurfaces(), from, closesetCell, centerInCell, blocked );
-		goalCell->releaseInfo();
+		context.releaseInfo(goalCell);
 		cleanOpenAndClosedLists();
 		return path;
 	}
@@ -3489,8 +3301,8 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 #ifdef DUMP_PERF_STATS
 	TheGameLogic->incrementOverallFailedPathfinds();
 #endif
-	m_isTunneling = false;
-	goalCell->releaseInfo();
+	context.setTunneling(false);
+	context.releaseInfo(goalCell);
 	cleanOpenAndClosedLists();
 	return nullptr;
 }
@@ -3513,12 +3325,13 @@ void Pathfinder::adjustCoordToCell(Int cellX, Int cellY, Bool centerInCell, Coor
 Path *Pathfinder::buildActualPath( const Object *obj, LocomotorSurfaceTypeMask acceptableSurfaces, const Coord3D *fromPos, 
 																	PathfindCell *goalCell, Bool center, Bool blocked )
 {
+	PathfindContext &context = currentContext();
 	DEBUG_ASSERTCRASH( goalCell, ("Pathfinder::buildActualPath: goalCell == NULL") );
 
 	Path *path = newInstance(Path);
 
-	if (goalCell->getPinched() && goalCell->getParentCell() && !goalCell->getParentCell()->getPinched()) {
-		goalCell = goalCell->getParentCell();
+	if (goalCell->getPinched() && context.getParent(goalCell) && !context.getParent(goalCell)->getPinched()) {
+		goalCell = context.getParent(goalCell);
 	}
 
 	prependCells(path, fromPos, goalCell, center);
@@ -3566,16 +3379,17 @@ Path *Pathfinder::buildActualPath( const Object *obj, LocomotorSurfaceTypeMask a
 void Pathfinder::prependCells( Path *path, const Coord3D *fromPos, 
 																	PathfindCell *goalCell, Bool center )
 {
+	PathfindContext &context = currentContext();
 	// traverse path cells in REVERSE order, creating path in desired order
 	// skip the LAST node, as that will be in the same cell as the unit itself - so use the unit's position
 	Coord3D pos;
 	PathfindCell *cell, *prevCell = nullptr;
-	Bool goalCellNull = (goalCell->getParentCell()==nullptr);
-	for( cell = goalCell; cell->getParentCell(); cell = cell->getParentCell() )
+	Bool goalCellNull = (context.getParent(goalCell)==nullptr);
+	for( cell = goalCell; context.getParent(cell); cell = context.getParent(cell) )
 	{
-		m_zoneManager.setPassable(cell->getXIndex(), cell->getYIndex(), true);
-		adjustCoordToCell(cell->getXIndex(), cell->getYIndex(), center, pos, cell->getLayer());
-		if (prevCell && cell->getXIndex()==prevCell->getXIndex() && cell->getYIndex()==prevCell->getYIndex()) {
+		context.setPassable(context.getX(cell), context.getY(cell), true);
+		adjustCoordToCell(context.getX(cell), context.getY(cell), center, pos, cell->getLayer());
+		if (prevCell && context.getX(cell)==context.getX(prevCell) && context.getY(cell)==context.getY(prevCell)) {
 			// transitioning layers.
 			PathfindLayerEnum layer = cell->getLayer();
 			if (layer==LAYER_GROUND) {
@@ -3601,18 +3415,18 @@ void Pathfinder::prependCells( Path *path, const Coord3D *fromPos,
 
 		path->prependNode( &pos, cell->getLayer() );
 		path->getFirstNode()->setCanOptimize(canOptimize);
-		if (cell->isBlockedByAlly()) {
+		if (context.isBlockedByAlly(cell)) {
 			path->setBlockedByAlly(true);
 		}
 		if (prevCell) {
-			prevCell->clearParentCell();
+			context.clearParent(prevCell);
 		}
 		prevCell = cell;
 	}
-	m_zoneManager.setPassable(cell->getXIndex(), cell->getYIndex(), true);
+	context.setPassable(context.getX(cell), context.getY(cell), true);
 	if (goalCellNull) {
 		// Very short path.
-		adjustCoordToCell(cell->getXIndex(), cell->getYIndex(), center, pos, cell->getLayer());
+		adjustCoordToCell(context.getX(cell), context.getY(cell), center, pos, cell->getLayer());
 		path->prependNode( &pos, cell->getLayer() );
 	}
 	// put actual start position as first node on the path, so it begins right at the unit's feet

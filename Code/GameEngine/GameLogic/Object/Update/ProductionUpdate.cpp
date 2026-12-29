@@ -165,6 +165,7 @@ ProductionEntry::ProductionEntry( void )
 	//Initializations inserted
 	m_productionQuantityProduced = 0;
 	m_productionQuantityTotal = 0;
+	m_costPaid = -1;	// unknown
 	//
 }  // end ProductionEntry
 
@@ -303,7 +304,8 @@ Bool ProductionUpdate::queueUpgrade( const UpgradeTemplate *upgrade )
 
 	// take the cost for the build away from the player
 	Money *money = player->getMoney();
-	money->withdraw( upgrade->calcCostToBuild( player ) );
+	const Int upgradeCost = upgrade->calcCostToBuild( player );
+	money->withdraw( upgradeCost );
 
 	// allocate a new production entry
 	ProductionEntry *production = newInstance(ProductionEntry);
@@ -311,6 +313,7 @@ Bool ProductionUpdate::queueUpgrade( const UpgradeTemplate *upgrade )
 	// assing production entry data
 	production->m_type = PRODUCTION_UPGRADE;
 	production->m_upgradeToResearch = upgrade;
+	production->m_costPaid = upgradeCost;
 	production->m_productionID = PRODUCTIONID_INVALID;  // not needed for upgrades, you can only have one of
 																	 // this type in the queue
 
@@ -363,7 +366,7 @@ void ProductionUpdate::cancelUpgrade( const UpgradeTemplate *upgrade )
 
 	// refund money back to the player
 	Money *money = player->getMoney();
-	money->deposit( production->m_upgradeToResearch->calcCostToBuild( player ) );
+	money->deposit( production->m_costPaid >= 0 ? production->m_costPaid : production->m_upgradeToResearch->calcCostToBuild( player ) );
 
 	// remove this production from the queue
 	removeFromProductionQueue( production );
@@ -427,7 +430,8 @@ Bool ProductionUpdate::queueCreateUnit( const ThingTemplate *unitType, Productio
 	// take the cost for the build away from the player
 	Player *player = getObject()->getControllingPlayer();
 	Money *money = player->getMoney();
-	money->withdraw( unitType->calcCostToBuild( player ) );
+	const Int unitCost = unitType->calcCostToBuild( player );
+	money->withdraw( unitCost );
 
 	// allocate a new production entry
 	ProductionEntry *production = newInstance(ProductionEntry);
@@ -451,6 +455,7 @@ Bool ProductionUpdate::queueCreateUnit( const ThingTemplate *unitType, Productio
 	// assing production entry data
 	production->m_type = PRODUCTION_UNIT;
 	production->m_objectToProduce = unitType;
+	production->m_costPaid = unitCost;
 	production->m_productionID = productionID;
 	production->m_exitDoor = exitDoor;
 
@@ -480,7 +485,7 @@ void ProductionUpdate::cancelUnitCreate( ProductionID productionID )
 			// give the player the cost of the object back
 			Player *player = getObject()->getControllingPlayer();
 			Money *money = player->getMoney();
-			money->deposit( production->m_objectToProduce->calcCostToBuild( player ) );
+			money->deposit( production->m_costPaid >= 0 ? production->m_costPaid : production->m_objectToProduce->calcCostToBuild( player ) );
 
 			// remove from queue list
 			removeFromProductionQueue( production );
@@ -1121,9 +1126,13 @@ UnsignedInt ProductionUpdate::countUnitTypeInQueue( const ThingTemplate *unitTyp
 	const ProductionEntry *production;
 
 	for( production = firstProduction(); production; production = nextProduction( production ) )
-		if( production->getProductionType() == PRODUCTION_UNIT && 
-				production->getProductionObject() == unitType )
+	{
+		// the same comparison as for the units that exist (countExisting in Player.cpp)
+		const ThingTemplate *queued = production->getProductionType() == PRODUCTION_UNIT ? production->getProductionObject() : nullptr;
+		if( queued && ( unitType->isEquivalentTo( queued ) ||
+				( unitType->getMaxSimultaneousLinkKey() != NAMEKEY_INVALID && unitType->getMaxSimultaneousLinkKey() == queued->getMaxSimultaneousLinkKey() ) ) )
 			count++;
+	}
 
 	return count;
 
@@ -1229,7 +1238,7 @@ void ProductionUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -1279,6 +1288,9 @@ void ProductionUpdate::xfer( Xfer *xfer )
 
 			// exit door
 			xfer->xferInt( reinterpret_cast<Int*>(&production->m_exitDoor) );
+
+			// price paid
+			xfer->xferInt( &production->m_costPaid );
 
 		}  // end for
 
@@ -1368,6 +1380,10 @@ void ProductionUpdate::xfer( Xfer *xfer )
 
 			// exit door
 			xfer->xferInt( reinterpret_cast<Int*>(&production->m_exitDoor) );
+
+			// price paid
+			if( version >= 2 )
+				xfer->xferInt( &production->m_costPaid );
 
 		}  // end for, i
 

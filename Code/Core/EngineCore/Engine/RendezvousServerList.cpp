@@ -10,6 +10,7 @@
 #include "Engine/Rendezvous.h"
 
 #include <algorithm>
+#include <charconv>
 
 namespace Engine
 {
@@ -40,6 +41,44 @@ namespace
 				break;
 			text.remove_prefix(end + 1);
 		}
+	}
+
+	struct FoundServer
+	{
+		std::string text;
+		long day = 0;
+	};
+
+	constexpr std::string_view SEEN = "# seen ";
+
+	// Entries that have not expired; one without a readable day counts as named today.
+	std::vector<FoundServer> readFound(std::string_view text, long today)
+	{
+		std::vector<FoundServer> found;
+		while (!text.empty())
+		{
+			const std::size_t end = text.find('\n');
+			const std::string_view line = text.substr(0, end);
+			text = end == std::string_view::npos ? std::string_view() : text.substr(end + 1);
+			const std::string_view server = trimmed(line);
+			if (!RendezvousServerList::isServerText(server)
+				|| std::any_of(found.begin(), found.end(), [server](const FoundServer &f) { return f.text == server; }))
+			{
+				continue;
+			}
+			FoundServer entry{ std::string(server), today };
+			const std::size_t seen = line.find(SEEN);
+			if (seen != std::string_view::npos)
+			{
+				long day = 0;
+				const char *first = line.data() + seen + SEEN.size();
+				if (std::from_chars(first, line.data() + line.size(), day).ec == std::errc() && day >= 0 && day <= today)
+					entry.day = day;
+			}
+			if (today - entry.day <= RendezvousServerList::FOUND_DAYS)
+				found.push_back(std::move(entry));
+		}
+		return found;
 	}
 }
 
@@ -87,21 +126,36 @@ std::vector<std::string> RendezvousServerList::addFound(const std::vector<std::s
 	return added;
 }
 
-std::string RendezvousServerList::foundFile(std::string_view oldText, const std::vector<std::string> &added)
+std::string RendezvousServerList::foundFile(std::string_view oldText, const std::vector<std::string> &added,
+	const std::vector<std::string> &named, long today)
 {
-	std::vector<std::string> found;
-	const auto keep = [&found](std::string_view text) {
-		if (isServerText(text) && std::find(found.begin(), found.end(), text) == found.end())
-			found.emplace_back(text);
-	};
-	forEachLine(oldText, keep);
+	std::vector<FoundServer> found = readFound(oldText, today);
+	for (FoundServer &entry : found)
+	{
+		if (std::find(named.begin(), named.end(), entry.text) != named.end())
+			entry.day = today;
+	}
 	for (const std::string &text : added)
-		keep(text);
+	{
+		if (isServerText(text)
+			&& std::none_of(found.begin(), found.end(), [&text](const FoundServer &f) { return f.text == text; }))
+		{
+			found.push_back({ text, today });
+		}
+	}
 	if (found.size() > MAX_FOUND)
 		found.erase(found.begin(), found.end() - static_cast<std::ptrdiff_t>(MAX_FOUND));
 	std::string out = "# rendezvous servers named by other servers\n";
-	for (const std::string &text : found)
-		out += text + "\n";
+	for (const FoundServer &entry : found)
+		out += entry.text + " " + std::string(SEEN) + std::to_string(entry.day) + "\n";
+	return out;
+}
+
+std::string RendezvousServerList::currentFound(std::string_view fileText, long today)
+{
+	std::string out;
+	for (const FoundServer &entry : readFound(fileText, today))
+		out += entry.text + "\n";
 	return out;
 }
 

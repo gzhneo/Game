@@ -2,15 +2,15 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Flimmermass einer Bildfolge.
+"""Flicker measure of an image sequence.
 
-Eingabe: ein Ordner mit aufeinanderfolgenden Bildern einer langsamen Kamerafahrt (shot_NNNNNN.bmp, etwa mit
--shotEvery 1). Gemessen wird die zweite zeitliche Differenz je Pixel, |I(t+1) - 2 I(t) + I(t-1)|, gemittelt ueber
-alle Pixel und Bildtripel, in Graustufen 0..255. Gleichmaessige Bewegung (Bildlauf) faellt dabei fast heraus; was
-bleibt, ist Kantenkriechen und Flimmern von Bild zu Bild. Kleiner ist ruhiger.
+Input: a folder with consecutive images of a slow camera path (shot_NNNNNN.bmp, for example with
+-shotEvery 1). Measured is the second temporal difference per pixel, |I(t+1) - 2 I(t) + I(t-1)|, averaged over
+all pixels and image triples, in grey levels 0..255. Uniform motion (scrolling) almost drops out; what
+remains is edge crawling and flicker from image to image. Smaller is calmer.
 
-Aufruf:  flimmermass.py <Ordner> [<Ordner> ...] [--zeilen OBEN:UNTEN]
-  --zeilen  nur diese Bildzeilen (etwa 0:470 ohne Befehlsleiste)
+Usage:  flimmermass.py <folder> [<folder> ...] [--zeilen TOP:BOTTOM]
+  --zeilen  only these image rows (for example 0:470 without the command bar)
 """
 import argparse
 import glob
@@ -52,9 +52,9 @@ def main():
     for ordner in args.ordner:
         wert, n = flimmern(ordner, zeilen)
         if wert is None:
-            print('%s: zu wenige Bilder (%d)' % (ordner, n))
+            print('%s: too few images (%d)' % (ordner, n))
             continue
-        print('%-40s Flimmermass %.3f (%d Bilder)' % (os.path.basename(os.path.normpath(ordner)), wert, n))
+        print('%-40s flicker measure %.3f (%d images)' % (os.path.basename(os.path.normpath(ordner)), wert, n))
     return 0
 
 

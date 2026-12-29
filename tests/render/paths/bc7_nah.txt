@@ -1,8 +1,8 @@
-# BC7-Stufen: Tournament Lake, Referenzreplay mit drei KI (Seed 2,
-# beide Spiele). Ab Frame 6000 stehen die Basen; je Startpunkt (tools/render/map_wegpunkte.py, wie humvee_basen.txt)
-# ein Halt mit nahem Zoom (Gebaeude, Einheiten), dazu Boden aus der Naehe und eine Standardansicht.
-# Mit --every 200 faellt je Halt genau ein Bild auf den Anfang des Halts (die Kamera springt dort in einem Frame).
-# frame   x      y      zoom       drehung   neigung
+# BC7 tiers: Tournament Lake, reference replay with three AI (seed 2,
+# both games). From frame 6000 the bases stand; per start point (tools/render/map_wegpunkte.py, like humvee_basen.txt)
+# one stop with a close zoom (buildings, units), plus ground up close and a default view.
+# With --every 200 exactly one image per stop falls on the start of the stop (the camera jumps there in one frame).
+# frame   x      y      zoom       rotation   pitch
 6000      0.134  0.874  0.30       0         standard
 6199      0.134  0.874  0.30       0         standard
 6200      0.860  0.868  0.30       0         standard

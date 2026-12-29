@@ -12,7 +12,14 @@
 #include "GameNetwork/SecuritySoftware.h"
 #include "Engine/PortMapping.h"
 
+#if defined(_WIN32)
 #include <ws2tcpip.h>
+#else
+#include "GameNetwork/PosixNetwork.h"
+#include "Lib/GzhSocket.h"
+
+#include <poll.h>
+#endif
 
 #include <chrono>
 #include <cstdarg>
@@ -76,6 +83,7 @@ namespace
 			const std::int32_t left = static_cast<std::int32_t>(deadline - nowMs());
 			if (left <= 0)
 				return false;
+#if defined(_WIN32)
 			fd_set set;
 			FD_ZERO(&set);
 			FD_SET(s, &set);
@@ -91,6 +99,19 @@ namespace
 				return false;
 			if (ready > 0)
 				return FD_ISSET(s, &set) != 0;
+#else
+			// poll, not select: there the first argument counts, and a set cannot hold large descriptors
+			const std::uint32_t slice = static_cast<std::uint32_t>(left) < POLL_SLICE_MS ? static_cast<std::uint32_t>(left) : POLL_SLICE_MS;
+			pollfd entry{ s, static_cast<short>(forWrite ? POLLOUT : POLLIN), 0 };
+			const int ready = poll(&entry, 1, static_cast<int>(slice));
+			if (ready < 0 && errno != EINTR)
+				return false;
+			if (ready > 0)
+			{
+				// a failed connection shows as an error; reading reports the error of a socket itself
+				return forWrite ? (entry.revents & (POLLERR | POLLHUP)) == 0 : true;
+			}
+#endif
 		}
 		return false;
 	}
@@ -194,6 +215,7 @@ namespace
 		return false;
 	}
 
+#if defined(_WIN32)
 	// GetBestRoute from iphlpapi, loaded at run time so no target needs another import library. The
 	// row is MIB_IPFORWARDROW: 14 DWORDs, the next hop is the fourth (network byte order).
 	std::uint32_t defaultGateway(std::uint32_t localIP)
@@ -212,6 +234,12 @@ namespace
 		const std::uint32_t nextHop = ntohl(row[3]);
 		return (nextHop != 0 && nextHop != localIP) ? nextHop : 0;
 	}
+#else
+	std::uint32_t defaultGateway(std::uint32_t localIP)
+	{
+		return PosixNetwork::defaultGateway(localIP);
+	}
+#endif
 }
 
 // On the heap so that ReleasePortMapper can give everything back before the leak check at exit

@@ -38,16 +38,24 @@
 #ifndef W3D_DEP_H
 #define W3D_DEP_H
 
+#if defined(_MSC_VER)
 #pragma warning (push, 3)
 #pragma warning (disable: 4018 4284 4786 4788)
+#endif
 #include <list>
+#if defined(_MSC_VER)
 #pragma warning (pop)
+#endif
 
+#if defined(_MSC_VER)
 #pragma warning (push, 3)
 #pragma warning (disable: 4018 4146 4284 4503)
+#endif
 #include <strstream>
 #include <string>
+#if defined(_MSC_VER)
 #pragma warning (pop)
+#endif
 
 using StringList = std::list<std::string>;
 bool Get_W3D_Dependencies (const char *w3d_filename, StringList &files);

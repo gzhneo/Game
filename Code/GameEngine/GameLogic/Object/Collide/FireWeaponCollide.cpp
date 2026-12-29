@@ -90,6 +90,7 @@ void FireWeaponCollide::onCollide( Object *other, const Coord3D *loc, const Coor
 	{
 		m_collideWeapon->loadAmmoNow( me );
 		m_collideWeapon->fireWeapon( me, other );
+		m_everFired = TRUE;
 	}
 }
 

@@ -62,6 +62,7 @@
 #include "W3DDevice/GameClient/W3DCustomScene.h"
 #include "formatinto.h"
 #include "W3DWaterInternal.h"
+#include "LogicMath/LogicMath.h"
 
 // Realistic water and water version 2: turbidity, scene copy, wave maps, free water textures
 
@@ -136,7 +137,7 @@ static Real effectiveTurbidityDepth(const WaterTransparencySetting *wt)
 	{
 		Real meanSigma = 0.0f;
 		for (Int c = 0; c < 3; c++)
-			meanSigma += -static_cast<Real>(log(turbidityTransmit(wt, c))) / depth;
+			meanSigma += -static_cast<Real>(LogicMath::logf(turbidityTransmit(wt, c))) / depth;
 		meanSigma /= 3.0f;
 		const Real required = 1.609438f / (2.0f * wt->m_transparentWaterDepth);	// ln 5 over the path 2 * depth
 		if (meanSigma < required)
@@ -207,7 +208,7 @@ void WaterRenderObjClass::createWaveNormalTexture(void)
 				Real sx = 0.0f, sy = 0.0f;
 				for (Int w = 0; w < numWaves; w++)
 				{
-					const Real c = static_cast<Real>(cos(2.0f * PI * (waves[w].kx * u + waves[w].ky * v) + waves[w].phase));
+					const Real c = static_cast<Real>(LogicMath::cosf(2.0f * PI * (waves[w].kx * u + waves[w].ky * v) + waves[w].phase));
 					sx += waves[w].amp * waves[w].kx * c;
 					sy += waves[w].amp * waves[w].ky * c;
 				}
@@ -264,6 +265,24 @@ Bool WaterRenderObjClass::updateSceneCopy(void)
 	return RenderDevice::Copy_Render_Target_To_Texture(m_sceneCopyTexture) ? TRUE : FALSE;
 }
 
+void WaterRenderObjClass::bindSceneCopy(void)
+{
+	RenderDevice::Set_Device_Texture(4, m_sceneCopyTexture);
+	RenderDevice::Set_Sampler_State(4, WW3D_SAMP_ADDRESSU, WW3D_TADDRESS_CLAMP);
+	RenderDevice::Set_Sampler_State(4, WW3D_SAMP_ADDRESSV, WW3D_TADDRESS_CLAMP);
+	RenderDevice::Set_Sampler_State(4, WW3D_SAMP_MINFILTER, WW3D_TEXF_LINEAR);
+	RenderDevice::Set_Sampler_State(4, WW3D_SAMP_MAGFILTER, WW3D_TEXF_LINEAR);
+	RenderDevice::Set_Sampler_State(4, WW3D_SAMP_MIPFILTER, WW3D_TEXF_NONE);
+
+	// Projection and view come from cbFrame (application projection without raster offset, so the
+	// texture coordinate hits the center of the matching scene copy pixel).
+	WW3DViewport vp;
+	RenderDevice::Get_Backend()->Get_Viewport(&vp);
+	const Real w = static_cast<Real>(m_sceneCopyWidth), h = static_cast<Real>(m_sceneCopyHeight);
+	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Screen), Vector4(0.5f * vp.Width / w, -0.5f * vp.Height / h,
+		(vp.X + 0.5f * vp.Width) / w, (vp.Y + 0.5f * vp.Height) / h));
+}
+
 /** After setupFlatWaterShader: swap the shader, bind scene copy and waves, set constants.
 FALSE if realistic water is not possible here; the caller then draws the classic water. */
 Bool WaterRenderObjClass::setupRealWaterShader(void)
@@ -284,12 +303,7 @@ Bool WaterRenderObjClass::setupRealWaterShader(void)
 	Matrix4x4 identity(true);
 	RenderDevice::_Set_Device_Transform(WW3D_TS_TEXTURE1, identity);
 
-	RenderDevice::Set_Device_Texture(4, m_sceneCopyTexture);
-	RenderDevice::Set_Sampler_State(4, WW3D_SAMP_ADDRESSU, WW3D_TADDRESS_CLAMP);
-	RenderDevice::Set_Sampler_State(4, WW3D_SAMP_ADDRESSV, WW3D_TADDRESS_CLAMP);
-	RenderDevice::Set_Sampler_State(4, WW3D_SAMP_MINFILTER, WW3D_TEXF_LINEAR);
-	RenderDevice::Set_Sampler_State(4, WW3D_SAMP_MAGFILTER, WW3D_TEXF_LINEAR);
-	RenderDevice::Set_Sampler_State(4, WW3D_SAMP_MIPFILTER, WW3D_TEXF_NONE);
+	bindSceneCopy();
 	// After a device loss the computed texture is empty (like m_whiteTexture): recompute it.
 	if (!m_waveNormalTexture->Is_Initialized())
 		createWaveNormalTexture();
@@ -302,25 +316,14 @@ Bool WaterRenderObjClass::setupRealWaterShader(void)
 	RenderDevice::Set_Sampler_State(5, WW3D_SAMP_MAGFILTER, WW3D_TEXF_LINEAR);
 	RenderDevice::Set_Sampler_State(5, WW3D_SAMP_MIPFILTER, WW3D_TEXF_NONE);
 
-	// Projection and view come from cbFrame (application projection without raster offset, so the
-	// texture coordinate hits the center of the matching scene copy pixel).
-	WW3DViewport vp;
-	RenderDevice::Get_Backend()->Get_Viewport(&vp);
-	const Real w = static_cast<Real>(m_sceneCopyWidth), h = static_cast<Real>(m_sceneCopyHeight);
-	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Screen), Vector4(0.5f * vp.Width / w, -0.5f * vp.Height / h,
-		(vp.X + 0.5f * vp.Width) / w, (vp.Y + 0.5f * vp.Height) / h));
-
-	// Only w; xyz of these registers are the view axes from cbFrame.
 	const Real refraction = (TheGlobalData->m_waterQuality >= 2) ? REALWATER_REFRACTION_UV * wt->m_refractionStrength : 0.0f;
-	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2AxisZ), Vector4(0.0f, 0.0f, 0.0f, REALWATER_F0));
-	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2AxisX), Vector4(0.0f, 0.0f, 0.0f, refraction));
-	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2AxisY), Vector4(0.0f, 0.0f, 0.0f, getDepthCodeRange()));
+	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Surface), Vector4(REALWATER_F0, refraction, getDepthCodeRange(), 0.0f));
 
 	// Beer-Lambert: TurbidityColor is the transmission per channel after the effective visibility depth.
 	Real sigma[3];
 	const Real turbidityDepth = effectiveTurbidityDepth(wt);
 	for (Int c = 0; c < 3; c++)
-		sigma[c] = -static_cast<Real>(log(turbidityTransmit(wt, c))) / turbidityDepth;
+		sigma[c] = -static_cast<Real>(LogicMath::logf(turbidityTransmit(wt, c))) / turbidityDepth;
 	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Sigma), Vector4(sigma[0], sigma[1], sigma[2], wt->m_reflectionStrength));
 
 	// Waves: two layers moving against each other (render clock via m_riverVOrigin). Only the
@@ -345,8 +348,10 @@ Bool WaterRenderObjClass::setupRealWaterShader(void)
 	m_water2Active = FALSE;
 	if (water2Measurement(FALSE) != 1)
 	{
-		m_water2Active = setupRealWater2();
-		if (!m_water2Active)
+		m_water2Active = setupRealWater2(FALSE);
+		if (m_water2Active)
+			setRayReflections(FALSE);
+		else
 			RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Env), Vector4(0.0f, 0.0f, 0.0f, 0.0f));	// shader computes version 1
 	}
 
@@ -358,6 +363,11 @@ void WaterRenderObjClass::cleanupRealWaterShader(void)
 {
 	RenderDevice::Set_Device_Texture(4, nullptr);
 	RenderDevice::Set_Device_Texture(5, nullptr);
+	RenderDevice::Set_Shadow_Receiver(false);
+	RenderDevice::Bind_Water_Map(false);
+	RenderDevice::Bind_Water_Waves(false);
+	RenderDevice::Bind_Water_Ripples(false);
+	RenderDevice::Bind_Water_Lights(false);
 	RenderDevice::Set_Texture_Stage(1, TextureStageDesc().Tex_Coord_Index(0).Tex_Transform(WW3D_TTFF_DISABLE));
 	if (m_water2Active)
 	{	// version 2: unbind its own textures and restore the samplers of the classic path
@@ -394,19 +404,20 @@ void WaterRenderObjClass::cleanupRealWaterShader(void)
 #define WATER2_SLOPE_A			0.120f	///< mean slope of layer A
 #define WATER2_SLOPE_B			0.065f
 #define WATER2_SLOPE_A2			0.045f
+#define WATER2_SLOPE_SWELL		0.080f	///< waves of quality 2 (W3DWaterWaves.cpp): mean slope of each band
+#define WATER2_SLOPE_WIND		0.100f
+#define WATER2_SLOPE_SHORT		0.060f
 #define WATER2_VARIATION		0.85f	///< share of variation in wave strength (0 = uniform)
 #define WATER2_ENV_LOD			1.5f	///< mip level of the environment map (blurred like a moving surface)
 #define WATER2_SKY_GAIN			0.70f	///< sky brightness as in version 1 (light * 0.62..0.80)
 #define WATER2_SKY_TINT			0.5f	///< share of the map light color in the sky (0 = HDRI only)
 #define WATER2_GLINT			1.0f	///< sun glint
 #define WATER2_GLINT_BROAD		1.0f	///< share of the broad shimmer
+#define WATER2_LIGHT_GLINT		1.0f	///< glint of explosions, fires and lamps
 #define WATER2_GLINT_EDGE		0.8f	///< depth in world units at which the glint is full
 #define WATER2_FOAM				0.80f	///< foam opacity (0 = no foam, the classic surf lines stay)
 #define WATER2_FOAM_WIDTH		6.0f	///< width of the fringe at the waterline (world units, horizontal)
-#define WATER2_FOAM_SPACING		5.0f	///< spacing of the wave fronts (world units, horizontal)
-#define WATER2_FOAM_REACH		2.5f	///< wave fronts up to fringe width * reach
 #define WATER2_FOAM_TILE		60.0f	///< world units per tile of the foam pattern
-#define WATER2_FOAM_FRONTS		0.30f	///< wave fronts per second
 #define WATER2_DEEP_DARKEN		0.22f	///< how much darker deep water is
 #define WATER2_EA_PATTERN		0.85f	///< share of the painted wave pattern of the water texture (rest: its mean)
 #define WATER2_REFLECTION_GAIN	2.4f	///< reflection stronger than Fresnel with F0 = 0.02 (else invisible from above)
@@ -417,12 +428,12 @@ void WaterRenderObjClass::cleanupRealWaterShader(void)
 #define WATER2_WIND_DRIFT		6.0f	///< world units per second the gust fields drift with the wind
 #define WATER2_CALM				0.30f	///< roughness between gusts (0 = mirror smooth)
 #define WATER2_PAWS				0.75f	///< strength of the fine ripple patches
-#define WATER2_LEE_DIST			40.0f	///< upwind distance for the wind shadow (world units); fetch 3x and 7x of it
 #define WATER2_RIVER_CYCLE		2.0f	///< seconds per flow map cycle (rivers)
 #define WATER2_RIVER_REFLECTION	1.0f	///< reflection strength on rivers (times the map ReflectionStrength)
 
 /** Measurement helper: environment variable CNC_WASSER_MESSUNG = n draws every standing water surface
-n times (repeat = TRUE returns n), CNC_WASSER_FASSUNG = 1 forces version 1 (repeat = FALSE returns the version).
+n times (repeat = TRUE returns n), CNC_WASSER_FASSUNG = 1 forces version 1, 7 the moving layers
+instead of the waves (repeat = FALSE returns the version).
 Read once on the first call; without the variables 1 or 0, i.e. no effect. */
 Int water2Measurement(Bool repeat)
 {
@@ -632,6 +643,21 @@ void WaterRenderObjClass::reloadCodeTextures(void)
 	}
 }
 
+Vector3 water2FoamColor()
+{
+	const RGBColor &ambient = TheGlobalData->m_terrainAmbient[0], &diffuse = TheGlobalData->m_terrainDiffuse[0];
+	const auto lum = [](Real r, Real g, Real b) { return 0.2126f * r + 0.7152f * g + 0.0722f * b; };
+	const Real sun[3] = { WWMath::Clamp(diffuse.red, 0.0f, 1.5f), WWMath::Clamp(diffuse.green, 0.0f, 1.5f), WWMath::Clamp(diffuse.blue, 0.0f, 1.5f) };
+	const Real sunLum = lum(sun[0], sun[1], sun[2]);
+	const Real sky = lum(WWMath::Clamp(ambient.red + diffuse.red, 0.0f, 1.0f), WWMath::Clamp(ambient.green + diffuse.green, 0.0f, 1.0f),
+		WWMath::Clamp(ambient.blue + diffuse.blue, 0.0f, 1.0f)) * WATER2_SKY_GAIN;
+	static const Real tone[3] = { 0.96f, 0.98f, 1.0f };
+	Real c[3];
+	for (Int i = 0; i < 3; i++)
+		c[i] = WWMath::Clamp((sunLum + (sun[i] - sunLum) * 0.25f) * 0.62f + sky * 0.45f, 0.0f, 1.0f) * tone[i];
+	return Vector3(c[0], c[1], c[2]);
+}
+
 Bool WaterRenderObjClass::useShoreFoam(void)
 {
 	if (WATER2_FOAM <= 0.0f || !useDepthCodedAlpha())
@@ -639,9 +665,19 @@ Bool WaterRenderObjClass::useShoreFoam(void)
 	return TheWaterRenderObj->loadWater2Textures();
 }
 
+/// The cloud field of this frame for the water shaders of version 2 (all zero while it is off).
+static void setWaterClouds(void)
+{
+	float clouds[16];
+	RenderDevice::Use_Cloud_Field(clouds);
+	for (Int k = 0; k < 4; ++k)
+		RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Cloud) + k,
+			Vector4(clouds[4 * k], clouds[4 * k + 1], clouds[4 * k + 2], clouds[4 * k + 3]));
+}
+
 /** After setupRealWaterShader (version 1 is set up): set textures and constants of version 2. FALSE if the
 textures are missing; the shader then computes version 1. */
-Bool WaterRenderObjClass::setupRealWater2(void)
+Bool WaterRenderObjClass::setupRealWater2(Bool river)
 {
 	if (!loadWater2Textures())
 		return FALSE;
@@ -728,12 +764,27 @@ Bool WaterRenderObjClass::setupRealWater2(void)
 	const double moveA2 = t * WATER2_SPEED_A2 / WATER2_TILE_A2;
 	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Move), Vector4(frac(moveA * 0.866), frac(moveA * 0.5),		// wind from 30 degrees
 		frac(-moveB * 0.342), frac(-moveB * 0.940)));											// ripples from 250 degrees
-	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Move2), Vector4(frac(moveA2 * 0.94), frac(-moveA2 * 0.34), m_riverVOrigin,
-		frac(t * WATER2_FOAM_FRONTS)));
+	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Move2), Vector4(frac(moveA2 * 0.94), frac(-moveA2 * 0.34), m_riverVOrigin, 0.0f));
 	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Amp), Vector4(WATER2_SLOPE_A, WATER2_SLOPE_B, WATER2_SLOPE_A2, WATER2_VARIATION));
 
+	// From quality 2 on the waves of standing water run by themselves instead of these layers
+	WW3DTextureHandle shortWaves = (!river && TheGlobalData->m_waterQuality >= 2 && water2Measurement(FALSE) != 7) ? RenderDevice::Bind_Water_Waves(true) : nullptr;
+	const Bool waves = shortWaves != nullptr;
+	if (waves)
+		RenderDevice::Set_Device_Texture(5, shortWaves);
+	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Ripple),
+		TheGlobalData->m_waterQuality >= 2 ? rippleTransform() : Vector4(0.0f, 0.0f, 0.0f, 0.0f));
+	static const Real waveSlope[3] = { WATER2_SLOPE_SWELL, WATER2_SLOPE_WIND, WATER2_SLOPE_SHORT };
+	for (Int band = 0; band < 3; band++)
+		RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Band) + band, waveBand(band, waves ? waveSlope[band] : 0.0f));
+	if (waves)
+		waterWavesDrawn();
+	const Vector3 waveLight = waves ? waveFlankLight(sun) : sun;
+	const Vector3 waveLightView = toView(waveLight.X, waveLight.Y, waveLight.Z);
+	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2WaveLight), Vector4(waveLightView.X, waveLightView.Y, waveLightView.Z, 0.0f));
+
 	// Foam
-	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Foam), Vector4(WATER2_FOAM_WIDTH, WATER2_FOAM_SPACING, WATER2_FOAM_REACH,
+	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Foam), Vector4(WATER2_FOAM_WIDTH, 0.0f, 0.0f,
 		1.0f / WATER2_FOAM_TILE));
 	// xy (depth range) come from cbFrame.
 	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Depth), Vector4(0.0f, 0.0f, frac(t * 0.011), frac(t * 0.007)));
@@ -744,12 +795,22 @@ Bool WaterRenderObjClass::setupRealWater2(void)
 		WATER2_REFLECTION_GAIN));
 	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Shade), Vector4(WATER2_DEEP_DARKEN, WATER2_GLINT_EDGE, WATER2_ENV_LOD, WATER2_EA_PATTERN));
 	// Wind: direction as layer A (30 degrees), the fields drift with the wind
-	const Real windCos = 0.8660254f, windSin = 0.5f;
+	const Real windCos = WATER2_WIND_COS, windSin = WATER2_WIND_SIN;
 	const double drift = t * WATER2_WIND_DRIFT / WATER2_WIND_TILE;
 	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Wind), Vector4(windCos, windSin, 1.0f / WATER2_WIND_TILE, WATER2_CALM));
-	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Wind2), Vector4(frac(-drift * windCos), frac(-drift * windSin), WATER2_PAWS, WATER2_LEE_DIST));
+	const Bool lights = TheGlobalData->m_waterQuality >= 2 && RenderDevice::Bind_Water_Lights(true);
+	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Wind2), Vector4(frac(-drift * windCos), frac(-drift * windSin), WATER2_PAWS,
+		lights ? WATER2_LIGHT_GLINT : 0.0f));
+
+	// Shore of the map: distance, open sea or lake, lee; the waves that run toward it
+	const Bool shoreMap = RenderDevice::Bind_Water_Map(true);
+	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Map), shoreMap ? shoreMapTransform() : Vector4(0.0f, 0.0f, 0.0f, 0.0f));
+	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Surf), shoreWaves());
 	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2DiagFlow), Vector4(water2Measurement(FALSE) >= 8 ? static_cast<Real>(water2Measurement(FALSE) - 7) : 0.0f,
 		0.0f, 0.0f, 0.0f));	// diagnostics: 8 shows depths, 9 foam and glint as color
+
+	setWaterClouds();
+	RenderDevice::Set_Shadow_Receiver(TheGlobalData->m_waterQuality >= 2);	// shadow maps on the water
 
 	static Bool logged = FALSE;
 	if (!logged)
@@ -767,7 +828,7 @@ Bool WaterRenderObjClass::setupRiverWater2(void)
 	if (!m_riverWater2PixelShader || !TheGlobalData ||
 		(TheGlobalData->m_isWorldBuilder && !TheGlobalData->m_editorGameGraphics) || TheGlobalData->m_waterQuality <= 0 || !TheWaterTransparency)
 		return FALSE;
-	if (!setupRealWater2())
+	if (!setupRealWater2(TRUE))
 		return FALSE;
 	m_water2Active = TRUE;
 
@@ -776,10 +837,8 @@ Bool WaterRenderObjClass::setupRiverWater2(void)
 	Matrix4x4 identity(true);
 	RenderDevice::_Set_Device_Transform(WW3D_TS_TEXTURE1, identity);
 
-	// Projection and view axes come from cbFrame; register 6 carries only w.
-	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2AxisZ), Vector4(0.0f, 0.0f, 0.0f, REALWATER_F0));
-	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2AxisX), Vector4(0.0f, 0.0f, 0.0f, 0.0f));
-	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2AxisY), Vector4(0.0f, 0.0f, 0.0f, 0.0f));
+	// Projection and view axes come from cbFrame.
+	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Surface), Vector4(REALWATER_F0, 0.0f, 0.0f, 0.0f));
 	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Sigma), Vector4(0.0f, 0.0f, 0.0f, TheWaterTransparency->m_reflectionStrength * WATER2_RIVER_REFLECTION));
 
 	// Measure the river texture progress (m_riverVOrigin grows per update, not per second) so the waves
@@ -800,6 +859,26 @@ Bool WaterRenderObjClass::setupRiverWater2(void)
 	const double t = now / 1000.0;
 	const Real phase = static_cast<Real>(t / WATER2_RIVER_CYCLE - floor(t / WATER2_RIVER_CYCLE));
 	RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2DiagFlow), Vector4(m_riverRate, phase, WATER2_RIVER_CYCLE, 0.0f));
+
+	setWaterClouds();
+	// Reflections of the banks need the scene copy. Standing water that is drawn later takes a copy of its own, for it
+	// shows the river below its surface.
+	const Bool search = (TheGlobalData->m_renderEffects & RENDER_EFFECT_WATER_SSR) != 0;
+	Bool sceneCopy = FALSE;
+	if (TheGlobalData->m_waterQuality >= 2 && (search || TheGlobalData->m_renderEffectRtReflections > 0))
+	{
+		if (!m_sceneCopyValid && m_sceneCopyPending)
+			m_sceneCopyValid = updateSceneCopy();
+		sceneCopy = m_sceneCopyValid;
+	}
+	if (sceneCopy)
+	{
+		bindSceneCopy();
+		setRayReflections(TRUE);
+	}
+	else
+		RenderDevice::Set_Pixel_Shader_Constant(RENDER_PIECE_REG(RenderWater2PS, w2Ssr), Vector4(0.0f, WATER2_SSR_LENGTH, WATER2_SSR_STEPS,
+			WATER2_REFLECTION_GAIN));
 
 	RenderDevice::Set_Pixel_Shader_Object(m_riverWater2PixelShader);
 	return TRUE;

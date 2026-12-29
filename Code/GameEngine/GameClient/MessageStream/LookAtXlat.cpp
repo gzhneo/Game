@@ -29,7 +29,9 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#if defined(_WIN32)
 #include "windows.h"
+#endif
 
 #include "Common/GameType.h"
 #include "Common/MessageStream.h"

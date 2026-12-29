@@ -31,21 +31,20 @@
 #include "Lib/BaseType.h"
 #include "always.h"
 #include "W3DDevice/GameClient/W3DSmudge.h"
-#include "W3DDevice/GameClient/W3DShaderManager.h"
 #include "Common/GameMemory.h"
 #include "GameClient/View.h"
 #include "GameClient/Display.h"
 #include "WW3D2/Material/texture.h"
 #include "WW3D2/Buffers/indexbuffer.h"
 #include "WW3D2/Common/renderdevice.h"
+#include "WW3D2/System/ww3d.h"
 #include "WW3D2/Scene/rinfo.h"
 #include "WW3D2/Scene/camera.h"
 #include "WW3D2/Buffers/sortingrenderer.h"
 
 
-// The heat haze renders into the screen filter texture (W3DShaderManager::startRenderToTexture) and would
-// also sample it. D3D11 never binds a render target as input at the same time (the slot reads 0), so the
-// target is first copied into a separate texture (like the water scene copy) and the copy is sampled.
+// The heat haze distorts what is already drawn, so it samples a copy of the bound target: a target can never be
+// sampled while it is written. The scene stays in the scene target, where all effects of the renderer work.
 static WW3DTextureHandle s_smudgeCopy = nullptr;
 static unsigned s_smudgeCopyWidth = 0, s_smudgeCopyHeight = 0, s_smudgeCopyFormat = 0;
 
@@ -58,7 +57,7 @@ static void Release_Smudge_Copy(void)
 }
 
 /// Sampling source: a copy of the current render target (nullptr if the copy fails).
-static WW3DTextureHandle Smudge_Source(WW3DTextureHandle /*backTexture*/)
+static WW3DTextureHandle Smudge_Source(void)
 {
 	WW3DSurfaceHandle target = nullptr;
 	if (RenderDevice::Get_Render_Target(&target) != S_OK || !target)
@@ -106,9 +105,6 @@ void W3DSmudgeManager::reset (void)
 void W3DSmudgeManager::ReleaseResources(void)
 {
 	Release_Smudge_Copy();
-#ifdef USE_COPY_RECTS
-	REF_PTR_RELEASE(m_backgroundTexture);
-#endif
 	REF_PTR_RELEASE(m_indexBuffer);
 }
 
@@ -124,10 +120,6 @@ void W3DSmudgeManager::ReAcquireResources(void)
 
 	surface->Get_Description(surface_desc);
 	REF_PTR_RELEASE(surface);
-
-	#ifdef USE_COPY_RECTS
-	m_backgroundTexture = MSGNEW("TextureClass") TextureClass(TheTacticalView->getWidth(),TheTacticalView->getHeight(),surface_desc.Format,MIP_LEVELS_1,TextureClass::POOL_DEFAULT, true);
-	#endif
 
 	m_backBufferWidth = surface_desc.Width;
 	m_backBufferHeight = surface_desc.Height;
@@ -170,185 +162,8 @@ void W3DSmudgeManager::ReAcquireResources(void)
 	}
 }
 
-/*Copies a portion of the current render target into a specified buffer*/
-Int copyRect(unsigned char *buf, Int bufSize, int oX, int oY, int width, int height)
-{
- 	WW3DSurfaceHandle surface=nullptr;	///<previous render target
- 	WW3DSurfaceHandle tempSurface=nullptr;
-	Int result = 0;
-	HRESULT hr = S_OK;
-
-	// releases both surfaces on every way out of the function
-	struct SurfaceRelease
-	{
-		WW3DSurfaceHandle &a;
-		WW3DSurfaceHandle &b;
-		~SurfaceRelease() { RenderDevice::Release_Resource(a); RenderDevice::Release_Resource(b); }
-	} surfaceRelease{ surface, tempSurface };
-
-	if (!RenderDevice::Has_Device())
-		return result;
-
- 	RenderDevice::Get_Render_Target(&surface);
-
-	if (!surface)
-		return result;
-
- 	WW3DSurfaceDesc desc;
-
- 	RenderDevice::Get_Surface_Desc(surface, &desc);
-
-	RECT srcRect;
-	srcRect.left=oX;
-	srcRect.top=oY;
-	srcRect.right=oX+width;
-	srcRect.bottom=oY+height;
-
-	POINT dstPoint;
-	dstPoint.x=0;
-	dstPoint.y=0;
-
- 	hr=RenderDevice::Create_Device_Offscreen_Surface(width, height, desc.Format, &tempSurface);
-
-	if (hr != S_OK)
-		return result;
-
- 	RenderDevice::_Copy_Rects(surface,&srcRect,1,tempSurface,&dstPoint);
-
- 	WW3DLockedRect lrect;
-
- 	hr=RenderDevice::Lock_Surface(tempSurface,&lrect,nullptr,WW3D_LOCK_READONLY);
-
-	if (hr != S_OK)
-		return result;
-
- 	RenderDevice::Get_Surface_Desc(tempSurface, &desc);
-
-	{
-		// surface size in bytes from pitch and height
-		LONG surfaceSize = lrect.Pitch * static_cast<LONG>(desc.Height);
-		if (surfaceSize < bufSize)
-			bufSize = surfaceSize;
-	}
-		
-	memcpy(buf,lrect.pBits,bufSize);
-	result = bufSize;
-
-	return result;
-}
-
-constexpr auto UNIQUE_COLOR = 0x12345678;
-#define BLOCK_SIZE	(8)
-
-Bool W3DSmudgeManager::testHardwareSupport(void)
-{
-	if (m_hardwareSupportStatus == HardwareSmudgeSupport::SMUDGE_SUPPORT_UNKNOWN)
-	{	//we have not done the test yet.
-
-		WW3DTextureHandle backTexture=W3DShaderManager::getRenderTexture();
-		if (!backTexture)
-		{	//do trivial test first to see if render target exists.
-			m_hardwareSupportStatus = HardwareSmudgeSupport::SMUDGE_SUPPORT_NO;
-			return FALSE;
-		}
-
-		if (!W3DShaderManager::isRenderingToTexture())
-			return FALSE;	//can't do the test unless we're rendering to texture.
-
-		VertexMaterialClass *vmat=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
-		RenderDevice::Set_Material(vmat);
-		REF_PTR_RELEASE(vmat);	//no need to keep a reference since it's a preset.
-		
-		ShaderClass shader=ShaderClass::_PresetOpaqueShader;
-		shader.Set_Depth_Compare(ShaderClass::PASS_ALWAYS);
-		shader.Set_Depth_Mask(ShaderClass::DEPTH_WRITE_DISABLE);
-		RenderDevice::Set_Shader(shader);
-		RenderDevice::Set_Texture(0,nullptr);
-		RenderDevice::Apply_Render_State_Changes();	//force update of view and projection matrices
-
-		// Screen-space quad drawn with RenderDevice::Draw_Screen_Quad_UP.
-		struct _TRANS_LIT_TEX_VERTEX {
-			Vector3 p;	// pixel coordinates
-			DWORD color;   // diffuse color
-			float	u;
-			float	v;
-		} v[4];
-
-		//bottom right
-		v[0].p = Vector3( BLOCK_SIZE, BLOCK_SIZE, 0.0f );
-		v[0].u = BLOCK_SIZE/static_cast<Real>(TheDisplay->getWidth());	v[0].v = BLOCK_SIZE/static_cast<Real>(TheDisplay->getHeight());;
-		//top right
-		v[1].p = Vector3( BLOCK_SIZE, 0, 0.0f );
-		v[1].u = BLOCK_SIZE/static_cast<Real>(TheDisplay->getWidth());	v[1].v = 0;
-		//bottom left
-		v[2].p = Vector3(  0, BLOCK_SIZE, 0.0f );
-		v[2].u = 0;	v[2].v = BLOCK_SIZE/static_cast<Real>(TheDisplay->getHeight());
-		//top left
-		v[3].p = Vector3(  0,  0, 0.0f );
-		v[3].u = 0;	v[3].v = 0;
-
-		v[0].color = UNIQUE_COLOR;
-		v[1].color = UNIQUE_COLOR;
-		v[2].color = UNIQUE_COLOR;
-		v[3].color = UNIQUE_COLOR;
-
-		//draw polygons like this is very inefficient but for only 2 triangles, it's
-		//not worth bothering with index/vertex buffers.
-		RenderDevice::Draw_Screen_Quad_UP(v, sizeof(_TRANS_LIT_TEX_VERTEX), WW3D_FVF_XYZ | WW3D_FVF_DIFFUSE | WW3D_FVF_TEX1);
-
-		DWORD refData[BLOCK_SIZE*BLOCK_SIZE];
-		memset(refData,0,sizeof(refData));
-		Int bufSize=copyRect(reinterpret_cast<unsigned char *>(refData),sizeof(refData),0,0,BLOCK_SIZE,BLOCK_SIZE);	//copy area we just rendered using solid color
-		if (!bufSize)
-		{
-			m_hardwareSupportStatus = HardwareSmudgeSupport::SMUDGE_SUPPORT_NO;
-			return FALSE;
-		}
-
-		// sample a copy of the render target, not the target itself
-		WW3DTextureHandle source = Smudge_Source(backTexture);
-		if (!source)
-		{
-			m_hardwareSupportStatus = HardwareSmudgeSupport::SMUDGE_SUPPORT_NO;
-			return FALSE;
-		}
-		RenderDevice::Set_Device_Texture(0,source);
-
-		DWORD testData[BLOCK_SIZE*BLOCK_SIZE];
-		memset(testData,0xff,sizeof(testData));
-
-		v[0].color = 0xffffffff;
-		v[1].color = 0xffffffff;
-		v[2].color = 0xffffffff;
-		v[3].color = 0xffffffff;
-
-		RenderDevice::Draw_Screen_Quad_UP(v, sizeof(_TRANS_LIT_TEX_VERTEX), WW3D_FVF_XYZ | WW3D_FVF_DIFFUSE | WW3D_FVF_TEX1);
-		bufSize=copyRect(reinterpret_cast<unsigned char *>(testData),sizeof(testData),0,0,BLOCK_SIZE,BLOCK_SIZE);
-
-		if (!bufSize)
-		{
-			m_hardwareSupportStatus = HardwareSmudgeSupport::SMUDGE_SUPPORT_NO;
-			return FALSE;
-		}
-
-		//compare the 2 buffers to see if they match.
-		if (memcmp(testData,refData,bufSize) == 0)
-		{
-			m_hardwareSupportStatus = HardwareSmudgeSupport::SMUDGE_SUPPORT_YES;
-			return TRUE;
-		}
-		m_hardwareSupportStatus = HardwareSmudgeSupport::SMUDGE_SUPPORT_NO;
-	}
-
-	return (HardwareSmudgeSupport::SMUDGE_SUPPORT_YES == m_hardwareSupportStatus);
-}
-
 void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 {
-	//Verify that the card supports the effect.
-	if (!testHardwareSupport())
-		return;
-
 	CameraClass &camera=rinfo.Camera;
 	Vector3 vsVert;
 	Vector4 ssVert;
@@ -370,28 +185,12 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 	camera.Get_View_Matrix(&view);
 	camera.Get_Projection_Matrix(&proj);
 
-	SurfaceClass::SurfaceDescription surface_desc;
-#ifdef USE_COPY_RECTS
-	SurfaceClass *background=m_backgroundTexture->Get_Surface_Level();
-	background->Get_Description(surface_desc);
-#else
-	WW3DSurfaceDesc D3DDesc;
+	// The camera's viewport in fractions of the target. It includes the rows drawn below the logical view.
+	Vector2 uvMin,uvMax;
+	camera.Get_Viewport(uvMin,uvMax);
 
-	WW3DTextureHandle backTexture=W3DShaderManager::getRenderTexture();
-	if (!backTexture || !W3DShaderManager::isRenderingToTexture())
-		return;	//this card doesn't support render targets.
-
-	RenderDevice::Get_Texture_Level_Desc(backTexture, 0, &D3DDesc);
-
-	surface_desc.Width = D3DDesc.Width;
-	surface_desc.Height = D3DDesc.Height;
-#endif
-
-	Real texClampX = static_cast<Real>(TheTacticalView->getWidth())/static_cast<Real>(surface_desc.Width);
-	Real texClampY = static_cast<Real>(TheTacticalView->getHeight())/static_cast<Real>(surface_desc.Height);
-
-	Real texScaleX = texClampX*0.5f;
-	Real texScaleY = texClampY*0.5f;
+	Real texScaleX = (uvMax.X-uvMin.X)*0.5f;
+	Real texScaleY = (uvMax.Y-uvMin.Y)*0.5f;
 
 	//Do a first pass over the smudges to determine how many are visible
 	//and to fill in their world-space positions and screen uv coordinates.
@@ -429,21 +228,21 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 				Real oow = 1.0f/ssVert.W;
 				ssVert *= oow;	//returned in camera space which is -1,-1 (bottom-left) to 1,1 (top-right)
 				//convert camera space to uv space: 0,0 (top-left), 1,1 (bottom-right)
-				verts[i].uv.Set((ssVert.X+1.0f)*texScaleX,(1.0f-ssVert.Y)*texScaleY);
+				verts[i].uv.Set(uvMin.X+(ssVert.X+1.0f)*texScaleX,uvMin.Y+(1.0f-ssVert.Y)*texScaleY);
 
 				Vector2 &thisUV=verts[i].uv;
 
 				//Clamp coordinates so we're not referencing texels outside the view.
-				if (thisUV.X > texClampX)
+				if (thisUV.X > uvMax.X)
 					smudge->m_offset.X = 0;
 				else
-				if (thisUV.X < 0)
+				if (thisUV.X < uvMin.X)
 					smudge->m_offset.X = 0;
 
-				if (thisUV.Y > texClampY)
+				if (thisUV.Y > uvMax.Y)
 					smudge->m_offset.Y = 0;
 				else
-				if (thisUV.Y < 0)
+				if (thisUV.Y < uvMin.Y)
 					smudge->m_offset.Y = 0;
 
 			}
@@ -453,7 +252,7 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 			uvSpanX=verts[3].uv.X - verts[0].uv.X;
 			uvSpanY=verts[1].uv.Y - verts[0].uv.Y;
 			verts[4].uv.X=verts[0].uv.X+uvSpanX*(0.5f+smudge->m_offset.X);
-			verts[4].uv.Y=verts[0].uv.Y+uvSpanY*(0.5f+smudge->m_offset.X);
+			verts[4].uv.Y=verts[0].uv.Y+uvSpanY*(0.5f+smudge->m_offset.Y);
 
 			count++;	//increment visible smudge count.
 			smudge=smudge->Succ();
@@ -463,25 +262,26 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 	}
 
 	if (!count)
-	{
-#ifdef USE_COPY_RECTS
-		REF_PTR_RELEASE(background);
-#endif
 		return;	//nothing to render.
+
+	WW3DTextureHandle source = Smudge_Source();
+	if (!source)
+		return;
+
+	// At another internal resolution the scene fills a different share of the target than the viewport says.
+	Real uvScaleX,uvScaleY;
+	{
+		int width,height,bits;
+		bool windowed;
+		WW3D::Get_Render_Target_Resolution(width,height,bits,windowed);
+		float scaleX,scaleY;
+		RenderDevice::Get_Render_Scale(&scaleX,&scaleY);
+		uvScaleX = scaleX*static_cast<Real>(width)/static_cast<Real>(s_smudgeCopyWidth);
+		uvScaleY = scaleY*static_cast<Real>(height)/static_cast<Real>(s_smudgeCopyHeight);
 	}
 
-#ifdef USE_COPY_RECTS
-	SurfaceClass *backBuffer=RenderDevice::_Get_Back_Buffer();
-
-	backBuffer->Get_Description(surface_desc);
-
-	//Copy the area of backbuffer occupied by smudges into an alternate buffer.
-	background->Copy(0,0,0,0,surface_desc.Width,surface_desc.Height,backBuffer);
-
-	REF_PTR_RELEASE(background);
-	REF_PTR_RELEASE(backBuffer);
-#endif
-
+	Matrix4x4 oldView;
+	RenderDevice::Get_Transform(WW3D_TS_VIEW,oldView);
 	Matrix4x4 identity(true);
 	RenderDevice::Set_Transform(WW3D_TS_WORLD,identity);	
 	RenderDevice::Set_Transform(WW3D_TS_VIEW,identity);	
@@ -490,14 +290,7 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 	//RenderDevice::Set_Shader(ShaderClass::_PresetOpaqueSpriteShader);
 
 	RenderDevice::Set_Shader(ShaderClass::_PresetAlphaShader);
-#ifdef USE_COPY_RECTS
-	RenderDevice::Set_Texture(0,m_backgroundTexture);
-#else
-	// sample a copy of the render target; use backTexture if the copy fails
-	{
-		WW3DTextureHandle source = Smudge_Source(backTexture);
-		RenderDevice::Set_Device_Texture(0, source ? source : backTexture);
-	}
+	RenderDevice::Set_Texture(0,nullptr);
 	//Need these states in case texture is non-power-of-2
 	RenderDevice::Set_Sampler_State( 0, WW3D_SAMP_ADDRESSU, WW3D_TADDRESS_CLAMP);
 	RenderDevice::Set_Sampler_State( 0, WW3D_SAMP_ADDRESSV, WW3D_TADDRESS_CLAMP);
@@ -505,11 +298,11 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 	RenderDevice::Set_Sampler_State( 0, WW3D_SAMP_MAGFILTER, WW3D_TEXF_LINEAR);
 	RenderDevice::Set_Sampler_State( 0, WW3D_SAMP_MINFILTER, WW3D_TEXF_LINEAR);
 	RenderDevice::Set_Sampler_State( 0, WW3D_SAMP_MIPFILTER, WW3D_TEXF_NONE);
-#endif
 	VertexMaterialClass *vmat=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
 	RenderDevice::Set_Material(vmat);
 	REF_PTR_RELEASE(vmat);
 	RenderDevice::Apply_Render_State_Changes();
+	RenderDevice::Set_Device_Texture(0, source);	// past the texture bookkeeping, which was just emptied above
 
 	//Disable reading texture alpha since it's undefined.
 	//RenderDevice::Set_Texture_Stage_State(0,WW3D_TSS_COLOROP,WW3D_TOP_SELECTARG1);			
@@ -529,7 +322,7 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 
 		Int smudgesInRenderBatch=0;
 
-		DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned short>(count*5));	//allocate 5 verts per smudge.
+		DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned>(count*5));	//allocate 5 verts per smudge.
 		{
 			DynamicVBAccessClass::WriteLockClass lock(&vb_access);
 			VertexFormatXYZNDUV2* verts=lock.Get_Formatted_Vertex_Array();
@@ -562,8 +355,8 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 						verts->ny=0;
 						verts->nz=0;
 						verts->diffuse=vertexDiffuse[i];	//set to transparent
-						verts->u1=smVerts->uv.X;
-						verts->v1=smVerts->uv.Y;
+						verts->u1=smVerts->uv.X*uvScaleX;
+						verts->v1=smVerts->uv.Y*uvScaleY;
 						verts->u2=0;	//keep AGP write-combining active
 						verts->v2=0;
 						verts++;
@@ -584,7 +377,7 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 			RenderDevice::Set_Vertex_Buffer(vb_access);
 		}
 
-		RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>(smudgesInRenderBatch*4), 0, static_cast<unsigned short>(smudgesInRenderBatch*5));	
+		RenderDevice::Draw_Triangles(	0,static_cast<unsigned>(smudgesInRenderBatch*4), 0, static_cast<unsigned>(smudgesInRenderBatch*5));	
 
 //Debug Code which draws outline around smudge
 /*		RenderDevice::Set_Render_State(WW3D_RS_FILLMODE,WW3D_FILL_WIREFRAME);
@@ -599,5 +392,6 @@ void W3DSmudgeManager::render(RenderInfoClass &rinfo)
 	}
 
 	RenderDevice::Set_Texture_Stage(0, TextureStageDesc().Color_Op(WW3D_TOP_MODULATE).Alpha_Op(WW3D_TOP_MODULATE));
-
+	RenderDevice::Set_Device_Texture(0, nullptr);
+	RenderDevice::Set_Transform(WW3D_TS_VIEW,oldView);
 }

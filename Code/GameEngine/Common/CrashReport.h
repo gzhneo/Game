@@ -33,6 +33,22 @@
 
 struct _EXCEPTION_POINTERS;
 
+/// Serializes crash handling: the report and the dumps use static buffers and dbghelp, which knows one
+/// thread at a time. The thread that holds it may enter again; another one waits up to 30 s and then finds
+/// entered() false.
+class CrashReportScope
+{
+public:
+	CrashReportScope();
+	~CrashReportScope();
+	CrashReportScope( const CrashReportScope & ) = delete;
+	CrashReportScope &operator=( const CrashReportScope & ) = delete;
+	Bool entered() const { return m_entered; }
+
+private:
+	Bool m_entered;
+};
+
 /// Writes a crash report. `reason` describes the cause (e.g. an exception code or a hung watchdog
 /// thread). `exceptionInfo` may be NULL (watchdog, assert). Returns TRUE if the folder could be
 /// created; its path is then in `outFolder` (if given).
@@ -46,5 +62,12 @@ void CrashReportAnnouncePrevious( Bool interactive );
 /// Writes one line of counters (frame, objects, particles, memory) into the engine log ring buffer at
 /// most once per second; call from the main loop.
 void CrashReportLogCounters( void );
+
+#if !defined(_WIN32)
+/// Installs the handlers for the fatal signals (the equivalent of the Windows exception filter): the
+/// stack goes to standard error, then a report folder is written (no minidump). The program entry
+/// calls it once at start. Returns FALSE if the handlers could not be installed.
+Bool CrashReportInstallSignalHandlers( void );
+#endif
 
 #endif // __CRASHREPORT_H_

@@ -19,6 +19,8 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include <unordered_set>
+
 #include "Common/LogicToClient.h"
 #include "Common/ActionManager.h"
 #include "Common/DiscreteCircle.h"
@@ -250,6 +252,45 @@ void PartitionManager::calcRadiusVec()
 #endif
 
 //-----------------------------------------------------------------------------
+// Remembers which partition data a getClosestObjects call has already examined (an object can sit in
+// several cells). The outermost call marks them in the data itself; a nested call (a partition filter
+// may run a query of its own) keeps its own set, so it cannot disturb the marks of the call it runs in.
+namespace
+{
+	Int s_closestObjectsDepth = 0;
+	Int s_closestObjectsIterFlag = 1;	// nonzero, thanks
+
+	class ClosestObjectsVisited
+	{
+	public:
+		ClosestObjectsVisited() : m_nested(s_closestObjectsDepth > 0)
+		{
+			++s_closestObjectsDepth;
+			if (!m_nested)
+				++s_closestObjectsIterFlag;
+		}
+		~ClosestObjectsVisited() { --s_closestObjectsDepth; }
+
+		Bool firstVisit(PartitionData *mod)
+		{
+			if (m_nested)
+				return m_seen.insert(mod).second;
+			if (mod->friend_getDoneFlag() == s_closestObjectsIterFlag)
+				return false;
+			mod->friend_setDoneFlag(s_closestObjectsIterFlag);
+			return true;
+		}
+
+	private:
+		ClosestObjectsVisited(const ClosestObjectsVisited&);
+		ClosestObjectsVisited& operator=(const ClosestObjectsVisited&);
+
+		Bool m_nested;
+		std::unordered_set<PartitionData*> m_seen;
+	};
+}
+
+//-----------------------------------------------------------------------------
 //DECLARE_PERF_TIMER(getClosestObjects)
 Object *PartitionManager::getClosestObjects(
 	const Object *obj, 
@@ -278,11 +319,7 @@ Object *PartitionManager::getClosestObjects(
 	GetPrecisionTimer(&startTime64);
 #endif
 	
-#ifdef _DEBUG
-	static Int theEntrancyCount = 0;
-	DEBUG_ASSERTCRASH(theEntrancyCount == 0, ("sorry, this routine is not reentrant"));
-	++theEntrancyCount;
-#endif
+	ClosestObjectsVisited visited;
 
 	DEBUG_ASSERTCRASH((obj==nullptr) != (pos == nullptr), ("either obj or pos must be null"));
 
@@ -329,9 +366,6 @@ Object *PartitionManager::getClosestObjects(
 
 	Bool foundAny = false;
 
-	static Int theIterFlag = 1;	// nonzero, thanks
-	++theIterFlag;
-
 	/*
 		m_radiusVec[curRadius] contains a list of the cells (foo) that could
 		contain objects that are <= (curRadius * cellSize) distance away from cell (0,0).
@@ -358,9 +392,8 @@ Object *PartitionManager::getClosestObjects(
 
 				// since an object can exist in multiple COIs, we use this to avoid processing
 				// the same one more than once.
-				if (thisMod->friend_getDoneFlag() == theIterFlag)
+				if (!visited.firstVisit(thisMod))
 					continue;
-				thisMod->friend_setDoneFlag(theIterFlag);
 			
 				Real thisDistSqr;
 				Coord3D distVec;
@@ -412,9 +445,6 @@ Object *PartitionManager::getClosestObjects(
 
 	Bool foundAny = false;
 
-	static Int theIterFlag = 1;	// nonzero, thanks
-	++theIterFlag;
-
 	PartitionCell *thisCell;
 	while ((thisCell = iter.nextNonEmpty()) != nullptr)
 	{
@@ -431,10 +461,8 @@ Object *PartitionManager::getClosestObjects(
 			if (thisObj == obj) 
 				continue;
 
-			if (thisMod->friend_getDoneFlag() == theIterFlag)
+			if (!visited.firstVisit(thisMod))
 				continue;
-
-			thisMod->friend_setDoneFlag(theIterFlag);
 		
 			// hmm, ok, calc the distance.
 			Real thisDistSqr;
@@ -482,9 +510,6 @@ Object *PartitionManager::getClosestObjects(
 		*closestDistArg = static_cast<Real>(sqrtf(closestDistSqr));
 	}
 
-#ifdef _DEBUG
-	--theEntrancyCount;
-#endif
 #ifdef DUMP_PERF_STATS
 	Int64 endTime64;
 	GetPrecisionTimer(&endTime64);
@@ -823,8 +848,11 @@ Bool PartitionManager::tryPosition( const Coord3D *center,
 		// if we want water spots only and this is underwater it's no good, otherwise we want
 		// the default behavior where underwater spots are invalid
 		//
-		if( BitTest( options->flags, FPF_WATER_ONLY ) && (isUnderwater == FALSE || layer != LAYER_GROUND) )
-			return FALSE;
+		if( BitTest( options->flags, FPF_WATER_ONLY ) )
+		{
+			if( isUnderwater == FALSE || layer != LAYER_GROUND )
+				return FALSE;
+		}
 		else if( isUnderwater == TRUE && layer == LAYER_GROUND )
 			return FALSE;
 
@@ -1107,6 +1135,11 @@ Int PartitionManager::iterateCellsBreadthFirst(const Coord3D *pos, CellBreadthFi
 
 	Int cellX, cellY;
 	ThePartitionManager->worldToCell(pos->x, pos->y, &cellX, &cellY);
+	if (m_cellCountX <= 0 || m_cellCountY <= 0)
+		return -1;
+	// The start can lie outside the map; begin at the nearest cell then.
+	cellX = std::clamp(cellX, 0, m_cellCountX - 1);
+	cellY = std::clamp(cellY, 0, m_cellCountY - 1);
 	
 	// Note, bool. not Bool, cause bool will cause this to be a bitfield.
 	std::vector<bool> bitField;
@@ -1153,7 +1186,7 @@ Int PartitionManager::iterateCellsBreadthFirst(const Coord3D *pos, CellBreadthFi
 		}
 
 		// bottom
-		if (curY + 1 > 0) {
+		if (curY + 1 < m_cellCountY) {
 			if (!bitField[(curY + 1) * m_cellCountX + curX]) {
 				bitField[(curY + 1) * m_cellCountX + curX] = true;
 				cellQ.push(&m_cells[(curY + 1) * m_cellCountX + curX]);

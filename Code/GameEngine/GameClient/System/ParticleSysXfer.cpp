@@ -251,6 +251,7 @@ void Particle::xfer( Xfer *xfer )
 		s.colorScale = info.m_colorScale;
 		s.upTowardsEmitter = info.m_particleUpTowardsEmitter;
 		s.windRandomness = info.m_windRandomness;
+		s.move = s.vel;		// not saved, exact again after the next tick
 		refreshNextKeyFrames( s, k );
 
 		// the pointer is restored from the id in loadPostProcess, once all systems are loaded

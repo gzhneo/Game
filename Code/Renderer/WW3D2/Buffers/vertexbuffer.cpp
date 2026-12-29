@@ -51,13 +51,13 @@ constexpr auto DEFAULT_VB_SIZE = 5000;
 static bool _DynamicSortingVertexArrayInUse=false;
 //static VertexFormatXYZNDUV2* _DynamicSortingVertexArray=NULL;
 static SortingVertexBufferClass* _DynamicSortingVertexArray=nullptr;
-static unsigned short _DynamicSortingVertexArraySize=0;
+static unsigned _DynamicSortingVertexArraySize=0;
 static unsigned _DynamicSortingVertexArrayOffset=0;		// wider than the 16 bit vertex indices: the sum of a frame can pass 65535	
 
 static bool _DynamicDeviceVertexBufferInUse=false;
 static DeviceVertexBufferClass* _DynamicDeviceVertexBuffer=nullptr;
-static unsigned short _DynamicDeviceVertexBufferSize=DEFAULT_VB_SIZE;
-static unsigned short _DynamicDeviceVertexBufferOffset=0;
+static unsigned _DynamicDeviceVertexBufferSize=DEFAULT_VB_SIZE;
+static unsigned _DynamicDeviceVertexBufferOffset=0;
 
 static const FVFInfoClass _DynamicFVFInfo(dynamic_fvf_type);
 
@@ -73,7 +73,7 @@ static int _VertexBufferTotalSize;
 //
 // ----------------------------------------------------------------------------
 
-VertexBufferClass::VertexBufferClass(unsigned type_, unsigned FVF, unsigned short vertex_count_, unsigned vertex_size)
+VertexBufferClass::VertexBufferClass(unsigned type_, unsigned FVF, unsigned vertex_count_, unsigned vertex_size)
 	:
 	VertexCount(vertex_count_),
 	type(type_),
@@ -275,7 +275,7 @@ VertexBufferClass::AppendLockClass::~AppendLockClass()
 //
 // ----------------------------------------------------------------------------
 
-SortingVertexBufferClass::SortingVertexBufferClass(unsigned short VertexCount)
+SortingVertexBufferClass::SortingVertexBufferClass(unsigned VertexCount)
 	:
 	VertexBufferClass(BUFFER_TYPE_SORTING, dynamic_fvf_type, VertexCount)
 {
@@ -298,7 +298,7 @@ SortingVertexBufferClass::~SortingVertexBufferClass()
 
 //	bool dynamic=false,bool softwarevp=false);
 
-DeviceVertexBufferClass::DeviceVertexBufferClass(unsigned FVF, unsigned short vertex_count_, UsageType usage, unsigned vertex_size)
+DeviceVertexBufferClass::DeviceVertexBufferClass(unsigned FVF, unsigned vertex_count_, UsageType usage, unsigned vertex_size)
 	:
 	VertexBufferClass(BUFFER_TYPE_DEVICE, FVF, vertex_count_, vertex_size),
 	VertexBuffer(nullptr)
@@ -312,7 +312,7 @@ DeviceVertexBufferClass::DeviceVertexBufferClass(
 	const Vector3* vertices,
 	const Vector3* normals, 
 	const Vector2* tex_coords, 
-	unsigned short VertexCount,
+	unsigned VertexCount,
 	UsageType usage)
 	:
 	VertexBufferClass(BUFFER_TYPE_DEVICE, WW3D_FVF_XYZ|WW3D_FVF_TEX1|WW3D_FVF_NORMAL, VertexCount),
@@ -333,7 +333,7 @@ DeviceVertexBufferClass::DeviceVertexBufferClass(
 	const Vector3* normals, 
 	const Vector4* diffuse,
 	const Vector2* tex_coords, 
-	unsigned short VertexCount,
+	unsigned VertexCount,
 	UsageType usage)
 	:
 	VertexBufferClass(BUFFER_TYPE_DEVICE, WW3D_FVF_XYZ|WW3D_FVF_TEX1|WW3D_FVF_NORMAL|WW3D_FVF_DIFFUSE, VertexCount),
@@ -354,7 +354,7 @@ DeviceVertexBufferClass::DeviceVertexBufferClass(
 	const Vector3* vertices,
 	const Vector4* diffuse,
 	const Vector2* tex_coords, 
-	unsigned short VertexCount,
+	unsigned VertexCount,
 	UsageType usage)
 	:
 	VertexBufferClass(BUFFER_TYPE_DEVICE, WW3D_FVF_XYZ|WW3D_FVF_TEX1|WW3D_FVF_DIFFUSE, VertexCount),
@@ -373,7 +373,7 @@ DeviceVertexBufferClass::DeviceVertexBufferClass(
 DeviceVertexBufferClass::DeviceVertexBufferClass(
 	const Vector3* vertices,
 	const Vector2* tex_coords, 
-	unsigned short VertexCount,
+	unsigned VertexCount,
 	UsageType usage)
 	:
 	VertexBufferClass(BUFFER_TYPE_DEVICE, WW3D_FVF_XYZ|WW3D_FVF_TEX1, VertexCount),
@@ -695,7 +695,7 @@ void DeviceVertexBufferClass::Copy(const Vector3* loc, const Vector2* uv, const 
 //
 // ----------------------------------------------------------------------------
 
-DynamicVBAccessClass::DynamicVBAccessClass(unsigned t,unsigned fvf,unsigned short vertex_count_)
+DynamicVBAccessClass::DynamicVBAccessClass(unsigned t,unsigned fvf,unsigned vertex_count_)
 	:
 	Type(t),
 	FVFInfo(_DynamicFVFInfo),
@@ -796,7 +796,7 @@ void DynamicVBAccessClass::Allocate_Sorting_Dynamic_Buffer()
 	}
 	if (new_vertex_count>_DynamicSortingVertexArraySize) {
 		REF_PTR_RELEASE(_DynamicSortingVertexArray);
-		_DynamicSortingVertexArraySize=static_cast<unsigned short>(new_vertex_count);
+		_DynamicSortingVertexArraySize=new_vertex_count;
 		if (_DynamicSortingVertexArraySize<DEFAULT_VB_SIZE) _DynamicSortingVertexArraySize=DEFAULT_VB_SIZE;
 	}
 
@@ -806,7 +806,7 @@ void DynamicVBAccessClass::Allocate_Sorting_Dynamic_Buffer()
 	}
 
 	REF_PTR_SET(VertexBuffer,_DynamicSortingVertexArray);
-	VertexBufferOffset=static_cast<unsigned short>(_DynamicSortingVertexArrayOffset);
+	VertexBufferOffset=_DynamicSortingVertexArrayOffset;
 }
 
 // ----------------------------------------------------------------------------
@@ -884,7 +884,7 @@ void DynamicVBAccessClass::_Reset(bool frame_changed)
 	if (frame_changed) _DynamicDeviceVertexBufferOffset=0;
 }
 
-unsigned short DynamicVBAccessClass::Get_Default_Vertex_Count(void)
+unsigned DynamicVBAccessClass::Get_Default_Vertex_Count(void)
 {
 	return _DynamicDeviceVertexBufferSize;
 }

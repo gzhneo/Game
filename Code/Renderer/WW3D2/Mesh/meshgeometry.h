@@ -96,6 +96,9 @@ public:
 	MeshGeometryClass(const MeshGeometryClass & that);
 	~MeshGeometryClass(void) override;
 
+	// Static scratch memory shared by all meshes; to be freed before the memory report at exit.
+	static void Free_Work_Memory();
+
 	MeshGeometryClass & operator = (const MeshGeometryClass & that);
 
 	enum FlagsType

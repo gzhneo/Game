@@ -40,7 +40,7 @@ Int FFmpegFile::readPacket( void *opaque, UnsignedByte *buf, Int bufSize )
 	return bytesRead;
 }
 
-Int64 FFmpegFile::seekPacket( void *opaque, Int64 offset, Int whence )
+int64_t FFmpegFile::seekPacket( void *opaque, int64_t offset, Int whence )
 {
 	File *file = static_cast<File *>(opaque);
 

@@ -138,10 +138,12 @@ int W3DTreeBuffer::W3DTreeTextureClass::update(W3DTreeBuffer *buffer)
 	Get_Filter().Set_U_Addr_Mode(TextureFilterClass::TEXTURE_ADDRESS_CLAMP);
 	Get_Filter().Set_V_Addr_Mode(TextureFilterClass::TEXTURE_ADDRESS_CLAMP);
 
-	WW3DSurfaceHandle surface_level;
+	WW3DSurfaceHandle surface_level = nullptr;
 	WW3DSurfaceDesc surface_desc;
 	WW3DLockedRect locked_rect;
 	Device_ErrorCode(RenderDevice::Get_Texture_Surface_Level(Peek_D3D_Texture(), 0, &surface_level));
+	if (surface_level == nullptr)	// the device could not create the atlas
+		return buffer->m_textureWidth;
 	Device_ErrorCode(RenderDevice::Get_Surface_Desc(surface_level, &surface_desc));
 
 	Device_ErrorCode(RenderDevice::Lock_Surface(surface_level, &locked_rect, nullptr, 0));
@@ -195,7 +197,7 @@ int W3DTreeBuffer::W3DTreeTextureClass::update(W3DTreeBuffer *buffer)
 	Device_ErrorCode(RenderDevice::Unlock_Surface(surface_level));
 	RenderDevice::Release_Resource(surface_level);
 	Device_ErrorCode(TexUtil::Generate_Mip_Levels(Peek_D3D_Texture(), TexUtil::FILTER_BOX));
-	if (TheWritableGlobalData->m_textureReductionFactor) {
+	if (TheWritableGlobalData->m_textureReductionFactor > 0) {	// -1: not set
 		RenderDevice::Set_Texture_LOD(Peek_D3D_Texture(), static_cast<DWORD>(TheWritableGlobalData->m_textureReductionFactor));
 	}
 	return(surface_desc.Height/tileScale);	// hd-ki2: logische Hoehe
@@ -297,10 +299,11 @@ ShaderClass ShaderClass::_PresetAlpha2DShader(SC_ALPHA_2D);
 // W3DTreeBuffer::cull
 //=============================================================================
 /** Culls the trees, marking the visible flag.  If a tree becomes visible, it sets
-it's sortKey */
+it's sortKey. Water in the view may reflect trees just outside of it: with reflected they stay in the buffers too. */
 //=============================================================================
-void W3DTreeBuffer::cull(const CameraClass * camera)
+void W3DTreeBuffer::cull(const CameraClass * camera, Bool reflected)
 {
+	static constexpr Real REFLECTED_REACH = 250.0f;		// world units around the view, as for the objects of the scene
 	Int curTree;
 
 	// Calulate the vector direction that the camera is looking at.
@@ -314,6 +317,12 @@ void W3DTreeBuffer::cull(const CameraClass * camera)
 	for (curTree=0; curTree<m_numTrees; curTree++) {
 		Bool doKey = false;	// We calculate the key when a tree becomes visible.
 		Bool visible = !camera->Cull_Sphere(m_trees[curTree].bounds);
+		m_trees[curTree].inView = visible;
+		if (!visible && reflected) {
+			SphereClass reach = m_trees[curTree].bounds;
+			reach.Radius += REFLECTED_REACH;
+			visible = !camera->Cull_Sphere(reach);
+		}
 		if (visible != m_trees[curTree].visible) {
 			m_trees[curTree].visible=visible;
 			m_anythingChanged = true;
@@ -329,6 +338,7 @@ void W3DTreeBuffer::cull(const CameraClass * camera)
 		}
 	}
 	m_updateAllKeys = false;
+	m_reflectedTrees = reflected;
 }
 //=============================================================================
 // W3DTreeBuffer::getPartitionBucket
@@ -805,7 +815,12 @@ void W3DTreeBuffer::loadTreesInVertexAndIndexBuffers(RefRenderObjListIterator *p
 		};
 		Int numPlaced = pack(order, numCandidates);
 		if (numPlaced < numCandidates) {
-			std::sort(order, order+numCandidates, [this](Int a, Int b) { return m_trees[a].sortKey < m_trees[b].sortKey; });
+			std::sort(order, order+numCandidates, [this](Int a, Int b) {
+				if (m_trees[a].inView != m_trees[b].inView) {
+					return m_trees[a].inView;
+				}
+				return m_trees[a].sortKey < m_trees[b].sortKey;
+			});
 			numPlaced = pack(order, numCandidates);
 			static Int s_lastCandidates = -1;
 			static Int s_lastPlaced = -1;
@@ -1272,6 +1287,7 @@ W3DTreeBuffer::W3DTreeBuffer(void)
 	m_lastSwayTimeMs = 0;
 	m_swayTimeValid = false;
 	m_toppleStepCarry = 0.0f;
+	m_reflectedTrees = false;
 
 	m_shadow = nullptr;
 
@@ -1500,7 +1516,7 @@ Int W3DTreeBuffer::addTreeType(const W3DTreeDrawModuleData *data)
 
 	if (robj==nullptr) {
 		DEBUG_CRASH(("Unable to find model for tree %s\n", data->m_modelName.str()));
-		return 0;
+		return -1;
 	}
 	AABoxClass box;
 
@@ -1509,6 +1525,11 @@ Int W3DTreeBuffer::addTreeType(const W3DTreeDrawModuleData *data)
 	if (robj->Class_ID() == RenderObjClass::CLASSID_HLOD) {
 		RenderObjClass *hlod = robj;
 		robj = hlod->Get_Sub_Object(0);
+		if (robj==nullptr) {
+			DEBUG_CRASH(("Tree %s has no mesh\n", data->m_modelName.str()));
+			REF_PTR_RELEASE(hlod);
+			return -1;
+		}
 		const Matrix3D xfm = robj->Get_Bone_Transform(0);
 		xfm.Get_Translation(&offset);
 		REF_PTR_RELEASE(hlod);
@@ -1519,7 +1540,8 @@ Int W3DTreeBuffer::addTreeType(const W3DTreeDrawModuleData *data)
 
 	if (m_treeTypes[m_numTreeTypes].m_mesh==nullptr) {
 		DEBUG_CRASH(("Tree %s is not simple mesh. Tell artist to re-export. Don't Ignore!!!\n", data->m_modelName.str()));
-		return 0;
+		REF_PTR_RELEASE(robj);
+		return -1;
 	}
 
 	Int numVertex = m_treeTypes[m_numTreeTypes].m_mesh->Peek_Model()->Get_Vertex_Count();
@@ -1598,6 +1620,7 @@ void W3DTreeBuffer::addTree(DrawableID id, Coord3D location, Real scale, Real an
 	m_trees[m_numTrees].bounds.Center += m_trees[m_numTrees].location;
 	// Initially set it invisible.  cull will update it's visiblity flag.
 	m_trees[m_numTrees].visible = false;
+	m_trees[m_numTrees].inView = false;
 	m_trees[m_numTrees].drawableID = id;
 
 	m_trees[m_numTrees].firstIndex = 0;
@@ -1753,8 +1776,9 @@ void W3DTreeBuffer::drawTrees(CameraClass * camera, RefRenderObjListIterator *pD
 	if (m_treeTexture==nullptr) {
 		return;
 	}
-	if (m_updateAllKeys) {
-		cull(camera);
+	const Bool reflected = RenderDevice::Ray_Reflections_Active();
+	if (m_updateAllKeys || reflected != m_reflectedTrees) {
+		cull(camera, reflected);
 	}
 
 	Int curTree;
@@ -1987,7 +2011,7 @@ void W3DTreeBuffer::drawTrees(CameraClass * camera, RefRenderObjListIterator *pD
 				continue;
 			}
 			RenderDevice::Set_Texture(0, drawGroup.texture ? drawGroup.texture : m_treeTexture);
-			RenderDevice::Draw_Triangles(static_cast<unsigned short>(drawGroup.firstIndex), static_cast<unsigned short>(drawGroup.numIndices/3), static_cast<unsigned short>(drawGroup.firstVertex), static_cast<unsigned short>(drawGroup.numVertices));
+			RenderDevice::Draw_Triangles(static_cast<unsigned>(drawGroup.firstIndex), static_cast<unsigned>(drawGroup.numIndices/3), static_cast<unsigned>(drawGroup.firstVertex), static_cast<unsigned>(drawGroup.numVertices));
 		}
 	}
 
@@ -2199,6 +2223,9 @@ void W3DTreeBuffer::xfer( Xfer *xfer )
 			addTree(tree.drawableID, pos, tree.scale, angle, 0, m_treeTypes[treeType].m_data);
 			if (m_numTrees) {
 				TTree *curTree = &m_trees[m_numTrees-1];
+				curTree->sin = tree.sin;
+				curTree->cos = tree.cos;
+				curTree->m_angularAccumulation = tree.m_angularAccumulation;
 				curTree->m_angularAcceleration = tree.m_angularAcceleration;
 				curTree->m_angularVelocity = tree.m_angularVelocity;
 				curTree->m_toppleDirection = tree.m_toppleDirection;

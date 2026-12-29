@@ -33,7 +33,11 @@
 #define _CRC_H_
 
 #include "Lib/BaseType.h"
+#if defined(_WIN32)
 #include "winsock2.h" // for htonl
+#else
+#include <arpa/inet.h> // for htonl
+#endif
 
 #ifdef _DEBUG
 

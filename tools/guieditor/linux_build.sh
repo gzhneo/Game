@@ -2,18 +2,18 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Baut das Layout-Modell und den Kern des GUI-Editors (Code/Tools/Editors/GuiEditor/Model, Core), die Tests (Code/Tests/GuiEditorTests)
-# und das Kommandozeilenwerkzeug WndTool unter Linux, und legt die Testlayouts von tools/wine/testdaten
-# (gen_wnd.py) nach <Arbeitsordner>/wnd.
+# Builds the layout model and the core of the GUI editor (Code/Tools/Editors/GuiEditor/Model, Core), the tests (Code/Tests/GuiEditorTests)
+# and the command-line tool WndTool on Linux, and puts the test layouts from tools/wine/testdaten
+# (gen_wnd.py) into <work folder>/wnd.
 #
-#   tools/guieditor/linux_build.sh [--sanitize | --mingw] [Arbeitsordner]
+#   tools/guieditor/linux_build.sh [--sanitize | --mingw] [work folder]
 #
-#   (ohne)      nativ mit g++ und strengen Warnungen (-Werror)
-#   --sanitize  nativ mit clang, AddressSanitizer und UBSan
-#   --mingw     Windows-Programme mit dem MinGW-Cross-Compiler, zum Ausfuehren unter Wine
+#   (none)      native with g++ and strict warnings (-Werror)
+#   --sanitize  native with clang, AddressSanitizer and UBSan
+#   --mingw     Windows programs with the MinGW cross compiler, to run under Wine
 #
-# Danach:  <Arbeitsordner>/GuiEditorTests <Arbeitsordner>/wnd
-# Rueckgabewert 0 bei Erfolg.
+# Then:  <work folder>/GuiEditorTests <work folder>/wnd
+# Exit code 0 on success.
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -37,7 +37,7 @@ STRICT=(-std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -I "$R
 
 objs=()
 pids=()
-build() {	# Quelle, Objektname, Schalter...
+build() {	# source, object name, switches...
 	local src=$1 name=$2; shift 2
 	"$CXX" "${OPT[@]}" "$@" -c "$src" -o "$WORK/obj/$name.o" 2> "$WORK/obj/$name.log" &
 	pids+=($!)
@@ -49,7 +49,7 @@ done
 for f in WndEdit WndArrange WndScheme WndDiff Document; do
 	build "$ROOT/Code/Tools/Editors/GuiEditor/Core/$f.cpp" "core_$f" "${STRICT[@]}"
 done
-# Die Leseregeln des Spiels, die ohne Engine auskommen.
+# The game's reading rules that work without the engine.
 build "$ROOT/Code/Core/EngineCore/Engine/WndFields.cpp" "engine_WndFields" -std=c++20 -w -I "$ROOT/Code/GameEngine" -I "$ROOT/Code/Core/EngineCore"
 build "$ROOT/Code/Tests/GuiEditorTests/GuiEditorTests.cpp" "tests" "${STRICT[@]}"
 build "$ROOT/Code/Tools/Editors/GuiEditor/Tool/WndTool.cpp" "tool" "${STRICT[@]}"
@@ -65,7 +65,7 @@ lib=("$WORK/obj/model_WndLayout.o" "$WORK/obj/model_WndCheck.o" "$WORK/obj/core_
 "$CXX" "${OPT[@]}" -o "$WORK/GuiEditorTests$EXE" "$WORK/obj/tests.o" "${lib[@]}" "${LINK[@]}"
 "$CXX" "${OPT[@]}" -o "$WORK/WndTool$EXE" "$WORK/obj/tool.o" "${lib[@]}" "${LINK[@]}"
 
-# Testlayouts, wie sie das Spiel unter Wine liest.
+# Test layouts as the game reads them under Wine.
 rm -rf "$WORK/wnd" && mkdir -p "$WORK/wnd"
 python3 - "$ROOT/tools/wine/testdaten" "$WORK/wnd" <<'PY'
 import os, sys

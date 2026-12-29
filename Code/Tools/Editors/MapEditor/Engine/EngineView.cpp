@@ -235,6 +235,7 @@ void applyGraphics()
 	Real terrainDetail = defaults.terrainDetail;
 	Real terrainRock = defaults.terrainRock;
 	GlobalData::parseRenderEffects(s_display.effects, &flags, &sharpen, &msaa, 0, &shadowMapSize, &shadowTerrain, &terrainDetail, &terrainRock);
+	// The rock mantle of the list is left out: it covers the slopes and textures being edited.
 	// No TAA: the editor draws on demand, so the history would gather over unrelated redraws and the jitter would move
 	// every picture of an unchanged map.
 	flags &= ~static_cast<UnsignedInt>(RENDER_EFFECT_TAA);
@@ -531,6 +532,9 @@ MEAPI int32_t meViewAttach(void *hwnd, int32_t width, int32_t height, char *erro
 	v.tacticalView.setHeight(v.height);
 	v.tacticalView.setOrigin(0, 0);
 	ApplicationHWnd = static_cast<HWND>(hwnd);
+#if !defined(_WIN32)
+	MapEditorEngine::installRenderWindow();
+#endif
 
 	WWMath::Init();
 	WW3D::Set_Prelit_Mode(WW3D::PRELIT_MODE_VERTEX);
@@ -936,9 +940,7 @@ MEAPI void meViewCapture(const wchar_t *bmpPath)
 {
 	if (!s_view || !bmpPath)
 		return;
-	char ansi[MAX_PATH * 2] = {};
-	WideCharToMultiByte(CP_ACP, 0, bmpPath, -1, ansi, sizeof(ansi), nullptr, nullptr);
-	RenderDevice::Request_Back_Buffer_Capture(ansi);
+	RenderDevice::Request_Back_Buffer_Capture(MapEditorEngine::narrowPath(bmpPath).c_str());
 }
 
 MEAPI void meViewSetHeights(int32_t x0, int32_t y0, int32_t x1, int32_t y1, const uint8_t *heights, int32_t width)

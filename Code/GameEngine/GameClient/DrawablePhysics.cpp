@@ -64,32 +64,36 @@
 #include "GameClient/LanguageFilter.h"
 #include "GameClient/Shadow.h"
 #include "GameClient/GameText.h"
+#include "LogicMath/LogicMath.h"
 
 // Drawable: the client-side physics look -- pitch, roll and bounce of treads, wheels, hover and wings
 
 //-------------------------------------------------------------------------------------------------
-void Drawable::applyPhysicsXform(Matrix3D* mtx)
+/** Advances the suspension by one tick; FALSE if the drawable has none or it stands still (frozen) */
+//-------------------------------------------------------------------------------------------------
+Bool Drawable::advancePhysicsXform(PhysicsXformInfo& info, Bool& frozen)
 {
 	const Object *obj = getObject();
 
+	frozen = FALSE;
 	if( !obj ||	obj->isDisabledByType( DISABLED_HELD ) || !TheGlobalData->m_showClientPhysics )
 	{
-		return;
+		return FALSE;
 	}
 
- 	Bool frozen = TheTacticalView->isTimeFrozen() && !TheTacticalView->isCameraMovementFinished();
+ 	frozen = TheTacticalView->isTimeFrozen() && !TheTacticalView->isCameraMovementFinished();
  	frozen = frozen || TheScriptEngine->isTimeFrozenDebug() || TheScriptEngine->isTimeFrozenScript();
-	if (frozen)
-		return;
-	PhysicsXformInfo info;
-	if (calcPhysicsXform(info))
-	{
-		mtx->Translate(0.0f, 0.0f, info.m_totalZ);
-		mtx->Rotate_Y( info.m_totalPitch );
-		mtx->Rotate_X( -info.m_totalRoll );
-		mtx->Rotate_Z( info.m_totalYaw );
+	return !frozen && calcPhysicsXform(info);
+}
 
-	}
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void Drawable::applyPhysicsXform(Matrix3D* mtx, const PhysicsXformInfo& info)
+{
+	mtx->Translate(0.0f, 0.0f, info.m_totalZ);
+	mtx->Rotate_Y( info.m_totalPitch );
+	mtx->Rotate_X( -info.m_totalRoll );
+	mtx->Rotate_Z( info.m_totalYaw );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -293,7 +297,7 @@ void Drawable::calcPhysicsXformHoverOrWings( const Locomotor *locomotor, Physics
 			const Real TINY_DZ = 0.001f;
 			if (fabs(vel->z) > TINY_DZ)
 			{
-				Real pitch = atan2(vel->z, sqrt(sqr(vel->x)+sqr(vel->y)));
+				Real pitch = LogicMath::atan2f(vel->z, sqrt(sqr(vel->x)+sqr(vel->y)));
 				m_locoInfo->m_pitch -= Z_VEL_PITCH_COEFF * pitch;
 			}
 		}
@@ -332,8 +336,8 @@ void Drawable::calcPhysicsXformHoverOrWings( const Locomotor *locomotor, Physics
 	const Real ELEVATOR_CORRECTION_DEGREE = locomotor->getElevatorCorrectionDegree();	
 	const Real ELEVATOR_CORRECTION_RATE   = locomotor->getElevatorCorrectionRate();	
 
-  info.m_totalYaw = RUDDER_CORRECTION_DEGREE * sin( m_locoInfo->m_yawModulator += RUDDER_CORRECTION_RATE );
-  info.m_totalPitch += ELEVATOR_CORRECTION_DEGREE * cos( m_locoInfo->m_pitchModulator += ELEVATOR_CORRECTION_RATE );
+  info.m_totalYaw = RUDDER_CORRECTION_DEGREE * LogicMath::sinf( m_locoInfo->m_yawModulator += RUDDER_CORRECTION_RATE );
+  info.m_totalPitch += ELEVATOR_CORRECTION_DEGREE * LogicMath::cosf( m_locoInfo->m_pitchModulator += ELEVATOR_CORRECTION_RATE );
 
 
 	info.m_totalZ = 0.0f;

@@ -126,7 +126,7 @@ protected:
 	Real m_viewZoom;															///< camera zoom used for the view box we have	
 	ICoord2D m_viewBox[ 4 ];											///< radar cell points for the 4 corners of view box
 
-	std::list<const Coord3D *> m_cachedHeroPosList;					//< cache of hero positions for drawing icons in radar overlay
+	std::vector<ObjectID> m_cachedHeroes;					//< heroes to draw icons for in the radar overlay; IDs, as a hero may die before the next refresh
 };
 
 

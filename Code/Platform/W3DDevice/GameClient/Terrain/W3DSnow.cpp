@@ -21,6 +21,7 @@
 
 #include "W3DDevice/GameClient/W3DSnow.h"
 #include "W3DDevice/GameClient/HeightMap.h"
+#include "W3DDevice/GameClient/W3DShroud.h"
 #include "GameClient/View.h"
 #include "WW3D2/Common/renderdevice.h"
 #include "WW3D2/Scene/rinfo.h"
@@ -28,8 +29,8 @@
 #include "WW3D2/System/assetmgr.h"
 
 
-// Snow is always rendered as quads (renderAsQuads); D3D11 has no point sprites. The ini keys SnowPointSprites,
-// SnowPointSize etc. are still parsed but ignored.
+// Flakes and drops are camera-facing quads. With SnowPointSprites their size follows a distance-scaled point sprite
+// (SnowPointSize, SnowMin/MaxPointSize), otherwise they have the world size SnowQuadSize.
 constexpr auto SNOW_BATCH_SIZE = 2048;	//we render at most this many particles per drawprimitive call.  This number * 6 must be less than 65536 to fit into index buffer.
 
 W3DSnowManager::W3DSnowManager(void)
@@ -140,9 +141,47 @@ constexpr auto MAXIMUM_CAMERA_DISTANCE = 100000;	//maximum distance of camera po
 #define MODPOW2(x,y) ((x) & (y-1))		//mod '%' operator for powers of 2.
 
 
+// The snow of the render device (effect "snowfall"); the look of the flakes is its own, amount, speed and sideways
+// movement come from the map.
+Bool W3DSnowManager::renderOnGpu(RenderInfoClass &rinfo)
+{
+	if (!(RenderDevice::Get_Effect_Settings().snowfall > 0.0f))
+		return FALSE;
+	// Rain comes through the same weather settings and differs only in its texture; its drops stay quads.
+	AsciiString texture = TheWeatherSetting->m_snowTexture;
+	texture.toLower();
+	if (strstr(texture.str(), "rain") != nullptr)
+		return FALSE;
+
+	RenderSnowParams params;
+	memset(&params, 0, sizeof(params));
+	params.milliseconds = WW3D::Get_Sync_Time();
+	params.density = TheWeatherSetting->m_snowBoxDensity;
+	params.velocity = TheWeatherSetting->m_snowVelocity;
+	params.swirl = TheWeatherSetting->m_snowAmplitude;
+	W3DShroud *shroud = TheTerrainRenderObject ? TheTerrainRenderObject->getShroud() : nullptr;
+	if (shroud && shroud->getShroudTexture() && TheTerrainRenderObject->getMap())
+	{
+		// One texel per cell, moved by the unused border texel (as W3DShaderManager::setShroudTex).
+		params.shroud = shroud->getShroudTexture()->Peek_D3D_Texture();
+		params.shroud_scale[0] = 1.0f / shroud->getCellWidth();
+		params.shroud_scale[1] = 1.0f / shroud->getCellHeight();
+		params.shroud_offset[0] = 1.0f - static_cast<Real>(shroud->getDrawOriginX()) * params.shroud_scale[0];
+		params.shroud_offset[1] = 1.0f - static_cast<Real>(shroud->getDrawOriginY()) * params.shroud_scale[1];
+	}
+	// The particles before may have left another view.
+	Matrix3D view;
+	rinfo.Camera.Get_View_Matrix(&view);
+	RenderDevice::Set_Transform(WW3D_TS_VIEW, view);
+	return RenderDevice::Draw_Snow(params);
+}
+
 void W3DSnowManager::render(RenderInfoClass &rinfo)
 {
 	if (!TheWeatherSetting->m_snowEnabled || !m_isVisible)
+		return;
+
+	if (renderOnGpu(rinfo))
 		return;
 
 	//make sure the noise table is powers of 2 in dimensions.
@@ -207,7 +246,11 @@ void W3DSnowManager::render(RenderInfoClass &rinfo)
 
 	//Offset to allow cube extents to move with camera.
 	Real cameraOffset = fmod (camPos.Z,m_boxDimensions);
-	m_heightTraveled=m_time*m_velocity+cameraOffset;	//height that snow flake traveled this frame.
+	// m_time advances per tick, the frames between two ticks add the animation time since then.
+	Real time = m_time;
+	if (m_lastSyncValid)
+		time += MAX(static_cast<Int>(WW3D::Get_Sync_Time() - m_lastSyncTime), 0) / 1000.0f;
+	m_heightTraveled=time*m_velocity+cameraOffset;	//height that snow flake traveled this frame.
 
 	Matrix4x4 identity(true);
 	RenderDevice::Set_Transform(WW3D_TS_WORLD,identity);	
@@ -257,11 +300,15 @@ void W3DSnowManager::renderAsQuads(RenderInfoClass &rinfo, Int cubeOriginX, Int 
 	};
 
 
-	//pre-multiple the offsets by particle size
-	for (Int i=0; i<4; i++)
-	{
-		vertex_offsets[i] *= m_quadSize;
-	}
+	// Pixels: viewport height * SnowPointSize / distance, enlarged because the textures of flakes and drops fill
+	// only part of the quad and vanish in their mip levels at the plain point size.
+	constexpr Real POINT_SIZE_SCALE = 2.5f;
+	const Bool pointSizes = TheWeatherSetting->m_usePointSprites;
+	const Real viewHeight = static_cast<Real>(MAX(TheTacticalView->getHeight(), 1));
+	const Real minPixels = MAX(m_minPointSize, viewHeight / 300.0f);
+	const Real maxPixels = MAX(m_maxPointSize, minPixels);
+	// world size of one pixel per unit of view depth
+	const Real pixelSize = 2.0f / (viewHeight * proj[1][1]);
 
 	Matrix4x4 identity(true);
 	RenderDevice::Set_Transform(WW3D_TS_VIEW,identity);	
@@ -285,7 +332,7 @@ void W3DSnowManager::renderAsQuads(RenderInfoClass &rinfo, Int cubeOriginX, Int 
 
 		Int numberInBatch=0;
 
-		DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned short>(batchSize*4));	//allocate 4 verts per flake
+		DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned>(batchSize*4));	//allocate 4 verts per flake
 		{
 			DynamicVBAccessClass::WriteLockClass lock(&vb_access);
 			VertexFormatXYZNDUV2* verts=lock.Get_Formatted_Vertex_Array();
@@ -320,9 +367,17 @@ void W3DSnowManager::renderAsQuads(RenderInfoClass &rinfo, Int cubeOriginX, Int 
 					snowCenterVS.X += m_amplitude * WWMath::Fast_Sin( h0 * m_frequencyScaleX + static_cast<Real>(x));
 					snowCenterVS.Y += m_amplitude * WWMath::Fast_Sin( h0 * m_frequencyScaleY + static_cast<Real>(y));
 
+					Real size = m_quadSize;
+					if (pointSizes)
+					{
+						const Real distance = MAX(snowCenterVS.Length(), 1.0f);
+						const Real pixels = MIN(MAX(viewHeight * m_pointSize * POINT_SIZE_SCALE / distance, minPixels), maxPixels);
+						size = pixels * pixelSize * MAX(-snowCenterVS.Z, 0.0f);
+					}
+
 					for (Int i=0; i<4; i++)
 					{
-						*reinterpret_cast<Vector3 *>(verts)=snowCenterVS + vertex_offsets[i];
+						*reinterpret_cast<Vector3 *>(verts)=snowCenterVS + vertex_offsets[i] * size;
 						verts->nx=0;	//keep AGP write-combining active
 						verts->ny=0;
 						verts->nz=0;
@@ -347,7 +402,7 @@ void W3DSnowManager::renderAsQuads(RenderInfoClass &rinfo, Int cubeOriginX, Int 
 		if (numberInBatch)
 		{
 			RenderDevice::Set_Vertex_Buffer(vb_access);
-			RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>(numberInBatch*2), 0, static_cast<unsigned short>(numberInBatch*4));	
+			RenderDevice::Draw_Triangles(	0,static_cast<unsigned>(numberInBatch*2), 0, static_cast<unsigned>(numberInBatch*4));	
 			totalPart -= numberInBatch;
 		}
 	}

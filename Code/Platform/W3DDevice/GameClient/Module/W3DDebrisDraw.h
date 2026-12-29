@@ -59,6 +59,7 @@ public:
 
 	/// the draw method
 	virtual void doDrawModule(const Matrix3D* transformMtx) override;
+	virtual void showInterpolated(const Matrix3D* transformMtx, Real alpha) override;
 
 	virtual void setShadowsEnabled(Bool enable) override;
 	virtual void releaseShadows(void) override {};	///< we don't care about preserving temporary shadows.	

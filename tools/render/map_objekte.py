@@ -2,13 +2,13 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Kartenobjekte nach Vorlage zählen und ihre Lage ausgeben -- für Kamerafahrten zu Requisiten (Felsen, Bäume, Fässer auf Tournament Lake und der Shell-Map).
+"""Count map objects by template and print their position -- for camera paths to props (rocks, trees, drums on Tournament Lake and the shell map).
 
-  python tools/render/map_objekte.py "Tournament Lake"                     Vorlagen mit Anzahl
-  python tools/render/map_objekte.py "Tournament Lake" Rocks1 TreePine     Lage (Welt und kartenrelativ) je Objekt
-  python tools/render/map_objekte.py ShellMapMD 55GallonDrum --cluster 60  Häufungen (Mittel naher Objekte)
+  python tools/render/map_objekte.py "Tournament Lake"                     templates with count
+  python tools/render/map_objekte.py "Tournament Lake" Rocks1 TreePine     position (world and map-relative) per object
+  python tools/render/map_objekte.py ShellMapMD 55GallonDrum --cluster 60  clusters (mean of nearby objects)
 
-Kartenrelativ heißt wie bei map_wegpunkte.py: bezogen auf die spielbare Fläche, wie -cameraPath sie erwartet.
+Map-relative means, as in map_wegpunkte.py: relative to the playable area, as -cameraPath expects it.
 """
 import argparse
 import collections
@@ -43,10 +43,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("karte")
     ap.add_argument("vorlagen", nargs="*")
-    ap.add_argument("--cluster", type=float, default=0, help="Objekte näher als dieser Abstand zusammenfassen")
+    ap.add_argument("--cluster", type=float, default=0, help="merge objects closer than this distance")
     a = ap.parse_args()
     archiv, breite, hoehe, objs = objekte(a.karte)
-    print("Karte %s (%s), spielbar %.0f x %.0f, %d Objekte" % (a.karte, archiv, breite, hoehe, len(objs)))
+    print("Map %s (%s), playable %.0f x %.0f, %d objects" % (a.karte, archiv, breite, hoehe, len(objs)))
     if not a.vorlagen:
         for k, v in collections.Counter(o[0] for o in objs).most_common():
             print("  %5d %s" % (v, k))
@@ -65,11 +65,11 @@ def main():
         for g in gruppen:
             mx = sum(o[1] for o in g) / len(g)
             my = sum(o[2] for o in g) / len(g)
-            print("  %3d Objekte %-40s Welt %8.1f %8.1f  relativ %.3f %.3f" % (
+            print("  %3d objects %-40s world %8.1f %8.1f  relative %.3f %.3f" % (
                 len(g), ",".join(sorted({o[0] for o in g}))[:40], mx, my, mx / breite, my / hoehe))
         return
     for o in wahl:
-        print("  %-24s Welt %8.1f %8.1f %6.1f  Winkel %6.1f  relativ %.3f %.3f" % (
+        print("  %-24s world %8.1f %8.1f %6.1f  angle %6.1f  relative %.3f %.3f" % (
             o[0], o[1], o[2], o[3], o[4] * 57.2958, o[1] / breite, o[2] / hoehe))
 
 

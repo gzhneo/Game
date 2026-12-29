@@ -118,6 +118,14 @@ void RateLimiter::clearTrusted()
 		b.trusted = false;
 }
 
+bool RateLimiter::isTrusted(std::uint32_t sender) const
+{
+	for (const Bucket &b : m_buckets)
+		if (b.used && b.trusted && b.sender == sender)
+			return true;
+	return false;
+}
+
 bool RateLimiter::allow(std::uint32_t sender, std::uint32_t nowMs)
 {
 	if (m_perSender.rate == 0)
@@ -135,6 +143,13 @@ bool RateLimiter::allow(std::uint32_t sender, std::uint32_t nowMs)
 		++m_stats.dropped;
 		return false;
 	}
+	return allowShared(nowMs);
+}
+
+bool RateLimiter::allowShared(std::uint32_t nowMs)
+{
+	if (m_perSender.rate == 0)
+		return true;
 	if (m_shared.rate != 0 && take(m_sharedBucket, m_shared, nowMs))
 	{
 		++m_stats.accepted;

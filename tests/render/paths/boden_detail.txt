@@ -1,7 +1,7 @@
-# Boden-Detail: Standardansicht, zwei nahe Halte und ein mittlerer Zoom -- kartenrelativ,
-# fuer beliebige Skirmish-Karten (Alpine Assault, Tournament Desert, Fortress Avalanche). Bilder alle 120 Frames:
-# 120 Standard, 240/360 nah (Ort 1), 480/600 nah (Ort 2), 720/840 mittel mit Drehung, 960/1080 Standard mit Drehung.
-# frame   x      y      zoom       drehung   neigung
+# Ground detail: default view, two close stops and a medium zoom -- map-relative,
+# for any skirmish map (Alpine Assault, Tournament Desert, Fortress Avalanche). Images every 120 frames:
+# 120 default, 240/360 close (place 1), 480/600 close (place 2), 720/840 medium with rotation, 960/1080 default with rotation.
+# frame   x      y      zoom       rotation   pitch
 0         0.30   0.30   standard   0         standard
 120       0.30   0.30   standard   0         standard
 240       0.30   0.30   0.35       0         standard

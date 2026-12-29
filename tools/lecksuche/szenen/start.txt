@@ -1,4 +1,4 @@
-# Start bis ins Hauptmenue und sauber beenden (wie die Abnahme mit -quitAfter).
+# Start up to the main menu and quit cleanly (like the acceptance run with -quitAfter).
 window MainMenu.wnd:ButtonSinglePlayer
 wait 60
 quit

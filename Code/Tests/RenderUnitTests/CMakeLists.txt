@@ -15,6 +15,12 @@ add_executable(RenderUnitTests
 	${SHARED_RENDERER_DIR}/WW3D2/Common/renderformat.cpp
 	${SHARED_RENDERER_DIR}/WW3D2/Common/renderstates.cpp
 	${SHARED_RENDERER_DIR}/WW3D2/Common/renderfvf.cpp
+	${SHARED_RENDERER_DIR}/WW3D2/Common/lightsources.cpp
+	${SHARED_RENDERER_DIR}/WW3D2/Common/rtclassify.cpp
+	${SHARED_RENDERER_DIR}/WW3D2/Common/cloudfield.cpp
+	${SHARED_RENDERER_DIR}/WW3D2/Common/snowfield.cpp
+	${SHARED_RENDERER_DIR}/WW3D2/Common/skylight.cpp
+	${SHARED_RENDERER_DIR}/WW3D2/Common/smokerecord.cpp
 	${SHARED_RENDERER_DIR}/WW3D2/Vulkan/vulkanrequirements.cpp
 	${SHARED_RENDERER_DIR}/WW3D2/Vulkan/vulkanspirv.cpp
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Terrain/TerrainTileImage.cpp

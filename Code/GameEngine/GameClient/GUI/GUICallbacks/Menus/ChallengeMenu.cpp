@@ -396,6 +396,7 @@ void ChallengeMenuInit( WindowLayout *layout, void *userData )
 	lastSelectionSound = NULL;
 	lastPreviewSound = NULL;
 	hasPlayedIntroAudio = FALSE;
+	introAudioMagicNumber = 0;
 
 }
 
@@ -480,7 +481,6 @@ void ChallengeMenuShutdown( WindowLayout *layout, void *userData )
 	TheAudio->removeAudioEvent( lastPreviewSound );
 	lastSelectionSound = NULL;
 	lastPreviewSound = NULL;
-	introAudioMagicNumber = 0;
 }
 
 
@@ -645,9 +645,9 @@ WindowMsgHandledType ChallengeMenuSystem( GameWindow *window, UnsignedInt msg, W
 			}
 			else if( controlID == buttonPlayID )
  			{
-				if( TheChallengeGameInfo == nullptr )
+				if( TheChallengeGameInfo == nullptr || lastButtonIndex == -1 )
 				{
-					// If this is NULL, then we must be on the way back out of this menu.  
+					// Then we must be on the way back out of this menu, or the game is already starting.
 					// Don't crash, just eat the button click message.
 					return WindowMsgHandledType::MSG_HANDLED;
 				}

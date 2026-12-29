@@ -138,10 +138,14 @@ public:
 	// Character of the new AI (AIPersonality); setState resets it, so call it after setState.
 	void setAIPersonality( Int personality );
 	Int getAIPersonality( void ) const { return m_aiPersonality; }
+	// Tier above Brutal (AITier); only for the new AI on the Brutal state. setState resets it.
+	void setAITier( Int tier );
+	Int getAITier( void ) const { return m_aiTier; }
 protected:
 	SlotState m_state;
 	Int m_aiKind;																			///< SkirmishAIKind, AI slots only
 	Int m_aiPersonality;															///< AIPersonality, new AI slots only
+	Int m_aiTier;																			///< AITier, new AI slots on Brutal only
 	Bool m_isAccepted;
 	Bool m_hasMap;
 	Bool m_isMuted;
@@ -244,7 +248,7 @@ public:
 	virtual void closeOpenSlots(void);						///< close all slots that are currently unoccupied.
 
 	// CRC checking hack
-	void setCRCInterval( Int val ) { m_crcInterval = (val<100)?val:100; }
+	void setCRCInterval( Int val ) { m_crcInterval = (val < 1) ? 1 : (val < 100) ? val : 100; }	///< at least 1: the logic divides by it
 	inline Int getCRCInterval( void ) const { return m_crcInterval; }
 	
 	Bool haveWeSurrendered(void) { return m_surrendered; }

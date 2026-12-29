@@ -294,7 +294,7 @@ void PropagandaTowerBehavior::effectLogic( Object *obj, Bool giving,
 	// During game cleanup (GameLogic::reset -> destroyAllObjectsImmediate -> onDelete ->
 	// removeAllInfluence) the player list is already reset and the tower may have no owner.
 	Player *owner = getObject()->getControllingPlayer();
-	Bool effectUpgraded = owner ? owner->hasUpgradeComplete( m_upgradeRequired ) : FALSE;
+	Bool effectUpgraded = (owner && m_upgradeRequired) ? owner->hasUpgradeComplete( m_upgradeRequired ) : FALSE;
 
 	// if giving the effect
 	if( giving )

@@ -81,13 +81,19 @@ bool EditorWindow::edit(const QString &description, const std::function<void(Wnd
 
 void EditorWindow::undo()
 {
-	if (m_doc.undo())
+	forgetSharedKeys();
+	const bool done = m_doc.undo();
+	forgetSharedKeys();
+	if (done)
 		changed();
 }
 
 void EditorWindow::redo()
 {
-	if (m_doc.redo())
+	forgetSharedKeys();
+	const bool done = m_doc.redo();
+	forgetSharedKeys();
+	if (done)
 		changed();
 }
 
@@ -137,6 +143,26 @@ QString EditorWindow::selectAt(int x, int y)
 		name.clear();
 	setSelection(name.isEmpty() ? QStringList() : QStringList{name});
 	return name;
+}
+
+void EditorWindow::forgetSharedKeys()
+{
+	for (const std::string &k : WndModel::sharedKeys(m_doc.layout()))
+	{
+		const QString key = latin1(k);
+		m_selection.removeAll(key);
+		m_editorHidden.remove(key);
+		m_locked.remove(key);
+	}
+}
+
+void EditorWindow::selectPaths(const std::vector<WndModel::WindowPath> &paths)
+{
+	QStringList keys;
+	for (const WndModel::WindowPath &p : paths)
+		if (const std::string key = WndModel::keyAt(m_doc.layout(), p); !key.empty())
+			keys << latin1(key);
+	setSelection(keys);
 }
 
 std::vector<WndModel::WindowPath> EditorWindow::selectedPaths() const
@@ -332,15 +358,20 @@ void EditorWindow::mouse(int event, int x, int y, Qt::KeyboardModifiers modifier
 			// Guides: edges and centres of the windows that do not move (Alt: none).
 			std::vector<WndModel::Rect> others;
 			if (!m_snap && !(modifiers & Qt::AltModifier))
+			{
+				const std::vector<std::string> keys = WndModel::windowKeys(m_doc.layout());
+				std::size_t next = 0;
 				WndModel::forEachWindow(m_doc.layout(), [&](const WndModel::Window &w, int) {
-					const std::optional<WndModel::WindowPath> at = WndModel::findWindow(m_doc.layout(), w.fullName());
-					if (!at || w.hasStatus("HIDDEN") || m_editorHidden.contains(latin1(w.fullName())))
+					const std::string &key = keys[next++];
+					const std::optional<WndModel::WindowPath> at = WndModel::findWindow(m_doc.layout(), key);
+					if (!at || w.hasStatus("HIDDEN") || m_editorHidden.contains(latin1(key)))
 						return;
 					if (std::any_of(paths.begin(), paths.end(), [&at](const WndModel::WindowPath &s) { return WndModel::contains(s, *at); }))
 						return;
 					if (const std::optional<WndModel::Rect> r = w.rect())
 						others.push_back(*r);
 				});
+			}
 			m_doc.live([&](WndModel::Layout &l) {
 				// With the grid on, the window the mouse holds lands on it; the others keep their distance.
 				int sx = dx;
@@ -426,7 +457,7 @@ void EditorWindow::mouse(int event, int x, int y, Qt::KeyboardModifiers modifier
 	{
 		QStringList names = (modifiers & Qt::ControlModifier) ? m_selection : QStringList();
 		if (m_band.width() > DRAG_START || m_band.height() > DRAG_START)
-			for (const std::string &n : WndModel::fullNames(m_doc.layout()))
+			for (const std::string &n : WndModel::windowKeys(m_doc.layout()))
 			{
 				const QString name = latin1(n);
 				const QRect r = GuiEngine::instance().windowRect(name);
@@ -636,6 +667,8 @@ void EditorWindow::deleteSelection()
 		return;
 	// From the back, so the paths in front stay valid.
 	std::reverse(paths.begin(), paths.end());
+	forgetSharedKeys();
+	m_selection.clear();
 	edit(T("Delete"), [&](WndModel::Layout &l) {
 		for (const WndModel::WindowPath &p : paths)
 			WndModel::removeWindow(l, p);
@@ -650,7 +683,8 @@ void EditorWindow::copySelection()
 			windows.push_back(w);
 	if (windows.empty())
 		return;
-	QApplication::clipboard()->setText(latin1(WndModel::windowsText(windows)));
+	m_lastCopied = latin1(WndModel::windowsText(windows));
+	QApplication::clipboard()->setText(m_lastCopied);
 	statusBar()->showMessage(T("%1 window(s) copied").arg(windows.size()), 3000);
 }
 
@@ -662,7 +696,12 @@ void EditorWindow::cutSelection()
 
 QStringList EditorWindow::paste()
 {
-	std::vector<WndModel::Window> windows = WndModel::readWindows(toLatin1(QApplication::clipboard()->text()));
+	// The system clipboard can be unreadable for a moment (another program has it open); an empty answer falls
+	// back to the last copy of this editor, other text is not ours to paste.
+	QString text = QApplication::clipboard()->text();
+	if (text.isEmpty())
+		text = m_lastCopied;
+	std::vector<WndModel::Window> windows = WndModel::readWindows(toLatin1(text));
 	if (windows.empty())
 	{
 		statusBar()->showMessage(T("The clipboard holds no windows."), 3000);
@@ -717,22 +756,26 @@ void EditorWindow::nudgeSelection(int dx, int dy)
 
 void EditorWindow::reorderSelection(int steps)
 {
-	const QStringList names = m_selection;
-	if (names.isEmpty() || steps == 0)
+	std::vector<WndModel::WindowPath> paths;
+	for (const QString &n : m_selection)
+		if (std::optional<WndModel::WindowPath> p = WndModel::findWindow(m_doc.layout(), toLatin1(n)))
+			paths.push_back(std::move(*p));
+	if (paths.empty() || steps == 0)
 		return;
+	forgetSharedKeys();
 	edit(steps > 0 ? T("Bring forward") : T("Send backward"), [&](WndModel::Layout &l) {
-		for (const QString &n : names)
+		for (std::size_t i = 0; i < paths.size(); ++i)
 		{
-			const std::optional<WndModel::WindowPath> path = WndModel::findWindow(l, toLatin1(n));
-			if (!path)
-				continue;
-			const WndModel::WindowPath parent(path->begin(), path->end() - 1);
+			const WndModel::WindowPath path = paths[i];
+			const WndModel::WindowPath parent(path.begin(), path.end() - 1);
 			const WndModel::Window *owner = parent.empty() ? nullptr : WndModel::windowAt(l, parent);
 			const std::size_t count = owner ? owner->children().size() : l.windows().size();
-			const long target = std::clamp(static_cast<long>(path->back()) + steps, 0L, static_cast<long>(count) - 1);
-			WndModel::moveWindow(l, *path, parent, static_cast<std::size_t>(target));
+			const long target = std::clamp(static_cast<long>(path.back()) + steps, 0L, static_cast<long>(count) - 1);
+			if (const std::optional<WndModel::WindowPath> moved = WndModel::moveWindow(l, path, parent, static_cast<std::size_t>(target)))
+				WndModel::followMove(paths, path, *moved);
 		}
 	});
+	selectPaths(paths);
 }
 
 void EditorWindow::reorderSelectionToEnd(bool front)
@@ -742,32 +785,44 @@ void EditorWindow::reorderSelectionToEnd(bool front)
 
 bool EditorWindow::moveInto(const QStringList &fullNames, const QString &parentName, int index)
 {
-	const QStringList selection = m_selection;
+	// Paths, not names: windows of one name change their keys while the first of them moves.
+	std::vector<WndModel::WindowPath> paths;	// the windows to move, the parent, then the selection
+	const auto collect = [&](const QString &key) {
+		std::optional<WndModel::WindowPath> p = WndModel::findWindow(m_doc.layout(), toLatin1(key));
+		if (p)
+			paths.push_back(std::move(*p));
+		return p.has_value();
+	};
+	for (const QString &n : fullNames)
+		collect(n);
+	const std::size_t moving = paths.size();
+	if (!parentName.isEmpty() && !collect(parentName))
+		return false;
+	const std::size_t firstSelected = paths.size();
+	for (const QString &n : m_selection)
+		collect(n);
+	forgetSharedKeys();
 	const bool done = edit(T("Move in the tree"), [&](WndModel::Layout &l) {
 		std::size_t at = static_cast<std::size_t>(std::max(0, index));
-		for (const QString &n : fullNames)
+		for (std::size_t i = 0; i < moving; ++i)
 		{
-			const std::optional<WndModel::WindowPath> from = WndModel::findWindow(l, toLatin1(n));
-			WndModel::WindowPath parent;
-			if (!parentName.isEmpty())
-			{
-				const std::optional<WndModel::WindowPath> p = WndModel::findWindow(l, toLatin1(parentName));
-				if (!p)
-					return;
-				parent = *p;
-			}
-			if (!from || WndModel::contains(*from, parent))
+			const WndModel::WindowPath from = paths[i];
+			const WndModel::WindowPath parent = parentName.isEmpty() ? WndModel::WindowPath() : paths[moving];
+			if (WndModel::contains(from, parent))
 				continue;
 			// The place counts with the window still there; behind it, one place less once it is gone.
 			std::size_t place = at;
-			const WndModel::WindowPath fromParent(from->begin(), from->end() - 1);
-			if (fromParent == parent && from->back() < place)
+			const WndModel::WindowPath fromParent(from.begin(), from.end() - 1);
+			if (fromParent == parent && from.back() < place)
 				--place;
-			if (const std::optional<WndModel::WindowPath> moved = WndModel::moveWindow(l, *from, parent, place))
+			if (const std::optional<WndModel::WindowPath> moved = WndModel::moveWindow(l, from, parent, place))
+			{
 				at = moved->back() + 1;
+				WndModel::followMove(paths, from, *moved);
+			}
 		}
 	});
-	setSelection(selection);
+	selectPaths(std::vector<WndModel::WindowPath>(paths.begin() + static_cast<std::ptrdiff_t>(firstSelected), paths.end()));
 	return done;
 }
 

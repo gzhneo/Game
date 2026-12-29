@@ -1207,7 +1207,7 @@ void Radar::tryUnderAttackEvent( const Object *obj )
 				TheInGameUI->message( "RADAR:UnitUnderAttack" );
 				
 				// play audio event
-				unitAttackSound = TheAudio->getMiscAudio()->m_radarStructureUnderAttackSound;
+				unitAttackSound = TheAudio->getMiscAudio()->m_radarUnitUnderAttackSound;
 			}
 			unitAttackSound.setPlayerIndex(player->getPlayerIndex());
 			TheAudio->addAudioEvent( &unitAttackSound );
@@ -1239,7 +1239,7 @@ void Radar::tryUnderAttackEvent( const Object *obj )
 
 			// play audio event
 			// Not static: the event's AsciiString buffer would outlive the leak report; addAudioEvent copies anyway.
-			AudioEventRTS underAttackSound = TheAudio->getMiscAudio()->m_radarStructureUnderAttackSound;
+			AudioEventRTS underAttackSound = TheAudio->getMiscAudio()->m_radarUnderAttackSound;
 			underAttackSound.setPlayerIndex(player->getPlayerIndex());
 			TheAudio->addAudioEvent( &underAttackSound );
 

@@ -1,8 +1,8 @@
-# Vier Skirmish-Partien hintereinander (USA gegen eine leichte KI mit China, feste Fraktionen, Sieg per
-# Strg+W, Punkteanzeige, zurueck ins Skirmish-Menue). Die ersten beiden Partien fuellen die Zwischenspeicher
-# (Modelle, Animationen, Namen; in der zweiten waechst noch einmalig etwas nach, etwa die bevorzugte Karte aus
-# den Einstellungen und die Generalsfaehigkeiten der KI); Merkpunkt danach im Skirmish-Menue, Wachstum nach der
-# dritten und vierten Partie wieder dort: was dann noch bleibt, bleibt je Partie liegen.
+# Four skirmish games in a row (USA against an easy AI with China, fixed factions, win with
+# Ctrl+W, score screen, back to the skirmish menu). The first two games fill the caches
+# (models, animations, names; in the second a little more grows back once, such as the preferred map from
+# the settings and the AI's general abilities); mark after that in the skirmish menu, growth after the
+# third and fourth game there again: what remains then stays behind per game.
 mainMenu
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonSkirmish
@@ -11,7 +11,7 @@ select SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate0 1
 select SkirmishGameOptionsMenu.wnd:ComboBoxPlayer1 2
 select SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate1 2
 wait 10
-# Partie 1
+# Game 1
 click SkirmishGameOptionsMenu.wnd:ButtonStart
 game
 wait 900
@@ -20,7 +20,7 @@ noGame
 click ScoreScreen.wnd:ButtonOk
 window SkirmishGameOptionsMenu.wnd:ButtonStart
 wait 60
-# Partie 2
+# Game 2
 click SkirmishGameOptionsMenu.wnd:ButtonStart
 game
 wait 900
@@ -30,7 +30,7 @@ click ScoreScreen.wnd:ButtonOk
 window SkirmishGameOptionsMenu.wnd:ButtonStart
 wait 60
 checkpoint
-# Partie 3
+# Game 3
 click SkirmishGameOptionsMenu.wnd:ButtonStart
 game
 wait 900
@@ -39,9 +39,9 @@ noGame
 click ScoreScreen.wnd:ButtonOk
 window SkirmishGameOptionsMenu.wnd:ButtonStart
 wait 60
-growth partie3
+growth game3
 checkpoint
-# Partie 4
+# Game 4
 click SkirmishGameOptionsMenu.wnd:ButtonStart
 game
 wait 900
@@ -50,7 +50,7 @@ noGame
 click ScoreScreen.wnd:ButtonOk
 window SkirmishGameOptionsMenu.wnd:ButtonStart
 wait 60
-growth partie4
+growth game4
 click SkirmishGameOptionsMenu.wnd:ButtonBack
 mainMenu
 wait 60

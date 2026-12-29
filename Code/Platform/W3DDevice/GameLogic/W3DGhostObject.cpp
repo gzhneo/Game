@@ -117,6 +117,9 @@ void disableUVAnimations(RenderObjClass *robj)
 void W3DRenderObjectSnapshot::update(RenderObjClass *robj, DrawableInfo *drawInfo,
 																		 Bool cloneParentRobj)
 {
+	// the scene would keep drawing the old copy
+	if (m_robj && m_robj->Peek_Scene())
+		m_robj->Remove();
 	REF_PTR_RELEASE(m_robj);
 
 	if( cloneParentRobj == TRUE )
@@ -150,7 +153,8 @@ void W3DRenderObjectSnapshot::update(RenderObjClass *robj, DrawableInfo *drawInf
 // ------------------------------------------------------------------------------------------------
 void W3DRenderObjectSnapshot::addToScene(void)
 {
-	(reinterpret_cast<SimpleSceneClass *>(W3DDisplay::m_3DScene))->Add_Render_Object(m_robj);
+	if (m_robj && m_robj->Peek_Scene() == nullptr)
+		(reinterpret_cast<SimpleSceneClass *>(W3DDisplay::m_3DScene))->Add_Render_Object(m_robj);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -359,7 +363,7 @@ void W3DGhostObject::snapShot(int playerIndex)
 						m_parentSnapshots[playerIndex]=snap;
 				}
 				else
-					m_parentSnapshots[playerIndex]->update(robj, &m_drawableInfo);
+					snap->update(robj, &m_drawableInfo);
 
 				//Adding and removing render objects to the scene is expensive
 				//so only do it for the real player watching the screen.  There is

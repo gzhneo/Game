@@ -65,7 +65,7 @@ def main():
 						funde.append('%s:%d: %s' % (rel, n, m.group(0)))
 	for z in funde:
 		print(z)
-	print('%d Verweise auf Nummern' % len(funde))
+	print('%d references to numbers' % len(funde))
 	return 1 if funde else 0
 
 

@@ -33,6 +33,7 @@
 #include "GameNetwork/NetworkDefs.h"
 #include "GameNetwork/networkutil.h"
 #include "GameNetwork/GameMessageParser.h"
+#include "Engine/Utf16.h"
 
 /*
 Wire format. A packet is a sequence of tagged fields:
@@ -131,6 +132,10 @@ NetCommandMsg *dropCommand(NetCommandMsg *msg, const char *what)
 
 // --- game command ---------------------------------------------------------------------------------
 
+static_assert(sizeof(GameMessage::Type) == 4, "the command type goes into the packet as 4 bytes");
+static_assert(sizeof(Int) == 4 && sizeof(Real) == 4 && sizeof(Bool) == 1 && sizeof(ObjectID) == 4 && sizeof(DrawableID) == 4
+	&& sizeof(Coord3D) == 12 && sizeof(ICoord2D) == 8 && sizeof(IRegion2D) == 16, "argument sizes of the packet format");
+
 void writeGameArgument(PayloadWriter &w, GameMessageArgumentDataType type, const GameMessageArgumentType &arg)
 {
 	switch (type) {
@@ -144,7 +149,7 @@ void writeGameArgument(PayloadWriter &w, GameMessageArgumentDataType type, const
 		case ARGUMENTDATATYPE_PIXEL:       w.put(arg.pixel); break;
 		case ARGUMENTDATATYPE_PIXELREGION: w.put(arg.pixelRegion); break;
 		case ARGUMENTDATATYPE_TIMESTAMP:   w.put(arg.timestamp); break;
-		case ARGUMENTDATATYPE_WIDECHAR:    w.put(arg.wChar); break;
+		case ARGUMENTDATATYPE_WIDECHAR:    w.put(static_cast<UnsignedShort>(arg.wChar)); break;		// one UTF-16 code unit
 		default: break;
 	}
 }
@@ -178,7 +183,13 @@ Bool readGameArgument(PacketReader &r, GameMessageArgumentDataType type, NetGame
 	switch (type) {
 		case ARGUMENTDATATYPE_INTEGER:     ok = r.get(arg.integer); break;
 		case ARGUMENTDATATYPE_REAL:        ok = r.get(arg.real); break;
-		case ARGUMENTDATATYPE_BOOLEAN:     ok = r.get(arg.boolean); break;
+		case ARGUMENTDATATYPE_BOOLEAN:
+		{
+			UnsignedByte value = 0;	// a Bool holding anything but 0 and 1 is undefined
+			ok = r.get(value);
+			arg.boolean = value != 0;
+			break;
+		}
 		case ARGUMENTDATATYPE_OBJECTID:    ok = r.get(arg.objectID); break;
 		case ARGUMENTDATATYPE_DRAWABLEID:  ok = r.get(arg.drawableID); break;
 		case ARGUMENTDATATYPE_TEAMID:      ok = r.get(arg.teamID); break;
@@ -186,7 +197,13 @@ Bool readGameArgument(PacketReader &r, GameMessageArgumentDataType type, NetGame
 		case ARGUMENTDATATYPE_PIXEL:       ok = r.get(arg.pixel); break;
 		case ARGUMENTDATATYPE_PIXELREGION: ok = r.get(arg.pixelRegion); break;
 		case ARGUMENTDATATYPE_TIMESTAMP:   ok = r.get(arg.timestamp); break;
-		case ARGUMENTDATATYPE_WIDECHAR:    ok = r.get(arg.wChar); break;
+		case ARGUMENTDATATYPE_WIDECHAR:
+		{
+			UnsignedShort unit = 0;
+			ok = r.get(unit);
+			arg.wChar = static_cast<WideChar>(unit);
+			break;
+		}
 		default: return TRUE;
 	}
 	if (ok) {
@@ -398,12 +415,14 @@ NetCommandMsg *readDisconnectPlayerPayload(PacketReader &r)
 	return msg;
 }
 
-// Chat text: a length byte, then that many UTF-16 characters. Longer texts are cut to 255.
+// Chat text: a length byte, then that many UTF-16 code units (a character above U+FFFF takes two). Longer
+// texts are cut to 255.
 void writeText(PayloadWriter &w, const UnicodeString &text)
 {
-	const UnsignedByte length = static_cast<UnsignedByte>(text.getLength());
+	const Engine::Utf16::WideText utf16(text.str(), static_cast<size_t>(text.getLength()));
+	const UnsignedByte length = static_cast<UnsignedByte>(utf16.size());
 	w.put(length);
-	w.put(text.str(), length * sizeof(UnsignedShort));
+	w.put(utf16.units(), length * sizeof(UnsignedShort));
 }
 
 Bool readText(PacketReader &r, UnicodeString &text)
@@ -415,8 +434,9 @@ Bool readText(PacketReader &r, UnicodeString &text)
 	UnsignedShort chars[256];
 	memcpy(chars, r.here(), length * sizeof(UnsignedShort));
 	r.skip(length * sizeof(UnsignedShort));
-	chars[length] = 0;
-	text.set(reinterpret_cast<const WideChar *>(chars));
+	WideChar wide[256];
+	wide[Engine::Utf16::decode(chars, length, wide)] = 0;
+	text.set(wide);
 	return TRUE;
 }
 
@@ -1135,7 +1155,8 @@ Bool NetPacket::isRepeat(NetCommandRef *ref) {
 	NetCommandMsg *msg = ref->getCommand();
 	NetCommandMsg *last = m_lastCommand->getCommand();
 	const NetCommandType type = msg->getNetCommandType();
-	if (last->getNetCommandType() != type) {
+	// 'Z' carries no player: the reader takes the one of the previous command
+	if (last->getNetCommandType() != type || last->getPlayerID() != msg->getPlayerID()) {
 		return FALSE;
 	}
 	if (type == NETCOMMANDTYPE_FRAMEINFO) {

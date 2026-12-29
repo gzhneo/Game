@@ -38,7 +38,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <algorithm>
+#include <unordered_map>
 #include <vector>
+#include "rtclassify.h"
+#include "cloudfield.h"
 
 extern unsigned number_of_API_calls;
 
@@ -179,7 +182,8 @@ enum { CB_RING_BYTES = 4 * 1024 * 1024 };
 /// section, 4/5 post-processing, 6/7 draw shadow map, 8/9 apply shadows (inside 0/1), 10/11 depth
 /// copy after the terrain, 12/13 terrain base pass (measured whenever any effect is on, with and
 /// without detail).
-enum { FX_POST_FXAA = 1, FX_POST_CAS = 2, FX_POST_GRADE = 4, FX_POST_HAZE = 8, FX_POST_HEAT = 16, FX_POST_LIGHTS = 32, FX_POST_DEBAND = 64, FX_POST_VARIANTS = 128 };
+enum { FX_POST_FXAA = 1, FX_POST_CAS = 2, FX_POST_GRADE = 4, FX_POST_HAZE = 8, FX_POST_HEAT = 16, FX_POST_LIGHTS = 32, FX_POST_DEBAND = 64,
+	   FX_POST_SHOCK = 128, FX_POST_VARIANTS = 129 };
 // Glow shaders: bloom passes 0..3 (bloom.ps.hlsl), heat mask (heat.ps.hlsl). Levels 0..3 are the bloom chain
 // (1/4 .. 1/32), 4 and 5 the heat mask (1/4, 1/8).
 enum { FX_GLOW_BLOOM_PREFILTER = 0, FX_GLOW_BLOOM_DOWN = 1, FX_GLOW_BLOOM_UP = 2, FX_GLOW_BLOOM_COMPOSITE = 3,
@@ -191,6 +195,7 @@ enum FxRange : unsigned
 {
 	FX_RANGE_DEPTH_SSAO, FX_RANGE_PARTICLES, FX_RANGE_POST, FX_RANGE_SHADOW_MAP, FX_RANGE_SHADOW_MASK,
 	FX_RANGE_TERRAIN_DEPTH, FX_RANGE_TERRAIN, FX_RANGE_GLOW_HEAT, FX_RANGE_UPSCALE, FX_RANGE_SCENE, FX_RANGE_FRAME,
+	FX_RANGE_RT_BUILD, FX_RANGE_RT_MASK, FX_RANGE_RT_ROCK, FX_RANGE_SNOW, FX_RANGE_SNOW_DRAW, FX_RANGE_LIGHTS, FX_RANGE_SKY_LIGHT, FX_RANGE_SMOKE, FX_RANGE_GLITTER,
 	FX_RANGE_PASS_FIRST, FX_RANGES = FX_RANGE_PASS_FIRST + 8
 };
 constexpr unsigned Fx_Ts_Begin(unsigned range) { return 2u * range; }
@@ -207,6 +212,8 @@ enum { RS_FILTER_DOWN = 3 };
 enum { SH_MAX_CASTERS = 8192, SH_MAX_SWAY = 16, SH_MAX_COPIES = 64, SH_VS_VARIANTS = 12, SH_VS_TREES = 5, SH_VS_SKIN = 6,
 	   SH_VS_INSTANCED = 7,
 	   SH_MAX_SKIN_ROWS = 3 * 64 * 512 };
+struct SmokeRecord;			// smokerecord.h
+
 struct RenderShadowCaster
 {
 	GpuBuffer*				vb;
@@ -230,7 +237,50 @@ struct RenderShadowCaster
 	float						uv_comps;
 	float						alpha_ref;
 	float						alpha_func;
+	WW3DMatrixRaw				world;			///< world matrix (the ray traced scene is in world space)
+	unsigned					vb_bytes;		///< size of the vertex buffer
+	unsigned					ib_bytes;		///< size of the index buffer
+	unsigned char				rt_traits;		///< RT_TRAIT_* bits
+	unsigned char				rt;				///< 1: in the ray traced scene, not drawn into the shadow map
 };
+/// RenderShadowCaster::rt_traits: facts the ray tracing classification needs that Sh_Record knows best.
+/// RT_TRAIT_TERRAIN_TILE: drawn while the terrain reported tiles (Set_Terrain_Ray_Tiles).
+/// RT_TRAIT_TWO_SIDED: drawn without back face culling.
+/// RT_TRAIT_ROCK: the rock mantle.
+enum { RT_TRAIT_DYNAMIC = 1, RT_TRAIT_PRESERVED = 2, RT_TRAIT_POSITION = 4, RT_TRAIT_TERRAIN_TILE = 8, RT_TRAIT_TWO_SIDED = 16, RT_TRAIT_ROCK = 32 };
+/// Rock mantle: maps around the rock, most hemisphere rays per pixel.
+enum { TM_MAPS = 3, TM_MAX_RAYS = 4 };
+/// Ray traced reflections: what a recorded caster looks like (texture and light of its draw).
+struct RenderReflectedSurface
+{
+	GpuShaderResourceView*	texture;		///< with AddRef; nullptr: none
+	unsigned				elements;		///< byte offset of the texture coordinate, of the vertex color << 16 (0xFFFF: none)
+	bool					team;
+	bool					large;			///< a texture of many small pictures (trees): a large cell
+	float					hue, saturation;
+	float					ambient[3];
+	float					diffuse[3];
+};
+/// One instance as reflection.hlsli reads it (64 bytes).
+struct RenderReflectionRecord
+{
+	unsigned __int64		vertices, indices;
+	unsigned				stride, elements, thumbnail, flags;
+	float					ambient[3], hue;
+	float					diffuse[3], saturation;
+};
+static_assert(sizeof(RenderReflectionRecord) == 64, "layout as in reflection.hlsli");
+struct RenderThumbnail
+{
+	GpuShaderResourceView*	texture;		///< with AddRef; nullptr: free
+	unsigned				last_frame;
+	bool					drawn;
+};
+/// Atlas of the reflections: cells of RR_CELL texels on a grid. The first RR_LARGE_ROWS rows are divided into large cells of
+/// RR_LARGE x RR_LARGE cells, named by their first one; the first large cell holds the ground colors.
+enum { RR_ATLAS_EDGE = 4096, RR_ATLAS_LEVELS = 4, RR_CELL = 128, RR_CELLS_PER_ROW = RR_ATLAS_EDGE / RR_CELL,
+	   RR_CELLS = RR_CELLS_PER_ROW * RR_CELLS_PER_ROW, RR_LARGE = 4, RR_LARGE_ROWS = 2 * RR_LARGE,
+	   RR_THUMBNAIL_SIZES = RR_ATLAS_LEVELS + 2 };	///< edges from a large cell down to the last level of a small one
 /// Shadows: copy of a buffer range that would be overwritten before the shadow map is drawn.
 struct RenderShadowCopy
 {
@@ -381,6 +431,7 @@ struct RenderCore::Impl
 	// Objects last bound to the context. The draw path sets only what changed; any code that
 	// changes the context another way drops the affected part
 	// (Invalidate_Bindings, Invalidate_Texture_Bindings).
+	unsigned                    resize_retry;	///< frames without a back buffer after a failed resize
 	GpuInputLayout*          bound_layout;
 	unsigned                    bound_topology;
 	GpuVertexShader*         bound_vs;
@@ -406,10 +457,12 @@ struct RenderCore::Impl
 	// --- Graphics effects ---------------------------------------------------------------------------
 	bool                        fx_soft;			///< draw flag from RenderStateStruct (billboard particles)
 	bool                        fx_failed;			///< effect resources could not be created: effects stay off
+	bool                        rt_self_test_done;	///< the ray tracing self-test ran (once, at the first Present)
+	char                        rt_status[220];		///< its result line for the runner log, empty until it ran
 	bool                        fx_logged;			///< selection logged once
 	bool                        ffp_soft_failed;
 	bool                        ffp_coverage_failed;
-	bool                        ffp_light_failed[2];	///< per ffp_ps_light entry
+	bool                        ffp_light_failed[4];	///< per ffp_ps_light entry
 	unsigned                    fx_frame;			///< counts Present
 	unsigned                    fx_opaque_frame;	///< fx_frame + 1 of the last Scene_Opaque_Done (once per frame)
 	unsigned                    fx_copy_requests;	///< RENDER_SCENE_COPY_* (Request_Scene_Copies)
@@ -437,7 +490,20 @@ struct RenderCore::Impl
 	GpuTexture2D*            taa_tex[2];		///< TAA history, scene size and format, used in turn
 	GpuRenderTargetView*     taa_rtv[2];
 	GpuShaderResourceView*   taa_srv[2];
-	GpuPixelShader*          taa_ps[2];			///< taa.ps.hlsl passes
+	GpuTexture2D*            taa_base_tex;		///< scene before the effects (Scene_Effects_Begin), scene size and format
+	GpuShaderResourceView*   taa_base_srv;
+	GPU_FORMAT                  taa_base_format;
+	unsigned                    taa_base_width, taa_base_height;
+	unsigned                    taa_base_frame;		///< fx_frame + 1 of the copy
+	GpuTexture2D*            taa_mask_tex[2];	///< brightening by the effects (R8), used in turn like taa_tex
+	GpuRenderTargetView*     taa_mask_rtv[2];
+	GpuShaderResourceView*   taa_mask_srv[2];
+	unsigned                    taa_mask_frame[2];	///< fx_frame + 1 of the mask
+	GpuTexture2D*            taa_bloom_tex[2];	///< history of the finest bloom level (HDR), used in turn like taa_tex
+	GpuRenderTargetView*     taa_bloom_rtv[2];
+	GpuShaderResourceView*   taa_bloom_srv[2];
+	unsigned                    taa_bloom_frame[2];	///< fx_frame + 1 of the level
+	GpuPixelShader*          taa_ps[4];			///< taa.ps.hlsl passes
 	GpuBuffer*               taa_cb;
 	GPU_FORMAT                  taa_format;
 	unsigned                    taa_width, taa_height;
@@ -470,11 +536,42 @@ struct RenderCore::Impl
 	FFPFloat4                   fx_gamma_curve;	///< 1/gamma, brightness, contrast, lower limit
 	WW3DPixelShaderHandle       ffp_ps_soft;		///< ffp.ps.hlsl with SOFT_PARTICLES
 	WW3DPixelShaderHandle       ffp_ps_coverage;	///< ffp.ps.hlsl with ALPHA_COVERAGE
-	WW3DPixelShaderHandle       ffp_ps_light[2];	///< ffp.ps.hlsl with PIXEL_LIGHT, [1] also with ALPHA_COVERAGE
+	WW3DPixelShaderHandle       ffp_ps_light[4];	///< ffp.ps.hlsl with PIXEL_LIGHT, +1 with ALPHA_COVERAGE, +2 with SNOW_COVER
 	GpuBuffer*               fx_cb;
 	GpuBuffer*               fx_light_cb;		///< cbDynLights (b8), created with the first lights pass
+	GpuBuffer*               fx_shock_cb;		///< cbShockWaves (b5), created with the first wave
+	// Light pass on the opaque scene (rendercore_lights.cpp)
+	GpuVertexShader*         lt_vs;				///< lights.vs.hlsl
+	GpuPixelShader*          lt_ps[2];			///< lights.ps.hlsl: light sum, sum onto the scene
+	GpuTexture2D*            lt_sum_tex;			///< light sum without surface color (R11G11B10), scene size
+	GpuRenderTargetView*     lt_sum_rtv;
+	GpuShaderResourceView*   lt_sum_srv;
+	GpuTexture2D*            lt_scene_tex;		///< scene before the lights, scene size and format
+	GpuShaderResourceView*   lt_scene_srv;
+	GPU_FORMAT               lt_scene_format;
+	bool                        lt_failed;			///< shaders or targets missing: lights on the finished image instead
+	// Ray traced shadows of the lights: the sum with shadows next to the one without, both averaged in the second pass
+	GpuPixelShader*          lt_ray_ps[2];		///< lights.ps.hlsl with LIGHT_RAYQUERY and with LIGHT_BLUR
+	GpuTexture2D*            lt_shadowed_tex;	///< light sum with shadows, like lt_sum_tex
+	GpuRenderTargetView*     lt_shadowed_rtv;
+	GpuShaderResourceView*   lt_shadowed_srv;
+	bool                        lt_ray_failed;		///< shaders or target missing: lights without shadows
+	RtLightRank                 lt_chosen[FFP_DYN_LIGHTS];	///< lights with a shadow in the last frame
+	unsigned                    lt_chosen_count;
+	double                      lt_stat_shadowed;	///< statistics: lights with a shadow, summed
+	double                      lt_stat_passes;
 	RenderDynamicLight          dl_lights[RENDER_MAX_DYNAMIC_LIGHT_CANDIDATES];	///< Set_Dynamic_Lights, world space
 	unsigned                    dl_count;
+	bool                        sl_tried;			///< shaders of the sky light compiled or given up
+	bool                        sl_target_failed;
+	GpuPixelShader*          sl_ps[3];			///< skylight.ps.hlsl passes
+	GpuBuffer*               sl_cb;				///< cbSkyLight; nullptr: sky light unavailable
+	GpuTexture2D*            sl_tex[2];			///< light from all around and share of the sun, half resolution: raw, averaged
+	GpuRenderTargetView*     sl_rtv[2];
+	GpuShaderResourceView*   sl_srv[2];
+	double                      sl_stat_frames;
+	RenderShockWave             pw_waves[RENDER_MAX_SHOCK_WAVES];	///< Set_Shock_Waves, world space
+	unsigned                    pw_count;
 	WW3DMatrixRaw               fx_view;			///< view matrix at the depth copy (lights go to view space)
 	WW3DMatrixRaw               fx_proj;			///< projection at the depth copy (scene camera, without TAA jitter)
 	FFPEffectsCB                fx_cb_data;
@@ -499,6 +596,7 @@ struct RenderCore::Impl
 
 	// --- Shadows (section 9) -------------------------------------------------------------------------
 	bool                        sh_recording;		///< draws of this scene pass are recorded as casters
+	bool                        sh_rays_only;		///< ... only for the ray traced scene: no shadow map, the game keeps its own shadows
 	bool                        sh_caster_only;		///< indexed draws are only recorded, not drawn
 	bool                        sh_failed;			///< resources could not be created: classic shadows stay
 	bool                        sh_full_logged;
@@ -554,6 +652,34 @@ struct RenderCore::Impl
 	GpuPixelShader*          sh_atmo_ps;			///< shadowmask.ps.hlsl with ATMOSPHERE (nullptr: atmosphere off)
 	FFPShadowApplyCB         sh_apply_data;		///< constants of the last Sh_Apply
 	bool                     sh_apply_valid;		///< Sh_Apply ran in this scene pass (Sh_Atmosphere may follow)
+	// Surfaces drawn after the mask that take the shadow themselves (Set_Shadow_Receiver)
+	bool                     sr_mode;				///< flag: the following water draws take the shadow
+	bool                     sr_valid;				///< maps, constants and ray traced scene of this scene pass are kept
+	bool                     sr_bound;
+	bool                     sr_terrain;			///< the terrain has a map of its own (sh_ter_srv)
+	bool                     sr_near;				///< the near cascade is drawn
+	// Water map and shore wash (rendercore_water.cpp)
+	GpuTexture2D*            wm_tex;
+	GpuShaderResourceView*   wm_srv;
+	unsigned                 wm_version;
+	FFPFloat4                wm_uv;				///< xy scale, zw offset: world position to texture coordinate
+	GpuTexture2D*            ww_tex[3];			///< waves of open water: swell, wind waves, short waves
+	GpuShaderResourceView*   ww_srv[3];
+	unsigned                 ww_version;
+	unsigned                 ww_size;				///< of the textures; 0: none, also after a failed attempt
+	bool                     ww_failed;
+	WW3DTextureObject*       ww_short;				///< handle to the third one, for a texture stage
+	GpuTexture2D*            wk_tex;				///< wakes and rings around the camera
+	GpuShaderResourceView*   wk_srv;
+	unsigned                 wk_version;			///< 0: none to show
+	unsigned                 wk_size;
+	bool                     wk_failed;
+	bool                     sw_on;				///< Set_Shore_Wash gave parameters
+	bool                     sw_failed;
+	RenderShoreWash          sw_params;
+	GpuPixelShader*          sw_ps;				///< shorewash.ps.hlsl
+	GpuBuffer*               sw_cb;
+	GpuSamplerState*         sw_wrap;
 	GpuBuffer*               sh_cb_draw;
 	GpuBuffer*               sh_cb_apply;
 	FFPShadowDrawCB             sh_draw_data;		///< last uploaded
@@ -568,6 +694,130 @@ struct RenderCore::Impl
 	double                      sh_stat_copies;
 	double                      sh_stat_extent;
 	unsigned                    sh_stat_frames;
+	unsigned                    sh_ground_end;		///< casters [0, sh_ground_end) were recorded before the terrain was done
+	bool                        sh_ground_known;	///< Scene_Terrain_Done ran in this scene pass
+
+	// --- Ray traced shadows (rendercore_raytracing.cpp) ----------------------------------------------------
+	RtBlasCache*                rt_cache;			///< bottom-level structures of unchanging meshes (objects and terrain)
+	RtBlasCache*                rt_frame_cache;		///< structures of this scene pass only: dynamic casters, shared between equal draws
+	unsigned                    rt_frame_triangles;	///< triangles built anew in this scene pass (RT_FRAME_TRIANGLES at most)
+	unsigned                    rt_cutout_triangles;	///< the same for cutouts (RT_CUTOUT_TRIANGLES at most)
+	double                      rt_stat_cutouts;	///< sum over the scene passes: cutout instances
+	unsigned                    rt_ground_instances;	///< terrain instances of this scene pass
+	GPU_RT_INSTANCE*            rt_instances;		///< RT_INSTANCE_MAX entries, this frame's instances
+	GpuAccelStructure*          rt_top;				///< top-level structure of this scene pass (own reference), nullptr: none
+	RtTileTable*                rt_tiles;			///< vertex buffers of the terrain tiles (GpuBuffer*), by position on the map
+	GpuBuffer*                  rt_tile_ib;			///< the index buffer all tiles share
+	bool                        rt_tiles_open;		///< Set_Terrain_Ray_Tiles took tiles and the terrain's tile draws are being recorded
+	unsigned                    rt_tile_count;		///< tiles reported for this scene pass
+	RenderTerrainRayTile        rt_tile_list[RT_TILE_MAX];
+	RenderTerrainRayFill        rt_tile_fill;
+	void*                       rt_tile_user;
+	double                      rt_stat_tiles;		///< sums over the scene passes: tile instances
+	double                      rt_stat_tile_built;	///< tile structures built in total
+	unsigned                    rt_instance_count;	///< instances of this scene pass
+	// --- Ray traced reflections (rendercore_reflections.cpp) ----------------------------------------------
+	RenderReflectedSurface*     rr_surfaces;		///< SH_MAX_CASTERS entries beside sh_casters
+	unsigned                    rr_surface_count;	///< entries that may hold a texture reference
+	RenderReflectionRecord*     rr_records;			///< RT_INSTANCE_MAX entries, one per instance: what the shader reads
+	RenderThumbnail*            rr_thumbnails;		///< cells of the atlas
+	std::unordered_map<GpuShaderResourceView*, unsigned>* rr_cells;	///< texture -> its cell
+	unsigned                    rr_new;				///< cells given out in this scene pass
+	unsigned                    rr_asked_frame;		///< fx_frame of the last water that wanted reflections
+	unsigned                    rr_refresh;			///< cell that is drawn again next
+	GpuTexture2D*               rr_atlas;
+	GpuShaderResourceView*      rr_atlas_srv;
+	GpuRenderTargetView*        rr_atlas_rtv[RR_ATLAS_LEVELS];
+	GpuPixelShader*             rr_thumbnail_ps[RR_THUMBNAIL_SIZES];	///< by edge, halved from entry to entry
+	GpuBuffer*                  rr_cb;
+	bool                        rr_failed;
+	bool                        rr_ready;			///< the table of this scene pass is uploaded
+	bool                        rr_on;				///< Set_Ray_Reflections
+	unsigned __int64            rr_table;			///< its address
+	RenderRayReflections        rr_params;
+	FFPFloat4                   rr_ground_uv;		///< xy scale, zw offset: world position to the ground colors
+	unsigned                    rr_ground_version;
+	GpuPixelShader*             sh_rt_ps;			///< shadowmask.ps.hlsl with SHADOW_RAYQUERY
+	GpuPixelShader*             sh_rt_soft_ps;		///< ... with several rays per pixel, writes the shadow share into rt_mask_rtv
+	GpuPixelShader*             sh_rt_blur_ps;		///< shadowmask.ps.hlsl with SHADOW_BLUR: depth guided average of that share, applied
+	bool                        rt_shader_failed;
+	bool                        rt_soft_failed;		///< the two shaders above do not compile: one ray per pixel
+	GpuTexture2D*               rt_mask_tex;		///< scene size, R8: shadow share of the rays
+	GpuRenderTargetView*        rt_mask_rtv;
+	GpuShaderResourceView*      rt_mask_srv;
+	bool                        rt_logged;
+	unsigned                    rt_frame_built;		///< structures built in the last scene pass
+	unsigned                    rt_stat_frames;		///< scene passes with a ray traced scene
+	double                      rt_stat_built;		///< bottom-level structures built in total
+	double                      rt_stat_dynamic_built;	///< of them for dynamic casters
+	double                      rt_stat_cpu_ms;		///< CPU time of Rt_Build_Scene, summed
+	double                      rt_stat_instances;	///< sums over the scene passes
+	double                      rt_stat_rest;
+	double                      rt_stat_class[RT_REASON_COUNT];
+	double                      rt_stat_triangles[RT_REASON_COUNT];
+
+	// Lying snow (rendercore_snowcover.cpp)
+	bool                        ls_model;			///< the current model takes snow
+	bool                        ls_failed;
+	bool                        ls_tracks;			///< the current draws are track marks with ruts in snow
+	bool                        ls_tracks_failed;
+	WW3DPixelShaderHandle       ls_tracks_ps;
+	unsigned                    ls_frame;			///< fx_frame + 1 of the constants in ls_cb
+	unsigned                    ls_cover_frame;		///< and their height map
+	GpuBuffer*                  ls_cb;
+	FFPLyingSnowCB              ls_data;
+	GpuPixelShader*             ls_glitter_ps;
+	double                      ls_stat_draws;
+	double                      ls_stat_frames;
+	double                      ls_stat_tracks;
+
+	// --- Cloud field and ground mist (rendercore_clouds.cpp) ------------------------------------------------
+	bool                        cf_active;			///< the field shades this scene pass
+	bool                        cf_failed;			///< noise could not be created: clouds and mist stay off
+	bool                        cf_mask_failed;		///< shadow mask with CLOUDS does not compile: clouds stay off
+	unsigned                    cf_milliseconds;	///< scene clock of this scene pass
+	CloudFieldConstants         cf_data;
+	GpuTexture2D*               cf_noise_tex;		///< tiling noise, R8
+	GpuShaderResourceView*      cf_noise_srv;
+	GpuPixelShader*             cf_mask_ps[3];		///< shadowmask.ps.hlsl with CLOUDS: map only, one ray, several rays
+	bool                        cf_mask_tried[3];
+	GpuPixelShader*             gm_march_ps[2];		///< atmosphere.ps.hlsl pass 0: map only, with rays
+	bool                        gm_march_tried[2];
+	GpuPixelShader*             gm_compose_ps;		///< atmosphere.ps.hlsl pass 1
+	bool                        gm_compose_tried;
+	GpuTexture2D*               gm_tex;				///< half the scene size, RGBA16F
+	GpuRenderTargetView*        gm_rtv;
+	GpuShaderResourceView*      gm_srv;
+	bool                        gm_target_failed;
+	GpuTexture2D*               gm_ground_tex;		///< smoothed ground height, R32F
+	GpuShaderResourceView*      gm_ground_srv;
+	bool                        gm_ground_dirty;	///< height field changed
+	double                      gm_stat_frames;		///< statistics: frames with the marched path
+	WW3DMatrixRaw               sn_cover_matrix;	///< world -> clip space of the height map from above
+	bool                        sn_cover_active;	///< Sh_Draw_Casters draws into that map (world times sn_cover_matrix)
+	bool                        sn_cover_valid;
+	bool                        sn_failed;
+	bool                        sn_cover_failed;
+	unsigned                    sn_frame;			///< fx_frame + 1 of the last snow
+	unsigned                    sn_cover_frame;		///< fx_frame of the last height map
+	float                       sn_wide_center[3];	///< center of the wide layer at the last snow
+	float                       sn_cover_origin[2];	///< world corner of the height map
+	float                       sn_ground[2];		///< lowest and highest ground of the map
+	GpuShaderResourceView*      at_shroud;			///< shroud of this scene pass (nullptr: none)
+	FFPFloat4                   at_shroud_uv;
+	float                       sn_cover_top;		///< world height at depth 0
+	float                       sn_cover_range;		///< height of the depth range
+	GpuTexture2D*               sn_cover_tex;		///< R32_TYPELESS
+	GpuDepthStencilView*        sn_cover_dsv;
+	GpuShaderResourceView*      sn_cover_srv;
+	GpuVertexShader*            sn_vs;
+	GpuPixelShader*             sn_ps;
+	GpuBuffer*                  sn_cb;
+	GpuDepthStencilState*       sn_depth;			///< test without writing
+	double                      sn_stat_frames;		///< statistics: frames with snow, height maps, flakes
+	double                      sn_stat_covers;
+	double                      sn_stat_flakes;
+	double                      cf_stat_frames;		///< statistics: frames with the cloud field
 
 	// --- Terrain detail (section 10) -----------------------------------------------------------------------
 	bool                        td_mode;			///< flag: the following draws are terrain (Set_Terrain_Detail)
@@ -623,6 +873,30 @@ struct RenderCore::Impl
 	// --- Terrain light per pixel (rendercore_boden.cpp) --------------------------------------------------------
 	bool                        tb_logged;
 	double                      tb_stat_draws;		///< statistics: terrain draws lit per pixel
+
+	// --- Rock mantle (rendercore_mantle.cpp) -------------------------------------------------------------------
+	RenderMantlePass            tm_pass;			///< the following terrain draws are this part of the mantle (Set_Terrain_Mantle)
+	unsigned                    tm_color_write;		///< color write state to restore after RENDER_MANTLE_DEPTH
+	bool                        tm_recorded;		///< the mantle's casters of this scene pass are recorded
+	bool                        tm_lit;				///< tm_light_*[1] holds the light of this scene pass
+	bool                        tm_bind;			///< the draw being prepared reads the maps around the rock
+	bool                        tm_bind_light;		///< ... and the ray traced light
+	bool                        tm_rays_failed;		///< shaders or targets could not be created
+	bool                        tm_before_valid;	///< tm_depth_* belongs to this scene pass
+	bool                        tm_after_valid;		///< sh_ter_depth_* holds the depth after the terrain, for the comparison with it
+	GpuTexture2D*               tm_map_tex[TM_MAPS];	///< one texel per map cell: ground, soil, stone (Engine/RockGround.h)
+	GpuShaderResourceView*      tm_map_srv[TM_MAPS];
+	GpuTexture2D*               tm_light_tex[2];	///< scene size, RGBA8: light from the rays, averaged light (rgb indirect, a 0: no rock)
+	GpuRenderTargetView*        tm_light_rtv[2];
+	GpuShaderResourceView*      tm_light_srv[2];
+	GpuTexture2D*               tm_depth_tex;		///< depth copy before the mantle
+	GpuRenderTargetView*        tm_depth_rtv;
+	GpuShaderResourceView*      tm_depth_srv;
+	GpuPixelShader*             tm_rays_ps;			///< rockrays.ps.hlsl with ROCK_RAYQUERY
+	GpuPixelShader*             tm_blur_ps;			///< ... with ROCK_BLUR
+	GpuBuffer*                  tm_cb;
+	double                      tm_stat_frames;		///< statistics: scene passes with ray traced light on the rock
+
 	double                      ml_stat_draws;		///< statistics: model draws lit per pixel (PIXEL_LIGHT)
 	double                      ml_stat_normal;		///< statistics: of those with a normal map
 	double                      at_stat_frames;		///< statistics: frames with the atmosphere pass
@@ -689,6 +963,28 @@ struct RenderCore::Impl
 	double                      sk_stat_draws;		///< statistics: skinned draws
 	double                      sk_stat_bones;		///< statistics: palette rows uploaded
 
+	// --- Smoke shadows (rendercore_smoke.cpp) ---------------------------------------------------------------
+	bool                        ss_shade;			///< this scene pass has a light: smoke takes shadows and is collected
+	bool                        ss_valid;			///< the smoke map holds smoke
+	bool                        ss_failed;
+	bool                        ss_bound;			///< the maps are bound to the vertex stage
+	SmokeRecord*                ss_record;			///< smoke of the frame, its textures with AddRef
+	unsigned                    ss_record_frame;	///< fx_frame of the record
+	RenderParticleInstance*     ss_sorted;
+	RenderParticleInstance*     ss_batch;			///< copy of the last Upload_Particle_Batch
+	unsigned                    ss_batch_count;
+	FFPFloat4                   ss_field;			///< constants of smokefield.hlsli
+	GpuVertexShader*            ss_vs;
+	GpuPixelShader*             ss_ps;
+	GpuInputLayout*             ss_layout;
+	GpuBuffer*                  ss_cb;
+	GpuBlendState*              ss_blend;
+	GpuTexture2D*               ss_tex;				///< RGBA16F
+	GpuRenderTargetView*        ss_rtv;
+	GpuShaderResourceView*      ss_srv;
+	double                      ss_stat_frames;
+	double                      ss_stat_particles;
+
 	// --- Particles on the GPU (section 14) ---------------------------------------------------------------------
 	bool                        pa_mode;			///< Prepare_Draw: particle vertex shader and instance layout
 	bool                        pa_terrain;			///< Prepare_Draw: bind cbTerrainLights and the height field for particles
@@ -697,16 +993,26 @@ struct RenderCore::Impl
 	bool                        pa_failed;
 	bool                        pa_table_dirty;
 	WW3DVertexShaderHandle      pa_vs;
+	WW3DVertexShaderHandle      pa_ray_vs;			///< particles.vs.hlsl with PARTICLE_RAYQUERY
+	bool                        pa_ray_failed;		///< it does not compile: smoke without sun shadows
+	bool                        pa_rays;			///< Prepare_Draw: this particle draw uses pa_ray_vs
 	GpuInputLayout*          pa_layout;
 	GpuBuffer*               pa_cb;
 	GpuBuffer*               pa_table_cb;
 	FFPParticleCB               pa_cb_data;
+	GpuBuffer*               pl_cb;				///< cbParticleLights
+	FFPParticleLightsCB         pl_cb_data;
+	bool                        pl_dirty;			///< pl_cb_data changed, not uploaded yet
+	unsigned                    pl_frame;			///< fx_frame + 1 of the light pass that filled the lights
+	double                      pl_stat_rays;		///< statistics: quads with rays to the sun
 	FFPParticleTableCB          pa_table;			///< copy of the tables (uploaded again after a device change)
 	bool                        pa_table_valid;
 	unsigned                    pa_batch_offset;	///< ring offset of the last Upload_Particle_Batch
 	unsigned                    pa_batch_count;
 	double                      pa_stat_draws;		///< statistics: instanced particle draws
 	double                      pa_stat_particles;
+	unsigned                    pa_children;		///< quads per particle of the current setup (1 = one)
+	double                      pa_stat_quads;		///< statistics: quads drawn beyond the particles
 
 	// Instanced meshes (Begin_Mesh_Instances/End_Mesh_Instances): consecutive indexed draws of the uber
 	// shader that differ only in the object matrices become one instanced draw.
@@ -853,6 +1159,11 @@ inline unsigned Cbr_Size(unsigned bytes, unsigned window_bytes)
 	return (((bytes > window_bytes) ? bytes : window_bytes) + 255u) & ~255u;
 }
 
+/// General 4x4 inverse (rendercore_shadows.cpp); false if the matrix is not invertible.
+bool Mat_Inverse(const WW3DMatrixRaw& a, WW3DMatrixRaw& out);
+/// Handle to a texture for a texture stage (rendercore_effects.cpp); it owns the view.
+WW3DTextureObject* Fx_Make_Handle(GpuTexture2D* texture, GpuShaderResourceView* srv, GPU_FORMAT format, unsigned width, unsigned height);
+
 inline void Fx_Set_Float4(FFPFloat4& d, float x, float y, float z, float w)
 {
 	d.x = x; d.y = y; d.z = z; d.w = w;
@@ -870,3 +1181,5 @@ GpuPixelShader* Fx_Create_Pixel_Shader(GpuDevice* device, const char* file, cons
 									   const char* profile = "ps_4_0");
 /// Largest displacement of the tessellated terrain (world units): ground heights or rock slopes.
 float Tt_Max_Displacement(const RenderEffectSettings& fx, float rock_amplitude);
+/// Inverse of a 4x4 matrix; false if it has none.
+bool Mat_Inverse(const WW3DMatrixRaw& a, WW3DMatrixRaw& out);

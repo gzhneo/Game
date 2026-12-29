@@ -1,6 +1,6 @@
-# Skirmish gegen die neue KI ("Brutal (neue KI)", Eintrag 5 der Spielerauswahl): USA gegen
-# China. Erste Partie mit Speichern und Laden mitten in der Partie (AICommanderPlayer::xfer), dann drei
-# Partien mit Wachstum je Partie. Der Spielstand heisst Lecksuche_NeueKI.sav; tools/lecksuche loescht ihn.
+# Skirmish against the new AI ("Brutal (new AI)", entry 5 of the player selection): USA against
+# China. First game with save and load in the middle of the game (AICommanderPlayer::xfer), then three
+# games with growth per game. The save game is called Lecksuche_NeueKI.sav; tools/lecksuche deletes it.
 mainMenu
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonSkirmish
@@ -9,7 +9,7 @@ select SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate0 1
 select SkirmishGameOptionsMenu.wnd:ComboBoxPlayer1 5
 select SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate1 2
 wait 10
-# Partie 1 mit Speichern und Laden
+# Game 1 with save and load
 click SkirmishGameOptionsMenu.wnd:ButtonStart
 game
 wait 3000
@@ -23,7 +23,7 @@ noGame
 click ScoreScreen.wnd:ButtonOk
 window SkirmishGameOptionsMenu.wnd:ButtonStart
 wait 60
-# Partie 2
+# Game 2
 click SkirmishGameOptionsMenu.wnd:ButtonStart
 game
 wait 3000
@@ -33,7 +33,7 @@ click ScoreScreen.wnd:ButtonOk
 window SkirmishGameOptionsMenu.wnd:ButtonStart
 wait 60
 checkpoint
-# Partie 3
+# Game 3
 click SkirmishGameOptionsMenu.wnd:ButtonStart
 game
 wait 3000
@@ -42,9 +42,9 @@ noGame
 click ScoreScreen.wnd:ButtonOk
 window SkirmishGameOptionsMenu.wnd:ButtonStart
 wait 60
-growth partie3
+growth game3
 checkpoint
-# Partie 4
+# Game 4
 click SkirmishGameOptionsMenu.wnd:ButtonStart
 game
 wait 3000
@@ -53,7 +53,7 @@ noGame
 click ScoreScreen.wnd:ButtonOk
 window SkirmishGameOptionsMenu.wnd:ButtonStart
 wait 60
-growth partie4
+growth game4
 click SkirmishGameOptionsMenu.wnd:ButtonBack
 mainMenu
 wait 60

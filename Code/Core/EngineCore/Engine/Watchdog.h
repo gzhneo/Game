@@ -31,7 +31,7 @@ namespace Engine
 enum WatchdogSubject
 {
 	WATCHDOG_MAIN = 0,		///< main thread (window, input, rendering)
-	WATCHDOG_SIM,			///< simulation thread (logic tick); may be the main thread
+	WATCHDOG_SIM,			///< simulation on a thread of its own; monitored from its first heartbeat on
 	WATCHDOG_SUBJECT_COUNT
 };
 
@@ -61,6 +61,12 @@ public:
 	/// starts a new game inside).
 	void suspend(WatchdogSubject subject);
 	void resume(WatchdogSubject subject);
+
+	/// After the outermost resume() of a subject, the first `graceMs` use the longer limit `limitMs`
+	/// (never shorter than the normal timeout). The first frames after a load are far slower than
+	/// regular ones (lazy uploads, shader and pipeline builds, cold caches), most on slow hardware
+	/// and under load; a real hang is still reported, only later. `graceMs` 0 switches this off.
+	void setResumeGrace(unsigned graceMs, unsigned limitMs);
 
 	/// Number of hangs reported so far (diagnostics and tests).
 	unsigned stallCount() const;

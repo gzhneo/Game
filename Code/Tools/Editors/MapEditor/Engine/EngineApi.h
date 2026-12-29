@@ -4,8 +4,9 @@
 **	(Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
 */
 
-// EngineApi.h -- the C interface of MapEditorEngine.dll: engine start with the game data, and one
-// 3D view (Direct3D 11 through WW3D) in a window of the caller.
+// EngineApi.h -- the C interface of the engine library (MapEditorEngine.dll, libMapEditorEngine.so): engine
+// start with the game data, and one 3D view (through WW3D: Direct3D 11 on Windows, Vulkan on Linux) in a
+// window of the caller, on Linux an X11 window.
 //
 // The engine replaces the global operator new with its own memory manager, so it lives in its own
 // DLL: nothing allocated on one side is freed on the other. Every function takes and returns plain
@@ -19,7 +20,7 @@
 
 #include <stdint.h>
 
-// Outside Windows there is no engine DLL; the editor still builds there (without 3D view) for its self test.
+// Outside Windows the version script of the library exports these functions.
 #if !defined(_WIN32)
 	#define MEAPI extern "C"
 #elif defined(MAPEDITOR_ENGINE_BUILD)
@@ -30,7 +31,7 @@
 
 // Raised when the functions or structures below change incompatibly; the editor refuses a DLL with
 // another version.
-#define ME_API_VERSION 38
+#define ME_API_VERSION 39
 
 enum MeGame
 {
@@ -82,7 +83,7 @@ struct MeDisplayOptions
 	// Direct3D 11 look of one of the game's detail levels (GameLODOverride.ini): the effect list as
 	// -d3d11Effects takes it (empty: none, the classic look), water quality (0 classic, 1 and 2 the
 	// realistic water) and anisotropic filtering of the terrain atlas.
-	char effects[256];
+	char effects[1024];
 	int32_t waterQuality;
 	int32_t terrainAnisotropy;
 };

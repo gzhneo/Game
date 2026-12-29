@@ -2,28 +2,28 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Quellen fuer tools/fuzz/engine/run.sh aus den CMakeLists.
+"""Sources for tools/fuzz/engine/run.sh from the CMakeLists.
 
-  sources.py <Spiegel> engine   EngineCore und GameEngine (Code/Core/EngineCore, Code/GameEngine/CMakeLists.txt)
-  sources.py <Spiegel> device   WW3D2 und die W3D-Teile von GameEngineDevice (Zeichenmodule und was
-                                sie brauchen; gerendert wird nichts)
+  sources.py <mirror> engine   EngineCore and GameEngine (Code/Core/EngineCore, Code/GameEngine/CMakeLists.txt)
+  sources.py <mirror> device   WW3D2 and the W3D parts of GameEngineDevice (drawing modules and what
+                                they need; nothing is rendered)
 
-Ausgelassen wird, was der Harness selbst ersetzt oder MinGW nicht uebersetzt (AUSGELASSEN)."""
+Left out is what the harness replaces itself or what MinGW does not compile (AUSGELASSEN)."""
 import re, sys
 
 AUSGELASSEN = {
-    # Assertions, Log und Absturzdialog: der Harness zaehlt Assertions statt einen Dialog zu zeigen
+    # assertions, log and crash dialog: the harness counts assertions instead of showing a dialog
     "GameEngine/Common/System/Debug.cpp",
-    # MinGW-Header kennen SetThreadDescription und EfficiencyClass nicht; der Harness braucht beides nicht
+    # MinGW headers do not know SetThreadDescription and EfficiencyClass; the harness needs neither
     "Core/EngineCore/Engine/CpuTopology.cpp",
     "Core/EngineCore/Engine/ThreadRole.cpp",
-    # braucht die externe Bibliothek DirectXTex
+    # needs the external library DirectXTex
     "Renderer/WW3D2/Material/texutil.cpp",
 }
 
 
 def engine(tree):
-    # EngineCore (Code/Core/EngineCore): Quellen relativ zu Code/Core/EngineCore
+    # EngineCore (Code/Core/EngineCore): sources relative to Code/Core/EngineCore
     text = open(tree + "/Core/EngineCore/CMakeLists.txt", errors="replace").read()
     for m in re.finditer(r"^\s*(Engine/[^\s)]+\.cpp)", text, re.M):
         yield "Core/EngineCore/" + m.group(1)
@@ -36,7 +36,7 @@ def device(tree):
     text = open(tree + "/Platform/CMakeLists.txt", errors="replace").read()
     for m in re.finditer(r"\$\{SHARED_PLATFORM_DIR\}/(W3DDevice/[^\s)]+\.cpp)", text):
         yield "Platform/" + m.group(1)
-    # W3DDisplay legt das Fenster auf den gewaehlten Bildschirm
+    # W3DDisplay puts the window on the chosen screen
     yield "Platform/Win32Device/Common/Win32Monitors.cpp"
     text = open(tree + "/Renderer/WW3D2/CMakeLists.txt", errors="replace").read()
     m = re.search(r"add_library\(WW3D2[^\n]*\n(.*?)\n\s*\)", text, re.S)

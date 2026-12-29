@@ -1,8 +1,8 @@
-# -mission USA 1 mit -testAids (tools/lecksuche setzt die Schalter): Mission ohne Menue, Schnellspeichern,
-# weiterspielen, Schnellladen, Sieg per Testhilfe, Punkteanzeige, zweite Mission, beenden. Der
-# Schnellspeicher heisst Testhilfen-Schnellspeicher.sav; tools/lecksuche loescht ihn danach.
+# -mission USA 1 with -testAids (tools/lecksuche sets the switches): mission without a menu, quick save,
+# play on, quick load, victory through the test aid, score screen, second mission, quit. The
+# The quick save is called Testhilfen-Schnellspeicher.sav; tools/lecksuche deletes it afterwards.
 game 20000
-# Zwischensequenz am Missionsanfang abwarten (dort sperrt das Spiel das Schnellspeichern)
+# wait for the cutscene at the start of the mission (the game blocks quick saving there)
 wait 2400
 testAid quick_save
 wait 300

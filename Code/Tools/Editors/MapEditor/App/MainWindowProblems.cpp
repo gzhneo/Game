@@ -14,6 +14,7 @@
 // teams away; plus duplicate objects and links to missing waypoints.
 
 #include "App/MainWindow.h"
+#include "App/Common.h"
 #include "App/Windows/SidesWindow.h"
 #include "App/Windows/TextListModel.h"
 #include "App/Windows/FairnessWindow.h"
@@ -54,12 +55,12 @@ constexpr int CHECK_DELAY_MS = 400;
 
 std::string toStd(const QString &s)
 {
-	return s.trimmed().toUtf8().toStdString();
+	return ascii(s.trimmed());
 }
 
 QString playerLabel(const std::string &name)
 {
-	return name.empty() ? T("(neutral)") : utf8(name);
+	return name.empty() ? T("(neutral)") : latin(name);
 }
 
 } // namespace
@@ -97,7 +98,7 @@ std::vector<MapEditorCore::Problem> MainWindow::mapProblems()
 QString MainWindow::problemText(const MapEditorCore::Problem &p) const
 {
 	using MapEditorCore::ProblemKind;
-	const QString subject = utf8(p.subject);
+	const QString subject = latin(p.subject);
 	switch (p.kind)
 	{
 	case ProblemKind::UnknownTemplate:
@@ -304,7 +305,7 @@ void MainWindow::fillProblemFix(int index)
 		combo->setObjectName(QStringLiteral("ProblemPlayer"));
 		if (m_state.map->map().sides)
 			for (const MapModel::Side &side : m_state.map->map().sides->sides)
-				combo->addItem(playerLabel(MapEditorCore::playerName(side)), utf8(MapEditorCore::playerName(side)));
+				combo->addItem(playerLabel(MapEditorCore::playerName(side)), latin(MapEditorCore::playerName(side)));
 		return combo;
 	};
 	switch (p.kind)
@@ -314,12 +315,12 @@ void MainWindow::fillProblemFix(int index)
 		auto *choice = new QComboBox(box);
 		choice->setObjectName(QStringLiteral("ProblemTemplate"));
 		for (const MeTemplateInfo &info : EngineClient::instance().catalog())
-			choice->addItem(QString::fromUtf8(info.name));
+			choice->addItem(latin(info.name));
 		choice->setEditable(true);
 		choice->setInsertPolicy(QComboBox::NoInsert);
 		choice->completer()->setFilterMode(Qt::MatchContains);
 		choice->completer()->setCompletionMode(QCompleter::PopupCompletion);
-		choice->setCurrentText(p.suggestion ? utf8(*p.suggestion) : QString());
+		choice->setCurrentText(p.suggestion ? latin(*p.suggestion) : QString());
 		row->addWidget(label(T("Replace with"), nullptr, box));
 		row->addWidget(choice, 1);
 		button(T("Replace"), "ProblemReplace", [this, p, choice] {
@@ -368,9 +369,9 @@ void MainWindow::fillProblemFix(int index)
 		auto *combo = new QComboBox(box);
 		combo->setObjectName(QStringLiteral("ProblemFaction"));
 		for (const MePlayerTemplateInfo &info : EngineClient::instance().factions())
-			combo->addItem(QString::fromUtf8(info.name));
+			combo->addItem(latin(info.name));
 		if (p.suggestion)
-			combo->setCurrentText(utf8(*p.suggestion));
+			combo->setCurrentText(latin(*p.suggestion));
 		row->addWidget(label(T("Faction"), nullptr, box));
 		row->addWidget(combo, 1);
 		button(T("Set faction"), "ProblemSetFaction", [this, p, combo] {

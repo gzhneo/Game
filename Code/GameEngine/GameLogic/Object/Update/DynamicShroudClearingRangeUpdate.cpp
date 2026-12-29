@@ -34,6 +34,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/DynamicShroudClearingRangeUpdate.h"
+#include "LogicMath/LogicMath.h"
 
 
 
@@ -166,8 +167,8 @@ void DynamicShroudClearingRangeUpdate::animateGridDecals( void )
 
 	for (int d = 0; d < GRID_FX_DECAL_COUNT; ++d)
 	{
-		pos.x = ctr->x + (sinf(angle) * radius);
-		pos.y = ctr->y + (cosf(angle) * radius);
+		pos.x = ctr->x + (LogicMath::sinf(angle) * radius);
+		pos.y = ctr->y + (LogicMath::cosf(angle) * radius);
 
 		pos.x -= (static_cast<Int>(pos.x))%23;
 		pos.y -= (static_cast<Int>(pos.y))%23;

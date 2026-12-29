@@ -171,6 +171,8 @@ Texts not marked as sent	Nicht als verschickt markierte Texte
 Texts that need work (missing, outdated, too long, wrong format)	Zu bearbeitende Texte (fehlend, veraltet, zu lang, falsches Format)
 Texts without speech	Texte ohne Sprachaufnahme
 The database cannot be updated (Generals.str missing or with errors, or the database is read only).	Die Datenbank lässt sich nicht abgleichen (Generals.str fehlt oder hat Fehler, oder die Datenbank ist schreibgeschützt).
+The file says its language is %1, but %2 is chosen. Overwrite the %2 texts with it?	Die Datei nennt als Sprache %1, gewählt ist aber %2. Die Texte für %2 damit überschreiben?
+  Not imported: the file is in %1.	  Nicht übernommen: Die Sprache der Datei ist %1.
 The database is read only or could not be read; nothing can be imported.	Die Datenbank ist schreibgeschützt oder nicht lesbar; es kann nichts importiert werden.
 The English text of string %1 in the sheet differs from the database and its label does not confirm it. Is it still the same text? If not, the string IDs of the sheet are wrong and the import stops.	Der englische Text von String %1 in der Tabelle weicht von der Datenbank ab, und sein Label bestätigt ihn nicht. Ist es noch derselbe Text? Wenn nicht, sind die String-IDs der Tabelle falsch und der Import bricht ab.
 The file cannot be read: %1	Die Datei ist nicht lesbar: %1

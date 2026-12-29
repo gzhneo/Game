@@ -55,6 +55,25 @@
 #include "rendercore_internal.h"
 #include "Engine/Watchdog.h"
 #include "gpudisplay.h"
+#if !defined(_WIN32)
+#include "renderwindow.h"
+// The window functions the core calls: the client area is the window system's size in pixels, the
+// cursor is the window system's.
+namespace {
+BOOL Render_Client_Rect(HWND window, RECT* rect)
+{
+	unsigned width = 0, height = 0;
+	RenderWindowSystem* system = Render_Window_System();
+	if (!system || !system->Client_Size(window, &width, &height)) return FALSE;
+	rect->left = 0;
+	rect->top = 0;
+	rect->right = static_cast<LONG>(width);
+	rect->bottom = static_cast<LONG>(height);
+	return TRUE;
+}
+}
+#define GetClientRect Render_Client_Rect
+#endif
 #include "gpulayers.h"
 
 static const unsigned TT_PROBE_CLEAR = 0xFFFF0000u;	///< crack probe: clear colour (AARRGGBB, red)
@@ -84,6 +103,11 @@ RenderCore::RenderCore()
 
 RenderCore::~RenderCore()
 {
+	// A device that is still alive here means the process ends without RenderDevice::Shutdown (exit()
+	// from an assertion box). This runs while the DLL is unloaded under the loader lock, where ClearState
+	// and Flush in the driver can crash; the operating system reclaims the device.
+	if (M->device != nullptr)
+		return;
 	Release_Device();
 	Release_Interface();
 }
@@ -475,7 +499,14 @@ void RenderCore::Release_Scene_Target()
 
 void RenderCore::Release_Device()
 {
-	if (M->cursor) { ::DestroyIcon(static_cast<HICON>(M->cursor)); M->cursor = nullptr; }
+	if (M->cursor) {
+#if defined(_WIN32)
+		::DestroyIcon(static_cast<HICON>(M->cursor));
+#else
+		if (RenderWindowSystem* system = Render_Window_System()) system->Destroy_Cursor(M->cursor);
+#endif
+		M->cursor = nullptr;
+	}
 
 	// Without a device there is nothing to release. The backend is a static object; its destructor
 	// calls Release_Device a second time at process exit, after RenderDevice::Shutdown and after the
@@ -533,7 +564,8 @@ HRESULT RenderCore::Reset_Device()
 	Release_Scene_Target();
 	Leave_Safe_Scene_Target();		// another size: try the requested target again
 	HRESULT hr = Resize_Swap_Chain();
-	if (FAILED(hr))
+	// Anything but a lost device: drawing goes on in the scene target, Present tries the buffers again.
+	if (FAILED(hr) && M->device_removed)
 		return hr;
 
 	return Create_Scene_Target(M->width, M->height) ? static_cast<HRESULT>(WW3D_OK) : static_cast<HRESULT>(WW3D_ERR_INVALIDCALL);
@@ -620,6 +652,7 @@ HRESULT RenderCore::Present()
 {
 	if (!M->device || !M->context) return static_cast<HRESULT>(WW3D_ERR_INVALIDCALL);
 	Fx_Timestamp(Fx_Ts_End(FX_RANGE_FRAME));
+	if (RenderDevice::Ray_Tracing_Self_Test() && !M->rt_self_test_done) Rt_Self_Test();
 	M->rs_active = false;			// a scaled 3D scene ends with the frame at the latest
 	Rs_Report_Scene_Size(false);
 
@@ -637,7 +670,7 @@ HRESULT RenderCore::Present()
 	{
 		RECT client = { 0, 0, 0, 0 };
 		if (::GetClientRect(M->hwnd, &client) && client.right > 0 && client.bottom > 0 &&
-			(client.right != M->output_width || client.bottom != M->output_height))
+			(client.right != M->output_width || client.bottom != M->output_height || (!M->back_buffer && ++M->resize_retry % 30 == 0)))
 		{
 			// A lost device is noted by Resize_Swap_Chain (device_removed); the caller sees it from the next Present.
 			const HRESULT resized = Resize_Swap_Chain();
@@ -1283,6 +1316,7 @@ static void Shader_Cache_Prune(const char* directory)
 	}
 }
 
+#if defined(_WIN32)
 /// Earlier versions kept the cache under %LOCALAPPDATA%\CnCGenerals\ShaderCache; it is of no use any more.
 /// Deletes its cache files (shaders and the Vulkan pipeline cache) once and the folder if nothing else is left in it.
 static void Shader_Cache_Remove_Old_Directory(const char* base)
@@ -1307,6 +1341,7 @@ static void Shader_Cache_Remove_Old_Directory(const char* base)
 	::FindClose(find);
 	::RemoveDirectoryA(directory);	// fails while foreign files are left, which stay untouched
 }
+#endif
 
 /// Cache directory with trailing backslash, created on demand.
 /// Empty if there is none.
@@ -1317,6 +1352,7 @@ static const char* Shader_Cache_Directory()
 	if (resolved) return directory;
 	resolved = true;
 
+#if defined(_WIN32)
 	char base[MAX_PATH];
 	const DWORD len = ::GetEnvironmentVariableA("LOCALAPPDATA", base, sizeof(base));
 	if (len == 0 || len >= sizeof(base)) return directory;
@@ -1333,6 +1369,13 @@ static const char* Shader_Cache_Directory()
 	}
 	Shader_Cache_Prune(directory);
 	Shader_Cache_Remove_Old_Directory(base);
+#else
+	if (!GzhUserCacheFolder("ShaderCache", directory, sizeof(directory))) {
+		directory[0] = 0;
+		return directory;
+	}
+	Shader_Cache_Prune(directory);
+#endif
 	return directory;
 }
 
@@ -1443,7 +1486,7 @@ static void Shader_Cache_Store(uint64_t key, GpuBlob* code)
 	if (!key || !code || !Shader_Cache_Path(key, path, sizeof(path))) return;
 	// Write under a unique name first, then rename: if both games run at the same time,
 	// neither sees a half-written file.
-	if (_snprintf_s(temp, sizeof(temp), _TRUNCATE, "%s.%lu.tmp", path, ::GetCurrentProcessId()) < 0) return;
+	if (_snprintf_s(temp, sizeof(temp), _TRUNCATE, "%s.%lu.tmp", path, static_cast<unsigned long>(::GetCurrentProcessId())) < 0) return;
 	FILE* file = nullptr;
 	if (fopen_s(&file, temp, "wb") != 0 || !file) return;
 	ShaderCacheHeader header;
@@ -1485,7 +1528,6 @@ void RenderDevice::Get_Shader_Failures(char* text, unsigned size)
 static void Shader_Watchdog_Beat()
 {
 	Engine::Watchdog::get().heartbeat(Engine::WATCHDOG_MAIN);
-	Engine::Watchdog::get().heartbeat(Engine::WATCHDOG_SIM);
 }
 
 HRESULT Compile_FFP_Shader(const char* source, unsigned length, const char* debug_name,
@@ -1726,6 +1768,7 @@ void RenderCore::Release_Draw_Resources()
 	M->cbr_bound_mask = 0;
 	Gpu_Release(M->tl_cb_off);
 	Gpu_Release(M->tl_cb);
+	M->bound_tl_cb = (GpuBuffer*)1;
 	M->tl_mode = false;
 	Gpu_Release(M->sk_cb_off);
 	Gpu_Release(M->sk_cb);
@@ -2143,7 +2186,8 @@ void RenderCore::Fill_Object_Constants()
 	Copy_Color(M->material.Specular, cb.matSpecular);
 	Copy_Color(M->material.Emissive, cb.matEmissive);
 	cb.matPower.x = M->material.Power;
-	cb.matPower.y = cb.matPower.z = cb.matPower.w = 0.0f;
+	cb.matPower.y = Ls_Strength();
+	cb.matPower.z = cb.matPower.w = 0.0f;
 
 	Render_Color_To_Float4(rs[WW3D_RS_AMBIENT],        &cb.globalAmbient.x);
 	Render_Color_To_Float4(rs[WW3D_RS_TEXTUREFACTOR],  &cb.tfactor.x);
@@ -2423,13 +2467,16 @@ bool RenderCore::Prepare_Draw(unsigned primitive_type)
 
 	// Choose shaders: a custom shader takes precedence, otherwise the uber permutation. Particles use
 	// their own vertex shader (Draw_Particles).
-	WW3DVertexShaderHandle vs = M->pa_mode ? M->pa_vs : M->vertex_shader;
+	WW3DVertexShaderHandle vs = M->pa_mode ? (M->pa_rays ? M->pa_ray_vs : M->pa_vs) : M->vertex_shader;
 	const unsigned ffp_key = FFP_VS_Permutation(M->vertex_decl) | (M->mi_instanced ? FFP_VS_INSTANCED : 0u);
 	// Models lit per pixel: lit draws of both uber shaders with a normal; terrain (own lights in the vertex shader,
 	// tessellation) and soft particles keep the vertex lighting.
 	bool pixel_light = !vs && !M->pixel_shader && !M->fx_soft && !M->td_mode && !M->tl_mode && !M->tt_mode &&
-		!M->pa_terrain && (ffp_key & 1) && M->render_states[WW3D_RS_LIGHTING] && !M->ffp_light_failed[0] &&
-		(RenderDevice::Get_Effect_Settings().flags & RENDER_EFFECT_MODEL_LIGHT);
+		!M->pa_terrain && (ffp_key & 1) && M->render_states[WW3D_RS_LIGHTING] && !M->ffp_light_failed[0];
+	// Lying snow needs the normal per pixel as well. Collected draws carry their share of it in the constants.
+	bool snow = pixel_light && !M->render_states[WW3D_RS_ALPHABLENDENABLE] &&
+		(M->mi_preset ? M->object_cb.matPower.y : Ls_Strength()) > 0.0f && Ls_Ensure_Buffer();
+	pixel_light = pixel_light && (snow || (RenderDevice::Get_Effect_Settings().flags & RENDER_EFFECT_MODEL_LIGHT));
 	if (pixel_light) {
 		vs = Get_FFP_Vertex_Shader(ffp_key | FFP_VS_PIXEL_LIGHT);
 		if (!vs) pixel_light = false;
@@ -2474,7 +2521,11 @@ bool RenderCore::Prepare_Draw(unsigned primitive_type)
 		}
 		ps = M->ffp_ps;
 		if (pixel_light) {
-			WW3DPixelShaderHandle light_ps = Get_FFP_Light_Pixel_Shader(false);
+			WW3DPixelShaderHandle light_ps = snow ? Get_FFP_Light_Pixel_Shader(false, true) : nullptr;
+			if (!light_ps) {
+				snow = false;
+				light_ps = Get_FFP_Light_Pixel_Shader(false);
+			}
 			if (light_ps) ps = light_ps;
 			else {
 				pixel_light = false;
@@ -2482,6 +2533,11 @@ bool RenderCore::Prepare_Draw(unsigned primitive_type)
 				if (!vs) return false;
 			}
 		}
+	}
+	const bool snow_tracks = M->ls_tracks && !M->pixel_shader && ps;
+	if (snow_tracks) {
+		ps = M->ls_tracks_ps;
+		M->ls_stat_tracks += 1.0;
 	}
 	// Blended billboard particles get the SOFT_PARTICLES permutation (only without a custom pixel
 	// shader, only when the effect is on and the depth copy belongs to this frame).
@@ -2501,7 +2557,7 @@ bool RenderCore::Prepare_Draw(unsigned primitive_type)
 		(RenderDevice::Get_Effect_Settings().flags & RENDER_EFFECT_ALPHA_COVERAGE) &&
 		rs[WW3D_RS_ALPHATESTENABLE] && !rs[WW3D_RS_ALPHABLENDENABLE] &&
 		(rs[WW3D_RS_ALPHAFUNC] == WW3D_CMP_GREATER || rs[WW3D_RS_ALPHAFUNC] == WW3D_CMP_GREATEREQUAL)) {
-		WW3DPixelShaderHandle coverage_ps = pixel_light ? Get_FFP_Light_Pixel_Shader(true) : Get_FFP_Coverage_Pixel_Shader();
+		WW3DPixelShaderHandle coverage_ps = pixel_light ? Get_FFP_Light_Pixel_Shader(true, snow) : Get_FFP_Coverage_Pixel_Shader();
 		if (coverage_ps) ps = coverage_ps;
 	}
 	// Normal map of the stage 0 texture (t14, flag in the object constants)
@@ -2559,13 +2615,29 @@ bool RenderCore::Prepare_Draw(unsigned primitive_type)
 			}
 		}
 	}
+	// Water with the sun's shadow (Set_Shadow_Receiver): the permutation SCENE_SHADOW reads the maps in t9..t11, s9, b5.
+	bool scene_shadow = false;
+	if (M->sr_mode && ps && ps == M->pixel_shader && ps->detail_source) {
+		WW3DPixelShaderHandle variant = Sr_Pixel_Shader(ps, M->rt_top != nullptr && Rt_Sun_Wanted(), M->rr_on);
+		if (variant) {
+			ps = variant;
+			scene_shadow = true;
+		}
+	}
 	if (!ps) return false;
+	const bool mantle = M->tm_pass != RENDER_MANTLE_OFF && M->td_mode;
+	const bool depth_only = mantle && M->tm_pass != RENDER_MANTLE_COLOR;
+	if (depth_only) terrain_detail = terrain_rock = terrain_normal = false;
 	if (tessellate && RenderDevice::Get_Effect_Settings().terrain_tess_probe && M->tt_probe_ps) {
 		ps = M->tt_probe_ps;
 		terrain_detail = terrain_rock = terrain_normal = false;
 	}
 	// Terrain light per pixel: TERRAIN_LIGHT permutation of the shader chosen above (rendercore_boden.cpp).
-	const bool terrain_light = M->td_mode && Tb_Select(ps, terrain_detail, terrain_rock, terrain_normal);
+	// The rock mantle has only this permutation; where it does not work the terrain below stays visible.
+	M->tm_bind = M->tm_bind_light = false;
+	if (mantle && !depth_only && !Tm_Select(ps, terrain_detail, terrain_rock, terrain_normal)) return false;
+	const bool terrain_light = M->td_mode && !depth_only && (mantle || Tb_Select(ps, terrain_detail, terrain_rock, terrain_normal));
+	GpuPixelShader* const pixel = depth_only ? nullptr : ps->shader;
 
 	GpuInputLayout* layout = M->pa_mode ? M->pa_layout : static_cast<GpuInputLayout*>(Get_Input_Layout(M->vertex_decl, vs));
 	if (!layout) return false;
@@ -2585,9 +2657,9 @@ bool RenderCore::Prepare_Draw(unsigned primitive_type)
 		M->bound_vs = vs->shader;
 		number_of_API_calls++;
 	}
-	if (M->bound_ps != ps->shader) {
-		M->context->PSSetShader(ps->shader, nullptr, 0);
-		M->bound_ps = ps->shader;
+	if (M->bound_ps != pixel) {
+		M->context->PSSetShader(pixel, nullptr, 0);
+		M->bound_ps = pixel;
 		number_of_API_calls++;
 	}
 
@@ -2657,7 +2729,10 @@ bool RenderCore::Prepare_Draw(unsigned primitive_type)
 	if (terrain_rock) Tr_Bind(terrain_detail);
 	if (terrain_normal) Tn_Bind();
 	if (terrain_light) Tb_Bind();
+	if (M->tm_bind) Tm_Bind(M->tm_bind_light);
+	if (scene_shadow) Sr_Bind();
 	if (pixel_light) M->ml_stat_draws += 1.0;
+	if (snow || snow_tracks) Ls_Bind();
 	if (normal_map) {
 		M->context->PSSetShaderResources(RENDER_SLOT_T_MODEL_NORMAL, 1, &M->ml_normal_srv);
 		number_of_API_calls++;
@@ -2685,8 +2760,8 @@ void RenderCore::Draw_Indexed_Primitive(WW3DPrimitiveType type, int base_vertex,
 	M->context->DrawIndexed(index_count, start_index, base_vertex);
 	number_of_API_calls++;
 	Sa_Done();
-	// Record opaque world geometry as a shadow caster.
-	if (M->sh_recording) Sh_Record(type, true, index_count, start_index, base_vertex, min_index, num_vertices, 0, 0);
+	// Record opaque world geometry as a shadow caster (the rock mantle may be recorded already).
+	if (M->sh_recording && !(M->tm_recorded && M->tm_pass != RENDER_MANTLE_OFF)) Sh_Record(type, true, index_count, start_index, base_vertex, min_index, num_vertices, 0, 0);
 }
 
 void RenderCore::Draw_Primitive_UP(WW3DPrimitiveType type, unsigned prim_count,
@@ -2782,6 +2857,12 @@ void RenderCore::Set_Pixel_Shader_Constant(unsigned reg, const float* data, unsi
 	M->piece_ps_dirty = true;
 }
 
+/// realwater.ps and riverwater2.ps have the permutation SCENE_SHADOW.
+static bool Sr_Is_Water_Shader(const char* path)
+{
+	return path && (::strstr(path, "realwater.ps") || ::strstr(path, "riverwater2.ps"));
+}
+
 /// terrain.ps, terrainnoise.ps, terrainnoise2.ps (terrain) and roadnoise2.ps (terrain three-way
 /// blends) have the permutation TERRAIN_DETAIL.
 static bool Td_Is_Terrain_Shader(const char* path)
@@ -2846,9 +2927,9 @@ HRESULT RenderCore::Create_Pixel_Shader_From_HLSL(const char* source, unsigned l
 		hr = M->device->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, &obj->shader);
 		code->Release();
 		if (SUCCEEDED(hr)) {
-			// Terrain shaders keep their source for the TERRAIN_DETAIL permutation (compiled on the
-			// first detail draw).
-			if (Td_Is_Terrain_Shader(debug_name) && source && length) {
+			// Terrain and water shaders keep their source for their permutations (compiled on the first draw
+			// that needs one).
+			if ((Td_Is_Terrain_Shader(debug_name) || Sr_Is_Water_Shader(debug_name)) && source && length) {
 				obj->detail_source = W3DNEWARRAY char[length + 1];
 				::memcpy(obj->detail_source, source, length);
 				obj->detail_source[length] = 0;

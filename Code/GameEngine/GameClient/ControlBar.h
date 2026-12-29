@@ -36,6 +36,7 @@
 // USER INCLUDES //////////////////////////////////////////////////////////////////////////////////
 #include "Common/AudioEventRTS.h"
 #include <memory>
+#include <vector>
 #include "Common/GameType.h"
 #include "Common/Overridable.h"
 #include "Common/Science.h"
@@ -687,6 +688,12 @@ public:
 	void showSpecialPowerShortcut( void );
 	void hideSpecialPowerShortcut( void );
 	void animateSpecialPowerShortcut( Bool isOn );
+	/// The shortcut bar collapses to its toggle button and scrolls when the player has more powers than it has buttons.
+	void toggleSpecialPowerShortcutCollapsed( void );
+	void scrollSpecialPowerShortcut( Int delta );
+	Bool isSpecialPowerShortcutToggle( const GameWindow *win ) const { return win != nullptr && win == m_specialPowerShortcutToggle; }
+	Bool isSpecialPowerShortcutScrollUp( const GameWindow *win ) const { return win != nullptr && win == m_specialPowerShortcutScrollUp; }
+	Bool isSpecialPowerShortcutScrollDown( const GameWindow *win ) const { return win != nullptr && win == m_specialPowerShortcutScrollDown; }
 	
 
 	/// set the control bar to the proper scheme based off a player template that's passed in
@@ -836,6 +843,7 @@ protected:
 
 	void populateSpecialPowerShortcut( Player *player);
 	void updateSpecialPowerShortcut( void );
+	void layoutSpecialPowerShortcut( void );	///< entries onto the buttons from the scroll position, place the toggle
 	
 	static const Image* calculateVeterancyOverlayForThing( const ThingTemplate *thingTemplate );
 	static const Image* calculateVeterancyOverlayForObject( const Object *obj );
@@ -898,9 +906,16 @@ protected:
 
 	WindowLayout *m_specialPowerLayout;
 	GameWindow *m_specialPowerShortcutParent;
+	std::vector<const CommandButton *> m_specialPowerShortcutEntries;	///< shortcut commands the player can use, bottom button first
+	Int m_specialPowerShortcutScroll;								///< entry shown on the bottom button
+	Bool m_specialPowerShortcutCollapsed;						///< only the toggle button is shown
+	GameWindow *m_specialPowerShortcutToggle;				///< collapses and expands the bar
+	GameWindow *m_specialPowerShortcutScrollUp;				///< scrolls the bar up toward higher entries
+	GameWindow *m_specialPowerShortcutScrollDown;			///< scrolls the bar down toward lower entries
 
 	GameWindow *m_commandWindows[ MAX_COMMANDS_PER_SET ];			///< command window controls for easy access
 	const CommandButton *m_commonCommands[ MAX_COMMANDS_PER_SET ];	///< shared commands we will use for multi-selection
+	Bool m_commonConflict[ MAX_COMMANDS_PER_SET ];					///< multi-selection: the slot held commands that do not match
 
 		// removed from multiplayer branch
 	//GameWindow *m_commandMarkers[ MAX_COMMANDS_PER_SET ];			///< When we don't have a command, they want to show an image	

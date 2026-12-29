@@ -41,24 +41,24 @@ class SortingRendererClass
 public:
 	static void Insert_Triangles(
 		const SphereClass& bounding_sphere,
-		unsigned short start_index, 
-		unsigned short polygon_count,
-		unsigned short min_vertex_index,
-		unsigned short vertex_count);
+		unsigned start_index, 
+		unsigned polygon_count,
+		unsigned min_vertex_index,
+		unsigned vertex_count);
 
 	static void Insert_Triangles(
-		unsigned short start_index, 
-		unsigned short polygon_count,
-		unsigned short min_vertex_index,
-		unsigned short vertex_count);
+		unsigned start_index, 
+		unsigned polygon_count,
+		unsigned min_vertex_index,
+		unsigned vertex_count);
 
 	static void Insert_VolumeParticle(
 		const SphereClass& bounding_sphere,
-		unsigned short start_index, 
-		unsigned short polygon_count,
-		unsigned short min_vertex_index,
-		unsigned short vertex_count,
-		unsigned short layerCount);
+		unsigned start_index, 
+		unsigned polygon_count,
+		unsigned min_vertex_index,
+		unsigned vertex_count,
+		unsigned layerCount);
 
 	/// Particles drawn on the GPU (RenderDevice::Draw_Particles), sorted one element per particle together
 	/// with the triangles; the instances are copied.

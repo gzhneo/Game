@@ -26,6 +26,7 @@
 
 #include "always.h"
 #include "thread.h"
+#include <atomic>
 
 
 // Always use mutex or critical section when accessing the same data from multiple threads!
@@ -116,11 +117,13 @@ public:
 //
 // ----------------------------------------------------------------------------
 
-#include <intrin.h>	// _interlockedbittestandset
+#if !defined(_WIN32)
+#include "Lib/GzhCompat.h"	// __forceinline
+#endif
 
 class FastCriticalSectionClass
 {
-	unsigned Flag;
+	std::atomic<unsigned> Flag;
 
 public:
 	// Name can (and usually should) be NULL. Use name only if you wish to create a globally unique mutex
@@ -133,13 +136,13 @@ public:
 		// Atomically set bit 0; while it was already set, yield the time slice and retry.
 		__forceinline LockClass(FastCriticalSectionClass& critical_section) : cs(critical_section)
 		{
-		  while (_interlockedbittestandset((long *)&cs.Flag, 0))
+		  while (cs.Flag.exchange(1, std::memory_order_acquire))
 		    ThreadClass::Switch_Thread();
 		}
 
 		~LockClass()
 		{
-      cs.Flag=0;
+      cs.Flag.store(0, std::memory_order_release);
 		}
     
 	private:

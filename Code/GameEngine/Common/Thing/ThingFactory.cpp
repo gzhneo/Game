@@ -136,6 +136,7 @@ ThingTemplate *ThingFactory::newTemplate( const AsciiString& name )
 
 		// copy over static data
 		*newTemplate = *defaultT;
+		newTemplate->setNextOverride( nullptr );	// a map's overrides of the default stay its own, or both would free them
 		newTemplate->setCopiedFromDefault();
 
 	}  // end if
@@ -204,6 +205,7 @@ void ThingFactory::init( void )
 void ThingFactory::reset( void )
 {
 	ThingTemplate *t;
+	UnsignedShort highestID = 0;
 	// go through all templates and delete any overrides
 	for( t = m_firstTemplate; t; /* empty */ )
 	{
@@ -231,9 +233,16 @@ void ThingFactory::reset( void )
 			// Also needs to be removed from the Hash map.
 			m_templateHashMap.erase(templateName);
 		}
+		else if (t->getTemplateID() > highestID) {
+			highestID = t->getTemplateID();
+		}
 
 		t = nextT;
 	}
+
+	// Commands carry these IDs, so the templates of the next map must get the same ones on every machine,
+	// whatever was played there before.
+	m_nextTemplateID = static_cast<UnsignedShort>(highestID + 1);
 }  // end reset
 
 //-------------------------------------------------------------------------------------------------
@@ -506,6 +515,17 @@ void reportMissingNameInTemplate( AsciiString templateName )
 }
 
 #endif
+
+//-------------------------------------------------------------------------------------------------
+void ThingFactory::resolveMapPrerequisites()
+{
+	for( ThingTemplate *thingTemplate = m_firstTemplate; thingTemplate; thingTemplate = thingTemplate->friend_getNextTemplate() )
+	{
+		ThingTemplate *current = static_cast<ThingTemplate *>( thingTemplate->friend_getFinalOverride() );
+		if( current->isOverride() )
+			current->resolveNames();
+	}
+}
 
 //-------------------------------------------------------------------------------------------------
 /** Post process phase after loading the database files */

@@ -44,7 +44,7 @@ void freeFromW3DMemPool(void * /*pool*/, void *p)
 	free(p);
 }
 
-extern "C" char* TheCurrentIgnoreCrashPtr = nullptr;
+extern "C" thread_local char* TheCurrentIgnoreCrashPtr = nullptr;
 
 extern "C" void DebugLog(const char *format, ...)
 {

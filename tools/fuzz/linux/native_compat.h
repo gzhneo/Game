@@ -13,11 +13,4 @@
 #include <cstring>
 #include <strings.h>
 
-#define __int64 long long
-#define _stricmp strcasecmp
-#define _strnicmp strncasecmp
-#define stricmp strcasecmp
-#define strnicmp strncasecmp
-#define __cdecl
-#define _cdecl
-#define __forceinline inline
+#include "../../../Code/Core/Lib/GzhCompat.h"

@@ -596,7 +596,7 @@ void Render2DClass::Render(void)
 	RenderDevice::Set_View_Identity();
 	RenderDevice::Set_Transform(WW3D_TS_PROJECTION,identity);
 
-	DynamicVBAccessClass vb(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned short>(Vertices.Count()));
+	DynamicVBAccessClass vb(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned>(Vertices.Count()));
 	{
 		DynamicVBAccessClass::WriteLockClass Lock(&vb);
 		const FVFInfoClass &fi=vb.FVF_Info();
@@ -615,7 +615,7 @@ void Render2DClass::Render(void)
 		}		
 	}
 
-	DynamicIBAccessClass ib(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned short>(Indices.Count()));
+	DynamicIBAccessClass ib(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned>(Indices.Count()));
 	try {
 		DynamicIBAccessClass::WriteLockClass Lock(&ib);
 			unsigned short *mem=Lock.Get_Index_Array();
@@ -648,7 +648,7 @@ void Render2DClass::Render(void)
 	}
 	else
 		RenderDevice::Set_Shader(Shader);
-	RenderDevice::Draw_Triangles(0,static_cast<unsigned short>(Indices.Count()/3),0,static_cast<unsigned short>(Vertices.Count()));	
+	RenderDevice::Draw_Triangles(0,static_cast<unsigned>(Indices.Count()/3),0,static_cast<unsigned>(Vertices.Count()));	
 
 	RenderDevice::Set_Transform(WW3D_TS_VIEW,view);
 	RenderDevice::Set_Transform(WW3D_TS_PROJECTION,proj);

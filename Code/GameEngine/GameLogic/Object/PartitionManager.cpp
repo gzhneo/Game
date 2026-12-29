@@ -91,6 +91,7 @@
 #endif
 
 #include "PartitionManagerInternal.h"
+#include "Engine/Clock.h"
 
 #ifdef DUMP_PERF_STATS
 	long s_countInClosestObjects = 0;
@@ -854,44 +855,31 @@ void PartitionContactList::addToContactList( PartitionData *obj, PartitionData *
 	hashValue %= PartitionContactList_SOCKET_COUNT;
 
 	// make sure given hit has not already been recorded 
-	for (PartitionContactListNode* cd = m_contactHash[ hashValue ]; cd; cd = cd->m_nextHash )
+	for (Int i = m_contactHash[ hashValue ]; i >= 0; i = m_contacts[ i ].m_nextHash)
 	{
-		if ((cd->m_obj == obj && cd->m_other == other) ||
-				(cd->m_obj == other && cd->m_other == obj)) 
+		const PartitionContact &contact = m_contacts[ i ];
+		if ((contact.m_obj == obj && contact.m_other == other) ||
+				(contact.m_obj == other && contact.m_other == obj))
 		{
-			// already noted 
+			// already noted
 			return;
 		}
 	}
 
-	// new hit 
-	PartitionContactListNode *ncd = newInstance(PartitionContactListNode);
-	ncd->m_obj = obj;
-	ncd->m_other = other;
-	ncd->m_hashValue = hashValue;
-
-	// add to hash table 
-	ncd->m_nextHash = m_contactHash[ hashValue ];
-	m_contactHash[ hashValue ] = ncd;
-
-	// add to list of contacts for this frame 
-	ncd->m_next = m_contactList;
-	m_contactList = ncd;
-
-
-
-
+	// new hit
+	m_contacts.push_back( { obj, other, m_contactHash[ hashValue ], hashValue } );
+	m_contactHash[ hashValue ] = static_cast<Int>( m_contacts.size() ) - 1;
 }
 
 //-----------------------------------------------------------------------------
 void PartitionContactList::removeSpecificPartitionData(PartitionData* data)
 {
-	for (PartitionContactListNode* cd = m_contactList; cd; cd = cd->m_next)
+	for (PartitionContact &contact : m_contacts)
 	{
-		if (cd->m_obj == data || cd->m_other == data)
+		if (contact.m_obj == data || contact.m_other == data)
 		{
-			cd->m_obj = nullptr;
-			cd->m_other = nullptr;
+			contact.m_obj = nullptr;
+			contact.m_other = nullptr;
 		}
 	}
 }
@@ -899,25 +887,22 @@ void PartitionContactList::removeSpecificPartitionData(PartitionData* data)
 //-----------------------------------------------------------------------------
 void PartitionContactList::resetContactList()
 {
-	// remove items from hash table 
-	PartitionContactListNode* cdnext;
-	for (PartitionContactListNode* cd = m_contactList; cd; cd = cdnext)
-	{
-		cdnext = cd->m_next;
-		deleteInstanceOf(cd);
-	}
-
-	memset(m_contactHash, 0, sizeof(m_contactHash));
-	m_contactList = nullptr;
+	for (const PartitionContact &contact : m_contacts)
+		m_contactHash[ contact.m_hashValue ] = -1;
+	m_contacts.clear();
 }
 
 //-----------------------------------------------------------------------------
-void PartitionContactList::processContactList()
+void PartitionContactList::processContactList( CollisionStatistics *stats )
 {
-	for (PartitionContactListNode* cd = m_contactList; cd; cd = cd->m_next) 
+	// onCollide never adds contacts, so cd stays valid
+	for (size_t i = m_contacts.size(); i-- > 0; )
 	{
+		PartitionContact *cd = &m_contacts[ i ];
 		if (cd->m_obj == nullptr || cd->m_other == nullptr)
 			continue;
+		if (stats)
+			++stats->pairs;
 
 		// we know that their partitions overlap; determine if they REALLY collide 
 		// before proceeding...
@@ -941,6 +926,7 @@ void PartitionContactList::processContactList()
 		cd->m_obj = nullptr;
 		cd->m_other = nullptr;
 
+		const Engine::ScopedTimer onCollideTimer;
 		obj->onCollide(other, &cinfo.loc, &cinfo.normal);
 		flipCoord3D(&cinfo.normal);
 
@@ -952,6 +938,11 @@ void PartitionContactList::processContactList()
  		{
  			other->onCollide(obj, &cinfo.loc, &cinfo.normal);
  		}
+		if (stats)
+		{
+			++stats->touching;
+			stats->onCollideMs += onCollideTimer.elapsedMilliseconds();
+		}
 
 		//
 		// NOTE: it is VERY IMPORTANT (for performance reasons) to not re-dirty immobile things.
@@ -1155,6 +1146,20 @@ void PartitionManager::shutdown()
 }
 
 //-----------------------------------------------------------------------------
+void PartitionManager::formatCollisionStatistics( char *text, size_t size ) const
+{
+	const CollisionStatistics &s = m_collisionStats;
+	text[0] = 0;
+	if (s.ticks == 0)
+		return;
+	const double ticks = static_cast<double>( s.ticks );
+	snprintf( text, size, "COLLISIONS %u ticks, %.4f ms per tick (max %.3f): cells %.4f pairs %.4f tests %.4f on_collide %.4f"
+		" per tick: objects %.1f pairs %.1f touching %.1f", s.ticks, ( s.cellsMs + s.pairsMs + s.contactsMs ) / ticks, s.maxMs,
+		s.cellsMs / ticks, s.pairsMs / ticks, ( s.contactsMs - s.onCollideMs ) / ticks, s.onCollideMs / ticks,
+		s.objects / ticks, s.pairs / ticks, s.touching / ticks );
+}
+
+//-----------------------------------------------------------------------------
 //DECLARE_PERF_TIMER(PartitionManager_update)
 void PartitionManager::update()
 {
@@ -1168,7 +1173,11 @@ void PartitionManager::update()
 			m_updatedSinceLastReset = true;
 		}
 
-		PartitionContactList ctList;
+		CollisionStatistics *stats = TheGlobalData->m_crcLogFile.isNotEmpty() ? &m_collisionStats : nullptr;
+		const Engine::ScopedTimer tickTimer;
+		if (!m_contactList)
+			m_contactList = std::make_unique<PartitionContactList>();
+		PartitionContactList &ctList = *m_contactList;
 		TheContactList = &ctList;
 		while (m_dirtyModules)
 		{
@@ -1189,22 +1198,41 @@ void PartitionManager::update()
 			// detach it from the dirty list.
 			removeFromDirtyModules(dirty);
 
+			Engine::ScopedTimer partTimer;
 			if (updateEm)
 			{
 				dirty->friend_updateCellsTouched();
+				if (stats)
+				{
+					stats->cellsMs += partTimer.elapsedMilliseconds();
+					partTimer.reset();
+				}
 			}
 
 			if (collideEm && !dirty->getObject()->isKindOf(KINDOF_IMMOBILE))
 			{
 				dirty->addPossibleCollisions(&ctList);
+				if (stats)
+				{
+					++stats->objects;
+					stats->pairsMs += partTimer.elapsedMilliseconds();
+				}
 			}
 		}
 		
-		ctList.processContactList();
+		const Engine::ScopedTimer contactTimer;
+		ctList.processContactList( stats );
+		if (stats)
+		{
+			++stats->ticks;
+			stats->contactsMs += contactTimer.elapsedMilliseconds();
+			stats->maxMs = std::max( stats->maxMs, tickTimer.elapsedMilliseconds() );
+		}
 #ifdef INTENSE_DEBUG
 		DEBUG_ASSERTLOG(cc==0,("updated partition info for %d objects\n",cc));
 #endif
 		TheContactList = nullptr;
+		ctList.resetContactList();
 
 		processPendingUndoShroudRevealQueue();
 	}

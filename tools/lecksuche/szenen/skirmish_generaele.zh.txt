@@ -1,5 +1,5 @@
-# Zero Hour: je General eine Skirmish-Partie gegen eine KI (leicht), Sieg per Strg+W, Punkteanzeige,
-# zurueck ins Skirmish-Menue. Merkpunkt nach der ersten Partie, Wachstum nach der letzten (8 Partien).
+# Zero Hour: one skirmish game per general against an AI (easy), win with Ctrl+W, score screen,
+# back to the skirmish menu. Mark after the first game, growth after the last (8 games).
 mainMenu
 click MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonSkirmish

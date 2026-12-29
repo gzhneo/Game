@@ -1,7 +1,7 @@
-# Humvee-Pilot: Erkundung, wo im Replay e0zh-tournament-lake-3ai-seed2 Humvees
-# stehen. Startpunkte aus tools/render/map_wegpunkte.py; die beiden USA-KI starten auf Player_1 und Player_2
-# (SLOT-Zeilen im .crc: Vorlage 5 = USA Superwaffen, 2 = USA). Je Startpunkt ein Halt mit mittlerem Zoom.
-# frame   x      y      zoom   drehung   neigung
+# Humvee pilot: scouting where in the replay e0zh-tournament-lake-3ai-seed2 Humvees
+# stand. Start points from tools/render/map_wegpunkte.py; the two USA AIs start on Player_1 and Player_2
+# (SLOT lines in the .crc: template 5 = USA superweapons, 2 = USA). One stop with a medium zoom per start point.
+# frame   x      y      zoom   rotation   pitch
 2400      0.134  0.874  0.55   0         standard
 2800      0.134  0.874  0.55   0         standard
 2900      0.860  0.868  0.55   0         standard

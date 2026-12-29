@@ -5,6 +5,7 @@
 */
 
 #include "App/ScriptCatalog.h"
+#include "App/Common.h"
 
 #include "App/EngineClient.h"
 #include "App/Widgets.h"
@@ -57,7 +58,7 @@ MapEditorCore::ValueNames ScriptCatalog::valueNames()
 QString ScriptCatalog::callText(const MapModel::ScriptCall &call, bool action)
 {
 	const MapEditorCore::ScriptTemplate *t = MapEditorCore::callTemplate(templates(), action, call);
-	return utf8(MapEditorCore::callText(call, t, valueNames()));
+	return latin(MapEditorCore::callText(call, t, valueNames()));
 }
 
 QStringList ScriptCatalog::parameterChoices(const MapModel::Map *mapOrNull, std::int32_t type)
@@ -71,11 +72,11 @@ QStringList ScriptCatalog::parameterChoices(const MapModel::Map *mapOrNull, std:
 	const MapEditorCore::ScriptTemplates &templates = this->templates();
 	const auto addAll = [&out](const std::vector<std::string> &names) {
 		for (const std::string &n : names)
-			out << utf8(n);
+			out << latin(n);
 	};
 	const auto engineList = [&out, type] {
 		for (const MeNamedValue &v : EngineClient::instance().scriptValues(type))
-			out << utf8(v.name);
+			out << latin(v.name);
 	};
 	switch (type)
 	{
@@ -83,14 +84,14 @@ QStringList ScriptCatalog::parameterChoices(const MapModel::Map *mapOrNull, std:
 			out << QString::fromLatin1(MapEditorCore::THIS_TEAM);
 			for (const MapModel::PropertyMap &team : sides.teams)
 				if (MapEditorCore::teamName(team) != "team")
-					out << utf8(MapEditorCore::teamName(team));
+					out << latin(MapEditorCore::teamName(team));
 			break;
 		case Param::SIDE:
 			out << QString::fromLatin1(MapEditorCore::LOCAL_PLAYER) << QString::fromLatin1(MapEditorCore::THIS_PLAYER)
 				<< QString::fromLatin1(MapEditorCore::THIS_PLAYER_ENEMY);
 			for (const MapModel::Side &s : sides.sides)
 				if (!MapEditorCore::playerName(s).empty())
-					out << utf8(MapEditorCore::playerName(s));
+					out << latin(MapEditorCore::playerName(s));
 			break;
 		case Param::UNIT:
 		{
@@ -117,7 +118,7 @@ QStringList ScriptCatalog::parameterChoices(const MapModel::Map *mapOrNull, std:
 					const MapModel::MapObject &o = (*map.objects)[i];
 					if ((o.flags & MapEditorCore::BRIDGE_POINT1) && ((*map.objects)[i + 1].flags & MapEditorCore::BRIDGE_POINT2))
 						if (const auto n = o.properties.getAscii("objectName"); n && !n->empty())
-							out << utf8(*n);
+							out << latin(*n);
 				}
 			break;
 		case Param::WAYPOINT:
@@ -145,7 +146,7 @@ QStringList ScriptCatalog::parameterChoices(const MapModel::Map *mapOrNull, std:
 		case Param::TRIGGER_AREA:
 			if (map.polygons)
 				for (const MapModel::PolygonArea &a : *map.polygons)
-					out << utf8(a.name);
+					out << latin(a.name);
 			out << QStringLiteral("[Skirmish]MyInnerPerimeter") << QStringLiteral("[Skirmish]MyOuterPerimeter")
 				<< QStringLiteral("[Skirmish]EnemyOuterPerimeter") << QStringLiteral("[Skirmish]EnemyInnerPerimeter") << QStringLiteral("Water Grid");
 			break;
@@ -175,7 +176,7 @@ QStringList ScriptCatalog::parameterChoices(const MapModel::Map *mapOrNull, std:
 			addAll(MapEditorCore::usedNames(sides, templates, Param::OBJECT_TYPE_LIST, {"OBJECTLIST_ADDOBJECTTYPE"}));
 			QStringList objects;
 			for (const MeTemplateInfo &info : EngineClient::instance().catalog())
-				objects << QString::fromLatin1(info.name);
+				objects << latin(info.name);
 			objects.sort(Qt::CaseInsensitive);
 			out << objects;
 			break;

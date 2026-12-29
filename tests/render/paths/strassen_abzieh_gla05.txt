@@ -1,5 +1,5 @@
 # Strassen frei, Abziehbilder zh md_gla05
-# frame   x      y      zoom       drehung   neigung
+# frame   x      y      zoom       rotation   pitch
 # arrowlong, parkspace, wordcaution, wordstophere, wordyield
 60        0.385  0.235  0.30       0         standard
 120       0.385  0.235  0.30       0         standard

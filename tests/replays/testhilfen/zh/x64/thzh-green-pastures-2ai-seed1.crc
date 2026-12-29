@@ -1,20 +1,19 @@
-TEXTURESTUFE SD wunsch Auto (Settings.ini) grund output height below 900 hoehe 600 budget 15419 MB uma nein vorhanden SD,HD,UHD paket 7 abgewiesen 0
-MOD ordner ProjectData\Inhalt\BaeumeFrei\ dateien 217
-FREIER INHALT ProjectData\Inhalt\BaeumeFrei\ dateien 217 stufe SD manifest 101
-MOD ordner ProjectData\Inhalt\FreierBoden\ dateien 723
-FREIER INHALT ProjectData\Inhalt\FreierBoden\ dateien 723 stufe SD manifest -1
-MOD ordner ProjectData\Inhalt\FreieStrassen\ dateien 63
-FREIER INHALT ProjectData\Inhalt\FreieStrassen\ dateien 63 stufe SD manifest 63
-TEXTURPAKET ersetzt 0 texturen 164
+TEXTURETIER SD wanted Auto (Settings.ini) reason output height below 900 height 600 budget 15419 MB uma no available SD,HD,UHD package 7 rejected 0
+MOD folder ProjectData\Inhalt\BaeumeFrei\ files 217
+FREE CONTENT ProjectData\Inhalt\BaeumeFrei\ files 217 tier SD manifest 101
+MOD folder ProjectData\Inhalt\FreierBoden\ files 723
+FREE CONTENT ProjectData\Inhalt\FreierBoden\ files 723 tier SD manifest -1
+MOD folder ProjectData\Inhalt\FreieStrassen\ files 63
+FREE CONTENT ProjectData\Inhalt\FreieStrassen\ files 63 tier SD manifest 63
+TEXTUREPACK replaced 0 textures 164
 VIDEOMEM AMD Radeon RX 9070 (1002:7550), UMA no, budget 15419 MB (used 0 MB), dedicated 16191 MB, shared 48862 MB
 WORKERS 30
-VORABLESEN plan dateien 1022 mb 1478
-D3D11EFFECTS flags 0xC7DDFFFF sharpen 0.50 msaa -1 backend 1 shadowmap 4096 gelaende 0.50 detailboden 1.00 berge 1.00 relief 2.00 tessellation 2.00 faktor 16 pixel 8 probe 0 felstess 1.00
-GRAFIKKARTE 1002:7550 AMD Radeon RX 9070 von 2
-VORABLESEN dateien 1022 mb 1478 ms 344
+PREFETCH plan files 1022 mb 1478
+D3D11EFFECTS flags 0xCFDDFFFF sharpen 0.50 msaa -1 backend 1 shadowmap 4096 terrain 0.50 ground_detail 1.00 mountains 1.00 relief 2.00 tessellation 2.00 factor 16 pixel 8 probe 0 rock_tess 1.00
+GRAPHICSCARD 1002:7550 AMD Radeon RX 9070 by 2
+PREFETCH files 1022 mb 1478 ms 422
 STATE frame 0 mode 6 players 1 objects 0 recorder 2 particles 0/0
 STATE frame 1 mode 2 players 1 objects 0 recorder 0 particles 0/0
-TESTHILFE ERROR script file not found
 SLOTS mode 2 seed 1 localSlot 0
 SLOT 0 state 5 ai 0 template -2 start 0 color 3 team -1 kind 0
 SLOT 1 state 4 ai 1 template 8 start 3 color 0 team -1 kind 0
@@ -36,144 +35,145 @@ TERRAINTILES dds Art/Terrain/TMCliff21a.dds tiles 16 extent 128
 TERRAINTILES dds Art/Terrain/TMGras24a.dds tiles 16 extent 128
 TERRAINTILES dds Art/Terrain/TMConc01a.dds tiles 16 extent 128
 TERRAINTILES dds Art/Terrain/TMGras12b.dds tiles 16 extent 128
-BODENDETAIL klassen 17 mit_detail 17 zuordnungen 253 raster 28 x 15 atlas 1024
-TERRAINRELIEF kacheln 224 von 224 stufe 2 atlas 4096 x 2048
-TERRAINTESS kacheln 224 von 224 stufe 1 klassen 17 von 17 gitter 390 x 465 abweichend 0
-0 29A1F3E5
+GROUNDDETAIL classes 17 with_detail 17 mappings 253 grid 28 x 15 atlas 1024
+TERRAINRELIEF tiles 224 of 224 level 2 atlas 4096 x 2048
+TERRAINTESS tiles 224 of 224 level 1 classes 17 of 17 grid 390 x 465 deviating 0
+0 2780DE7D
 STATE frame 0 mode 2 players 6 objects 268 recorder 0 particles 2/0
 STATE frame 1 mode 2 players 6 objects 270 recorder 0 particles 2/0
-30 0BF69B1B
-60 D6B0AD1A
-90 447A8E2E
-120 31E79DC7
-150 5B5CE9A9
-180 26D18531
-210 E6BDCCCF
-240 B78D2D44
-270 B3937A89
-300 E6F7039D
-330 D755B209
-360 55C39580
-390 3B224DB9
-420 679D76E3
-450 17CB755B
-480 25355D22
-510 8905354F
-540 F3F94514
-570 A82B8B3B
-600 F334CD7D
-630 EBC193E6
-660 65F5FD97
-690 A9BAAC59
-720 41D34844
-750 03A5E830
-780 D421BC54
-810 3FBC6254
-840 8FCFD234
-870 27A7C496
-900 1706A119
+30 0FC2BB71
+60 C8B9731E
+90 EAA98CB9
+120 40F2BC33
+150 0124E5F4
+180 F05A9CD5
+210 BDD84DBC
+240 5150CB81
+270 BB71CD8B
+300 8EF1974D
+330 39E5C6C7
+360 AEE71FDD
+390 B43D792A
+420 AEB74FD8
+450 11154B78
+480 DE740442
+510 F933247B
+540 77155B1F
+570 07BC46B8
+600 8128C1BF
+630 17BCEE8F
+660 E60BB9CE
+690 0443A33D
+720 49CA91FF
+750 21D0517E
+780 F3896A8E
+810 4809EE24
+840 F8A1DC72
+870 B5422F18
+900 F8114EF7
 STATE frame 900 mode 2 players 6 objects 277 recorder 0 particles 4/0
-930 82ED9D47
-960 45776220
-990 DCAE48EF
-1020 BD4B2E1D
-1050 FF94C76C
-1080 B500768B
-1110 521BE072
-1140 2A5E9699
-1170 2D3AB689
-1200 B75F7915
-1230 DA6F4FD4
-1260 D0A31250
-1290 2476EECE
-1320 AC8FDE7D
-1350 4245F284
-1380 D64601B1
-1410 04C68643
-1440 B29361AD
-1470 7204E257
-1500 FF70B38D
-1530 453D3D15
-1560 B08603D6
-1590 C8EAAB70
-1620 5FE18A2A
-1650 47223466
-1680 7E158C18
-1710 7A24F127
-1740 649AA4E2
-1770 00501CFA
-1800 690CDAF1
+930 EBF2709E
+960 B3CF3A4C
+990 4D77929C
+1020 34C2935C
+1050 E4F14314
+1080 37A61F9B
+1110 BAA1B8DB
+1140 0CE1D8B5
+1170 A039F585
+1200 26D59CEC
+1230 C4C38F85
+1260 F3FC6A31
+1290 AE53F412
+1320 82C79082
+1350 E1DF6DE6
+1380 5CAF2D1F
+1410 7D2BEBB4
+1440 441A5B00
+1470 75A8A857
+1500 EDB7BD68
+1530 DC702B50
+1560 9F861B73
+1590 B55C1FA9
+1620 FC730C5F
+1650 7464940C
+1680 A8979CAB
+1710 2AAFAD0C
+1740 C44594D8
+1770 EA348A67
+1800 878F79EA
 STATE frame 1800 mode 2 players 6 objects 294 recorder 0 particles 4/0
-1830 03711B6E
-1860 E005787F
-1890 AC1A21A8
-1920 166A1D65
-1950 5CA057A6
-1980 21B084C7
-2010 D352427E
-2040 E52498D5
-2070 C2C06E9C
-2100 9AC2FBAE
-2130 EF2277E9
-2160 F6609E8B
-2190 93DA8FD3
-2220 07C3B374
-2250 94262B7B
-2280 FA8E8DDE
-2310 587C1A28
-2340 FC6878AE
-2370 921DCAF1
-2400 4D2ADB97
-2430 B2EF73B9
-2460 1F818A71
-2490 C6C5F790
-2520 470F96F0
-2550 D1607A22
-2580 93AC9F13
-2610 EE5FE1B6
-2640 11A47311
-2670 3C695D33
-2700 55CB8957
-STATE frame 2700 mode 2 players 6 objects 315 recorder 0 particles 4/0
-2730 34238BE3
-2760 B3335787
-2790 5C62D291
-2820 8CD42FE6
-2850 C64900C2
-2880 D2622D40
-2910 3F41F7F0
-2940 1D269B1F
-2970 A18BEE67
-3000 EAA36180
-3030 200846EE
-3060 5977C217
-3090 AEB43A07
-3120 BE8C52C1
-3150 BA859FD7
-3180 16853999
-3210 A55A0243
-3240 ADD9F9D8
-3270 14F8EF5B
-3300 64F5A2A9
-3330 2037A9B5
-3360 0871A9D6
-3390 4B2A2547
-3420 3F203674
-3450 14F17B56
-3480 DFC3E68D
-3510 205D997E
-3540 A707613D
-3570 060C8F17
+1830 B146BE8D
+1860 311A84A8
+1890 0B5B37E2
+1920 1668EE20
+1950 36BA4BDE
+1980 03F29825
+2010 9450EA04
+2040 348B1017
+2070 F1834962
+2100 8D771692
+2130 235C8BCF
+2160 8F486EB9
+2190 B8C69D2E
+2220 A10BE98C
+2250 F8CFAA76
+2280 69CB15B7
+2310 2C15C75E
+2340 5214A662
+2370 DFA9BFA6
+2400 0ACE77C6
+2430 FD6ED491
+2460 1BA366EF
+2490 07681B8A
+2520 D1656756
+2550 8998CCF4
+2580 B06ABEF7
+2610 26B3A4B6
+2640 7BCD16AC
+2670 8DEBE6E9
+2700 0B97E150
+STATE frame 2700 mode 2 players 6 objects 314 recorder 0 particles 4/0
+2730 0B38C9FD
+2760 9F7C1E3F
+2790 DE7389FB
+2820 A5BEE122
+2850 BB3D9F33
+2880 5B88A0E5
+2910 B8FCD16E
+2940 01FB7FE6
+2970 E6867CA2
+3000 010A965C
+3030 700C3497
+3060 30FBC937
+3090 11FEFE5F
+3120 149CDC23
+3150 96739C88
+3180 D77CC4FB
+3210 30ADDDC2
+3240 9F51378B
+3270 D56F391B
+3300 6D1AB6F5
+3330 E69F7A92
+3360 57443CA4
+3390 7389D77F
+3420 B76F8F86
+3450 B023FAED
+3480 73766A8E
+3510 C0BE9631
+3540 38C2C43A
+3570 84F7988C
 END maxFrames 3600
-3600 41FDBCD6
+3600 1D70F1E2
 STATE frame 0 mode 6 players 1 objects 0 recorder 2 particles 0/0
-BENCH ticks 3598 mean 0.163 p50 0.116 p95 0.319 p99 0.716 max 13.492 total 586 ms
-FRAMES frames 3540 mean 0.168 p50 0.117 p95 0.321 p99 0.717 max 16.795 total 595 ms
-PFADSUCHE 0.0236 ms je Tick mit Anfragen (623 Ticks, hoechstens 1.975 ms) anfragen 687 zellen 33656 warteschlange 1.1 hoechstens 4 rest 0.00 anfragen_je_tick 564 58 1 0 einzeln_hoechstens 1.044 ms
-PFADSUCHE_ARTEN pfad 668 zellen 33095 ms 13.9 hoechstens 1.04 naechster 9 zellen 288 ms 0.1 hoechstens 0.03 kosten 2 zellen 32 ms 0.0 hoechstens 0.00 boden 1 zellen 912 ms 3.1 hoechstens 3.15 ausweichen 11 zellen 273 ms 0.1 hoechstens 0.02 sichtlinie 24726 schritte 136658 abbrueche 24398 vorrat_leer 0 pfad_fehlschlaege 0 davon_vorrat_leer 0 wiederholt 0 frei_beim_start mittel 26122 kleinste 25702 frei_bei_vorrat_leer 0
-LOGIKPHASEN 3601 Ticks, 0.1104 ms je Tick (Mittel/hoechstens ms): skript 0.0162/3.220 gelaende 0.0000/0.001 befehle 0.0044/14.927 updates 0.0465/6.301 ki 0.0377/19.726 bau 0.0001/0.001 partition 0.0049/0.086 tickende 0.0007/0.174
-LOGIKMODULE 25 Typen (ms je Tick, Aufrufe je Tick, laengster Aufruf ms): WorkerAIUpdate 0.0080 7.7 0.206 AIUpdateInterface 0.0071 4.0 0.318 ProductionUpdate 0.0065 18.1 6.048 PhysicsBehavior 0.0030 6.1 0.274 SpawnBehavior 0.0026 5.2 3.063 DozerAIUpdate 0.0023 1.9 0.482 StealthDetectorUpdate 0.0020 2.1 0.166 SupplyTruckAIUpdate 0.0015 1.2 0.091 GarrisonContain 0.0013 14.0 0.010 ObjectWeaponStatusHelper 0.0011 21.2 0.009 SupplyWarehouseDockUpdate 0.0006 12.0 0.290 StealthUpdate 0.0005 4.4 0.143
-LOGIKSPITZE ab Tick 31: laengster Tick 3600 14.973 ms: skript 0.038 gelaende 0.000 befehle 14.927 updates 0.000 ki 0.002 bau 0.000 partition 0.002 tickende 0.004; laengstes Update 6.048 ms Tick 1276 ProductionUpdate an Tank_ChinaBarracks
-GPUEFFEKTE flags 0xC7DDFFFF samples 1 bilder 49 bild 7.8563 ms (49) bodendetail zeichnungen 0.0 von 0.0 felder 224 tabelle 1 texturen -1 berge zeichnungen 0.0 hoehenfeld 0 x 0 texturen -1 relief zeichnungen 0.0 atlas 1 tessellation zeichnungen 0.0 abschnitte 0.00 flecken 0 punkte 0 dreiecke 0 gemessen 0 hoehen 1 fels 0.00 cbring schreiben 429.7 umlaeufe 0.15
-PARTIKELZEIT simulation 0.0004 ms je Tick (53 Ticks, 0.0 Partikel) aufbereiten 0.0000 ms je Bild (0 Bilder, 0.0 Partikel sichtbar)
+BENCH ticks 3598 mean 0.191 p50 0.131 p95 0.369 p99 0.798 max 15.333 total 688 ms
+FRAMES frames 3540 mean 0.200 p50 0.135 p95 0.371 p99 0.754 max 25.571 total 706 ms
+PATHFINDING 0.0276 ms per tick with requests (642 ticks, max 3.063 ms) requests 700 cells 27101 queue 1.1 max 3 rest 0.00 requests_per_tick 589 53 0 0 batch_max 3.063 ms wait_ticks mean 0.0 p95 0 max 2 queue_full 0 batches 643 goal_taken 1 resumed 0 searched_again 0 search_ahead 0.0262 ms
+PATHFINDING_KINDS path 683 cells 26310 ms 19.0 max 3.04 nearest 10 cells 323 ms 0.1 max 0.03 cost 2 cells 20 ms 0.0 max 0.00 ground 1 cells 2719 ms 7.5 max 7.54 evade 15 cells 468 ms 0.1 max 0.02 line_of_sight 11305 steps 65020 aborts 10950 pool_empty 0 path_failures 0 of_pool_empty 0
+LOGICPHASES 3601 ticks, 0.1356 ms per tick (mean/max ms): script 0.0213/7.637 terrain 0.0001/0.001 commands 0.0067/23.324 updates 0.0571/6.629 ai 0.0429/20.883 build 0.0001/0.002 partition 0.0067/0.113 tick_end 0.0008/0.095
+LOGICMODULES 25 types (ms per tick, calls per tick, longest call ms): AIUpdateInterface 0.0110 4.1 0.314 WorkerAIUpdate 0.0107 7.7 0.341 ProductionUpdate 0.0069 17.9 6.351 PhysicsBehavior 0.0034 6.0 0.040 SpawnBehavior 0.0030 5.2 3.054 StealthDetectorUpdate 0.0030 2.1 0.018 DozerAIUpdate 0.0025 1.9 0.342 SupplyTruckAIUpdate 0.0019 1.1 0.142 ObjectWeaponStatusHelper 0.0014 21.1 0.018 GarrisonContain 0.0009 14.0 0.006 StealthUpdate 0.0007 4.5 0.011 SupplyWarehouseDockUpdate 0.0005 12.0 0.010
+LOGICPEAK from tick 31: longest tick 3600 23.385 ms: script 0.053 terrain 0.000 commands 23.324 updates 0.000 ai 0.003 build 0.001 partition 0.001 tick_end 0.003; longest update 6.351 ms tick 1321 ProductionUpdate on Tank_ChinaBarracks
+COLLISIONS 3606 ticks, 0.0058 ms per tick (max 0.123): cells 0.0023 pairs 0.0008 tests 0.0010 on_collide 0.0017 per tick: objects 10.2 pairs 15.5 touching 5.5
+GPUEFFECTS flags 0xCFDDFFFF samples 1 frames 49 frame 8.7615 ms (49) ground_detail draws 0.0 of 0.0 cells 224 table 1 textures -1 mountains draws 0.0 heightfield 0 x 0 textures -1 relief draws 0.0 atlas 1 tessellation draws 0.0 sections 0.00 patches 0 points 0 triangles 0 measured 0 heights 1 rock 0.00 cb_ring writes 429.7 wraps 0.15
+PARTICLETIME simulation 0.0003 ms per tick (53 ticks, 0.0 particles) prepare 0.0000 ms per frame (0 frames, 0.0 particles visible)
 EXIT code 0

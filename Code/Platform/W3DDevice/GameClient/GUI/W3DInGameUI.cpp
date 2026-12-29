@@ -435,8 +435,6 @@ void W3DInGameUI::drawMoveHints( View *view )
 
 				AsciiString animName;
 				animName.format("%s.%s", TheGlobalData->m_moveHintName.str(), TheGlobalData->m_moveHintName.str());
-				anim = W3DDisplay::m_assetManager->Get_HAnim(animName.str());
-	
 				// sanity
 				if( hint == nullptr )
 				{
@@ -445,6 +443,8 @@ void W3DInGameUI::drawMoveHints( View *view )
 					return;
 
 				}  // end if
+				hint->Set_Hidden( 1 );	// the code below adds a hidden hint to the scene
+				anim = W3DDisplay::m_assetManager->Get_HAnim(animName.str());
 
 				// asign render objects to GUI data
 				m_moveHintRenderObj[ i ] = hint;

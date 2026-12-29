@@ -59,6 +59,7 @@
 #include "GameClient/MessageBox.h"
 #include "GameClient/Shell.h"
 #include "GameLogic/GameLogic.h"
+#include "Engine/LocalFiles.h"
 #include "Engine/UserDataFiles.h"
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -282,7 +283,12 @@ void reallySaveReplay(void)
 
 	if (TheLocalFileSystem->doesFileExist(filename.str()))
 	{
+#if defined(_WIN32)
 		if(::DeleteFileW(::Engine::pathFromNarrow(filename.str()).c_str()) == 0)
+#else
+		// the existing file may differ in case from the name typed
+		if(::DeleteFileW(::Engine::pathFromNarrow(::Engine::LocalFiles::findSpelling(filename.str())).c_str()) == 0)
+#endif
 		{
 			wchar_t buffer[1024];
 			FormatMessageW ( FORMAT_MESSAGE_FROM_SYSTEM, nullptr, GetLastError(), 0, buffer, static_cast<DWORD>(sizeof(buffer)/sizeof(buffer[0])), nullptr);	// nSize counts characters, not bytes

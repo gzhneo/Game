@@ -90,6 +90,59 @@ protected:
 	virtual ~GpuShaderInclude() {}
 };
 
+/// Acceleration structure (ray tracing): a bottom-level structure of one triangle mesh or a top-level structure of
+/// instances. Created by GpuRayTracing; released like every other object.
+class GpuAccelStructure : public GpuObject {};
+
+/// Triangle mesh for a bottom-level structure. The position is a FLOAT3 at offset 0 of each vertex. The buffers
+/// must have been created while ray tracing is on and hold their data when the call is made. base_vertex is
+/// added to every index (D3D11 DrawIndexed semantics); without an index buffer every three vertices form a triangle.
+struct GPU_RT_GEOMETRY_DESC
+{
+	GpuBuffer*	vb;
+	UINT		vb_offset;
+	UINT		vb_stride;
+	UINT		vertex_count;
+	GpuBuffer*	ib;
+	GPU_FORMAT	index_format;
+	UINT		ib_offset;
+	UINT		index_count;
+	INT			base_vertex;
+	UINT		flags;
+};
+
+/// Instance of a bottom-level structure in a top-level structure.
+struct GPU_RT_INSTANCE
+{
+	GpuAccelStructure*	blas;
+	FLOAT				transform[3][4];
+	UINT				id;		// 24 bit, readable in the shader
+	UINT				mask;	// 8 bit, ANDed with the ray mask
+	UINT				flags;	// GPU_RT_INSTANCE_*
+};
+
+/// Ray tracing of a device that offers it (GpuDevice::Ray_Tracing). The builds are recorded into the command
+/// stream of the current frame; a structure is ready for the commands that follow the call.
+class GpuRayTracing
+{
+public:
+	virtual HRESULT	CreateBottomLevel(const GPU_RT_GEOMETRY_DESC* geometry, GpuAccelStructure** out) = 0;
+	/// Builds a new top-level structure from the instances (instances without a structure are skipped).
+	virtual HRESULT	BuildTopLevel(const GPU_RT_INSTANCE* instances, UINT count, GpuAccelStructure** out) = 0;
+	/// Binds the top-level structure for the vertex and pixel shaders that follow (nullptr: unbind).
+	virtual void	SetAccelerationStructure(GpuAccelStructure* top) = 0;
+	/// Shaders can read memory by its address (needs 64 bit integers in shaders besides ray tracing itself).
+	virtual bool	Shader_Addresses() = 0;
+	/// Where the triangles of a bottom-level structure were read from: the vertex that index 0 means and the first index
+	/// (0 without an index buffer). vb and ib are the buffers it was built from: they count as read by this frame, so that a
+	/// later write does not reach what the shaders still read.
+	virtual bool	Geometry_Address(GpuAccelStructure* bottom, GpuBuffer* vb, GpuBuffer* ib, UINT64* vertices, UINT64* indices) = 0;
+	/// Copies data that the shaders of this frame read by address.
+	virtual bool	Frame_Data(const void* data, UINT bytes, UINT64* address) = 0;
+protected:
+	virtual ~GpuRayTracing() {}
+};
+
 /// Object creation (ID3D11Device).
 class GpuDevice
 {
@@ -125,6 +178,10 @@ public:
 	virtual UINT	ShaderCompilerVersion() = 0;
 	/// One line for the runner log about objects the device builds behind the scenes (empty if none).
 	virtual void	Get_Device_Statistics(char* text, unsigned size) { if (text && size) text[0] = 0; }
+	/// Ray tracing, or nullptr when this device does not offer it or the program did not ask for it.
+	virtual GpuRayTracing*	Ray_Tracing() { return nullptr; }
+	/// Why Ray_Tracing() is nullptr.
+	virtual const char*	Ray_Tracing_Reason() { return "not offered by this device layer"; }
 
 protected:
 	virtual ~GpuDevice() {}

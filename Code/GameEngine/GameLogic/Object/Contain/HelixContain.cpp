@@ -138,8 +138,10 @@ void HelixContain::redeployOccupants( void )
 	for (ContainedItemsList::iterator it = m_containList.begin(); it != m_containList.end(); ++it)
   {
     Object* rider = *it;
-    if (rider)
+    if (rider && TheGameLogic->isObjectPointerLive( rider ))
       rider->setPosition( &firePos );
+    else if (rider)
+      DEBUG_CRASH(("HelixContain::redeployOccupants - '%s' holds a destroyed occupant\n", getObject()->getTemplate()->getName().str()));
   }
 }
 
@@ -236,10 +238,13 @@ void HelixContain::onDelete( void )
 // ------------------------------------------------------------------------------------------------
 void HelixContain::onCapture( Player *oldOwner, Player *newOwner )
 {
-//  Need to setteam() the portable structure, that's all;
+	// The portable structure is no passenger. It stays and changes sides with us.
   Object *portable = getPortableStructure();
   if ( portable )
 	  portable->setTeam( newOwner->getDefaultTeam() );
+
+	// The passengers still belong to the old owner and have to get out.
+	TransportContain::onCapture( oldOwner, newOwner );
 }
 
 //-------------------------------------------------------------------------------------------------

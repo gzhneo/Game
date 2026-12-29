@@ -90,7 +90,9 @@ public:
 
 	void disconnectChat( const UnicodeString &line ) override
 	{
-		TheDisconnectMenu->showChat( line );
+		// Another player writes from its waiting screen; ours may never have been needed.
+		if ( TheDisconnectMenu != nullptr && TheDisconnectMenu->isScreenVisible() )
+			TheDisconnectMenu->showChat( line );
 	}
 
 	void fileNotSent( const UnicodeString &reason ) override

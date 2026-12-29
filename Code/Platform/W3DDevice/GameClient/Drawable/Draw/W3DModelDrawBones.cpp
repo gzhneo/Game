@@ -46,6 +46,7 @@
 #include "W3DDevice/GameClient/W3DScene.h"
 #include "W3DDevice/GameClient/W3DShadow.h"
 #include "W3DDevice/GameClient/W3DTerrainTracks.h"
+#include "W3DDevice/GameClient/W3DWeaponLights.h"
 #include "W3DDevice/GameClient/WorldHeightMap.h"
 #include "WW3D2/Animation/hanim.h"
 #include "WW3D2/Mesh/hlod.h"
@@ -58,6 +59,28 @@
 #include "W3DModelDrawInternal.h"
 
 // Turret, recoil and weapon bones, client particle system bones, bone positions
+
+//-------------------------------------------------------------------------------------------------
+void W3DModelDraw::controlBone(Int bone, const Matrix3D& transform)
+{
+	m_renderObject->Capture_Bone( bone );
+	m_renderObject->Control_Bone( bone, transform );
+
+	if (TheGameClient == nullptr)
+		return;
+	const UnsignedInt serial = TheGameClient->getTickSerial();
+	for (ControlledBone& known : m_controlledBones)
+	{
+		if (known.m_bone != bone)
+			continue;
+		if (known.m_serial != serial)	// not set in the last tick: nothing to interpolate from
+			known.m_prev = (known.m_serial + 1 == serial) ? known.m_tick : transform;
+		known.m_tick = transform;
+		known.m_serial = serial;
+		return;
+	}
+	m_controlledBones.push_back( { bone, serial, transform, transform } );
+}
 
 //-------------------------------------------------------------------------------------------------
 void W3DModelDraw::doStartOrStopParticleSys()
@@ -138,10 +161,7 @@ void W3DModelDraw::handleClientTurretPositioning()
 				Matrix3D turretXfrm(1);
 				turretXfrm.Rotate_Z(turretAngle);
 				if (m_renderObject)
-				{
-					m_renderObject->Capture_Bone( tur.m_turretAngleBone );
-					m_renderObject->Control_Bone( tur.m_turretAngleBone, turretXfrm );	
-				}
+					controlBone( tur.m_turretAngleBone, turretXfrm );
 			}
 
 			// do turret pitch, if any
@@ -152,10 +172,7 @@ void W3DModelDraw::handleClientTurretPositioning()
 				Matrix3D turretPitchXfrm(1);
 				turretPitchXfrm.Rotate_Y(-turretPitch);
 				if (m_renderObject)
-				{
-					m_renderObject->Capture_Bone( tur.m_turretPitchBone );
-					m_renderObject->Control_Bone( tur.m_turretPitchBone, turretPitchXfrm );	
-				}
+					controlBone( tur.m_turretPitchBone, turretPitchXfrm );
 			}
 		}
 	} // next tslot
@@ -240,10 +257,7 @@ void W3DModelDraw::handleClientRecoil()
 				//DEBUG_ASSERTLOG(recoils[i].m_shift==0.0f,("adjust bone %d by %f\n",recoils[i].m_recoilBone,recoils[i].m_shift));
 
 				if (m_renderObject)
-				{
-					m_renderObject->Capture_Bone( barrels[i].m_recoilBone );
-					m_renderObject->Control_Bone( barrels[i].m_recoilBone, gunXfrm );
-				}
+					controlBone( barrels[i].m_recoilBone, gunXfrm );
 			}
 			else
 			{
@@ -783,8 +797,17 @@ Int W3DModelDraw::getCurrentBonePositions(
 //-------------------------------------------------------------------------------------------------
 Int W3DModelDraw::getBarrelCount(WeaponSlotType wslot) const
 {
-	return (m_curState && (m_curState->m_validStuff & ModelConditionInfo::BARRELS_VALID)) ?
-		static_cast<Int>(m_curState->m_weaponBarrelInfoVec[wslot].size()) : 0;
+	// The weapon logic counts barrels, so this uses the state the logic set, not m_curState: during a transition
+	// m_curState is the transition, and that only ends when the model is drawn (never in a runner without drawing).
+	const ModelConditionInfo* stateToUse = findBestInfo(getDrawable()->getModelConditionFlags());
+	if (!stateToUse)
+		return 0;
+	stateToUse->validateStuff(
+		stateToUse == m_curState ? m_renderObject : nullptr,
+		getDrawable()->getScale(),
+		getW3DModelDrawModuleData()->m_extraPublicBones);
+	return (stateToUse->m_validStuff & ModelConditionInfo::BARRELS_VALID) ?
+		static_cast<Int>(stateToUse->m_weaponBarrelInfoVec[wslot].size()) : 0;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -806,7 +829,8 @@ Bool W3DModelDraw::handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelTo
 	
 	Bool handled = false;
 
-	if (specificBarrelToUse < 0 || specificBarrelToUse > wbvec.size())
+	// The barrel number comes from the logic's state; the drawn state may have fewer barrels.
+	if (specificBarrelToUse < 0 || specificBarrelToUse >= static_cast<Int>(wbvec.size()))
 		specificBarrelToUse = 0;
 
 	const ModelConditionInfo::WeaponBarrelInfo& info = wbvec[specificBarrelToUse];
@@ -857,7 +881,18 @@ Bool W3DModelDraw::handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelTo
 		recoil.m_state = WeaponRecoilInfo::RECOIL_START;
 		recoil.m_recoilRate = getW3DModelDrawModuleData()->m_initialRecoil;
 		if (info.m_muzzleFlashBone != 0)
+		{
 			info.setMuzzleFlashHidden(m_renderObject, false);
+			if (m_renderObject && !m_renderObject->Is_Hidden())
+			{
+				if (RenderObjClass* flash = m_renderObject->Get_Sub_Object_On_Bone(0, info.m_muzzleFlashBone))
+				{
+					const SphereClass& bounds = flash->Get_Bounding_Sphere();
+					W3DWeaponLights_AddMuzzleFlash(bounds.Center, bounds.Radius);
+					flash->Release_Ref();
+				}
+			}
+		}
 	}
 
 	return handled;

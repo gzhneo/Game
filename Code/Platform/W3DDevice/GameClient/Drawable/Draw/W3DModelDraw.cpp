@@ -329,6 +329,7 @@ W3DModelDraw::W3DModelDraw(Thing *thing, const ModuleData* moduleData) : DrawMod
 	m_hideHeadlights = true;
 	m_pauseAnimation = false;
 	m_curState = nullptr;
+	m_transformInterpolated = false;
 	m_hexColor = 0;
 	m_renderObject = nullptr;
 	m_shadow = nullptr;
@@ -344,6 +345,7 @@ W3DModelDraw::W3DModelDraw(Thing *thing, const ModuleData* moduleData) : DrawMod
 	}
 	m_needRecalcBoneParticleSystems = false;
 	m_fullyObscuredByShroud = false;
+	m_takesSnow = FALSE;
 
 	// only validate the current time-of-day and weather conditions by default.
 	getW3DModelDrawModuleData()->validateStuffForTimeAndWeather(getDrawable(), 
@@ -670,6 +672,63 @@ void W3DModelDraw::doDrawModule(const Matrix3D* transformMtx)
 }
 
 
+//-------------------------------------------------------------------------------------------------
+void W3DModelDraw::showInterpolated(const Matrix3D* transformMtx, Real alpha)
+{
+	if (m_renderObject == nullptr)
+		return;
+
+	if (transformMtx)
+	{
+		m_tickTransform = m_renderObject->Get_Transform();
+		m_transformInterpolated = true;
+		Matrix3D mtx = *transformMtx;
+		if (getDrawable()->getInstanceScale() != 1.0f)
+			mtx.Scale(getDrawable()->getInstanceScale());
+		adjustTransformMtx(mtx);
+		m_renderObject->Set_Transform(mtx);
+	}
+
+	const UnsignedInt serial = TheGameClient->getTickSerial();
+	for (const ControlledBone& bone : m_controlledBones)
+	{
+		if (bone.m_serial == serial && !(bone.m_prev == bone.m_tick))
+		{
+			Matrix3D mtx;
+			Matrix3D::Lerp(bone.m_prev, bone.m_tick, alpha, mtx);
+			m_renderObject->Control_Bone(bone.m_bone, mtx);
+		}
+	}
+
+	// systems that updateBonesForClientParticleSystems put to the place of their bone
+	for (const ParticleSysTrackerType& tracker : m_particleSystemIDs)
+	{
+		if (tracker.boneIndex == 0)
+			continue;
+		ParticleSystem *sys = TheParticleSystemManager->findParticleSystem(tracker.id);
+		if (sys != nullptr && sys->isInWorldSpace())
+			sys->setShownEmitter(m_renderObject->Get_Bone_Transform(tracker.boneIndex).Get_Translation());
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DModelDraw::endInterpolated()
+{
+	if (m_renderObject == nullptr)
+		return;
+
+	if (m_transformInterpolated)
+	{
+		m_renderObject->Set_Transform(m_tickTransform);
+		m_transformInterpolated = false;
+	}
+
+	const UnsignedInt serial = TheGameClient->getTickSerial();
+	for (const ControlledBone& bone : m_controlledBones)
+		if (bone.m_serial == serial && !(bone.m_prev == bone.m_tick))
+			m_renderObject->Control_Bone(bone.m_bone, bone.m_tick);
+}
+
 //void W3DModelDraw::handleClientFlagPositioning()
 //{
 //	const ModelConditionInfo::TurretInfo& tur = m_curState->m_turrets[tslot];
@@ -748,6 +807,9 @@ void W3DModelDraw::nukeCurrentRender(Matrix3D* xform)
 {
 	// this needs to be "dirtied" so that the new pausing of the animation will be triggered.
 	m_pauseAnimation = false;
+
+	m_controlledBones.clear();	// the next model has other bones
+	m_transformInterpolated = false;
 
 	// changing geometry, so we need to remove shadow if present
 	if (m_shadow)
@@ -1022,6 +1084,8 @@ void W3DModelDraw::setModelState(const ModelConditionInfo* newState)
 			// add render object to our scene
 			W3DDisplay::m_3DScene->Add_Render_Object(m_renderObject);
 
+			m_renderObject->Set_Takes_Snow(m_takesSnow);
+
 			// tie in our drawable as the user data pointer in the render object
 			m_renderObject->Set_User_Data(draw->getDrawableInfo());
 	
@@ -1077,7 +1141,21 @@ void W3DModelDraw::replaceModelConditionState(const ModelConditionFlags& c)
 
 	const ModelConditionInfo* info = findBestInfo(c);
 	if (info)
+	{
+		// Lying snow only where snow does not already choose another model, never on moving things or fresh rubble.
+		m_takesSnow = FALSE;
+		if (TheGlobalData->m_weather == WEATHER_SNOWY && !c.test(MODELCONDITION_RUBBLE) &&
+				(getDrawable()->isKindOf(KINDOF_STRUCTURE) || getDrawable()->isKindOf(KINDOF_IMMOBILE)))
+		{
+			ModelConditionFlags withoutSnow = c;
+			withoutSnow.set(MODELCONDITION_SNOW, 0);
+			const ModelConditionInfo* usual = findBestInfo(withoutSnow);
+			m_takesSnow = usual && usual->m_modelName.compareNoCase(info->m_modelName) == 0;
+		}
 		setModelState(info);
+		if (m_renderObject)
+			m_renderObject->Set_Takes_Snow(m_takesSnow);
+	}
 
 	hideAllHeadlights(m_hideHeadlights);
 }
@@ -1180,7 +1258,7 @@ void W3DModelDraw::reactToTransformChange( const Matrix3D* oldMtx,
 		Object *obj = getDrawable()->getObject();
 		const Coord3D* pos = getDrawable()->getPosition();
 
-		if ( m_fullyObscuredByShroud || obj->testStatus( OBJECT_STATUS_STEALTHED ) == TRUE )
+		if ( m_fullyObscuredByShroud || (obj && obj->testStatus( OBJECT_STATUS_STEALTHED )) )
 		{
 				m_trackRenderObject->addCapEdgeToTrack(pos->x, pos->y);
 		}

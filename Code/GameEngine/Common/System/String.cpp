@@ -55,7 +55,9 @@
 #include "Common/string.h"
 
 // 'assignment within condition expression'.
+#if defined(_MSC_VER)
 #pragma warning(disable : 4706)
+#endif
 
 //----------------------------------------------------------------------------
 //         Externals                                                     

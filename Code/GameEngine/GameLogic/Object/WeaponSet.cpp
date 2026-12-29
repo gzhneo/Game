@@ -36,6 +36,7 @@
 #define DEFINE_WEAPONSLOTTYPE_NAMES
 #define DEFINE_COMMANDSOURCEMASK_NAMES
 
+#include "GameLogic/GameLogic.h"
 #include "GameLogic/WeaponSet.h"
 
 #include "Common/INI.h"
@@ -271,6 +272,12 @@ void WeaponSet::xfer( Xfer *xfer )
 			}
 			xfer->xferSnapshot(m_weapons[i]);
 		}
+		else if (m_weapons[i] != nullptr)
+		{
+			// Loading only: object creation filled a slot that is empty in the saved game.
+			deleteInstanceOf(m_weapons[i]);
+			m_weapons[i] = nullptr;
+		}
 	}
 	xfer->xferUser(&m_curWeapon, sizeof(m_curWeapon));
 	xfer->xferUser(&m_curWeaponLockedStatus, sizeof(m_curWeaponLockedStatus));
@@ -280,6 +287,15 @@ void WeaponSet::xfer( Xfer *xfer )
 	xfer->xferBool(&m_hasDamageWeapon);
 
 	m_totalDamageTypeMask.xfer(xfer);// BitSet has built in xfer
+
+	if (xfer->getXferMode() == XFER_LOAD)
+	{
+		// The pitch limit is not in the saved game (the damage weapon flag is written twice).
+		m_hasPitchLimit = false;
+		for (Int i = 0; i < WEAPONSLOT_COUNT; ++i)
+			if (m_weapons[i] != nullptr && m_weapons[i]->isPitchLimited())
+				m_hasPitchLimit = true;
+	}
 
 }
 
@@ -643,13 +659,19 @@ CanAttackResult WeaponSet::getAbleToUseWeaponAgainstTarget( AbleToAttackType att
 	const Object *containedBy = source->getContainedBy();
 	Bool hasAWeaponInRange = FALSE;
 	Bool hasAWeapon				 = FALSE;
-	for (Int slot = 0; slot < WEAPONSLOT_COUNT - 1; ++slot)
+	for (Int slot = 0; slot < WEAPONSLOT_COUNT; ++slot)
 	{
-		Weapon *weaponToTestForRange = m_weapons[ m_curWeapon ];
+		// The weapon for this target need not be the current one, unless that one is locked.
+		if ( isCurWeaponLocked() && slot != m_curWeapon )
+			continue;
+
+		Weapon *weaponToTestForRange = m_weapons[ slot ];
 		if ( weaponToTestForRange )
 		{
 			hasAWeapon = TRUE;
-			if ((m_totalAntiMask & targetAntiMask) == 0)//we don't care to check for this weapon
+			if (slot != m_curWeapon && slot != specificSlot && !isSlotAllowed( static_cast<WeaponSlotType>(slot), commandSource ))
+				continue;	// never chosen for this command
+			if ((weaponToTestForRange->getAntiMask() & targetAntiMask) == 0)//we don't care to check for this weapon
 				continue;
 
 			Bool handled = FALSE;
@@ -752,7 +774,7 @@ CanAttackResult WeaponSet::getAbleToUseWeaponAgainstTarget( AbleToAttackType att
 			for (ContainedItemsList::const_iterator it = items->begin(); it != items->end(); ++it)
 			{
 				Object* garrisonedMember = *it;
-				if( garrisonedMember->isAbleToAttack() )
+				if( TheGameLogic->isObjectPointerLive( garrisonedMember ) && garrisonedMember->isAbleToAttack() )
 				{
 					CanAttackResult result = garrisonedMember->getAbleToUseWeaponAgainstTarget( attackType, victim, pos, commandSource );
 					if( result == CanAttackResult::ATTACKRESULT_POSSIBLE || result == CanAttackResult::ATTACKRESULT_POSSIBLE_AFTER_MOVING )
@@ -844,14 +866,8 @@ Bool WeaponSet::chooseBestWeaponForTarget(const Object* obj, const Object* victi
 			continue;
 		
 		// weapon not allowed to be specified via this command source.
-		CommandSourceMask okSrcs = m_curWeaponTemplateSet->getNthCommandSourceMask(static_cast<WeaponSlotType>(i));
-		if( ( okSrcs & (1 << cmdSource) ) == 0 )
-		{
-			if( !( okSrcs & CMD_DEFAULT_SWITCH_WEAPON ) )
-			{
-				continue;
-			}
-		}
+		if( !isSlotAllowed( static_cast<WeaponSlotType>(i), cmdSource ) )
+			continue;
 
 		Weapon* weapon = m_weapons[i];
 		if (weapon == nullptr)
@@ -1098,7 +1114,8 @@ Bool WeaponSet::setWeaponLock( WeaponSlotType weaponSlot, WeaponLockType lockTyp
 		return true;
 	}
 
-	DEBUG_CRASH(("setWeaponLock: weapon %d not found (missing an upgrade?)\n", (Int)weaponSlot));
+	// Mixed groups and script commands can request an unupgraded or absent slot; callers handle the false return.
+	DEBUG_LOG(("setWeaponLock: weapon %d not found (missing an upgrade?)\n", (Int)weaponSlot));
 	return false;
 }
 

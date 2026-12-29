@@ -52,6 +52,7 @@
 #include "Common/MapObject.h"
 
 #include "PartitionManagerInternal.h"
+#include "LogicMath/LogicMath.h"
 
 // forward declarations: defined further down, used before
 void hLineAddLooker(Int x1, Int x2, Int y, void *parms);
@@ -556,15 +557,15 @@ void PartitionManager::getMostValuableLocation( Int playerIndex, UnsignedInt whi
 }
 
 //-------------------------------------------------------------------------------------------------
-void PartitionManager::getNearestGroupWithValue( Int playerIndex, UnsignedInt whichPlayerTypes, ValueOrThreat valType,
+Bool PartitionManager::getNearestGroupWithValue( Int playerIndex, UnsignedInt whichPlayerTypes, ValueOrThreat valType,
 															 const Coord3D *sourceLocation, Int valueRequired, Bool greaterThan, Coord3D *outLocation )
 {
 	if (!(sourceLocation && outLocation))
-		return;
+		return FALSE;
 
 	PlayerMaskType playerMask = ThePlayerList->getPlayersWithRelationship(playerIndex, whichPlayerTypes);
 	if (playerMask == 0)
-		return;
+		return FALSE;
 	
 	PlayerMaskType allPlayerMasks[MAX_PLAYER_COUNT] = { 0 };
 	Int totalPlayerCount = ThePlayerList->getPlayerCount();
@@ -594,7 +595,7 @@ void PartitionManager::getNearestGroupWithValue( Int playerIndex, UnsignedInt wh
 		(*outLocation).z = 0;
 	}
 
-	// all done
+	return nearestGreat != -1;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -648,8 +649,8 @@ void PartitionManager::restoreFoggedCells(const ShroudStatusStoreRestore &inPart
 	for (p = 0; p < MAX_PLAYER_COUNT; ++p) {
 		for (j = 0; j < storeHeight; ++j) {
 			if (j >= m_cellCountY) {
-				// All done.
-				return;
+				// All done for this player.
+				break;
 			}
 
 			for (i = 0; i < storeWidth; ++i) {
@@ -789,7 +790,7 @@ void hLineAddThreat(Int x1, Int x2, Int y, void *threatValueParms)
 		if (x < 0 || x >= ThePartitionManager->m_cellCountX)
 			continue;
 
-		distance = static_cast<Real>(sqrt( pow(x - parms->xCenter, 2) + pow(y - parms->yCenter, 2) ));
+		distance = static_cast<Real>(sqrt( LogicMath::pow(x - parms->xCenter, 2) + LogicMath::pow(y - parms->yCenter, 2) ));
 		mulVal = 1 - distance / parms->radius;
 		if (mulVal < 0.0f) 
 			mulVal = 0.0f;
@@ -817,7 +818,7 @@ void hLineRemoveThreat(Int x1, Int x2, Int y, void *threatValueParms)
 		if (x < 0 || x >= ThePartitionManager->m_cellCountX)
 			continue;
 
-		distance = static_cast<Real>(sqrt( pow(x - parms->xCenter, 2) + pow(y - parms->yCenter, 2) ));
+		distance = static_cast<Real>(sqrt( LogicMath::pow(x - parms->xCenter, 2) + LogicMath::pow(y - parms->yCenter, 2) ));
 		mulVal = 1 - distance / parms->radius;
 		if (mulVal < 0.0f) 
 			mulVal = 0.0f;
@@ -845,7 +846,7 @@ void hLineAddValue(Int x1, Int x2, Int y, void *threatValueParms)
 		if (x < 0 || x >= ThePartitionManager->m_cellCountX)
 			continue;
 
-		distance = static_cast<Real>(sqrt( pow(x - parms->xCenter, 2) + pow(y - parms->yCenter, 2) ));
+		distance = static_cast<Real>(sqrt( LogicMath::pow(x - parms->xCenter, 2) + LogicMath::pow(y - parms->yCenter, 2) ));
 		mulVal = 1 - distance / parms->radius;
 		if (mulVal < 0.0f) 
 			mulVal = 0.0f;
@@ -873,7 +874,7 @@ void hLineRemoveValue(Int x1, Int x2, Int y, void *threatValueParms)
 		if (x < 0 || x >= ThePartitionManager->m_cellCountX)
 			continue;
 
-		distance = static_cast<Real>(sqrt( pow(x - parms->xCenter, 2) + pow(y - parms->yCenter, 2) ));
+		distance = static_cast<Real>(sqrt( LogicMath::pow(x - parms->xCenter, 2) + LogicMath::pow(y - parms->yCenter, 2) ));
 		mulVal = 1 - distance / parms->radius;
 		if (mulVal < 0.0f) 
 			mulVal = 0.0f;

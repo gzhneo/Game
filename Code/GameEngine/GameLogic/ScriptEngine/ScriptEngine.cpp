@@ -88,6 +88,8 @@ m_numCounters(0),
 m_numFlags(0),
 m_callingTeam(nullptr),
 m_callingObject(nullptr),
+m_scriptDepth(0),
+m_scriptDepthExceeded(false),
 m_conditionTeam(nullptr),
 m_conditionObject(nullptr),
 m_currentPlayer(nullptr),
@@ -1155,6 +1157,20 @@ void ScriptEngine::checkConditionsForTeamNames(Script *pScript)
 //-------------------------------------------------------------------------------------------------
 void ScriptEngine::executeScript( Script *pScript )
 {
+	// Subroutines may call themselves or each other. Every nested call uses stack, so stop at a fixed depth
+	// that is the same on all machines; refusing further calls while unwinding keeps the work linear.
+	if (m_scriptDepth == 0) {
+		m_scriptDepthExceeded = false;
+	} else if (m_scriptDepthExceeded) {
+		return;
+	} else if (m_scriptDepth >= MAX_SCRIPT_DEPTH) {
+		m_scriptDepthExceeded = true;
+		AppendDebugMessage("***Scripts call each other too deeply, call ignored:***", false);
+		AppendDebugMessage(pScript->getName(), false);
+		DEBUG_LOG(("WARNING: Script '%s' ignored, more than %d nested scripts.\n", pScript->getName().str(), MAX_SCRIPT_DEPTH));
+		return;
+	}
+	LatchRestore<Int> depth(m_scriptDepth, m_scriptDepth + 1);
 
 	pScript->setCurTime(0);
 	// If script is not active, return.

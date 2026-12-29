@@ -214,6 +214,14 @@ void VictoryConditions::update( void )
 				}
 			}
 
+			// Runner log: which player left the game and with what left (a scene run reads the end of a side from it).
+			{
+				char defeatLine[192];
+				snprintf( defeatLine, sizeof( defeatLine ), "AIDEFEAT %u player %d side %s reason no_objects units %d buildings %d",
+					TheGameLogic->getFrame(), p->getPlayerIndex(), p->getSide().str(), p->hasAnyUnits() ? 1 : 0, p->hasAnyBuildings() ? 1 : 0 );
+				GameEngine_RunnerLog( defeatLine );
+			}
+
 			// destroy any remaining units (infantry if its a short game, for example)
 			p->killPlayer();
 			PopulateInGameDiplomacyPopup();
@@ -342,6 +350,8 @@ Bool VictoryConditions::isLocalAlliedVictory( void )
 {
 	if (m_isObserver)
 		return false;
+	if (m_localSlotNum < 0)	// single player games have no slots
+		return false;
 
 	return (hasAchievedVictory(m_players[m_localSlotNum]));
 }
@@ -351,6 +361,8 @@ Bool VictoryConditions::isLocalAlliedDefeat( void )
 {
 	if (m_isObserver)
 		return m_singleAllianceRemaining;
+	if (m_localSlotNum < 0)	// single player games have no slots
+		return false;
 
 	return (hasBeenDefeated(m_players[m_localSlotNum]));
 }

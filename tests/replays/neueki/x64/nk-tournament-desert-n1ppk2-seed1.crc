@@ -1,0 +1,3015 @@
+TEXTURETIER SD wanted Auto (Settings.ini) reason output height below 900 height 600 budget 15419 MB uma no available SD,HD,UHD package 5 rejected 0
+MOD folder ProjectData\Inhalt\BaeumeFrei\ files 217
+FREE CONTENT ProjectData\Inhalt\BaeumeFrei\ files 217 tier SD manifest 101
+MOD folder ProjectData\Inhalt\FreierBoden\ files 723
+FREE CONTENT ProjectData\Inhalt\FreierBoden\ files 723 tier SD manifest -1
+MOD folder ProjectData\Inhalt\FreieStrassen\ files 63
+FREE CONTENT ProjectData\Inhalt\FreieStrassen\ files 63 tier SD manifest 63
+TEXTUREPACK replaced 0 textures 164
+VIDEOMEM AMD Radeon RX 9070 (1002:7550), UMA no, budget 15419 MB (used 0 MB), dedicated 16191 MB, shared 48862 MB
+WORKERS 30
+PREFETCH plan files 1013 mb 1087
+D3D11EFFECTS flags 0xCFDDFFFF sharpen 0.50 msaa -1 backend 1 shadowmap 4096 terrain 0.50 ground_detail 1.00 mountains 1.00 relief 2.00 tessellation 2.00 factor 16 pixel 8 probe 0 rock_tess 1.00
+GRAPHICSCARD 1002:7550 AMD Radeon RX 9070 by 2
+PREFETCH files 1013 mb 1087 ms 484
+STATE frame 0 mode 6 players 1 objects 0 recorder 2 particles 0/0
+STATE frame 1 mode 2 players 1 objects 0 recorder 0 particles 0/0
+SLOTS mode 2 seed 1 localSlot 0
+SLOT 0 state 5 ai 0 template -2 start 0 color 3 team -1 kind 0
+SLOT 1 state 4 ai 1 template 2 start 1 color 0 team 0 kind 1
+SLOT 2 state 4 ai 1 template 3 start 0 color 7 team 1 kind 0
+TERRAINTILES dds Art/Terrain/TLSand05a.dds tiles 36 extent 128
+TERRAINTILES dds Art/Terrain/TXSand04b.dds tiles 4 extent 128
+TERRAINTILES dds Art/Terrain/TMDirt13a.dds tiles 4 extent 128
+TERRAINTILES dds Art/Terrain/TXSand04c.dds tiles 4 extent 128
+TERRAINTILES dds Art/Terrain/TLCliff12a.dds tiles 100 extent 128
+TERRAINTILES dds Art/Terrain/TXRock03b.dds tiles 4 extent 128
+TERRAINTILES dds Art/Terrain/TMDirt12a.dds tiles 16 extent 128
+TERRAINTILES dds Art/Terrain/TXRock02a.dds tiles 4 extent 128
+TERRAINTILES dds Art/Terrain/TMSand11a.dds tiles 16 extent 128
+TERRAINTILES dds Art/Terrain/TMSand09a.dds tiles 16 extent 128
+TERRAINTILES dds Art/Terrain/TMSand07a.dds tiles 16 extent 128
+TERRAINTILES dds Art/Terrain/TMDirt14a.dds tiles 16 extent 128
+TERRAINTILES dds Art/Terrain/TMDirt07e.dds tiles 16 extent 128
+TERRAINTILES dds Art/Terrain/TMGras36a.dds tiles 16 extent 128
+TERRAINTILES dds Art/Terrain/TXRock07a.dds tiles 4 extent 128
+TERRAINTILES dds Art/Terrain/TMSand09g.dds tiles 16 extent 128
+TERRAINTILES dds Art/Terrain/TXAsph03a.dds tiles 4 extent 128
+TERRAINTILES dds Art/Terrain/TXConc04a.dds tiles 4 extent 128
+TERRAINTILES dds Art/Terrain/TXRock06a.dds tiles 4 extent 128
+GROUNDDETAIL classes 19 with_detail 19 mappings 253 grid 28 x 15 atlas 1024
+TERRAINRELIEF tiles 300 of 300 level 2 atlas 4096 x 2048
+TERRAINTESS tiles 300 of 300 level 1 classes 19 of 19 grid 270 x 320 deviating 0
+AIOFF 0 player 3 parts 134232064 high 2555904
+0 750E3E2F
+AISTRIKE 0 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 1020 y 2150
+STATE frame 0 mode 2 players 6 objects 578 recorder 0 particles 2/0
+STATE frame 1 mode 2 players 6 objects 580 recorder 0 particles 2/0
+AISKILLS 2 player 3 list 2 before 0 points 1 enemy_seen 0 worth 0.57 0.60 0.00 0.00 0.00
+30 B0585393
+60 026343A3
+AIOPENING 63 player 3 start_money 10000 class standard money_factor 1.00
+AIPOWER 63 player 3 production 0 consumption 0 underpowered_s 0 power_plants 1 defence 0
+AITHREAT 63 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 63 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 0 squad_shares 0 small_force 0 regrow 0 started 0 force 0/0 units 0/0 idle_s 0 gather_s 0 attack_s 0
+AIPOSTS 63 player 3 posts 1 army 0 posted 0 idle_home 0 idle_field 0 script_team 0 mission 0
+AIWORKERS 63 player 3 have 1 queued 1 wanted 2 ordered 0 lost 0
+AIBUDGET 63 player 3 money 14250 base 600 free 13650 priority_open 1
+AIMONEY 63 player 3 money 14250 delta 14250 free 13650 reserve 0 base 600 need 0 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 16050 spent 1800 other 1800 harvesters 0 gather_rate 0
+AIECONOMY 63 player 3 situation reserve 0 centres 0 money 14250 hackers 0 harvesters 0 need 0 income_buildings 0 tech 0 free 2 gather_rate 0 minutes_left 999.0 invest 1
+90 0F5D8A06
+120 81683F8A
+AIFOCUS 150 player 3 enemy 4 before -1 reason choice cost 1702
+150 93C9954B
+180 95E7AA74
+210 AC7D38F0
+240 8ADD51B9
+270 1A25091C
+300 20C0A3CA
+330 74AEA73A
+360 430B5661
+AIPOWER 363 player 3 production 0 consumption 0 underpowered_s 0 power_plants 1 defence 0
+390 E006F2F8
+420 06E0AAA4
+450 C31A1E9A
+480 76EDCC0D
+510 59681E26
+540 494A7859
+570 CF1F0F98
+600 D941C9D7
+630 33266EF7
+660 87109ACF
+AIPOWER 663 player 3 production 0 consumption 0 underpowered_s 0 power_plants 1 defence 0
+690 89246ACF
+720 754DE78D
+750 579DD30B
+780 39DD6489
+810 39CEDC16
+840 90EFB09D
+870 F766B40D
+900 AAA899D6
+STATE frame 900 mode 2 players 6 objects 583 recorder 0 particles 4/0
+930 7806529D
+960 1D7A08C4
+AIPOWER 963 player 3 production 5 consumption 0 underpowered_s 0 power_plants 1 defence 0
+AITHREAT 963 player 3 threat 0 emergency 0 held_seconds 0
+AIPOSTS 963 player 3 posts 1 army 0 posted 0 idle_home 0 idle_field 0 script_team 0 mission 0
+AIWORKERS 963 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+990 5470C04C
+1020 66F45136
+1050 E4B400B2
+1080 6E439675
+1110 43713F52
+1140 2CF34E9C
+1170 3B18B9A6
+1200 E65DF677
+1230 F1D6C8C6
+1260 22BE46FE
+AIPOWER 1263 player 3 production 5 consumption 0 underpowered_s 0 power_plants 1 defence 0
+1290 ABB5993C
+1320 CF3ABC41
+1350 667071C7
+1380 697AF854
+1410 2FEDCF1E
+1440 B79F422A
+1470 C1AE9A7F
+1500 3B1BF4AE
+1530 0DAB0CA5
+1560 8E1C7A69
+AIPOWER 1563 player 3 production 5 consumption 0 underpowered_s 0 power_plants 1 defence 0
+1590 60EF7DA5
+1620 7F3A2C9B
+1650 0AD64DDF
+1680 042C1209
+1710 BA64A595
+1740 00F05457
+1770 80F82509
+1800 AE694145
+AISTRIKE 1800 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 1030 y 606
+STATE frame 1800 mode 2 players 6 objects 585 recorder 0 particles 4/0
+1830 2D24295D
+1860 C970448D
+AIPOWER 1863 player 3 production 5 consumption 1 underpowered_s 0 power_plants 1 defence 0
+AITHREAT 1863 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 1863 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 6 no_target 0 squad_ratio 0 squad_shares 0 small_force 114 regrow 0 started 0 force 0/3750 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIPOSTS 1863 player 3 posts 1 army 0 posted 0 idle_home 0 idle_field 0 script_team 0 mission 0
+AIWORKERS 1863 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIBUDGET 1863 player 3 money 8050 base 0 free 8050 priority_open 0
+AIMONEY 1863 player 3 money 8050 delta -6200 free 8050 reserve 0 base 0 need 0 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 600 spent 6800 other 6800 harvesters 0 gather_rate 0
+AIECONOMY 1863 player 3 situation reserve 59850 centres 1 money 8050 hackers 0 harvesters 0 need 0 income_buildings 0 tech 0 free 2 gather_rate 0 minutes_left 999.0 invest 0
+1890 4C7BA1F4
+1920 0B3AB031
+1950 1B602E54
+1980 28A242B9
+2010 3B6E340C
+2040 E91EEF68
+2070 53C5AF36
+2100 6955027C
+2130 FFB45061
+2160 7E8893FD
+AIPOWER 2163 player 3 production 5 consumption 1 underpowered_s 0 power_plants 1 defence 0
+2190 82A4FFCD
+2220 1DABA1DB
+2250 1DE4679E
+2280 7837A2E4
+2310 1F1B48F1
+AIECONOMY 2313 player 3 build AmericaPowerPlant have 0 target 2 reserve 0 reason power
+2340 053CA4CF
+2370 ADEE7A5E
+2400 96EE5273
+2430 B79EE4CC
+2460 EBA53939
+AIPOWER 2463 player 3 production 5 consumption 2 underpowered_s 0 power_plants 2 defence 1
+2490 C5572FCF
+2520 0A5CAF2B
+2550 96D7B6D6
+2580 4CABA4A9
+2610 28501CE4
+2640 DB5E9B74
+2670 4A4E5ED2
+2700 6A99BF32
+STATE frame 2700 mode 2 players 6 objects 593 recorder 0 particles 4/0
+2730 1F761267
+2760 F874B56E
+AIPOWER 2763 player 3 production 5 consumption 2 underpowered_s 0 power_plants 2 defence 1
+AIMIX 2763 player 3 front 375/399 anti_vehicle 250/50 anti_infantry 375/400 anti_air 0/100 siege 0/50 distance 399
+AITHREAT 2763 player 3 threat 0 emergency 0 held_seconds 0
+AISCRIPT 2763 player 3 teams 2 value 750 top USA Tech Capture Team1=450;USA D5H Raider China and USA F1=300;
+AIPOSTS 2763 player 3 posts 1 army 750 posted 0 idle_home 0 idle_field 0 script_team 750 mission 0
+AIWORKERS 2763 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIECONOMY 2763 player 3 expansion AmericaSupplyCenter reserve 58575 centres 1 reason growth
+2790 E1F70E8D
+2820 A09CB109
+2850 4197EB02
+2880 81179A9F
+AISQUAD 2898 player 3 picked 2 of 2 value 450 ratio 1.89 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 0
+2910 31333E32
+2940 CAF8FF47
+2970 3DB653BA
+3000 1F060230
+3030 15A90938
+3060 7A407167
+AIPOWER 3063 player 3 production 10 consumption 2 underpowered_s 0 power_plants 2 defence 1
+AISQUAD 3063 player 3 picked 1 of 1 value 700 ratio 3.60 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3078 player 3 picked 1 of 1 value 700 ratio 3.63 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3090 BB9F803B
+AISQUAD 3093 player 3 picked 1 of 1 value 700 ratio 3.65 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3108 player 3 picked 1 of 1 value 700 ratio 3.68 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3120 CFB5E9A5
+AISQUAD 3123 player 3 picked 1 of 1 value 700 ratio 3.70 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3138 player 3 picked 1 of 1 value 700 ratio 3.72 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3150 85AB46AF
+AISQUAD 3153 player 3 picked 1 of 1 value 700 ratio 3.75 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3168 player 3 picked 1 of 1 value 700 ratio 3.77 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3180 49A63D9D
+AISQUAD 3183 player 3 picked 1 of 1 value 700 ratio 3.80 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3198 player 3 picked 1 of 1 value 700 ratio 3.82 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3210 EBC5B9AA
+AISQUAD 3213 player 3 picked 1 of 1 value 700 ratio 3.85 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3228 player 3 picked 1 of 1 value 700 ratio 3.88 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3240 0009A673
+AISQUAD 3243 player 3 picked 1 of 1 value 700 ratio 3.90 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3258 player 3 picked 1 of 1 value 700 ratio 3.93 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3270 542DCFF6
+AISQUAD 3273 player 3 picked 1 of 1 value 700 ratio 3.95 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3288 player 3 picked 1 of 1 value 700 ratio 3.98 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3300 06404F53
+AISQUAD 3303 player 3 picked 1 of 1 value 700 ratio 4.01 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3318 player 3 picked 1 of 1 value 700 ratio 4.03 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3330 455B0669
+AISQUAD 3333 player 3 picked 1 of 1 value 700 ratio 4.06 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3348 player 3 picked 1 of 1 value 700 ratio 4.09 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3360 57C74D5B
+AIPOWER 3363 player 3 production 10 consumption 5 underpowered_s 0 power_plants 2 defence 1
+AISQUAD 3363 player 3 picked 1 of 1 value 700 ratio 4.12 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3378 player 3 picked 1 of 1 value 700 ratio 4.15 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3390 D5FD46ED
+AISQUAD 3393 player 3 picked 1 of 1 value 700 ratio 4.18 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3408 player 3 picked 1 of 1 value 700 ratio 4.20 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3420 F91B37A2
+AISQUAD 3423 player 3 picked 1 of 1 value 700 ratio 4.24 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3438 player 3 picked 1 of 1 value 700 ratio 4.27 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3450 38EFF7C6
+AISQUAD 3453 player 3 picked 1 of 1 value 700 ratio 4.29 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3468 player 3 picked 1 of 1 value 700 ratio 4.32 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3480 88D4148C
+AISQUAD 3483 player 3 picked 1 of 1 value 700 ratio 4.36 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3498 player 3 picked 1 of 1 value 700 ratio 4.39 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3510 E9E7C742
+AISQUAD 3513 player 3 picked 1 of 1 value 700 ratio 4.42 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3528 player 3 picked 1 of 1 value 700 ratio 4.45 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3540 69D6B753
+AISQUAD 3543 player 3 picked 1 of 1 value 700 ratio 4.48 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3558 player 3 picked 1 of 1 value 700 ratio 4.52 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3570 A0BAADFB
+AISQUAD 3573 player 3 picked 1 of 1 value 700 ratio 4.55 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+AISQUAD 3588 player 3 picked 1 of 1 value 700 ratio 4.58 min_ratio 0.80 invited 0 covered 0 defenders 1 second_wave 0 front 0 anti_air 0 siege 0 ok 1 missing 1
+3600 C28E10EC
+AISTRIKE 3600 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 1135 y 220
+STATE frame 3600 mode 2 players 6 objects 614 recorder 0 particles 6/0
+3630 0515283D
+3660 4C23AFA4
+AIPOWER 3663 player 3 production 10 consumption 5 underpowered_s 0 power_plants 2 defence 1
+AIMIX 3663 player 3 front 140/250 anti_vehicle 281/400 anti_infantry 578/200 anti_air 0/100 siege 0/50 distance 756
+AITHREAT 3663 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 3663 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 4 squad_shares 0 small_force 116 regrow 0 started 0 force 700/3750 units 1/5 idle_s 60 gather_s 0 attack_s 0
+AIPOSTS 3663 player 3 posts 2 army 2750 posted 0 idle_home 0 idle_field 0 script_team 2750 mission 0
+AIWORKERS 3663 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIECONOMY 3663 player 3 harvester AmericaVehicleChinook have 2 target 5
+AIBUDGET 3663 player 3 money 2600 base 0 free 1400 priority_open 0
+AIMONEY 3663 player 3 money 2600 delta -5450 free 1400 reserve 0 base 0 need 0 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 3000 spent 9650 other 9650 harvesters 2 gather_rate 1500
+AIECONOMY 3663 player 3 situation reserve 57150 centres 2 money 2600 hackers 0 harvesters 2 need 0 income_buildings 0 tech 0 free 2 gather_rate 1500 minutes_left 38.1 invest 1
+3690 4785C396
+3720 DB13C5DF
+3750 BC93E90A
+3780 FBEF223B
+3810 EB01B9B7
+3840 CF3B41E1
+3870 46FAF6EC
+3900 E7D132A2
+3930 34D26ED4
+3960 631333AA
+AIPOWER 3963 player 3 production 20 consumption 5 underpowered_s 0 power_plants 2 defence 1
+3990 A2378E4C
+4020 97D6FB18
+4050 49E6787A
+4080 D12D3FD7
+4110 24BEB714
+4140 27A553DB
+4170 B44A6494
+4200 F53C9598
+4230 0C4CBCA5
+4260 961D73E7
+AIPOWER 4263 player 3 production 20 consumption 6 underpowered_s 0 power_plants 2 defence 1
+4290 E52767AE
+4320 FD8221C7
+4350 EC4E1984
+4380 B9CF7C49
+4410 C3B65922
+AIECONOMY 4413 player 3 tech TechOilDerrick unit AmericaInfantryRanger pos 1610 1580
+4440 48EE520E
+4470 EF35E5E5
+AISQUAD 4488 player 3 picked 1 of 1 value 225 ratio 0.00 min_ratio 0.80 invited 0 covered 0 defenders 2 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+4500 43F49146
+STATE frame 4500 mode 2 players 6 objects 625 recorder 0 particles 14/0
+4530 6E3388CD
+4560 302DEE84
+AIPOWER 4563 player 3 production 20 consumption 6 underpowered_s 0 power_plants 2 defence 2
+AIMIX 4563 player 3 front 327/249 anti_vehicle 397/400 anti_infantry 274/200 anti_air 0/100 siege 0/50 distance 305
+AITHREAT 4563 player 3 threat 0 emergency 0 held_seconds 0
+AISCRIPT 4563 player 3 teams 4 value 5075 top USA D5H Tank Rush1=2500;USA D5H Raider China and USA F1=1600;USA Garrison P2 B31=525;USA Tech Capture Team1=450;
+AIPOSTS 4563 player 3 posts 2 army 5075 posted 0 idle_home 0 idle_field 0 script_team 5075 mission 0
+AIWORKERS 4563 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+4590 DDC0F42F
+4620 095AFA0F
+4650 469D6A0C
+4680 B3D5C3ED
+AITAKEOVER 4706 player 3 team USA Garrison P2 B31 units 2 value 525
+4710 215367CA
+AISCOUT 4713 player 3 scout AmericaInfantryRanger target 447 948 again
+4740 E0AE241C
+4770 A0777D95
+4800 A57F3CE1
+4830 6FCA759F
+4860 67ADFCFE
+AIPOWER 4863 player 3 production 20 consumption 6 underpowered_s 0 power_plants 2 defence 2
+4890 7ED16F92
+4920 18B280CE
+4950 79E46C2B
+4980 EFDC8010
+5010 FAA9A7C5
+AIECONOMY 5013 player 3 tech_end captured duration 20
+5040 48076874
+AISCOUT 5058 player 3 done unit AmericaInfantryRanger
+5070 58432DFD
+5100 068187FD
+5130 77381FC3
+5160 6D8064B0
+AIPOWER 5163 player 3 production 20 consumption 6 underpowered_s 0 power_plants 2 defence 2
+5190 BC05F720
+5220 A38667F7
+5250 D5A66AD3
+5280 C4A6E163
+5310 00346D65
+5340 CF9B084E
+5370 368F7B6B
+AISQUAD 5388 player 3 picked 3 of 3 value 750 ratio 0.12 min_ratio 0.80 invited 0 covered 1 defenders 4 second_wave 0 front 600 anti_air 0 siege 0 ok 0 missing 17
+5400 814883D2
+AISTRIKE 5400 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 447 y 948
+STATE frame 5400 mode 2 players 6 objects 640 recorder 0 particles 85/232
+5430 477C1FA0
+5460 3F488DBC
+AIPOWER 5463 player 3 production 20 consumption 9 underpowered_s 0 power_plants 2 defence 2
+AIMIX 5463 player 3 front 356/195 anti_vehicle 415/244 anti_infantry 227/391 anti_air 0/97 siege 0/70 distance 664
+AITHREAT 5463 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 5463 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 81 squad_shares 0 small_force 39 regrow 0 started 0 force 0/3750 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIPOSTS 5463 player 3 posts 2 army 6500 posted 525 idle_home 525 idle_field 0 script_team 5975 mission 0
+AIWORKERS 5463 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIBUDGET 5463 player 3 money 50 base 0 free 50 priority_open 0
+AIMONEY 5463 player 3 money 50 delta -2550 free 50 reserve 0 base 0 need 0 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 5400 spent 6750 other 6750 harvesters 5 gather_rate 2288
+AIECONOMY 5463 player 3 situation reserve 52950 centres 2 money 50 hackers 0 harvesters 5 need 0 income_buildings 0 tech 1 free 0 gather_rate 2288 minutes_left 23.1 invest 1
+5490 1CC21487
+5520 9FD902CE
+5550 A83E60D2
+5580 2F6FECB1
+5610 093A59DE
+5640 862DD906
+5670 09C60D82
+5700 AF3EEF1E
+5730 3AC0A3E1
+5760 2A92D252
+AIPOWER 5763 player 3 production 20 consumption 9 underpowered_s 0 power_plants 2 defence 2
+5790 0CB79465
+5820 02DE5391
+5850 D1376BC0
+5880 DA8A2DFC
+5910 5CDA0880
+5940 1CB54C7F
+AITAKEOVER 5962 player 3 team USA Garrison P2 B11 units 2 value 525
+5970 79276AC0
+6000 EEB81E1D
+6030 A9D6E1F9
+6060 6C637C03
+AIPOWER 6063 player 3 production 20 consumption 9 underpowered_s 0 power_plants 2 defence 2
+6090 B18B10B2
+6120 EE1F42BE
+6150 8183219B
+6180 3F4720CB
+6210 D8082D61
+6240 91848B01
+6270 5CDDFA02
+AISQUAD 6288 player 3 picked 4 of 4 value 1050 ratio 0.34 min_ratio 0.80 invited 0 covered 1 defenders 4 second_wave 0 front 428 anti_air 0 siege 0 ok 0 missing 17
+6300 1F7395DF
+STATE frame 6300 mode 2 players 6 objects 653 recorder 0 particles 230/679
+6330 DFEE7713
+AIGUARD 6333 player 3 workers_back 1 defenders 4 pos 1025 1326
+6360 FD279B1A
+AIPOWER 6363 player 3 production 20 consumption 9 underpowered_s 0 power_plants 2 defence 2
+AIMIX 6363 player 3 front 405/191 anti_vehicle 398/340 anti_infantry 196/281 anti_air 0/95 siege 0/90 distance 543
+AITHREAT 6363 player 3 threat 0 emergency 0 held_seconds 0
+AISCRIPT 6363 player 3 teams 3 value 5225 top USA D5H Tank Rush1=4300;USA D5H Combat Zone1=700;USA Tech Capture Team1=225;
+AIPOSTS 6363 player 3 posts 2 army 6275 posted 0 idle_home 0 idle_field 0 script_team 5225 mission 0
+AIWORKERS 6363 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIGUARD 6363 player 3 workers_back 1 defenders 0 pos 1051 1335
+6390 E0AF3D3E
+AIGUARD 6393 player 3 workers_back 1 defenders 0 pos 1077 1344
+6420 647FEA03
+6450 56DDFDE1
+6480 C6484B39
+6510 68F84C7B
+AIENEMYMODEL 6513 player 3 rush 1 turtle 0 air 0 stealth 0 army 7100 air_value 0 defence 1300 stealthed 0
+6540 C274C439
+6570 0E4D5886
+6600 3090AA76
+6630 369C523D
+6660 85FA6C14
+AIPOWER 6663 player 3 production 20 consumption 9 underpowered_s 0 power_plants 2 defence 2
+6690 C5C9CC09
+6720 860FDD92
+6750 350DF9E7
+6780 016D2B20
+6810 2A6D01C2
+6840 94F3C71A
+6870 A8F1A1D2
+6900 55031720
+6930 E74EDE38
+6960 21EC1373
+AIPOWER 6963 player 3 production 20 consumption 9 underpowered_s 0 power_plants 2 defence 2
+6990 570E049F
+7020 63E55229
+7050 AA6B9913
+7080 5CC5AE01
+7110 DEAEF2B9
+7140 F97F8919
+7170 7C1FC021
+7200 036EFC11
+AISTRIKE 7200 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 994 y 853
+STATE frame 7200 mode 2 players 6 objects 651 recorder 0 particles 81/218
+7230 8C7998F1
+7260 E976E2FE
+AIPOWER 7263 player 3 production 20 consumption 9 underpowered_s 0 power_plants 2 defence 2
+AIMIX 7263 player 3 front 431/188 anti_vehicle 482/327 anti_infantry 85/286 anti_air 0/94 siege 0/102 distance 796
+AITHREAT 7263 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 7263 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 60 squad_shares 0 small_force 60 regrow 0 started 0 force 0/3750 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIPOSTS 7263 player 3 posts 2 army 9175 posted 0 idle_home 0 idle_field 0 script_team 8125 mission 0
+AIWORKERS 7263 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIBUDGET 7263 player 3 money 350 base 0 free 350 priority_open 0
+AIMONEY 7263 player 3 money 350 delta 300 free 350 reserve 0 base 0 need 0 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 5800 spent 5500 other 5500 harvesters 5 gather_rate 3731
+AIECONOMY 7263 player 3 situation reserve 47625 centres 2 money 350 hackers 0 harvesters 5 need 0 income_buildings 0 tech 0 free 0 gather_rate 3731 minutes_left 12.8 invest 0
+7290 8367AB7F
+7320 F4407A56
+7350 BA203E60
+AISQUAD 7353 player 3 picked 1 of 1 value 225 ratio 0.00 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 17
+AIDEFENCE 7368 player 3 threat 800 units 1 value 225 pos 1176 1428
+7380 C930CDED
+7410 053D894A
+7440 8642FE11
+7470 3023138A
+7500 01F69CA9
+7530 472A97A7
+7560 CE23B15B
+AIPOWER 7563 player 3 production 20 consumption 9 underpowered_s 0 power_plants 2 defence 2
+7590 B36C8712
+7620 F2B29214
+7650 0F684ECB
+7680 BD08EADB
+7710 901DE7F7
+7740 4A8C99F8
+7770 8638D7DD
+7800 14CE0C76
+7830 8489F797
+7860 B12BB142
+AIPOWER 7863 player 3 production 20 consumption 9 underpowered_s 0 power_plants 2 defence 2
+7890 67FA9D3B
+7920 37BBD640
+7950 6F815C0E
+7980 016EEBA6
+8010 8CDE9296
+8040 19E2DA32
+8070 BF582970
+8100 55F1D005
+STATE frame 8100 mode 2 players 6 objects 665 recorder 0 particles 76/275
+8130 5708D7DF
+8160 AADF7C7A
+AIPOWER 8163 player 3 production 20 consumption 9 underpowered_s 0 power_plants 2 defence 2
+AIMIX 8163 player 3 front 390/188 anti_vehicle 450/356 anti_infantry 158/255 anti_air 0/94 siege 0/104 distance 592
+AITHREAT 8163 player 3 threat 0 emergency 0 held_seconds 0
+AISCRIPT 8163 player 3 teams 5 value 9500 top USA D5H Combat Zone1=5000;USA Alert Tank1=1800;USA D5H Tank Rush1=1800;USA Alert Infantry1=675;USA Tech Capture Team1=225;
+AIPOSTS 8163 player 3 posts 2 army 10550 posted 1050 idle_home 1050 idle_field 0 script_team 9500 mission 0
+AIWORKERS 8163 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+8190 3A6E151B
+8220 18D3D56D
+8250 B73731C0
+AISQUAD 8253 player 3 picked 4 of 4 value 1050 ratio 0.06 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 428 anti_air 0 siege 0 ok 0 missing 17
+8280 3A4C0F57
+8310 F70D3984
+8340 9091ED2F
+8370 E7B513CA
+8400 B3F652BA
+8430 D87BCDBA
+8460 C33B38FE
+AIPOWER 8463 player 3 production 20 consumption 9 underpowered_s 0 power_plants 3 defence 3
+8490 7A1576B0
+8520 E47CBA2F
+8550 066CC824
+8580 00F20993
+8610 571E5E4D
+8640 ED68B608
+AISCOUT 8658 player 3 scout AmericaInfantryRanger target 1000 350 again
+8670 777E429B
+8700 6F9B1766
+8730 B4CAD33D
+8760 5FA222FA
+AIPOWER 8763 player 3 production 20 consumption 9 underpowered_s 0 power_plants 3 defence 3
+8790 294395BF
+8820 35F5E375
+AIDEFENCE 8823 player 3 threat 800 units 3 value 825 pos 1028 1406
+8850 339898E4
+8880 58319AE0
+8910 AE64F5B0
+8940 236FB9C8
+8970 20332702
+9000 EBCF44F3
+AISTRIKE 9000 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 1000 y 350
+STATE frame 9000 mode 2 players 6 objects 669 recorder 0 particles 71/329
+AISCOUT 9003 player 3 done unit AmericaInfantryRanger
+9030 5627D1B7
+9060 BBD7EAF6
+AIPOWER 9063 player 3 production 25 consumption 9 underpowered_s 0 power_plants 3 defence 3
+AIMIX 9063 player 3 front 354/252 anti_vehicle 381/123 anti_infantry 263/399 anti_air 0/99 siege 0/124 distance 721
+AITHREAT 9063 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 9063 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 98 squad_shares 0 small_force 22 regrow 0 started 0 force 0/3750 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIPOSTS 9063 player 3 posts 2 army 10650 posted 225 idle_home 0 idle_field 0 script_team 9600 mission 0
+AIWORKERS 9063 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIBUDGET 9063 player 3 money 8350 base 0 free 8350 priority_open 0
+AIMONEY 9063 player 3 money 8350 delta 8000 free 8350 reserve 0 base 0 need 0 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 16600 spent 8600 other 8600 harvesters 5 gather_rate 4641
+AIECONOMY 9063 player 3 situation reserve 42075 centres 2 money 8350 hackers 0 harvesters 5 need 0 income_buildings 0 tech 0 free 0 gather_rate 4641 minutes_left 9.1 invest 0
+AISKILLS 9086 player 3 list 1 before 2 points 1 enemy_seen 1 worth 0.66 0.48 0.00 0.00 0.00
+9090 7DBDE68C
+9120 9C358321
+9150 43C0D364
+AISQUAD 9153 player 3 picked 2 of 2 value 450 ratio 0.01 min_ratio 0.80 invited 0 covered 1 defenders 4 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 17
+9180 0F867CE5
+9210 937B3310
+9240 DF84FB47
+9270 58346B0A
+AIRAID 9273 player 3 build transport AmericaVehicleHumvee riders AmericaInfantryColonelBurton count 0 cost 8200
+9300 575B2D16
+9330 4CE2762B
+9360 14266D84
+AIPOWER 9363 player 3 production 25 consumption 9 underpowered_s 0 power_plants 3 defence 3
+9390 F28144C9
+9420 85760C13
+9450 AEC9A2BC
+9480 11D23B8D
+9510 37E9EE7D
+9540 AC0C3393
+AITAKEOVER 9545 player 3 team USA Garrison P2 B21 units 2 value 525
+9570 CC9443D3
+9600 1949D952
+9630 D40993E9
+9660 E0BFA99F
+AIPOWER 9663 player 3 production 25 consumption 12 underpowered_s 0 power_plants 4 defence 3
+9690 07925510
+9720 EC5ECE2F
+9750 E0E693C7
+9780 C11B1FF9
+9810 48076074
+9840 EAC8CBDB
+9870 CE550104
+9900 4D5153EF
+STATE frame 9900 mode 2 players 6 objects 667 recorder 0 particles 151/537
+9930 ECE11EED
+9960 28CB432D
+AIPOWER 9963 player 3 production 30 consumption 12 underpowered_s 0 power_plants 4 defence 3
+AIMIX 9963 player 3 front 370/299 anti_vehicle 379/117 anti_infantry 250/400 anti_air 0/100 siege 0/83 distance 666
+AITHREAT 9963 player 3 threat 0 emergency 0 held_seconds 0
+AISCRIPT 9963 player 3 teams 6 value 9875 top USA D5H Combat Zone1=4300;USA Alert Tank1=1800;USA Hard Base Expander1=1500;USA D5H Tank Team B1=1150;USA Alert Infantry1=900;
+AIPOSTS 9963 player 3 posts 2 army 11450 posted 1575 idle_home 1350 idle_field 0 script_team 9875 mission 0
+AIWORKERS 9963 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+9990 85FAE172
+10020 92AC6CF5
+10050 349D6161
+AISQUAD 10053 player 3 picked 6 of 6 value 1575 ratio 0.09 min_ratio 0.80 invited 0 covered 0 defenders 3 second_wave 0 front 428 anti_air 0 siege 0 ok 0 missing 1
+10080 E1B73DF5
+10110 CC2A9C0B
+10140 D5987366
+10170 8A4191E6
+10200 71BB9C4E
+10230 6472605D
+10260 5CF90619
+AIPOWER 10263 player 3 production 30 consumption 13 underpowered_s 0 power_plants 4 defence 3
+AISCOUT 10278 player 3 scout AmericaInfantryRanger target 1592 240 again
+10290 82481980
+10320 4CEDA22A
+10350 CD67ED22
+10380 0AE6FA0F
+10410 6E8C2EF9
+10440 17E2C4BD
+10470 A08E45D0
+AISKILLS 10494 player 3 list 1 before 1 points 1 enemy_seen 1 worth 0.67 0.51 0.00 0.00 0.00
+10500 2450CD06
+AISTRIKE 10500 player 3 special_power SuperweaponA10ThunderboltMissileStrike use area value 3000 wanted 864 held_s 0 x 1000 y 350
+AIBUILD 10503 player 3 unit AmericaJetStealthFighter cost 1600 money 7175 choice air share 15 jets 0 helicopters 0
+10530 D3964E46
+10560 3A072A80
+AIPOWER 10563 player 3 production 35 consumption 13 underpowered_s 0 power_plants 4 defence 3
+10590 7CF8ABCB
+10620 54855418
+10650 44825A9C
+10680 855AE93D
+10710 98982579
+10740 87C365EE
+10770 4B26233E
+10800 8A3782F2
+AISTRIKE 10800 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 1592 y 240
+STATE frame 10800 mode 2 players 6 objects 713 recorder 0 particles 167/611
+AISCOUT 10803 player 3 done unit AmericaInfantryRanger
+10830 62850F5B
+10860 34476522
+AIPOWER 10863 player 3 production 35 consumption 13 underpowered_s 0 power_plants 4 defence 3
+AIMIX 10863 player 3 front 320/226 anti_vehicle 386/223 anti_infantry 293/400 anti_air 0/100 siege 0/50 distance 513
+AITHREAT 10863 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 10863 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 120 squad_shares 0 small_force 0 regrow 0 started 0 force 0/3750 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIPOSTS 10863 player 3 posts 2 army 10025 posted 1575 idle_home 0 idle_field 0 script_team 8450 mission 0
+AIWORKERS 10863 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIBUDGET 10863 player 3 money 6625 base 0 free 6625 priority_open 0
+AIMONEY 10863 player 3 money 6625 delta -1725 free 6625 reserve 0 base 0 need 0 unit 1600 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 6000 spent 7725 other 6125 harvesters 5 gather_rate 4945
+AIECONOMY 10863 player 3 situation reserve 36675 centres 2 money 6625 hackers 0 harvesters 5 need 0 income_buildings 0 tech 1 free 0 gather_rate 4945 minutes_left 7.4 invest 0
+10890 1A2E09BF
+10920 5DB90718
+10950 6A3EB0B4
+AISQUAD 10953 player 3 picked 6 of 6 value 1575 ratio 0.07 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 428 anti_air 0 siege 0 ok 0 missing 1
+10980 D7F255A7
+11010 DDB06249
+11040 270AE011
+11070 19012825
+11100 819E1941
+11130 EA91EFF9
+11160 587818C4
+AIPOWER 11163 player 3 production 35 consumption 13 underpowered_s 0 power_plants 4 defence 3
+11190 4F7966DA
+11220 6F10B483
+11250 87EB5B54
+11280 3DA9D364
+11310 296DDAF0
+AIBUILD 11328 player 3 unit AmericaVehicleComanche cost 1500 money 14625 choice air share 15 jets 1 helicopters 0
+11340 16447276
+AIAIRMISSION 11358 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 1 target ChinaInfantryRedguard worth 585 expected_loss 0.0
+11370 C92BB15C
+11400 4DFAF3E9
+11430 2B65868A
+11460 8A446883
+AIPOWER 11463 player 3 production 40 consumption 13 underpowered_s 0 power_plants 5 defence 4
+11490 DB21717D
+11520 F35984DF
+11550 458FB94C
+AISCOUT 11568 player 3 scout AmericaInfantryRanger target 1689 268 again
+AIROLES 11568 player 3 template AmericaInfantryRanger roles front anti_infantry 
+AIROLES 11568 player 3 template AmericaInfantryMissileDefender roles anti_vehicle 
+AIBUILD 11568 player 3 unit AmericaInfantryRanger cost 225 money 12525 choice role
+11580 274D7E54
+AIGUARD 11583 player 3 workers_back 1 defenders 5 pos 1013 1404
+AIAIRMISSION 11583 player 3 home reason anti_air count 1 recent_lost 0 recent_destroyed 0
+11610 3AC45CD1
+AIGUARD 11613 player 3 workers_back 1 defenders 0 pos 1016 1429
+11640 85B484F7
+AIGUARD 11643 player 3 workers_back 1 defenders 0 pos 1019 1454
+11670 FB253B23
+AIGUARD 11673 player 3 workers_back 1 defenders 0 pos 1022 1479
+11700 48AB3F6D
+STATE frame 11700 mode 2 players 6 objects 681 recorder 0 particles 72/1107
+AIGUARD 11703 player 3 workers_back 2 defenders 0 pos 1024 1504
+AIBUILD 11718 player 3 unit AmericaInfantryRanger cost 225 money 12250 choice role
+11730 A8E050FE
+AIGUARD 11733 player 3 workers_back 2 defenders 0 pos 1027 1529
+11760 3B87C205
+AIPOWER 11763 player 3 production 40 consumption 13 underpowered_s 0 power_plants 5 defence 4
+AIMIX 11763 player 3 front 298/199 anti_vehicle 429/274 anti_infantry 272/375 anti_air 0/99 siege 0/50 distance 507
+AITHREAT 11763 player 3 threat 300 emergency 0 held_seconds 0
+AISCRIPT 11763 player 3 teams 4 value 10850 top USA D5H Tank Team B1=5450;USA Hard Base Expander1=2100;USA Alert Tank1=1800;USA D4H Mixed Tank F1=1500;
+AIPOSTS 11763 player 3 posts 2 army 12650 posted 0 idle_home 0 idle_field 0 script_team 10850 mission 225
+AIWORKERS 11763 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIGUARD 11763 player 3 workers_back 2 defenders 0 pos 1030 1554
+11790 870E0521
+AIWORKERS 11793 player 3 order AmericaVehicleDozer at AmericaCommandCenter reason more ordered 1 lost 0
+AIGUARD 11793 player 3 workers_back 2 defenders 0 pos 1038 1581
+11820 F67D337E
+AIGUARD 11823 player 3 workers_back 2 defenders 0 pos 1048 1607
+11850 1C4B2B36
+AIGUARD 11853 player 3 workers_back 2 defenders 0 pos 1057 1633
+AIBUILD 11868 player 3 unit AmericaInfantryRanger cost 225 money 9175 choice role
+11880 B4C32609
+AIGUARD 11883 player 3 workers_back 2 defenders 0 pos 1066 1659
+11910 5ACBE8DE
+AIGUARD 11913 player 3 workers_back 2 defenders 0 pos 1075 1686
+AIBUILD 11928 player 3 unit AmericaJetStealthFighter cost 1600 money 11450 choice air share 15 jets 1 helicopters 1
+11940 DC4A0699
+AIAIRMISSION 11943 player 3 end reason back count 1 recent_lost 0 recent_destroyed 0
+11970 58915C44
+12000 8C06D236
+12030 17AEE731
+12060 88E27D4A
+AIPOWER 12063 player 3 production 45 consumption 13 underpowered_s 0 power_plants 5 defence 5
+AIECONOMY 12063 player 3 harvester AmericaVehicleChinook have 5 target 9
+AIECONOMY 12063 player 3 harvester AmericaVehicleChinook have 6 target 9
+12090 54ABE384
+12120 2BBEAA92
+12150 15D4684A
+AIBUILD 12168 player 3 unit AmericaInfantryRanger cost 225 money 2525 choice role
+12180 4C0C94FF
+12210 9ED8DB2E
+12240 320BADA9
+12270 8F63FC2E
+12300 4509B007
+AIBUILD 12318 player 3 unit AmericaInfantryRanger cost 225 money 2950 choice role
+12330 E7B2E978
+12360 32CF6AA6
+AIPOWER 12363 player 3 production 45 consumption 13 underpowered_s 0 power_plants 5 defence 5
+AISQUAD 12363 player 3 picked 1 of 1 value 225 ratio 0.00 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+AIECONOMY 12363 player 3 harvester AmericaVehicleChinook have 7 target 9
+AIECONOMY 12363 player 3 harvester AmericaVehicleChinook have 8 target 9
+12390 7B681BF6
+12420 56E7782E
+12450 9363A9A4
+12480 21FF3A51
+AISQUAD 12483 player 3 picked 12 of 12 value 7850 ratio 1.15 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 745 anti_air 0 siege 0 ok 1 missing 0
+AIATTACK 12483 player 3 gather enemy 4 units 12 value 7850 usable 11914 pos 680 1436
+12510 74F6E41F
+12540 5AB02685
+12570 34E23148
+12600 B1F5458D
+AISTRIKE 12600 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 447 y 948
+STATE frame 12600 mode 2 players 6 objects 698 recorder 0 particles 35/108
+12630 676C8426
+12660 4F84B0F2
+AIPOWER 12663 player 3 production 45 consumption 13 underpowered_s 0 power_plants 5 defence 5
+AIMIX 12663 player 3 front 323/192 anti_vehicle 383/298 anti_infantry 292/328 anti_air 0/96 siege 0/84 distance 432
+AITHREAT 12663 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 12663 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 56 squad_shares 0 small_force 52 regrow 0 started 1 force 7850/3750 units 12/5 idle_s 54 gather_s 6 attack_s 0
+AIPOSTS 12663 player 3 posts 3 army 15575 posted 0 idle_home 0 idle_field 0 script_team 6750 mission 8375
+AIWORKERS 12663 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIBUDGET 12663 player 3 money 2825 base 2500 free 325 priority_open 1
+AIMONEY 12663 player 3 money 2825 delta -3800 free 325 reserve 0 base 2500 need 0 unit 4225 upgrade 0 defence 0 factory 0 economy 0 worker 1000 income 17200 spent 21000 other 15775 harvesters 9 gather_rate 5285
+AIECONOMY 12663 player 3 situation reserve 76275 centres 3 money 2825 hackers 0 harvesters 9 need 0 income_buildings 0 tech 0 free 0 gather_rate 5285 minutes_left 14.4 invest 0
+12690 4AE8AEB5
+AIAIRMISSION 12693 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 1 target ChinaInfantryRedguard worth 585 expected_loss 0.0
+12720 C757B695
+12750 6A5C34A3
+12780 518D0D50
+AIAIRMISSION 12783 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 1 target ChinaInfantryRedguard worth 585 expected_loss 0.0
+12810 3D0AC291
+AIGUARD 12813 player 3 workers_back 1 defenders 0 pos 1200 1075
+12840 ED073179
+AIGUARD 12843 player 3 workers_back 1 defenders 0 pos 1208 1106
+AIATTACK 12858 player 3 launch alone enemy 4 units 13 value 8150 target 447 948
+AIAIRESCORT 12858 player 3 attack helicopters 1 hurt 0
+12870 8A3DACDB
+AIGUARD 12873 player 3 workers_back 1 defenders 0 pos 1216 1137
+AIRAID 12873 player 3 end gather_timeout
+AITARGET 12888 player 3 target ChinaCommandCenter id 579 winner 0 ratio 5.68 path_threat 60
+12900 F4F1F395
+AIGUARD 12903 player 3 workers_back 1 defenders 0 pos 1224 1168
+12930 474A3F93
+AIGUARD 12933 player 3 workers_back 1 defenders 0 pos 1232 1199
+12960 CC73E2E7
+AIPOWER 12963 player 3 production 45 consumption 14 underpowered_s 0 power_plants 5 defence 5
+AIGUARD 12963 player 3 workers_back 1 defenders 0 pos 1240 1230
+12990 F826E608
+AIGUARD 12993 player 3 workers_back 1 defenders 0 pos 1246 1251
+AIMICRO 13008 player 3 situation focus 1 spacing 0 spread 0 own 13 enemies 11
+13020 3D2FA86D
+AIGUARD 13023 player 3 workers_back 1 defenders 0 pos 1253 1266
+AIAIRMISSION 13038 player 3 home reason destroyed count 1 recent_lost 0 recent_destroyed 585
+13050 6726DAF9
+AIGUARD 13053 player 3 workers_back 1 defenders 0 pos 1247 1270
+13080 B565EF13
+AIGUARD 13083 player 3 workers_back 1 defenders 0 pos 1215 1285
+13110 D78C041F
+AIGUARD 13113 player 3 workers_back 1 defenders 0 pos 1199 1299
+13140 0B78E650
+AIMARCH 13143 player 3 stuck units 1
+AIMARCH 13158 player 3 stuck units 1
+13170 3B312438
+13200 5F7FF179
+13230 7D8A59F0
+13260 075D44C7
+AIPOWER 13263 player 3 production 45 consumption 20 underpowered_s 0 power_plants 6 defence 5
+13290 7726C276
+AIMICRO 13308 player 3 situation focus 12 spacing 0 spread 0 own 13 enemies 11
+13320 C3F81224
+13350 224FB8EA
+13380 4FD6A619
+13410 E634FA2E
+AIAIRMISSION 13413 player 3 end reason back count 1 recent_lost 0 recent_destroyed 353
+AIAIRMISSION 13413 player 3 end reason back count 1 recent_lost 0 recent_destroyed 353
+13440 D6F2C9AA
+13470 35CB92A5
+AITARGET 13488 player 3 target ChinaBarracks id 586 winner 0 ratio 5.96 path_threat 47
+13500 25DBE903
+STATE frame 13500 mode 2 players 6 objects 716 recorder 0 particles 158/636
+13530 A7579C82
+13560 77828910
+AIPOWER 13563 player 3 production 45 consumption 20 underpowered_s 0 power_plants 6 defence 5
+AIMIX 13563 player 3 front 286/207 anti_vehicle 359/174 anti_infantry 353/400 anti_air 0/100 siege 0/118 distance 530
+AITHREAT 13563 player 3 threat 0 emergency 0 held_seconds 0
+AISCRIPT 13563 player 3 teams 5 value 6275 top USA D4H Mixed Tank F1=2900;USA Alert Tank1=1800;USA Alert Infantry1=900;USA D5H Tank Team B1=450;USA Hard Base Expander1=225;
+AIPOSTS 13563 player 3 posts 3 army 14500 posted 450 idle_home 450 idle_field 0 script_team 6275 mission 7775
+AIWORKERS 13563 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+13590 5BDE3562
+AIMICRO 13608 player 3 situation focus 42 spacing 90 spread 0 own 10 enemies 7
+13620 FA66E9F5
+13650 54CE569C
+AIAIRMISSION 13668 player 3 start strike aircraft AmericaJetStealthFighter count 2 ready 2 target ChinaTankDragon worth 1560 expected_loss 0.0
+13680 81BB7C68
+AIAIRMISSION 13683 player 3 home reason anti_air count 2 recent_lost 0 recent_destroyed 245
+13710 69FDA11D
+13740 E31933B1
+13770 FC0C49BF
+13800 DEA1E5F6
+13830 8B6B576A
+13860 4B2136D8
+AIPOWER 13863 player 3 production 50 consumption 20 underpowered_s 0 power_plants 6 defence 5
+13890 B897BB1D
+AIMICRO 13908 player 3 situation focus 5 spacing 16 spread 0 own 9 enemies 23
+13920 3757434A
+13950 8AD8608E
+13980 DC0B7C79
+14010 C19C29CA
+14040 D88C0A46
+AIAIRMISSION 14043 player 3 end reason back count 2 recent_lost 0 recent_destroyed 1649
+14070 B78AA194
+AITARGET 14088 player 3 target ChinaSupplyCenter id 1685 winner 0 ratio 2.38 path_threat 1190
+14100 1A1CBCDD
+14130 5BCC5E7A
+14160 E9878297
+AIPOWER 14163 player 3 production 50 consumption 20 underpowered_s 0 power_plants 6 defence 5
+14190 5C0CB075
+AIMICRO 14208 player 3 situation focus 32 spacing 0 spread 0 own 7 enemies 21
+14220 0313A01F
+14250 571CE5D4
+14280 8E98F012
+AIBUILD 14283 player 3 upgrade Upgrade_ComancheRocketPods cost 800 money 2042
+AIBUILD 14283 player 3 unit AmericaInfantryRanger cost 225 money 1242 choice role
+14310 D8572DE9
+AITAKEOVER 14321 player 3 team USA Garrison P2 B11 units 2 value 525
+14340 8B59FE4D
+14370 6B55FE59
+AIATTACK 14388 player 3 end forecast phase 2 duration 51 value 3825 start 8150
+AIATTACK 14388 player 3 regrow_from value 10595 until 19788
+AIMARCH 14388 player 3 retreat units 5 to 680 1436
+AIAIRESCORT 14388 player 3 home helicopters 1 hurt 0
+14400 07959BBA
+AISTRIKE 14400 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 1689 y 268
+STATE frame 14400 mode 2 players 6 objects 724 recorder 0 particles 264/895
+AISCOUT 14403 player 3 scout AmericaInfantryRanger target 558 373 again
+14430 218B8126
+AIBUILD 14433 player 3 unit AmericaInfantryRanger cost 225 money 2000 choice role
+14460 03655902
+AIPOWER 14463 player 3 production 50 consumption 20 underpowered_s 0 power_plants 6 defence 5
+AIMIX 14463 player 3 front 287/225 anti_vehicle 368/184 anti_infantry 343/400 anti_air 0/100 siege 0/89 distance 491
+AITHREAT 14463 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 14463 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 0 squad_shares 0 small_force 0 regrow 0 started 0 force 7850/3750 units 12/5 idle_s 0 gather_s 6 attack_s 53
+AIPOSTS 14463 player 3 posts 3 army 12200 posted 675 idle_home 225 idle_field 0 script_team 7850 mission 3150
+AIWORKERS 14463 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIBUDGET 14463 player 3 money 1775 base 0 free 1775 priority_open 0
+AIMONEY 14463 player 3 money 1775 delta -1050 free 1775 reserve 0 base 0 need 0 unit 450 upgrade 800 defence 0 factory 0 economy 0 worker 0 income 7200 spent 8250 other 7000 harvesters 10 gather_rate 5868
+AIECONOMY 14463 player 3 situation reserve 68925 centres 3 money 1775 hackers 0 harvesters 10 need 0 income_buildings 0 tech 0 free 0 gather_rate 5868 minutes_left 11.7 invest 0
+14490 0AFC04CD
+14520 866ADAC9
+14550 7D2FECC4
+14580 C655C8E9
+14610 19319620
+14640 842F6CDD
+AIBUILD 14658 player 3 unit AmericaInfantryRanger cost 225 money 2125 choice role
+14670 77A3B5D7
+14700 178C596F
+14730 8D5BCEC5
+14760 7EA35883
+AIPOWER 14763 player 3 production 50 consumption 20 underpowered_s 0 power_plants 6 defence 5
+14790 8AD22213
+AIMARCH 14808 player 3 retreat_end home units 1 value 900
+AIBUILD 14808 player 3 unit AmericaInfantryRanger cost 225 money 2550 choice role
+14820 0D1B8161
+AISCRIPT 14823 player 3 teams 4 value 8525 top USA D4H Mixed Tank F1=5600;USA Alert Tank1=1800;USA Alert Infantry1=900;USA D5H Tank Team B1=225;
+AIPOSTS 14823 player 3 posts 3 army 11300 posted 975 idle_home 300 idle_field 0 script_team 8525 mission 225
+AISQUAD 14823 player 3 picked 4 of 4 value 975 ratio 0.02 min_ratio 0.80 invited 0 covered 1 defenders 4 second_wave 0 front 692 anti_air 0 siege 0 ok 0 missing 17
+14850 662765D7
+14880 AFCCF5F0
+14910 41FDEF75
+14940 FB788C58
+AIBUILD 14958 player 3 unit AmericaInfantryRanger cost 225 money 2375 choice role
+14970 5EB106A8
+15000 758309D4
+15030 DAD96DA8
+15060 BFC25270
+AIPOWER 15063 player 3 production 50 consumption 20 underpowered_s 0 power_plants 6 defence 5
+15090 88568AC4
+AIBUILD 15108 player 3 unit AmericaInfantryRanger cost 225 money 3100 choice role
+15120 5A65781A
+15150 7BB3F328
+15180 FDAA98D2
+15210 A2E37043
+AIGUARD 15213 player 3 workers_back 1
+15240 668241BE
+AIGUARD 15243 player 3 workers_back 1
+AIBUILD 15258 player 3 unit AmericaInfantryRanger cost 225 money 2925 choice role
+15270 6839DD84
+AIGUARD 15273 player 3 workers_back 1
+15300 EE10ADEA
+STATE frame 15300 mode 2 players 6 objects 693 recorder 0 particles 51/370
+AIGUARD 15303 player 3 workers_back 1
+AIAIRMISSION 15303 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 2 target ChinaInfantryRedguard worth 585 expected_loss 0.0
+15330 1B555A80
+15360 6361650E
+AIPOWER 15363 player 3 production 50 consumption 20 underpowered_s 0 power_plants 6 defence 5
+AIMIX 15363 player 3 front 298/309 anti_vehicle 355/50 anti_infantry 345/400 anti_air 0/100 siege 0/140 distance 610
+AITHREAT 15363 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 15363 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+15390 F4A40739
+AIBUILD 15408 player 3 unit AmericaInfantryRanger cost 225 money 3050 choice role
+15420 24E7689A
+15450 18399F1D
+AIAIRMISSION 15468 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 1 target ChinaInfantryRedguard worth 585 expected_loss 0.0
+15480 ED5414C4
+AIBUILD 15483 player 3 upgrade Upgrade_AmericaLaserMissiles cost 1500 money 3475
+15510 F2967FFC
+15540 085375EC
+AIDEFENCE 15558 player 3 threat 600 units 7 value 1650 pos 995 1424
+15570 2C479BF0
+AIGUARD 15573 player 3 workers_back 1 defenders 0 pos 978 1450
+15600 D7BF59EA
+AIGUARD 15603 player 3 workers_back 1 defenders 0 pos 972 1475
+AIBUILD 15603 player 3 unit AmericaInfantryRanger cost 225 money 2025 choice role
+15630 FEEF9801
+AIGUARD 15633 player 3 workers_back 1 defenders 0 pos 966 1501
+15660 20B9CB09
+AIPOWER 15663 player 3 production 50 consumption 20 underpowered_s 0 power_plants 6 defence 5
+AIGUARD 15663 player 3 workers_back 1 defenders 0 pos 961 1527
+AIDEFENCE 15678 player 3 threat 600 units 1 value 225 pos 972 1526
+AIBATTLEPLAN 15678 player 3 plan 1 before 0 worth 1.20 1.11 1.10 fortified 0 stealth 0
+15690 FEAAB133
+AIGUARD 15693 player 3 workers_back 1 defenders 0 pos 957 1552
+15720 47240728
+AIPOSTS 15723 player 3 posts 3 army 9600 posted 0 idle_home 0 idle_field 0 script_team 6600 mission 225
+AIGUARD 15723 player 3 workers_back 1 defenders 0 pos 952 1577
+15750 AF75D1CC
+AIGUARD 15753 player 3 workers_back 1 defenders 0 pos 948 1603
+15780 39488CC0
+AIGUARD 15783 player 3 workers_back 2 defenders 0 pos 940 1628
+15810 097BF186
+AIGUARD 15813 player 3 workers_back 2 defenders 0 pos 923 1656
+15840 6939DD6B
+AIGUARD 15843 player 3 workers_back 2 defenders 0 pos 912 1681
+15870 D6060BDB
+AIGUARD 15873 player 3 workers_back 2 defenders 0 pos 906 1699
+AIAIRMISSION 15873 player 3 end reason back count 1 recent_lost 0 recent_destroyed 140
+AIAIRMISSION 15873 player 3 home reason destroyed count 1 recent_lost 0 recent_destroyed 725
+15900 E185C43F
+AISKILLS 15903 player 3 list 1 before 1 points 1 enemy_seen 1 worth 0.56 0.49 0.00 0.00 0.00
+15930 7FB1663E
+15960 AD4FCB73
+AIPOWER 15963 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+15990 D0B94936
+16020 281A0C4E
+16050 6E5584F5
+AIAIRMISSION 16053 player 3 end reason back count 1 recent_lost 0 recent_destroyed 569
+16080 6FE959C3
+16110 7A71F7BE
+16140 2FA7C930
+16170 BAE615E2
+16200 11F855C8
+AISTRIKE 16200 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 558 y 373
+STATE frame 16200 mode 2 players 6 objects 693 recorder 0 particles 93/337
+AISCOUT 16203 player 3 done unit AmericaInfantryRanger
+AIDEFENCE 16203 player 3 threat 900 units 1 value 225 pos 1051 1458
+16230 E13D8CF7
+16260 F7599A2A
+AIPOWER 16263 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+AIMIX 16263 player 3 front 325/265 anti_vehicle 341/50 anti_infantry 333/400 anti_air 0/100 siege 0/184 distance 703
+AITHREAT 16263 player 3 threat 300 emergency 0 held_seconds 0
+AIGATE 16263 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 49 squad_shares 0 small_force 47 regrow 0 started 0 force 0/3750 units 0/5 idle_s 48 gather_s 0 attack_s 11
+AIWORKERS 16263 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIBUDGET 16263 player 3 money 675 base 0 free 675 priority_open 0
+AIMONEY 16263 player 3 money 675 delta -1100 free 675 reserve 0 base 0 need 0 unit 1575 upgrade 1500 defence 0 factory 0 economy 0 worker 0 income 9150 spent 10250 other 7175 harvesters 10 gather_rate 7209
+AIECONOMY 16263 player 3 situation reserve 60375 centres 3 money 675 hackers 0 harvesters 10 need 0 income_buildings 0 tech 0 free 0 gather_rate 7209 minutes_left 8.4 invest 0
+AIAIRMISSION 16278 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 1 target ChinaInfantryRedguard worth 585 expected_loss 0.0
+16290 9F789160
+AISQUAD 16293 player 3 picked 1 of 1 value 225 ratio 0.00 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 17
+AIAIRMISSION 16293 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 1 target ChinaInfantryRedguard worth 585 expected_loss 0.0
+16320 07A4B574
+16350 21A9521E
+AISCOUT 16368 player 3 scout AmericaInfantryRanger target 1000 350 again
+16380 2D67E721
+16410 25906CB3
+AIAIRMISSION 16413 player 3 home reason destroyed count 1 recent_lost 0 recent_destroyed 935
+16440 03A8C6B2
+16470 46061C48
+16500 B07528C9
+16530 AD3FFC0D
+16560 7D6E522A
+AIPOWER 16563 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+AIBUILD 16578 player 3 unit AmericaInfantryRanger cost 225 money 2350 choice role
+AITAKEOVER 16581 player 3 team USA D4H Mixed Tank F1 units 9 value 6075
+16590 C923D18A
+AISQUAD 16593 player 3 picked 13 of 16 value 5625 ratio 1.13 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+AIROLES 16593 player 3 template AmericaTankCrusader roles front anti_vehicle 
+AIROLES 16593 player 3 template AmericaTankPaladin roles front anti_vehicle 
+AIBUILD 16593 player 3 unit AmericaTankPaladin cost 1100 money 2125 choice role
+AISQUAD 16608 player 3 picked 15 of 16 value 6075 ratio 1.40 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+16620 1FDB4C98
+AISCRIPT 16623 player 3 teams 3 value 2325 top USA Alert Tank1=1200;USA Alert Infantry1=900;USA D5H Tank Team B1=225;
+AIPOSTS 16623 player 3 posts 3 army 11625 posted 7875 idle_home 7875 idle_field 0 script_team 2325 mission 225
+AISQUAD 16623 player 3 picked 13 of 16 value 5625 ratio 1.26 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+AIAIRMISSION 16623 player 3 home reason destroyed count 1 recent_lost 0 recent_destroyed 1290
+AISQUAD 16638 player 3 picked 17 of 18 value 6600 ratio 2.31 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 954 anti_air 0 siege 0 ok 1 missing 16
+16650 A278AE8E
+AISQUAD 16653 player 3 picked 14 of 16 value 5925 ratio 1.78 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 949 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 16668 player 3 picked 17 of 19 value 6600 ratio 2.33 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 954 anti_air 0 siege 0 ok 1 missing 16
+AIAIRMISSION 16668 player 3 end reason back count 1 recent_lost 0 recent_destroyed 1214
+16680 6FB6FC92
+AISQUAD 16683 player 3 picked 17 of 19 value 6600 ratio 2.34 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 954 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 16698 player 3 picked 17 of 19 value 6600 ratio 2.35 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 954 anti_air 0 siege 0 ok 1 missing 16
+16710 72DB8E60
+AISQUAD 16713 player 3 picked 17 of 19 value 6600 ratio 2.36 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 954 anti_air 0 siege 0 ok 1 missing 16
+AIREPAIR 16713 player 3 sent 1 hurt 1 pads 1
+AISQUAD 16728 player 3 picked 17 of 19 value 6600 ratio 2.37 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 954 anti_air 0 siege 0 ok 1 missing 16
+16740 FD142802
+AISQUAD 16743 player 3 picked 17 of 18 value 6600 ratio 2.39 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 954 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 16758 player 3 picked 17 of 19 value 6600 ratio 2.40 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 954 anti_air 0 siege 0 ok 1 missing 16
+16770 82448112
+AISQUAD 16773 player 3 picked 18 of 19 value 7500 ratio 2.93 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 16788 player 3 picked 18 of 20 value 7500 ratio 2.94 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+16800 374EE676
+AISQUAD 16803 player 3 picked 18 of 19 value 7500 ratio 2.95 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 16818 player 3 picked 18 of 20 value 7500 ratio 2.97 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+16830 8B9144E9
+AISQUAD 16833 player 3 picked 18 of 19 value 7500 ratio 2.98 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 16848 player 3 picked 18 of 20 value 7500 ratio 2.99 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+16860 1F95D42B
+AIPOWER 16863 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+AISQUAD 16863 player 3 picked 18 of 19 value 7500 ratio 3.01 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 16878 player 3 picked 18 of 20 value 7500 ratio 3.02 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+16890 3F2B9840
+AISQUAD 16893 player 3 picked 18 of 19 value 7500 ratio 3.04 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 16908 player 3 picked 18 of 20 value 7500 ratio 3.05 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+16920 40403B7B
+AISQUAD 16923 player 3 picked 18 of 19 value 7500 ratio 3.07 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AIBUILD 16923 player 3 unit AmericaInfantryRanger cost 225 money 2325 choice role
+AISQUAD 16938 player 3 picked 18 of 20 value 7500 ratio 3.08 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+16950 1D95289F
+AISQUAD 16953 player 3 picked 18 of 19 value 7500 ratio 3.10 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 16968 player 3 picked 18 of 20 value 7500 ratio 3.11 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+16980 4B7C8CC7
+AISQUAD 16983 player 3 picked 18 of 19 value 7500 ratio 3.13 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 16998 player 3 picked 18 of 20 value 7500 ratio 3.14 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+17010 A20CBCCB
+AISQUAD 17013 player 3 picked 18 of 19 value 7500 ratio 3.16 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AIAIRMISSION 17013 player 3 end reason back count 1 recent_lost 0 recent_destroyed 763
+AISQUAD 17028 player 3 picked 18 of 20 value 7500 ratio 3.17 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+17040 04B493BF
+AISQUAD 17043 player 3 picked 18 of 19 value 7500 ratio 3.19 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17058 player 3 picked 18 of 20 value 7500 ratio 3.20 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+17070 B4780B9A
+AISQUAD 17073 player 3 picked 18 of 19 value 7500 ratio 3.22 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AIBUILD 17073 player 3 unit AmericaInfantryRanger cost 225 money 2050 choice role
+AISQUAD 17088 player 3 picked 18 of 20 value 7500 ratio 3.23 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+17100 72B5A7F8
+STATE frame 17100 mode 2 players 6 objects 690 recorder 0 particles 41/127
+AISQUAD 17103 player 3 picked 18 of 19 value 7500 ratio 3.25 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17118 player 3 picked 18 of 20 value 7500 ratio 3.27 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+17130 CEA9784C
+AISQUAD 17133 player 3 picked 18 of 19 value 7500 ratio 3.28 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17148 player 3 picked 18 of 20 value 7500 ratio 3.30 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+17160 544D4C37
+AIPOWER 17163 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+AIMIX 17163 player 3 front 356/213 anti_vehicle 341/50 anti_infantry 301/400 anti_air 0/100 siege 0/236 distance 869
+AITHREAT 17163 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 17163 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AISQUAD 17163 player 3 picked 18 of 19 value 7500 ratio 3.31 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17178 player 3 picked 18 of 20 value 7500 ratio 3.33 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+17190 804D25D9
+AISQUAD 17193 player 3 picked 18 of 19 value 7500 ratio 3.35 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17208 player 3 picked 18 of 20 value 7500 ratio 3.36 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+17220 55F7FECA
+AISQUAD 17223 player 3 picked 18 of 19 value 7500 ratio 3.38 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AIBUILD 17223 player 3 unit AmericaInfantryRanger cost 225 money 2475 choice role
+AISQUAD 17238 player 3 picked 18 of 20 value 7500 ratio 3.40 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+17250 6EA908AE
+AISQUAD 17253 player 3 picked 18 of 19 value 7500 ratio 3.41 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17268 player 3 picked 18 of 20 value 7500 ratio 3.43 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+17280 CDC4C524
+AISQUAD 17283 player 3 picked 18 of 19 value 7500 ratio 3.45 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17298 player 3 picked 18 of 20 value 7500 ratio 3.47 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+17310 DF55ECA6
+AISQUAD 17313 player 3 picked 18 of 19 value 7500 ratio 3.48 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AIENEMYMODEL 17328 player 3 rush 0 turtle 0 air 0 stealth 0 army 3600 air_value 0 defence 2400 stealthed 0
+AISQUAD 17328 player 3 picked 18 of 20 value 7500 ratio 3.50 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+17340 A4697B44
+AISQUAD 17343 player 3 picked 18 of 19 value 7500 ratio 3.52 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17358 player 3 picked 18 of 20 value 7500 ratio 3.54 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+17370 BCC9671E
+AISQUAD 17373 player 3 picked 18 of 19 value 7500 ratio 3.56 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17388 player 3 picked 18 of 20 value 7500 ratio 3.58 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+17400 361756E4
+AISQUAD 17403 player 3 picked 18 of 19 value 7500 ratio 3.59 min_ratio 0.80 invited 0 covered 1 defenders 3 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17418 player 3 picked 18 of 20 value 7500 ratio 2.71 min_ratio 0.80 invited 0 covered 1 defenders 4 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+17430 A4FA8118
+AISQUAD 17433 player 3 picked 18 of 19 value 7500 ratio 2.72 min_ratio 0.80 invited 0 covered 1 defenders 4 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17448 player 3 picked 18 of 20 value 7500 ratio 2.74 min_ratio 0.80 invited 0 covered 1 defenders 4 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+17460 8245C204
+AIPOWER 17463 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+AISQUAD 17463 player 3 picked 18 of 19 value 7500 ratio 2.14 min_ratio 0.80 invited 0 covered 1 defenders 4 second_wave 0 front 960 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17478 player 3 picked 19 of 21 value 8400 ratio 2.13 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 964 anti_air 0 siege 0 ok 1 missing 16
+17490 331E6FE7
+AISQUAD 17493 player 3 picked 19 of 20 value 8400 ratio 2.14 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 964 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17508 player 3 picked 19 of 21 value 8400 ratio 2.14 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 964 anti_air 0 siege 0 ok 1 missing 16
+17520 166C053C
+AIPOSTS 17523 player 3 posts 3 army 14325 posted 9075 idle_home 2100 idle_field 0 script_team 3025 mission 225
+AISQUAD 17523 player 3 picked 19 of 20 value 8400 ratio 2.15 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 964 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17538 player 3 picked 19 of 21 value 8400 ratio 2.16 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 964 anti_air 0 siege 0 ok 1 missing 16
+17550 05AF4920
+AISQUAD 17553 player 3 picked 19 of 20 value 8400 ratio 2.21 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 964 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17568 player 3 picked 20 of 22 value 8625 ratio 2.34 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+17580 00D17854
+AISQUAD 17583 player 3 picked 20 of 21 value 8625 ratio 2.35 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17598 player 3 picked 20 of 22 value 8625 ratio 2.35 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+17610 956F84D8
+AISQUAD 17613 player 3 picked 20 of 21 value 8625 ratio 2.36 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17628 player 3 picked 20 of 22 value 8625 ratio 2.37 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+17640 6F4D8B6E
+AISQUAD 17643 player 3 picked 20 of 21 value 8625 ratio 2.37 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17658 player 3 picked 20 of 22 value 8625 ratio 2.18 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+17670 6AE2BE00
+AISQUAD 17673 player 3 picked 20 of 21 value 8625 ratio 1.89 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17688 player 3 picked 20 of 22 value 8625 ratio 1.89 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+17700 846CA0B2
+AISTRIKE 17700 player 3 special_power SuperweaponA10ThunderboltMissileStrike use area value 3000 wanted 864 held_s 0 x 967 y 149
+AISQUAD 17703 player 3 picked 20 of 21 value 8625 ratio 1.32 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+AIAIRMISSION 17703 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 2 target ChinaInfantryRedguard worth 585 expected_loss 0.0
+AISQUAD 17718 player 3 picked 20 of 22 value 8625 ratio 1.32 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+17730 63B7A8E5
+AISQUAD 17733 player 3 picked 20 of 21 value 8625 ratio 1.24 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+AIAIRMISSION 17733 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 1 target ChinaInfantryRedguard worth 585 expected_loss 0.0
+AISQUAD 17748 player 3 picked 20 of 22 value 8625 ratio 1.11 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+17760 D723C2CF
+AIPOWER 17763 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+AISQUAD 17763 player 3 picked 20 of 21 value 8625 ratio 1.11 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17778 player 3 picked 20 of 22 value 8625 ratio 0.97 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+17790 A3096732
+AISQUAD 17793 player 3 picked 20 of 21 value 8625 ratio 0.98 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17808 player 3 picked 20 of 22 value 8625 ratio 0.98 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+17820 056701C8
+AISQUAD 17823 player 3 picked 20 of 21 value 8625 ratio 0.98 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 965 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17838 player 3 picked 21 of 23 value 8850 ratio 1.04 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 966 anti_air 0 siege 0 ok 1 missing 16
+17850 F6CA3D57
+AISQUAD 17853 player 3 picked 21 of 22 value 8850 ratio 0.95 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 966 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17868 player 3 picked 21 of 23 value 8850 ratio 0.96 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 966 anti_air 0 siege 0 ok 1 missing 16
+17880 DBE4D194
+AISQUAD 17883 player 3 picked 21 of 22 value 8850 ratio 0.96 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 966 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17898 player 3 picked 21 of 23 value 8850 ratio 0.92 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 966 anti_air 0 siege 0 ok 1 missing 16
+17910 25D79F37
+AISQUAD 17913 player 3 picked 21 of 22 value 8850 ratio 1.42 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 966 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17928 player 3 picked 22 of 24 value 9950 ratio 1.48 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 969 anti_air 0 siege 0 ok 1 missing 16
+17940 C4AA9952
+AISQUAD 17943 player 3 picked 22 of 23 value 9950 ratio 1.48 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 969 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17958 player 3 picked 23 of 25 value 10175 ratio 1.58 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 970 anti_air 0 siege 0 ok 1 missing 16
+17970 94A33FE8
+AISQUAD 17973 player 3 picked 23 of 24 value 10175 ratio 1.38 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 970 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 17988 player 3 picked 23 of 25 value 10175 ratio 1.38 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 970 anti_air 0 siege 0 ok 1 missing 16
+18000 0FD5C0E2
+AISTRIKE 18000 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 869 y 450
+STATE frame 18000 mode 2 players 6 objects 705 recorder 0 particles 44/113
+AIAIRMISSION 18003 player 3 home reason anti_air count 1 recent_lost 0 recent_destroyed 201
+AIAIRMISSION 18003 player 3 home reason anti_air count 1 recent_lost 0 recent_destroyed 201
+18030 01F82A26
+18060 80D36A9D
+AIPOWER 18063 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+AIMIX 18063 player 3 front 343/190 anti_vehicle 323/331 anti_infantry 332/287 anti_air 0/95 siege 0/95 distance 397
+AITHREAT 18063 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 18063 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 24 squad_shares 0 small_force 2 regrow 94 started 0 force 10175/3750 units 23/5 idle_s 60 gather_s 0 attack_s 0
+AIWORKERS 18063 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIBUDGET 18063 player 3 money 1675 base 0 free 959 priority_open 0
+AIMONEY 18063 player 3 money 1675 delta 1000 free 959 reserve 0 base 0 need 0 unit 2000 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 8025 spent 7025 other 5025 harvesters 10 gather_rate 7467
+AIECONOMY 18063 player 3 situation reserve 53475 centres 3 money 1675 hackers 0 harvesters 10 need 0 income_buildings 0 tech 0 free 0 gather_rate 7467 minutes_left 7.2 invest 1
+18090 BB45C6EF
+18120 13362A99
+18150 4A0BD843
+18180 C84219E6
+18210 07310BDA
+18240 DB84CD76
+18270 BAAEB1B7
+18300 96DDF973
+18330 4E69B443
+18360 70EBBF5C
+AIPOWER 18363 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+AIAIRMISSION 18378 player 3 end reason back count 1 recent_lost 0 recent_destroyed 121
+18390 730D82EA
+AIAIRMISSION 18408 player 3 end reason back count 1 recent_lost 0 recent_destroyed 117
+18420 E482C54D
+AISCRIPT 18423 player 3 teams 3 value 3725 top USA Hard Base Expander 21=2300;USA Alert Tank1=1200;USA D5H Tank Team B1=225;
+AIPOSTS 18423 player 3 posts 3 army 14800 posted 11075 idle_home 2000 idle_field 0 script_team 3725 mission 0
+18450 5287AA5B
+18480 3D8A0E75
+AIBUILD 18483 player 3 upgrade Upgrade_AmericaDroneArmor cost 500 money 2423
+AIBUILD 18483 player 3 unit AmericaTankCrusader cost 900 money 1923 choice role
+18510 EC5742D0
+18540 426DECEF
+18570 254EB8D0
+18600 FF081C92
+18630 56BD0553
+18660 3E6944B4
+AIPOWER 18663 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+18690 7FC0A970
+18720 7AF4F5D8
+18750 A3E5CC01
+18780 E8C34762
+18810 D78B189C
+18840 32003054
+18870 A3B1BCCA
+AISQUAD 18888 player 3 picked 24 of 27 value 10400 ratio 0.55 min_ratio 0.80 invited 0 covered 1 defenders 6 second_wave 0 front 971 anti_air 0 siege 0 ok 0 missing 17
+18900 94D469E9
+STATE frame 18900 mode 2 players 6 objects 717 recorder 0 particles 90/370
+18930 A782C9D9
+18960 7C824229
+AIPOWER 18963 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+AIMIX 18963 player 3 front 309/190 anti_vehicle 374/359 anti_infantry 316/258 anti_air 0/95 siege 0/95 distance 381
+AITHREAT 18963 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 18963 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+18990 544A596F
+19020 4EC8F581
+19050 B75846B5
+19080 6ACF0FD0
+19110 F18E2B01
+19140 41A566F2
+19170 947E441E
+19200 89F074D3
+19230 DD5567FC
+AITAKEOVER 19237 player 3 team USA Garrison P2 B11 units 2 value 525
+19260 E5795C7F
+AIPOWER 19263 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+19290 DBE1710C
+19320 C6FBF15C
+AIPOSTS 19323 player 3 posts 3 army 16200 posted 11075 idle_home 0 idle_field 0 script_team 3700 mission 0
+19350 DA84FFF2
+19380 70237038
+AISQUAD 19383 player 3 picked 25 of 28 value 11300 ratio 0.88 min_ratio 0.80 invited 0 covered 1 defenders 6 second_wave 0 front 973 anti_air 0 siege 0 ok 1 missing 16
+AIATTACK 19383 player 3 gather enemy 4 units 25 value 11300 usable 19699 pos 1283 1449
+19410 300131F0
+19440 1FB16F79
+19470 3424A5A3
+19500 6661EC94
+AIBUILD 19503 player 3 unit AmericaTankCrusader cost 900 money 2002 choice role
+19530 C7BFD262
+19560 DDB18507
+AIPOWER 19563 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+19590 EDB1358F
+19620 28FB10C0
+AIATTACK 19623 player 3 launch alone enemy 4 units 26 value 11525 target 1452 969
+AIAIRESCORT 19623 player 3 attack helicopters 1 hurt 0
+AIMICRO 19626 player 3 situation focus 16 spacing 0 spread 0 own 26 enemies 3
+AITARGET 19638 player 3 target ChinaBarracks id 586 winner 0 ratio 1.22 path_threat 120
+19650 56930F41
+19680 95FB1F95
+19710 91C2B2BC
+19740 596596EA
+19770 AF4E966F
+19800 7DA6075D
+AISTRIKE 19800 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 1121 y 488
+STATE frame 19800 mode 2 players 6 objects 735 recorder 0 particles 75/294
+19830 729C6B42
+AIDEFENCE 19833 player 3 threat 800 units 3 value 750 pos 906 1428
+19860 B22C0E00
+AIPOWER 19863 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+AIMIX 19863 player 3 front 317/191 anti_vehicle 369/255 anti_infantry 312/366 anti_air 0/95 siege 0/90 distance 480
+AITHREAT 19863 player 3 threat 800 emergency 0 held_seconds 0
+AIGATE 19863 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 88 squad_shares 0 small_force 0 regrow 0 started 1 force 11300/3750 units 25/5 idle_s 44 gather_s 8 attack_s 8
+AIWORKERS 19863 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIBUDGET 19863 player 3 money 3425 base 0 free 1328 priority_open 0
+AIMONEY 19863 player 3 money 3425 delta 1750 free 1328 reserve 0 base 0 need 0 unit 1800 upgrade 500 defence 0 factory 0 economy 0 worker 0 income 5550 spent 3800 other 1500 harvesters 9 gather_rate 6396
+AIECONOMY 19863 player 3 situation reserve 48000 centres 3 money 3425 hackers 0 harvesters 9 need 0 income_buildings 0 tech 0 free 0 gather_rate 6396 minutes_left 7.5 invest 1
+19890 B316F1B2
+19920 83EAF412
+AIMICRO 19926 player 3 situation focus 14 spacing 0 spread 0 own 26 enemies 4
+19950 0144A91E
+19980 F29C2CBE
+20010 762E77B9
+AIECONOMY 20013 player 3 harvester AmericaVehicleChinook have 8 target 9
+20040 D57EEA8F
+20070 E80F5ED3
+20100 FCD849D3
+20130 49D285BB
+20160 67C43929
+AIPOWER 20163 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+AIECONOMY 20163 player 3 harvester AmericaVehicleChinook have 8 target 9
+20190 FD1239D9
+20220 6220DD28
+AISCRIPT 20223 player 3 teams 4 value 3525 top USA Alert Tank1=1200;USA Hard Base Expander 21=900;USA Alert Infantry1=900;USA Garrison P2 B11=525;
+AIPOSTS 20223 player 3 posts 3 army 15050 posted 0 idle_home 0 idle_field 0 script_team 3525 mission 10775
+AITARGET 20238 player 3 target ChinaSupplyCenter id 1685 winner 0 ratio 1.76 path_threat 84
+20250 2D066203
+AIMICRO 20256 player 3 situation focus 1 spacing 0 spread 0 own 23 enemies 22
+20280 333AC994
+20310 1EBBD3CA
+AIECONOMY 20313 player 3 harvester AmericaVehicleChinook have 8 target 9
+20340 BA9B4CD8
+20370 2F6E456D
+20400 6631EED4
+20430 8F2676E1
+20460 EBBD9006
+AIPOWER 20463 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+AITAKEOVER 20467 player 3 team USA Garrison P2 B11 units 2 value 525
+20490 20129CD5
+20520 BECD38E5
+20550 89127671
+AIMICRO 20556 player 3 situation focus 6 spacing 0 spread 0 own 23 enemies 16
+20580 ABCB7275
+20610 AADC0FB5
+20640 0C484881
+20670 B72E31F0
+20700 085E1734
+STATE frame 20700 mode 2 players 6 objects 740 recorder 0 particles 152/613
+20730 6A1C64EE
+20760 C77419DC
+AIPOWER 20763 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+AIMIX 20763 player 3 front 307/198 anti_vehicle 371/221 anti_infantry 320/382 anti_air 0/99 siege 0/97 distance 518
+AITHREAT 20763 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 20763 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+20790 4149D390
+20820 F051B74F
+20850 5C6179B7
+AIMICRO 20856 player 3 situation focus 32 spacing 0 spread 0 own 22 enemies 38
+20880 2A211094
+20910 9DB385D3
+AIATTACK 20928 player 3 end forecast phase 2 duration 43 value 8775 start 11525
+AIATTACK 20928 player 3 regrow_from value 14982 until 26328
+AIMARCH 20928 player 3 retreat units 21 to 1283 1449
+AIAIRESCORT 20928 player 3 home helicopters 1 hurt 0
+20940 EABD01B8
+20970 0D0E0CEB
+21000 388C5353
+21030 41D29A5A
+21060 5D445C3C
+AIPOWER 21063 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+21090 F8DCB2BB
+21120 120951D0
+AIPOSTS 21123 player 3 posts 3 army 9925 posted 1275 idle_home 1275 idle_field 0 script_team 3700 mission 4950
+21150 0A712E01
+21180 5BA36A65
+AISCOUT 21198 player 3 scout AmericaInfantryRanger target 1592 240 again
+21210 E3E56FB2
+21240 B8455E43
+AIMARCH 21243 player 3 retreat_end home units 8 value 3150
+AISCRIPT 21258 player 3 teams 4 value 3550 top USA Hard Base Expander 21=1600;USA Alert Tank1=1200;USA Alert Infantry1=450;USA Garrison P2 B31=300;
+AIPOSTS 21258 player 3 posts 3 army 7975 posted 3300 idle_home 2250 idle_field 0 script_team 3550 mission 225
+AISQUAD 21258 player 3 picked 6 of 8 value 2850 ratio 0.02 min_ratio 0.80 invited 0 covered 1 defenders 6 second_wave 0 front 789 anti_air 0 siege 0 ok 0 missing 17
+21270 8C1C58D9
+21300 022FF11B
+21330 9A4FF562
+21360 7851FE18
+AIPOWER 21363 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+21390 41C745E6
+21420 6FE58D54
+21450 BE07C9F0
+21480 C0EE7D2C
+21510 5E23CA65
+21540 C3BE3410
+21570 4D92E989
+21600 ABE58FB7
+AISTRIKE 21600 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 1592 y 240
+STATE frame 21600 mode 2 players 6 objects 710 recorder 0 particles 60/179
+AISCOUT 21603 player 3 scout AmericaInfantryRanger target 558 373 again
+21630 ADB65961
+21660 C8270E49
+AIPOWER 21663 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+AIMIX 21663 player 3 front 165/247 anti_vehicle 428/156 anti_infantry 406/400 anti_air 0/100 siege 0/96 distance 557
+AITHREAT 21663 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 21663 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 27 squad_shares 0 small_force 0 regrow 0 started 0 force 11300/3750 units 25/5 idle_s 14 gather_s 0 attack_s 46
+AIWORKERS 21663 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIBUDGET 21663 player 3 money 1550 base 0 free 1550 priority_open 1
+AIMONEY 21663 player 3 money 1550 delta -1875 free 1550 reserve 0 base 0 need 2000 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 4575 spent 6450 other 6450 harvesters 10 gather_rate 5860
+AIECONOMY 21663 player 3 situation reserve 42975 centres 3 money 1550 hackers 0 harvesters 10 need 2000 income_buildings 0 tech 0 free 0 gather_rate 5860 minutes_left 7.3 invest 0
+21690 A14F2DF9
+AIDEFENCE 21708 player 3 threat 800 units 6 value 1500 pos 1095 1427
+21720 EE111ABB
+21750 B2152353
+21780 92718A93
+21810 2627141A
+21840 279602F3
+21870 DE96C508
+21900 1644CC30
+21930 DD77D0DE
+21960 A583A695
+AIPOWER 21963 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+21990 B939E193
+AITAKEOVER 22019 player 3 team USA Garrison P2 B31 units 2 value 525
+22020 6E9B0744
+22050 6D2D2D1C
+22080 254DADDA
+22110 B46C203E
+AIAIRMISSION 22128 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 2 target ChinaInfantryRedguard worth 585 expected_loss 0.0
+22140 F2861CEA
+AIAIRMISSION 22143 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 1 target ChinaInfantryRedguard worth 585 expected_loss 0.0
+AIPOSTS 22158 player 3 posts 3 army 7550 posted 525 idle_home 525 idle_field 0 script_team 5750 mission 225
+AISQUAD 22158 player 3 picked 2 of 2 value 525 ratio 0.01 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 428 anti_air 0 siege 0 ok 0 missing 17
+22170 6E76079E
+22200 C8908320
+AIDEFENCE 22203 player 3 threat 600 units 2 value 525 pos 1066 1420
+22230 E5CB36AB
+22260 01FA1BB6
+AIPOWER 22263 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+22290 278C469C
+AIAIRMISSION 22293 player 3 home reason destroyed count 1 recent_lost 0 recent_destroyed 586
+22320 F64EC7BE
+22350 8AD29981
+22380 E5D4C04D
+22410 0A3F1CAA
+AIAIRMISSION 22413 player 3 home reason destroyed count 1 recent_lost 0 recent_destroyed 1083
+22440 CFEBEA7E
+22470 BF4174BB
+22500 A81ECD2A
+STATE frame 22500 mode 2 players 6 objects 707 recorder 0 particles 80/267
+AIAIRMISSION 22518 player 3 end reason back count 1 recent_lost 0 recent_destroyed 940
+AIAIRMISSION 22518 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 1 target ChinaSupplyCenter worth 2535 expected_loss 0.0
+22530 715962CD
+22560 07E46858
+AIPOWER 22563 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+AIMIX 22563 player 3 front 169/188 anti_vehicle 414/251 anti_infantry 416/359 anti_air 0/94 siege 0/106 distance 438
+AITHREAT 22563 player 3 threat 900 emergency 0 held_seconds 0
+AIWORKERS 22563 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+22590 1BD925B3
+22620 5CCDDD97
+22650 83CFB7E5
+22680 74F24895
+22710 B859AFD0
+22740 4D4AE6DF
+AIAIRMISSION 22743 player 3 end reason back count 1 recent_lost 0 recent_destroyed 695
+22770 4229BBD7
+22800 E7F10715
+22830 B7D0F014
+22860 7E2CCD86
+AIPOWER 22863 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+22890 146B885C
+22920 C55383B9
+22950 3AFF4398
+22980 16C15F7D
+23010 B99E60BF
+23040 9EA73A23
+AIAIRMISSION 23043 player 3 home reason anti_air count 1 recent_lost 0 recent_destroyed 464
+AISCRIPT 23058 player 3 teams 5 value 6725 top USA Hard Base Expander 31=3200;USA Alert Tank1=1200;USA Alert Infantry1=900;USA Hard Base Expander 21=900;USA Garrison P2 B31=525;
+AIPOSTS 23058 player 3 posts 3 army 7700 posted 450 idle_home 450 idle_field 0 script_team 6725 mission 225
+AISQUAD 23058 player 3 picked 1 of 2 value 225 ratio 0.00 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 17
+23070 59083F41
+23100 F911AAE5
+23130 0F233CFA
+23160 40A625A6
+AIPOWER 23163 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+23190 8AED70C4
+AIAIRMISSION 23193 player 3 end reason back count 1 recent_lost 0 recent_destroyed 379
+23220 D7C13DDE
+23250 31AC2C0B
+23280 4F4EEA35
+23310 51E5C963
+23340 15C45A0C
+23370 CE1A0162
+23400 27B9CDDD
+AISTRIKE 23400 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 447 y 948
+STATE frame 23400 mode 2 players 6 objects 731 recorder 0 particles 113/507
+23430 18B2CF33
+23460 EC4D3FEA
+AIPOWER 23463 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+AIMIX 23463 player 3 front 133/196 anti_vehicle 438/230 anti_infantry 427/368 anti_air 0/111 siege 0/93 distance 535
+AITHREAT 23463 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 23463 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 51 squad_shares 0 small_force 69 regrow 0 started 0 force 0/3750 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIWORKERS 23463 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIBUDGET 23463 player 3 money 1125 base 0 free 1125 priority_open 1
+AIMONEY 23463 player 3 money 1125 delta -425 free 1125 reserve 0 base 0 need 2000 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 5400 spent 5825 other 5825 harvesters 9 gather_rate 5443
+AIECONOMY 23463 player 3 situation reserve 37725 centres 3 money 1125 hackers 0 harvesters 9 need 2000 income_buildings 0 tech 0 free 0 gather_rate 5443 minutes_left 6.9 invest 0
+23490 E9DC92FE
+AITAKEOVER 23515 player 3 team USA Garrison P2 B31 units 2 value 525
+23520 8FDA17DE
+23550 C4B93858
+23580 77C6477D
+23610 E9A8AA6A
+23640 E34BA057
+23670 4F5E6CA3
+23700 2A684391
+23730 776418BA
+23760 C19568DA
+AIPOWER 23763 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+23790 3AC86822
+23820 A745F074
+23850 97AD4754
+23880 1706522F
+23910 09F57C2E
+23940 EB98D7E5
+AIPOSTS 23958 player 3 posts 3 army 5800 posted 975 idle_home 525 idle_field 0 script_team 4600 mission 225
+AISQUAD 23958 player 3 picked 3 of 4 value 750 ratio 0.01 min_ratio 0.80 invited 0 covered 1 defenders 7 second_wave 0 front 600 anti_air 0 siege 0 ok 0 missing 17
+23970 D2E24722
+24000 68406E06
+24030 19A1FF1E
+24060 DD5EAFDD
+AIPOWER 24063 player 3 production 50 consumption 22 underpowered_s 0 power_plants 6 defence 5
+24090 570D7224
+24120 7AB6AEBC
+24150 291FA4C1
+24180 468846DC
+24210 F93A6E82
+AIECONOMY 24213 player 3 harvester AmericaVehicleChinook have 8 target 9
+24240 C251DE0F
+24270 7AE56C37
+24300 60D185B5
+STATE frame 24300 mode 2 players 6 objects 725 recorder 0 particles 742/613
+24330 B6AB82F9
+24360 3751E9F6
+AIPOWER 24363 player 3 production 40 consumption 21 underpowered_s 0 power_plants 5 defence 5
+AIMIX 24363 player 3 front 165/198 anti_vehicle 376/221 anti_infantry 458/374 anti_air 0/99 siege 0/106 distance 478
+AITHREAT 24363 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 24363 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+24390 395CF60F
+24420 ECED5927
+24450 2522D2E3
+24480 149EEFE3
+24510 47CA7956
+24540 E96DE4EB
+24570 4A12DCC3
+24600 BDC4E00B
+24630 BBA34EE8
+24660 E6DD578F
+AIPOWER 24663 player 3 production 40 consumption 21 underpowered_s 0 power_plants 5 defence 5
+24690 930C0A46
+24720 F37F9267
+24750 DE502CA3
+24780 C4952E79
+24810 B765DD91
+24840 0DCDED7D
+AISCRIPT 24858 player 3 teams 3 value 2325 top USA Alert Aircraft1=900;USA Alert Infantry1=900;USA Garrison P2 B31=525;
+AIPOSTS 24858 player 3 posts 3 army 3000 posted 675 idle_home 675 idle_field 0 script_team 2325 mission 0
+AISQUAD 24858 player 3 picked 3 of 3 value 675 ratio 0.01 min_ratio 0.80 invited 0 covered 1 defenders 7 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 17
+24870 A3E5F63F
+24900 0F641B7E
+24930 F8E09F34
+AISTRIKE 24930 player 3 special_power SuperweaponA10ThunderboltMissileStrike use area value 4741 wanted 864 held_s 0 x 992 y 593
+24960 18DD62CA
+AIPOWER 24963 player 3 production 40 consumption 21 underpowered_s 0 power_plants 5 defence 5
+AIDEFENCE 24963 player 3 threat 800 units 3 value 675 pos 1104 1425
+AIECONOMY 24963 player 3 harvester AmericaVehicleChinook have 8 target 9
+24990 193FE81C
+25020 470D1F40
+25050 DD9074F4
+25080 7ED4E38E
+25110 941C998A
+25140 3C59D0F1
+AITAKEOVER 25149 player 3 team USA Garrison P2 B31 units 2 value 525
+AIDEFENCE 25158 player 3 threat 800 units 1 value 225 pos 1055 1614
+25170 D89C1047
+25200 B77CD20B
+STATE frame 25200 mode 2 players 6 objects 685 recorder 0 particles 141/539
+25230 B49470B0
+25260 BCE94842
+AIPOWER 25263 player 3 production 40 consumption 21 underpowered_s 0 power_plants 5 defence 5
+AIMIX 25263 player 3 front 90/190 anti_vehicle 500/280 anti_infantry 410/338 anti_air 0/95 siege 0/96 distance 583
+AITHREAT 25263 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 25263 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 97 squad_shares 0 small_force 23 regrow 0 started 0 force 0/3750 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIWORKERS 25263 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIBUDGET 25263 player 3 money 525 base 0 free 525 priority_open 1
+AIMONEY 25263 player 3 money 525 delta -600 free 525 reserve 0 base 0 need 4000 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 4900 spent 5500 other 5500 harvesters 9 gather_rate 5534
+AIECONOMY 25263 player 3 situation reserve 31950 centres 3 money 525 hackers 0 harvesters 9 need 4000 income_buildings 0 tech 0 free 0 gather_rate 5534 minutes_left 5.8 invest 0
+25290 D598FD3A
+25320 00705EF9
+25350 F8FF5CDE
+25380 F1C6657F
+25410 917BE84D
+25440 82E0F5B1
+25470 822DAC90
+25500 DC14A833
+25530 25B08BF2
+25560 11D2B891
+AIPOWER 25563 player 3 production 40 consumption 21 underpowered_s 0 power_plants 5 defence 5
+AIDEFENCE 25578 player 3 threat 1600 units 1 value 300 pos 1048 1490
+25590 310633E2
+25620 FFE26582
+25650 1AB53917
+25680 4904AF98
+25710 689319FF
+25740 4A05EA3E
+AIPOSTS 25758 player 3 posts 3 army 3225 posted 0 idle_home 0 idle_field 0 script_team 2700 mission 0
+25770 E27DA4FB
+25800 20A233A0
+25830 0BC98484
+25860 AE2ADF4C
+AIPOWER 25863 player 3 production 40 consumption 21 underpowered_s 0 power_plants 5 defence 5
+25890 1F87502D
+25920 450DC1EB
+25950 86494BE4
+AIDEFENCE 25968 player 3 threat 2400 units 1 value 225 pos 926 1539
+25980 1468D716
+AIAIRMISSION 25983 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 2 target ChinaTankDragon worth 1560 expected_loss 0.0
+AIDEFENCE 25998 player 3 threat 1600 units 1 value 225 pos 906 1526
+AIAIRMISSION 25998 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 1 target ChinaTankDragon worth 1560 expected_loss 0.0
+26010 82FA4267
+AIDEFENCE 26028 player 3 threat 1600 units 1 value 225 pos 911 1552
+26040 CCB401D6
+26070 1F9261D1
+AIAIRMISSION 26073 player 3 home reason destroyed count 1 recent_lost 0 recent_destroyed 1568
+26100 2D3DC59E
+AISTRIKE 26100 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 558 y 373
+STATE frame 26100 mode 2 players 6 objects 693 recorder 0 particles 79/466
+26130 2925881D
+26160 49396F4A
+AIPOWER 26163 player 3 production 40 consumption 18 underpowered_s 0 power_plants 5 defence 4
+AIMIX 26163 player 3 front 111/188 anti_vehicle 512/237 anti_infantry 376/374 anti_air 0/94 siege 0/106 distance 553
+AITHREAT 26163 player 3 threat 1100 emergency 0 held_seconds 0
+AIWORKERS 26163 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIAIRMISSION 26163 player 3 home reason destroyed count 1 recent_lost 0 recent_destroyed 2949
+26190 4771D1E8
+26220 D4C1974F
+26250 6207C16D
+26280 E14AD1FC
+26310 2FCF590E
+26340 39091679
+26370 0671C77D
+AIAIRMISSION 26373 player 3 end reason back count 1 recent_lost 0 recent_destroyed 2222
+AIAIRMISSION 26373 player 3 end reason back count 1 recent_lost 0 recent_destroyed 2222
+26400 7F80C728
+26430 2BA284BD
+26460 CF04E512
+AIPOWER 26463 player 3 production 40 consumption 18 underpowered_s 0 power_plants 5 defence 4
+AIECONOMY 26463 player 3 build AmericaSupplyDropZone have 0 target 1 reserve 28050 reason scarce
+AIECONOMY 26463 player 3 harvester AmericaVehicleChinook have 8 target 9
+26490 89BC492A
+26520 3A07A684
+26550 31C0E275
+26580 C7AADB6B
+AIAIRMISSION 26598 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 2 target ChinaInfantryRedguard worth 585 expected_loss 0.0
+26610 7DA2CBEC
+AIGUARD 26613 player 3 workers_back 1 defenders 0 pos 1060 1678
+26640 2842FBBD
+AIGUARD 26643 player 3 workers_back 1 defenders 0 pos 1057 1684
+AIAIRMISSION 26643 player 3 home reason anti_air count 1 recent_lost 0 recent_destroyed 1545
+AISCRIPT 26658 player 3 teams 2 value 2700 top USA Alert Tank1=1800;USA Alert Infantry1=900;
+AIPOSTS 26658 player 3 posts 3 army 2925 posted 0 idle_home 0 idle_field 0 script_team 2700 mission 0
+26670 A8F0B17A
+26700 9CD428C6
+26730 C279BAEE
+26760 B69602C5
+AIPOWER 26763 player 3 production 40 consumption 18 underpowered_s 0 power_plants 5 defence 4
+26790 28A9D313
+26820 11E8B672
+26850 CBFD3785
+26880 EED2B7EA
+26910 7E1079D8
+AIAIRMISSION 26913 player 3 end reason back count 1 recent_lost 0 recent_destroyed 1552
+26940 5F1EC41D
+26970 D486FDF4
+27000 6E356BB0
+STATE frame 27000 mode 2 players 6 objects 670 recorder 0 particles 87/370
+AIDEFENCE 27018 player 3 threat 600 units 1 value 225 pos 1067 1484
+27030 E7AF944A
+27060 01879FCB
+AIPOWER 27063 player 3 production 40 consumption 18 underpowered_s 0 power_plants 5 defence 4
+AIMIX 27063 player 3 front 117/180 anti_vehicle 429/360 anti_infantry 452/227 anti_air 0/90 siege 0/140 distance 588
+AITHREAT 27063 player 3 threat 600 emergency 0 held_seconds 0
+AIGATE 27063 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 0 squad_shares 0 small_force 120 regrow 0 started 0 force 0/3750 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIWORKERS 27063 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIBUDGET 27063 player 3 money 1125 base 0 free 1125 priority_open 1
+AIMONEY 27063 player 3 money 1125 delta 600 free 1125 reserve 0 base 0 need 6500 unit 0 upgrade 0 defence 0 factory 0 economy 2500 worker 0 income 3600 spent 3000 other 500 harvesters 9 gather_rate 5767
+AIECONOMY 27063 player 3 situation reserve 25800 centres 3 money 1125 hackers 0 harvesters 9 need 6500 income_buildings 0 tech 0 free 0 gather_rate 5767 minutes_left 4.5 invest 0
+27090 12495638
+27120 18FF2A11
+27150 25BED682
+27180 75A1D0C9
+27210 A7C741C4
+27240 D5CDA19B
+27270 367841D8
+27300 2154F3B1
+27330 52AC963F
+AISQUAD 27348 player 3 picked 1 of 1 value 225 ratio 0.00 min_ratio 0.80 invited 0 covered 1 defenders 7 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 25
+27360 EF0F706B
+AIPOWER 27363 player 3 production 40 consumption 18 underpowered_s 0 power_plants 5 defence 4
+AIDEFENCE 27363 player 3 threat 1200 units 1 value 225 pos 1080 1418
+27390 396C446A
+27420 86F62A82
+27450 36520D4F
+AIENEMYMODEL 27468 player 3 rush 0 turtle 0 air 1 stealth 0 army 7900 air_value 2400 defence 2450 stealthed 0
+27480 94560A9A
+27510 5C844C7A
+27540 C8CC053C
+AISKILLS 27552 player 3 list 1 before 1 points 3 enemy_seen 1 worth 0.58 0.53 0.00 0.00 0.00
+AIPOSTS 27558 player 3 posts 3 army 1200 posted 0 idle_home 0 idle_field 0 script_team 1200 mission 0
+27570 22B640B2
+AISTRIKE 27570 player 3 special_power SuperweaponDaisyCutter use area value 3000 wanted 1440 held_s 0 x 1000 y 350
+27600 B072A5D1
+27630 4E6944FC
+27660 4FF2E4BE
+AIPOWER 27663 player 3 production 40 consumption 18 underpowered_s 0 power_plants 5 defence 4
+27690 6BC947B7
+27720 23856744
+27750 05A9A5B6
+27780 9CEA37A0
+27810 010C4081
+27840 17C4AF39
+27870 C8567378
+27900 3233D370
+AISTRIKE 27900 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 1592 y 240
+STATE frame 27900 mode 2 players 6 objects 652 recorder 0 particles 74/469
+27930 7254AF2A
+27960 FF1F6F05
+AIPOWER 27963 player 3 production 40 consumption 18 underpowered_s 0 power_plants 5 defence 4
+AIMIX 27963 player 3 front 102/187 anti_vehicle 431/350 anti_infantry 465/257 anti_air 0/93 siege 0/111 distance 579
+AITHREAT 27963 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 27963 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+27990 0DEF3357
+28020 0AAF10D2
+AITAKEOVER 28029 player 3 team USA Garrison P2 B11 units 2 value 525
+28050 77B8DAAB
+28080 0002E52C
+28110 F0230C14
+28140 363E9BF3
+28170 C6DA729D
+28200 9B01FC62
+28230 8C785206
+AISQUAD 28248 player 3 picked 2 of 2 value 525 ratio 0.02 min_ratio 0.80 invited 0 covered 1 defenders 6 second_wave 0 front 428 anti_air 0 siege 0 ok 0 missing 17
+28260 0376FB0A
+AIPOWER 28263 player 3 production 40 consumption 18 underpowered_s 0 power_plants 5 defence 4
+28290 F54B37D5
+28320 6DA572FA
+28350 0426AA99
+28380 3FE5ADA7
+28410 1A955A29
+AIECONOMY 28413 player 3 build AmericaSupplyDropZone have 1 target 2 reserve 0 reason scarce
+28440 2C8DF00A
+AISCRIPT 28458 player 3 teams 3 value 1800 top USA Alert Tank1=900;USA Alert Infantry1=675;USA Garrison P2 B11=225;
+AIPOSTS 28458 player 3 posts 2 army 2325 posted 525 idle_home 525 idle_field 0 script_team 1800 mission 0
+28470 9F9C0B08
+AIDEFENCE 28488 player 3 threat 800 units 2 value 525 pos 1107 1411
+28500 0C23ADA1
+28530 DFEB32A7
+28560 D79AE70E
+AIPOWER 28563 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+28590 9AAEE7F6
+28620 BD51C811
+28650 9FC2E437
+28680 54CBFD35
+28710 A3CDF3A7
+28740 7A648BAF
+28770 647CC3B7
+28800 C7F7199C
+STATE frame 28800 mode 2 players 6 objects 674 recorder 0 particles 146/652
+28830 F95C1D0B
+28860 1EB25B98
+AIPOWER 28863 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+AIMIX 28863 player 3 front 71/286 anti_vehicle 476/400 anti_infantry 452/50 anti_air 0/100 siege 0/163 distance 957
+AITHREAT 28863 player 3 threat 3200 emergency 0 held_seconds 0
+AIGATE 28863 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 31 squad_shares 0 small_force 89 regrow 0 started 0 force 0/3750 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIWORKERS 28863 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIBUDGET 28863 player 3 money 350 base 0 free 350 priority_open 1
+AIMONEY 28863 player 3 money 350 delta -775 free 350 reserve 0 base 0 need 9000 unit 0 upgrade 0 defence 0 factory 0 economy 2500 worker 0 income 2850 spent 3625 other 1125 harvesters 7 gather_rate 6108
+AIECONOMY 28863 player 3 situation reserve 0 centres 2 money 350 hackers 0 harvesters 7 need 9000 income_buildings 0 tech 0 free 0 gather_rate 6108 minutes_left 0.0 invest 1
+28890 001F6256
+28920 57D9BE46
+28950 72E49CCB
+28980 EA18D5DA
+29010 441B07D2
+29040 CEA3C3B7
+29070 84FE3C5C
+29100 74A46C55
+29130 E98AA689
+29160 9903A626
+AIPOWER 29163 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+29190 81B55573
+29220 C26A1789
+29250 5823E17C
+AIAIRMISSION 29253 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 2 target ChinaTankBattleMaster worth 1560 expected_loss 0.0
+29280 A5DC60E1
+29310 95545E03
+29340 5E4A916B
+AIPOSTS 29358 player 3 posts 2 army 2250 posted 0 idle_home 0 idle_field 0 script_team 2250 mission 0
+29370 05A4706D
+29400 5DF97B54
+29430 94FF3026
+29460 B97739B4
+AIPOWER 29463 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+AIAIRMISSION 29478 player 3 home reason destroyed count 1 recent_lost 0 recent_destroyed 1609
+29490 88F386A5
+29520 F28F1B91
+29550 119F759E
+29580 FE6376D2
+AIAIRMISSION 29598 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 1 target ChinaTankBattleMaster worth 1560 expected_loss 0.0
+29610 FA218F32
+29640 B8550D41
+AIAIRMISSION 29643 player 3 home reason destroyed count 1 recent_lost 0 recent_destroyed 2848
+29670 A483D689
+29700 57AD6BC7
+AISTRIKE 29700 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 558 y 373
+STATE frame 29700 mode 2 players 6 objects 635 recorder 0 particles 57/370
+29730 EA8DFC61
+29760 7E902B80
+AIPOWER 29763 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+AIMIX 29763 player 3 front 35/182 anti_vehicle 547/365 anti_infantry 416/226 anti_air 0/91 siege 0/134 distance 745
+AITHREAT 29763 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 29763 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIAIRMISSION 29778 player 3 end reason back count 1 recent_lost 0 recent_destroyed 2375
+29790 625B1B6B
+29820 35597DD3
+29850 1AB3E910
+29880 5D2F105F
+29910 42ADF5AC
+29940 519CC71F
+AITAKEOVER 29949 player 3 team USA Garrison P2 B11 units 1 value 300
+AISQUAD 29958 player 3 picked 1 of 1 value 300 ratio 0.01 min_ratio 0.80 invited 0 covered 1 defenders 4 second_wave 0 front 0 anti_air 0 siege 0 ok 0 missing 17
+29970 9582E33F
+AIAIRMISSION 29973 player 3 end reason back count 1 recent_lost 0 recent_destroyed 1826
+30000 49CCFD27
+30030 C0743763
+30060 0B8B06DF
+AIPOWER 30063 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+30090 F3368437
+AIWORKERS 30093 player 3 order AmericaVehicleDozer at AmericaCommandCenter reason more ordered 2 lost 0
+30120 EFDA2844
+30150 76D06D01
+30180 7B15638F
+30210 EA6DB2F7
+30240 7BE42161
+AISCRIPT 30258 player 3 teams 2 value 2025 top USA Alert Tank1=1500;USA Garrison P2 B31=525;
+AIPOSTS 30258 player 3 posts 2 army 2325 posted 300 idle_home 300 idle_field 0 script_team 2025 mission 0
+30270 7E08E131
+30300 CEA01C77
+30330 B9EFDE48
+30360 C30B47DF
+AIPOWER 30363 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+30390 C5A02030
+30420 14FCD49F
+30450 830D0975
+30480 A0037781
+AITAKEOVER 30490 player 3 team USA Garrison P2 B31 units 2 value 525
+30510 68FE3ACA
+30540 E2C2ECCF
+30570 9329423C
+30600 FA40C511
+STATE frame 30600 mode 2 players 6 objects 616 recorder 0 particles 35/268
+30630 B5284A6F
+30660 16E5811A
+AIPOWER 30663 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+AIMIX 30663 player 3 front 18/198 anti_vehicle 567/397 anti_infantry 413/123 anti_air 0/99 siege 0/180 distance 920
+AITHREAT 30663 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 30663 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 47 squad_shares 0 small_force 73 regrow 0 started 0 force 0/3750 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIWORKERS 30663 player 3 have 4 queued 0 wanted 4 ordered 2 lost 0
+AIBUDGET 30663 player 3 money 375 base 0 free 375 priority_open 1
+AIMONEY 30663 player 3 money 375 delta 25 free 375 reserve 0 base 0 need 9000 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 1000 income 3750 spent 3725 other 2725 harvesters 7 gather_rate 13854
+AIECONOMY 30663 player 3 situation reserve 0 centres 2 money 375 hackers 0 harvesters 7 need 9000 income_buildings 0 tech 0 free 0 gather_rate 13854 minutes_left 0.0 invest 1
+30690 F45BC57A
+30720 A94D899F
+30750 BDE6322F
+30780 EF7254E5
+30810 3B72201D
+30840 F0C43315
+AISQUAD 30858 player 3 picked 3 of 3 value 825 ratio 0.07 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 272 anti_air 0 siege 0 ok 0 missing 17
+30870 AAE063BE
+30900 E215716F
+30930 952E23C0
+30960 2BB1B949
+AIPOWER 30963 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+30990 6D0693B9
+31020 D594F627
+31050 57D345C8
+31080 C0CA7B64
+31110 29564491
+31140 710E3817
+AIENEMYMODEL 31143 player 3 rush 0 turtle 0 air 0 stealth 0 army 4600 air_value 0 defence 2400 stealthed 0
+AIPOSTS 31158 player 3 posts 2 army 2625 posted 825 idle_home 525 idle_field 0 script_team 1800 mission 0
+31170 8D4956EC
+31200 305CC24D
+31230 9E697668
+31260 D23E6420
+AIPOWER 31263 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+31290 0DE66372
+31320 45BC4F4A
+AISCOUT 31323 player 3 scout AmericaInfantryRanger target 967 149 again
+31350 8E124F82
+31380 28E9BE76
+31410 F47A08C5
+31440 80AC1ADB
+31470 C87F6917
+AIAIRMISSION 31488 player 3 start strike aircraft AmericaJetStealthFighter count 2 ready 2 target ChinaTankBattleMaster worth 1560 expected_loss 0.0
+31500 43B42997
+AISTRIKE 31500 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 967 y 149
+STATE frame 31500 mode 2 players 6 objects 618 recorder 0 particles 33/226
+AISCOUT 31503 player 3 done unit AmericaInfantryRanger
+31530 7722A433
+31560 630512A8
+AIPOWER 31563 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+AIMIX 31563 player 3 front 27/253 anti_vehicle 546/400 anti_infantry 425/94 anti_air 0/100 siege 0/151 distance 954
+AITHREAT 31563 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 31563 player 3 have 4 queued 0 wanted 4 ordered 2 lost 0
+31590 4D107A44
+31620 8997601F
+31650 AE87B2FB
+31680 B6467578
+31710 408A37C7
+AITAKEOVER 31713 player 3 team USA Garrison P2 B31 units 2 value 525
+31740 3AB565DB
+AISQUAD 31758 player 3 picked 4 of 4 value 1125 ratio 0.18 min_ratio 0.80 invited 0 covered 1 defenders 4 second_wave 0 front 200 anti_air 0 siege 0 ok 0 missing 17
+31770 C2A9C424
+31800 D28BAE3A
+AIAIRMISSION 31803 player 3 home reason destroyed count 2 recent_lost 0 recent_destroyed 1715
+31830 214B81E6
+31860 B0A00752
+AIPOWER 31863 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+31890 0DAE379B
+31920 9E105172
+31950 0FAE37F3
+31980 74AEFF90
+32010 42FA2459
+32040 74A83305
+AISCRIPT 32058 player 3 teams 1 value 1500 top USA Alert Tank1=1500;
+AIPOSTS 32058 player 3 posts 2 army 2850 posted 1350 idle_home 525 idle_field 0 script_team 1500 mission 0
+32070 86DBFEE4
+32100 E6170B5A
+32130 97565A4E
+AISTRIKE 32130 player 3 special_power SuperweaponA10ThunderboltMissileStrike use area value 3000 wanted 864 held_s 0 x 1000 y 350
+AIAIRMISSION 32148 player 3 end reason back count 2 recent_lost 0 recent_destroyed 1078
+32160 7484B995
+AIPOWER 32163 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+32190 93D3EC9D
+32220 A3C1C65F
+32250 9A8C97B3
+32280 4FE7E1FB
+32310 5F043037
+32340 1FDABFF6
+AIAIRMISSION 32343 player 3 start strike aircraft AmericaJetStealthFighter count 1 ready 1 target ChinaInfantryRedguard worth 585 expected_loss 0.0
+32370 CC1C469A
+32400 6021B15A
+STATE frame 32400 mode 2 players 6 objects 627 recorder 0 particles 46/336
+32430 5B0FD51E
+AIAIRMISSION 32433 player 3 home reason anti_air count 1 recent_lost 0 recent_destroyed 734
+32460 9105A5EE
+AIPOWER 32463 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+AIMIX 32463 player 3 front 40/198 anti_vehicle 540/396 anti_infantry 419/164 anti_air 0/99 siege 0/141 distance 797
+AITHREAT 32463 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 32463 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 120 squad_shares 0 small_force 0 regrow 0 started 0 force 0/3750 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIWORKERS 32463 player 3 have 4 queued 0 wanted 3 ordered 2 lost 0
+AIBUDGET 32463 player 3 money 2225 base 0 free 2225 priority_open 1
+AIMONEY 32463 player 3 money 2225 delta 1850 free 2225 reserve 0 base 0 need 6500 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 5400 spent 3550 other 3550 harvesters 7 gather_rate 6927
+AIECONOMY 32463 player 3 situation reserve 0 centres 2 money 2225 hackers 0 harvesters 7 need 6500 income_buildings 1 tech 0 free 0 gather_rate 6927 minutes_left 0.0 invest 1
+32490 D25C783E
+32520 6A3A21F1
+32550 7AE6EA83
+32580 8D266691
+32610 212E438F
+32640 8EA6183D
+AISQUAD 32658 player 3 picked 5 of 5 value 1350 ratio 0.12 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 333 anti_air 0 siege 0 ok 0 missing 17
+AIAIRMISSION 32658 player 3 end reason back count 1 recent_lost 0 recent_destroyed 542
+32670 64BA5478
+32700 53FC4165
+32730 2199F528
+AISCOUT 32733 player 3 scout AmericaInfantryRanger target 1689 268 again
+32760 81E6DB26
+AIPOWER 32763 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+AIAIRMISSION 32778 player 3 start strike aircraft AmericaJetStealthFighter count 2 ready 2 target ChinaTankDragon worth 1560 expected_loss 0.0
+32790 627DB5F5
+32820 FC38DC91
+32850 AC5D73E6
+32880 40A793F6
+32910 12BDED43
+AITAKEOVER 32918 player 3 team USA Garrison P2 B11 units 2 value 525
+32940 29EEF4C1
+AIPOSTS 32958 player 3 posts 2 army 3375 posted 1425 idle_home 300 idle_field 0 script_team 1500 mission 225
+32970 5517228A
+33000 77CF2F67
+33030 9FC723A5
+33060 F6531EB5
+AIPOWER 33063 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+33090 BF138ACC
+AIAIRMISSION 33108 player 3 home reason anti_air count 2 recent_lost 0 recent_destroyed 296
+33120 CDD02B47
+33150 4380D5B9
+33180 43259468
+33210 EDCFA0F2
+AIWORKERS 33213 player 3 order AmericaVehicleDozer at AmericaCommandCenter reason more ordered 3 lost 2
+33240 C7A09ABA
+33270 8C199FDC
+33300 3C260E8C
+AISTRIKE 33300 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 1689 y 268
+STATE frame 33300 mode 2 players 6 objects 758 recorder 0 particles 105/840
+AISCOUT 33303 player 3 scout AmericaInfantryRanger target 558 373 again
+33330 489ED753
+33360 F76A2D9B
+AIPOWER 33363 player 3 production 40 consumption 15 underpowered_s 0 power_plants 5 defence 4
+AIMIX 33363 player 3 front 84/288 anti_vehicle 487/399 anti_infantry 427/66 anti_air 0/99 siege 0/145 distance 898
+AITHREAT 33363 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 33363 player 3 have 2 queued 1 wanted 3 ordered 3 lost 2
+33390 58F0E1AA
+33420 8115CE56
+33450 6F2D786C
+33480 460014FF
+33510 6F7C6C97
+33540 537A61FB
+AISQUAD 33558 player 3 picked 9 of 9 value 2325 ratio 0.29 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 483 anti_air 0 siege 0 ok 0 missing 17
+AIAIRMISSION 33558 player 3 end reason back count 2 recent_lost 0 recent_destroyed 161
+33570 45167693
+AITAKEOVER 33594 player 3 team USA Garrison P2 B11 units 2 value 525
+33600 32ED936C
+33630 0269F45B
+33660 19A8B30D
+AIPOWER 33663 player 3 production 40 consumption 15 underpowered_s 0 power_plants 5 defence 4
+33690 A1C46EEF
+33720 6600E735
+33750 A7FE5877
+33780 95C46E6C
+33810 466A3E3F
+33840 1A6F9E3A
+AISCRIPT 33858 player 3 teams 1 value 1500 top USA Alert Tank1=1500;
+AIPOSTS 33858 player 3 posts 2 army 4350 posted 2550 idle_home 1125 idle_field 0 script_team 1500 mission 0
+33870 CDC834FC
+33900 165BEB24
+33930 B77AE96F
+33960 F63B83A5
+AIPOWER 33963 player 3 production 40 consumption 15 underpowered_s 0 power_plants 5 defence 4
+33990 BDC9FE83
+34020 0720FF0D
+34050 E843224E
+34080 7488B6FD
+34110 510D50DA
+34140 1070825B
+34170 CE8D80BA
+34200 920E8CA2
+STATE frame 34200 mode 2 players 6 objects 620 recorder 0 particles 52/431
+34230 05A94EB4
+34260 3EA497E3
+AIPOWER 34263 player 3 production 40 consumption 15 underpowered_s 0 power_plants 5 defence 4
+AIMIX 34263 player 3 front 72/290 anti_vehicle 508/400 anti_infantry 418/63 anti_air 0/100 siege 0/146 distance 926
+AITHREAT 34263 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 34263 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 120 squad_shares 0 small_force 0 regrow 0 started 0 force 0/3750 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIWORKERS 34263 player 3 have 3 queued 0 wanted 2 ordered 3 lost 2
+AIBUDGET 34263 player 3 money 1575 base 0 free 1575 priority_open 1
+AIMONEY 34263 player 3 money 1575 delta -650 free 1575 reserve 0 base 0 need 4000 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 1000 income 3150 spent 3800 other 2800 harvesters 7 gather_rate 3464
+AIECONOMY 34263 player 3 situation reserve 0 centres 2 money 1575 hackers 0 harvesters 7 need 4000 income_buildings 0 tech 0 free 0 gather_rate 3464 minutes_left 0.0 invest 1
+34290 14EE03D8
+34320 B23482CE
+34350 80521A85
+34380 A6BF20E0
+34410 A03F710B
+34440 04625B3A
+AISQUAD 34458 player 3 picked 10 of 10 value 2625 ratio 0.40 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 428 anti_air 0 siege 0 ok 0 missing 17
+34470 5E648277
+34500 C9014FEC
+34530 DEDE4A2D
+34560 A57262EF
+AIPOWER 34563 player 3 production 40 consumption 15 underpowered_s 0 power_plants 5 defence 4
+34590 5DFB3A87
+34620 D3EDE9AB
+34650 467D88AD
+34680 83288874
+34710 442BDF75
+34740 0674A917
+AIPOSTS 34758 player 3 posts 2 army 4650 posted 2625 idle_home 300 idle_field 0 script_team 2025 mission 0
+34770 EAA1FA55
+34800 97486DBD
+34830 92E40DEC
+34860 D77D4618
+AIPOWER 34863 player 3 production 40 consumption 15 underpowered_s 0 power_plants 5 defence 4
+34890 67FB6CD4
+34920 BEB80D51
+34950 E7FB8326
+34980 ECCC1064
+35010 0B44349B
+35040 DD91C822
+35070 37F7FA27
+35100 879B4608
+STATE frame 35100 mode 2 players 6 objects 616 recorder 0 particles 268/421
+AITAKEOVER 35122 player 3 team USA Garrison P2 B11 units 2 value 525
+35130 5CC722A9
+35160 5E747A9E
+AIPOWER 35163 player 3 production 40 consumption 15 underpowered_s 0 power_plants 5 defence 4
+AIMIX 35163 player 3 front 71/287 anti_vehicle 515/400 anti_infantry 412/61 anti_air 0/100 siege 0/151 distance 933
+AITHREAT 35163 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 35163 player 3 have 3 queued 0 wanted 2 ordered 3 lost 2
+35190 70DBA63D
+35220 E70CA2FD
+35250 AE2BABBE
+35280 7C4F654E
+35310 A6B5A13B
+35340 B00F31E8
+AISQUAD 35358 player 3 picked 12 of 12 value 3150 ratio 0.54 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 428 anti_air 0 siege 0 ok 0 missing 17
+35370 9BAC14C1
+35400 6A65BA98
+35430 C3591E6E
+35460 D9218632
+AIPOWER 35463 player 3 production 40 consumption 15 underpowered_s 0 power_plants 5 defence 4
+35490 A8ECD3A8
+35520 2B0269A3
+35550 17700DC5
+35580 16653E07
+35610 C3C026A5
+35640 A34001A9
+AISCRIPT 35658 player 3 teams 1 value 1500 top USA Alert Tank1=1500;
+AIPOSTS 35658 player 3 posts 2 army 4650 posted 3150 idle_home 525 idle_field 0 script_team 1500 mission 0
+35670 1E4B6719
+35700 D34A1267
+35730 6C881A4E
+35760 41991292
+AIPOWER 35763 player 3 production 40 consumption 15 underpowered_s 0 power_plants 5 defence 4
+35790 EBC83B69
+35820 439810B7
+35850 20992316
+35880 13E0B9C6
+35910 BD2B3557
+35940 64DA4BDA
+35970 1169E3BE
+36000 AF80018A
+AISTRIKE 36000 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 558 y 373
+STATE frame 36000 mode 2 players 6 objects 621 recorder 0 particles 57/403
+AIECONOMY 36003 player 3 build AmericaWarFactory have 0 target 4 reserve 0 reason unit_production
+36030 0D66A57D
+36060 875BA3AC
+AIPOWER 36063 player 3 production 40 consumption 15 underpowered_s 0 power_plants 5 defence 4
+AIMIX 36063 player 3 front 70/333 anti_vehicle 523/399 anti_infantry 405/58 anti_air 0/99 siege 0/108 distance 941
+AITHREAT 36063 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 36063 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 120 squad_shares 0 small_force 0 regrow 0 started 0 force 0/3750 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIWORKERS 36063 player 3 have 3 queued 0 wanted 2 ordered 3 lost 2
+AIBUDGET 36063 player 3 money 1525 base 0 free -475 priority_open 1
+AIMONEY 36063 player 3 money 1525 delta -50 free -475 reserve 2000 base 0 need 4000 unit 0 upgrade 0 defence 0 factory 2000 economy 0 worker 0 income 2550 spent 2600 other 600 harvesters 2 gather_rate 1732
+AIECONOMY 36063 player 3 situation reserve 0 centres 2 money 1525 hackers 0 harvesters 2 need 4000 income_buildings 0 tech 0 free 0 gather_rate 1732 minutes_left 0.0 invest 1
+36090 CE1CB4CA
+36120 756416FE
+36150 B867A20F
+36180 11DC9DE9
+36210 E36E798D
+36240 94E70FFB
+AISQUAD 36258 player 3 picked 11 of 11 value 2925 ratio 0.58 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 384 anti_air 0 siege 0 ok 0 missing 17
+36270 D5EFAD6C
+36300 2064A4AA
+36330 6B7E8D30
+AITAKEOVER 36352 player 3 team USA Garrison P2 B11 units 2 value 525
+36360 A0E5AE94
+AIPOWER 36363 player 3 production 40 consumption 15 underpowered_s 0 power_plants 5 defence 4
+36390 7B024D26
+36420 2F6AE12A
+36450 29D5046A
+36480 0B6E0576
+36510 98470A44
+36540 DE136B9B
+AIPOSTS 36558 player 3 posts 2 army 4950 posted 3450 idle_home 300 idle_field 0 script_team 1500 mission 0
+36570 13132CF6
+36600 CCF7560C
+36630 152B1974
+36660 D300E7A8
+AIPOWER 36663 player 3 production 40 consumption 16 underpowered_s 0 power_plants 5 defence 4
+36690 35DB83A7
+AISQUAD 36693 player 3 picked 13 of 13 value 3450 ratio 0.80 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 391 anti_air 0 siege 0 ok 1 missing 17
+AIATTACK 36693 player 3 gather enemy 4 units 13 value 3450 usable 9648 pos 946 1456
+AIMARCH 36708 player 3 start halts 1 form_up 990 1462 path 1
+AIATTACK 36708 player 3 launch alone enemy 4 units 13 value 3450 target 890 981
+AIMICRO 36714 player 3 situation focus 23 spacing 0 spread 0 own 13 enemies 0
+36720 DFF49230
+AITARGET 36738 player 3 target ChinaBarracks id 586 winner 0 ratio 3.99 path_threat 315
+AIMARCH 36738 player 3 start halts 2 form_up 1050 966 path 1
+36750 4381BB40
+36780 E0DFECBB
+36810 C02E2728
+36840 2F1D6A38
+36870 2A8BED17
+36900 A669E33A
+STATE frame 36900 mode 2 players 6 objects 615 recorder 0 particles 54/415
+36930 5A9815BE
+36960 125EAEAB
+AIPOWER 36963 player 3 production 40 consumption 16 underpowered_s 0 power_plants 5 defence 4
+AIMIX 36963 player 3 front 70/331 anti_vehicle 523/400 anti_infantry 405/57 anti_air 0/100 siege 0/110 distance 943
+AITHREAT 36963 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 36963 player 3 have 3 queued 0 wanted 2 ordered 3 lost 2
+AIMARCH 36963 player 3 halt 1 of 2 near 80 seconds 8 waited 0
+36990 82AE250F
+37020 FC08C1F6
+37050 9FFE50C5
+37080 86DCB222
+AIMICRO 37092 player 3 situation focus 1 spacing 0 spread 0 own 13 enemies 1
+AIMARCH 37098 player 3 meets enemies 800 front 3225 force 3450 close_up
+37110 72C6D775
+37140 42498482
+37170 42001310
+37200 02B61D2D
+AIGUARD 37203 player 3 workers_back 1 defenders 0 pos 1017 1367
+37230 BF25EF9C
+AIGUARD 37233 player 3 workers_back 1 defenders 0 pos 1020 1407
+37260 F1531945
+AIPOWER 37263 player 3 production 40 consumption 16 underpowered_s 0 power_plants 5 defence 4
+37290 0EAE2B91
+AIMARCH 37293 player 3 meets enemies 4800 front 3150 force 3150 close_up
+37320 9558979C
+37350 027D0516
+37380 E17634F2
+AIMICRO 37392 player 3 situation focus 5 spacing 0 spread 0 own 12 enemies 8
+37410 AB7AD35F
+37440 5432EE14
+AISCRIPT 37458 player 3 teams 1 value 1500 top USA Alert Tank1=1500;
+AIPOSTS 37458 player 3 posts 2 army 4650 posted 0 idle_home 0 idle_field 0 script_team 1500 mission 3150
+37470 670DB1F9
+37500 A89D75F0
+AIECONOMY 37503 player 3 build AmericaWarFactory have 1 target 4 reserve 0 reason unit_production
+37530 038A346D
+37560 4457D345
+AIPOWER 37563 player 3 production 40 consumption 16 underpowered_s 0 power_plants 5 defence 4
+37590 85CE5E35
+37620 332A852D
+37650 C4303A21
+37680 75430C8F
+AIMICRO 37692 player 3 situation focus 2 spacing 0 spread 0 own 12 enemies 7
+37710 340984B5
+37740 407F34AA
+37770 D07C9FF1
+AIMARCH 37773 player 3 meets enemies 4800 front 300 force 3150 fall_back
+37800 9C682788
+AISTRIKE 37800 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 1121 y 488
+STATE frame 37800 mode 2 players 6 objects 617 recorder 0 particles 79/528
+AITARGET 37818 player 3 target ChinaSupplyCenter id 1685 winner 0 ratio 12.96 path_threat 468
+AIMARCH 37818 player 3 start halts 3 form_up 1313 630 path 1
+37830 C68BBE3B
+37860 AA26A450
+AIPOWER 37863 player 3 production 40 consumption 16 underpowered_s 0 power_plants 5 defence 4
+AIMIX 37863 player 3 front 72/214 anti_vehicle 508/400 anti_infantry 418/199 anti_air 0/100 siege 0/86 distance 655
+AITHREAT 37863 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 37863 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 42 squad_shares 0 small_force 0 regrow 0 started 1 force 3450/3188 units 13/4 idle_s 21 gather_s 0 attack_s 38
+AIWORKERS 37863 player 3 have 3 queued 0 wanted 2 ordered 3 lost 2
+AIBUDGET 37863 player 3 money 125 base 0 free -1896 priority_open 1
+AIMONEY 37863 player 3 money 125 delta -1400 free -1896 reserve 2000 base 0 need 4000 unit 0 upgrade 0 defence 0 factory 2000 economy 0 worker 0 income 600 spent 2000 other 0 harvesters 2 gather_rate 866
+AIECONOMY 37863 player 3 situation reserve 0 centres 2 money 125 hackers 0 harvesters 2 need 4000 income_buildings 0 tech 0 free 0 gather_rate 866 minutes_left 0.0 invest 1
+37890 8279998B
+37920 A7BBD4B5
+AIMARCH 37923 player 3 halt 1 of 3 near 100 seconds 4 waited 0
+AIMARCH 37938 player 3 meets enemies 4800 front 2850 force 2850 close_up
+37950 22699156
+37980 44F045B1
+AIMICRO 37992 player 3 situation focus 10 spacing 0 spread 0 own 11 enemies 7
+38010 E24A81EB
+38040 4D484518
+38070 A9B35075
+38100 133590E3
+38130 70F96288
+38160 1573CE07
+AIPOWER 38163 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+38190 8C1C2AC6
+38220 84B254B7
+38250 064E07CC
+38280 66197A99
+AIMICRO 38292 player 3 situation focus 13 spacing 0 spread 0 own 5 enemies 5
+38310 0DB19D5A
+38340 10E77966
+AIPOSTS 38358 player 3 posts 2 army 2625 posted 0 idle_home 0 idle_field 0 script_team 1500 mission 1125
+38370 29298D22
+AISTRIKE 38370 player 3 special_power SuperweaponDaisyCutter use area value 3000 wanted 720 held_s 0 x 967 y 149
+38400 E8F7E922
+AIGUARD 38403 player 3 workers_back 1 defenders 0 pos 1179 1722
+38430 973D95E7
+AIGUARD 38433 player 3 workers_back 1 defenders 0 pos 1154 1765
+38460 094B4922
+AIPOWER 38463 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+AIGUARD 38463 player 3 workers_back 1 defenders 0 pos 1147 1781
+38490 5D5FF4AD
+AIGUARD 38493 player 3 workers_back 1 defenders 0 pos 1140 1789
+38520 DDAC41B0
+AIGUARD 38523 player 3 workers_back 1 defenders 0 pos 1136 1796
+38550 BBFF931D
+AIGUARD 38553 player 3 workers_back 1 defenders 0 pos 1136 1796
+38580 BC6D5F41
+AIGUARD 38583 player 3 workers_back 1 defenders 0 pos 1136 1796
+AIMICRO 38592 player 3 situation focus 5 spacing 0 spread 0 own 5 enemies 4
+38610 15DC61C1
+AIGUARD 38613 player 3 workers_back 1 defenders 0 pos 1136 1796
+38640 A95DFE6C
+38670 7086E892
+AIAIRMISSION 38688 player 3 start strike aircraft AmericaJetStealthFighter count 2 ready 2 target ChinaTankBattleMaster worth 1560 expected_loss 0.0
+38700 CC8F2C62
+STATE frame 38700 mode 2 players 6 objects 609 recorder 0 particles 101/606
+38730 1FF90871
+38760 A957C533
+AIPOWER 38763 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+AIMIX 38763 player 3 front 74/199 anti_vehicle 425/399 anti_infantry 500/202 anti_air 0/99 siege 0/98 distance 646
+AITHREAT 38763 player 3 threat 1600 emergency 0 held_seconds 0
+AIWORKERS 38763 player 3 have 3 queued 0 wanted 2 ordered 3 lost 2
+38790 2F793CA5
+38820 E13CFAF8
+38850 122089DF
+38880 58E95175
+AIAIRMISSION 38883 player 3 home reason destroyed count 2 recent_lost 0 recent_destroyed 1560
+38910 E7FBCA50
+38940 FADC4FCC
+38970 3BB4C741
+39000 B559FF59
+39030 5D963017
+39060 B21C55C5
+AIPOWER 39063 player 3 production 40 consumption 17 underpowered_s 0 power_plants 5 defence 4
+39090 27D01769
+39120 76D112A4
+AIAIRMISSION 39138 player 3 end reason back count 2 recent_lost 0 recent_destroyed 1107
+39150 65DC65E7
+39180 C7EE8FE0
+39210 77A537B7
+39240 2900186D
+AISCRIPT 39258 player 3 teams 1 value 225 top USA Garrison P2 B31=225;
+AIPOSTS 39258 player 3 posts 2 army 1800 posted 450 idle_home 450 idle_field 0 script_team 225 mission 1125
+39270 C2FC4A0B
+39300 D76E6C45
+39330 70ED5516
+39360 07F16F72
+AIPOWER 39363 player 3 production 40 consumption 14 underpowered_s 0 power_plants 5 defence 3
+39390 F2DC6C7A
+39420 577E7A4C
+39450 508A1E23
+39480 7031BBFF
+39510 03553C19
+AIAIRMISSION 39513 player 3 start strike aircraft AmericaJetStealthFighter count 2 ready 2 target ChinaTankBattleMaster worth 1560 expected_loss 0.0
+AIATTACK 39528 player 3 end forecast phase 2 duration 94 value 1125 start 3450
+AIATTACK 39528 player 3 regrow_from value 4485 until 44928
+AIMARCH 39528 player 3 retreat units 5 to 1031 2169
+39540 56140A84
+AISTRIKE 39540 player 3 special_power SuperweaponA10ThunderboltMissileStrike use area value 3600 wanted 814 held_s 7 x 1524 y 1165
+39570 90CF0A46
+39600 1EFB1974
+AISTRIKE 39600 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 1592 y 240
+STATE frame 39600 mode 2 players 6 objects 636 recorder 0 particles 58/515
+39630 6FB16A71
+39660 3616C927
+AIPOWER 39663 player 3 production 40 consumption 14 underpowered_s 0 power_plants 5 defence 3
+AIMIX 39663 player 3 front 109/255 anti_vehicle 390/400 anti_infantry 500/194 anti_air 0/100 siege 0/50 distance 611
+AITHREAT 39663 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 39663 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 0 squad_shares 0 small_force 0 regrow 0 started 0 force 3450/3188 units 13/4 idle_s 0 gather_s 0 attack_s 60
+AIWORKERS 39663 player 3 have 3 queued 0 wanted 2 ordered 3 lost 2
+AIBUDGET 39663 player 3 money 725 base 0 free -1296 priority_open 1
+AIMONEY 39663 player 3 money 725 delta 600 free -1296 reserve 2000 base 0 need 4000 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 600 spent 0 other 0 harvesters 2 gather_rate 433
+AIECONOMY 39663 player 3 situation reserve 0 centres 2 money 725 hackers 0 harvesters 2 need 4000 income_buildings 0 tech 0 free 0 gather_rate 433 minutes_left 0.0 invest 0
+39690 5AF125C2
+39720 ABA80ACF
+39750 BDF94AF6
+39780 FEBAE6AB
+39810 B8CFC9AF
+39840 9F7C52B6
+AIAIRMISSION 39843 player 3 home reason destroyed count 2 recent_lost 0 recent_destroyed 1988
+39870 02E82C36
+39900 218831C0
+39930 49A369C3
+39960 F0B57676
+AIPOWER 39963 player 3 production 40 consumption 14 underpowered_s 0 power_plants 5 defence 3
+39990 C7EADF13
+40020 94B6CD55
+40050 C7DCC5E7
+40080 78F1159F
+40110 0AB176CB
+40140 02B026D2
+AIPOSTS 40158 player 3 posts 2 army 1800 posted 450 idle_home 0 idle_field 0 script_team 225 mission 1125
+40170 5C56D62B
+40200 CD91C15D
+AIAIRMISSION 40218 player 3 end reason back count 2 recent_lost 0 recent_destroyed 1200
+40230 1B63104F
+40260 CC078D0F
+AIPOWER 40263 player 3 production 40 consumption 14 underpowered_s 0 power_plants 5 defence 3
+40290 BF569E05
+40320 569195E8
+40350 7E8B4F31
+40380 89438CC8
+40410 6D730330
+40440 27F153DB
+40470 F2FC36AE
+40500 16DA2FED
+STATE frame 40500 mode 2 players 6 objects 603 recorder 0 particles 66/570
+40530 D8B63C76
+40560 5A7BD369
+AIPOWER 40563 player 3 production 40 consumption 14 underpowered_s 0 power_plants 5 defence 3
+AIMIX 40563 player 3 front 109/200 anti_vehicle 390/340 anti_infantry 500/309 anti_air 0/100 siege 0/50 distance 480
+AITHREAT 40563 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 40563 player 3 have 3 queued 0 wanted 2 ordered 3 lost 2
+40590 2B059E80
+40620 212F4272
+40650 31FB5427
+40680 86CDD18F
+40710 885EE6A4
+40740 F712E854
+40770 35767F8E
+40800 A7DE56BF
+40830 CA6805AB
+40860 C8171067
+AIPOWER 40863 player 3 production 40 consumption 14 underpowered_s 0 power_plants 5 defence 3
+AIMARCH 40878 player 3 retreat_end home units 5 value 1125
+40890 53AE0872
+AISCRIPT 40893 player 3 teams 1 value 225 top USA Garrison P2 B31=225;
+AIPOSTS 40893 player 3 posts 2 army 1800 posted 1125 idle_home 675 idle_field 0 script_team 225 mission 0
+AISQUAD 40893 player 3 picked 5 of 5 value 1125 ratio 0.07 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+40920 6903757C
+40950 4F847A94
+40980 781A7B32
+41010 09E27D05
+41040 C96671C8
+41070 A80A8860
+41100 592360B6
+41130 0686DE41
+41160 EA51DFE5
+AIPOWER 41163 player 3 production 40 consumption 14 underpowered_s 0 power_plants 5 defence 3
+41190 A52C016B
+41220 CE154A66
+41250 3B5C9346
+41280 11C1EBB9
+41310 2C77B1FE
+41340 45B669F6
+41370 E983D186
+41400 58A9593A
+STATE frame 41400 mode 2 players 6 objects 596 recorder 0 particles 41/417
+41430 A9497268
+41460 C0ED241A
+AIPOWER 41463 player 3 production 40 consumption 14 underpowered_s 0 power_plants 5 defence 3
+AIMIX 41463 player 3 front 109/200 anti_vehicle 390/355 anti_infantry 500/294 anti_air 0/100 siege 0/50 distance 480
+AITHREAT 41463 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 41463 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 38 squad_shares 0 small_force 0 regrow 0 started 0 force 3450/3188 units 13/4 idle_s 19 gather_s 0 attack_s 40
+AIWORKERS 41463 player 3 have 3 queued 0 wanted 2 ordered 3 lost 2
+AIBUDGET 41463 player 3 money 1325 base 0 free -696 priority_open 1
+AIMONEY 41463 player 3 money 1325 delta 600 free -696 reserve 2000 base 0 need 4000 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 600 spent 0 other 0 harvesters 2 gather_rate 216
+AIECONOMY 41463 player 3 situation reserve 0 centres 2 money 1325 hackers 0 harvesters 2 need 4000 income_buildings 0 tech 0 free 0 gather_rate 216 minutes_left 0.0 invest 0
+41490 402AA46F
+41520 9E4935B5
+41550 67E95D77
+AISTRIKE 41550 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 5 x 779 y 267
+41580 AFD1938C
+41610 0587F6C4
+41640 ABACE5A8
+41670 E5189150
+41700 032C8677
+41730 5498F21B
+41760 19189E7E
+AIPOWER 41763 player 3 production 40 consumption 14 underpowered_s 0 power_plants 5 defence 3
+41790 E0E8EA6F
+AIPOSTS 41793 player 3 posts 2 army 1800 posted 1575 idle_home 450 idle_field 0 script_team 225 mission 0
+AISQUAD 41793 player 3 picked 7 of 7 value 1575 ratio 0.15 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+41820 44FEBC7F
+41850 AB3EC7ED
+41880 DE6E46A9
+41910 A52549C5
+41940 1F06B8C4
+41970 386FE0B2
+42000 C08A41A6
+42030 98B60A40
+42060 61262361
+AIPOWER 42063 player 3 production 40 consumption 14 underpowered_s 0 power_plants 5 defence 3
+42090 DC4D1102
+42120 63AE5721
+42150 1A7CD1F7
+42180 8647A1FC
+42210 5D1B63A7
+42240 8FAEF1B5
+42270 9DE81A67
+42300 36878F8F
+STATE frame 42300 mode 2 players 6 objects 690 recorder 0 particles 119/1588
+42330 F25F109C
+42360 C855816C
+AIPOWER 42363 player 3 production 30 consumption 13 underpowered_s 0 power_plants 4 defence 3
+AIMIX 42363 player 3 front 500/200 anti_vehicle 0/326 anti_infantry 500/323 anti_air 0/100 siege 0/50 distance 953
+AITHREAT 42363 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 42363 player 3 have 2 queued 0 wanted 2 ordered 3 lost 3
+42390 7436D918
+42420 4D9E288B
+42450 CE59F617
+42480 2CE70B4D
+42510 50F67AC0
+42540 1216E72C
+42570 CA983AC9
+42600 6151459D
+42630 3D2E20D4
+42660 7C5C6888
+AIPOWER 42663 player 3 production 30 consumption 13 underpowered_s 0 power_plants 4 defence 3
+42690 7F4856E1
+AISCRIPT 42693 player 3 teams 1 value 225 top USA Garrison P2 B31=225;
+AIPOSTS 42693 player 3 posts 2 army 2025 posted 1800 idle_home 225 idle_field 0 script_team 225 mission 0
+AISQUAD 42693 player 3 picked 6 of 7 value 1350 ratio 0.16 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+42720 433D92A9
+42750 14A03A52
+42780 ECA03578
+42810 FC4D4E0F
+42840 1A218F33
+42870 0118C715
+42900 E29E4949
+42930 8D15A6DA
+42960 2C46F433
+AIPOWER 42963 player 3 production 30 consumption 13 underpowered_s 0 power_plants 4 defence 3
+42990 AC7A10AD
+43020 3638BF68
+43050 6928044C
+43080 A56B6ACA
+43110 D1EB56C4
+AISCOUT 43113 player 3 scout AmericaInfantryRanger target 1592 240 again
+43140 8AE9E9D8
+43170 B10D99BE
+43200 966CFC77
+STATE frame 43200 mode 2 players 6 objects 592 recorder 0 particles 42/434
+43230 2437DB4E
+43260 E0716791
+AIPOWER 43263 player 3 production 30 consumption 13 underpowered_s 0 power_plants 4 defence 3
+AIMIX 43263 player 3 front 500/200 anti_vehicle 0/325 anti_infantry 500/324 anti_air 0/100 siege 0/50 distance 951
+AITHREAT 43263 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 43263 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 120 squad_shares 0 small_force 0 regrow 0 started 0 force 3450/3188 units 13/4 idle_s 60 gather_s 0 attack_s 0
+AIWORKERS 43263 player 3 have 2 queued 0 wanted 2 ordered 3 lost 3
+AIBUDGET 43263 player 3 money 1925 base 0 free -75 priority_open 1
+AIMONEY 43263 player 3 money 1925 delta 600 free -75 reserve 2000 base 0 need 4000 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 600 spent 0 other 0 harvesters 2 gather_rate 108
+AIECONOMY 43263 player 3 situation reserve 0 centres 2 money 1925 hackers 0 harvesters 2 need 4000 income_buildings 0 tech 0 free 0 gather_rate 108 minutes_left 0.0 invest 0
+43290 B54E29E9
+43320 E6F6EA5D
+43350 AB052874
+AISTRIKE 43350 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 1592 y 240
+AISCOUT 43353 player 3 scout AmericaInfantryRanger target 1135 220 again
+43380 BA913DE3
+43410 FF3EAC3C
+43440 6B812539
+43470 5985E8B3
+43500 86EFBAAA
+AIECONOMY 43503 player 3 build AmericaWarFactory have 2 target 4 reserve 0 reason unit_production
+43530 A5677504
+43560 40BB427B
+AIPOWER 43563 player 3 production 30 consumption 13 underpowered_s 0 power_plants 4 defence 3
+43590 0D64821F
+AIPOSTS 43593 player 3 posts 2 army 2025 posted 1575 idle_home 0 idle_field 0 script_team 225 mission 225
+AISQUAD 43593 player 3 picked 6 of 6 value 1350 ratio 0.25 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+43620 D3BA0843
+43650 733D17E9
+43680 18A85CA5
+43710 686357D8
+43740 8CCDDA02
+43770 0767C58D
+43800 FC76C8CF
+43830 B5BB4BE7
+43860 3EF39C66
+AIPOWER 43863 player 3 production 30 consumption 13 underpowered_s 0 power_plants 4 defence 3
+43890 41ECE1AB
+43920 33835131
+43950 9E791AC1
+43980 687BE303
+44010 F3300456
+44040 B8EC6123
+44070 6973B93B
+44100 410584DB
+STATE frame 44100 mode 2 players 6 objects 594 recorder 0 particles 42/449
+44130 8E5512AD
+44160 D26C8325
+AIPOWER 44163 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+AIMIX 44163 player 3 front 500/200 anti_vehicle 0/324 anti_infantry 500/325 anti_air 0/100 siege 0/50 distance 948
+AITHREAT 44163 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 44163 player 3 have 2 queued 0 wanted 2 ordered 3 lost 3
+44190 FF8AB9EE
+44220 F2C0EF25
+44250 6878F66D
+44280 B7A36D9E
+44310 9CAEE2AC
+44340 21BAE006
+44370 C5D4D30A
+44400 F8EC4767
+44430 D77FFB0E
+44460 1044B9BF
+AIPOWER 44463 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+44490 5706EBED
+AISCRIPT 44493 player 3 teams 1 value 225 top USA Garrison P2 B31=225;
+AIPOSTS 44493 player 3 posts 2 army 2025 posted 1575 idle_home 0 idle_field 0 script_team 225 mission 225
+AISQUAD 44493 player 3 picked 6 of 6 value 1350 ratio 0.44 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+44520 5D1E1469
+44550 E9AA1EC0
+44580 8AC22E00
+44610 3838A0EE
+44640 518B2D6E
+44670 642AAF6C
+44700 4A85BE57
+44730 DA2CF780
+44760 223A8DEF
+AIPOWER 44763 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+44790 B5A849F2
+44820 0393C920
+44850 55DDC7AE
+44880 1807DD24
+44910 1A8397BA
+44940 AF719997
+44970 C592094D
+45000 31B3A383
+STATE frame 45000 mode 2 players 6 objects 597 recorder 0 particles 42/453
+45030 3BCA00A4
+45060 86325561
+AIPOWER 45063 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+AIMIX 45063 player 3 front 500/199 anti_vehicle 0/326 anti_infantry 500/323 anti_air 0/99 siege 0/49 distance 953
+AITHREAT 45063 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 45063 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 120 squad_shares 0 small_force 0 regrow 0 started 0 force 3450/3188 units 13/4 idle_s 60 gather_s 0 attack_s 0
+AIWORKERS 45063 player 3 have 2 queued 0 wanted 2 ordered 3 lost 3
+AIBUDGET 45063 player 3 money 525 base 0 free -1475 priority_open 1
+AIMONEY 45063 player 3 money 525 delta -1400 free -1475 reserve 2000 base 0 need 4000 unit 0 upgrade 0 defence 0 factory 2000 economy 0 worker 0 income 600 spent 2000 other 0 harvesters 2 gather_rate 54
+AIECONOMY 45063 player 3 situation reserve 0 centres 2 money 525 hackers 0 harvesters 2 need 4000 income_buildings 0 tech 0 free 0 gather_rate 54 minutes_left 0.0 invest 1
+45090 697B10C7
+45120 EA7D1D14
+45150 5982C7F1
+AISTRIKE 45150 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 1135 y 220
+AISCOUT 45153 player 3 scout AmericaInfantryRanger target 775 498 again
+45180 72FF9701
+45210 48C25154
+45240 6A4DC7DA
+45270 8EE53868
+45300 250B8998
+45330 D2C10157
+45360 0656DBA5
+AIPOWER 45363 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+45390 949401C8
+AIPOSTS 45393 player 3 posts 2 army 2025 posted 1575 idle_home 0 idle_field 0 script_team 225 mission 225
+AISQUAD 45393 player 3 picked 6 of 6 value 1350 ratio 0.20 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+45420 14D03B07
+45450 7431334F
+45480 14BBE7FB
+45510 E034055F
+45540 FD4250A3
+45570 2FDA916A
+45600 E064A52D
+45630 1C291F03
+45660 4F35B82E
+AIPOWER 45663 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+45690 9127F429
+45720 E3831F65
+45750 F1321303
+45780 F7ECAA8E
+45810 01FBA7F5
+45840 04318CD7
+45870 DED6CDC0
+45900 E7ED442F
+STATE frame 45900 mode 2 players 6 objects 594 recorder 0 particles 597/443
+45930 168C2D55
+45960 0EED86A1
+AIPOWER 45963 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+AIMIX 45963 player 3 front 500/200 anti_vehicle 0/278 anti_infantry 500/371 anti_air 0/100 siege 0/50 distance 857
+AITHREAT 45963 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 45963 player 3 have 2 queued 0 wanted 2 ordered 3 lost 3
+45990 C310013C
+46020 96D3B768
+46050 75F68CDF
+46080 C54CE30F
+46110 3C466DE3
+46140 0A9DCA03
+46170 3A59E12E
+46200 11631A53
+46230 3EBF2996
+46260 3666A81A
+AIPOWER 46263 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+46290 0A39E368
+AISCRIPT 46293 player 3 teams 1 value 225 top USA Garrison P2 B31=225;
+AIPOSTS 46293 player 3 posts 2 army 2025 posted 1575 idle_home 0 idle_field 0 script_team 225 mission 225
+AISQUAD 46293 player 3 picked 6 of 6 value 1350 ratio 0.27 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+46320 2A252BD3
+46350 CCD16387
+46380 AF12386A
+46410 29DDEF1C
+46440 3C900C39
+46470 596D4227
+46500 11959337
+46530 C262A9EB
+46560 355935FC
+AIPOWER 46563 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+46590 A1E59B17
+46620 C82C4B82
+46650 879774EC
+46680 863C5B13
+46710 392CD2B4
+46740 8B97F630
+AISTRIKE 46740 player 3 special_power SuperweaponA10ThunderboltMissileStrike use area value 3000 wanted 864 held_s 0 x 967 y 149
+46770 1090E88B
+46800 2D51E110
+STATE frame 46800 mode 2 players 6 objects 599 recorder 0 particles 42/427
+46830 E4B0A1AC
+46860 C4908977
+AIPOWER 46863 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+AIMIX 46863 player 3 front 500/200 anti_vehicle 0/251 anti_infantry 500/398 anti_air 0/100 siege 0/50 distance 802
+AITHREAT 46863 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 46863 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 120 squad_shares 0 small_force 0 regrow 0 started 0 force 3450/3188 units 13/4 idle_s 60 gather_s 0 attack_s 0
+AIWORKERS 46863 player 3 have 2 queued 0 wanted 2 ordered 3 lost 3
+AIBUDGET 46863 player 3 money 1125 base 0 free -875 priority_open 1
+AIMONEY 46863 player 3 money 1125 delta 600 free -875 reserve 2000 base 0 need 4000 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 600 spent 0 other 0 harvesters 2 gather_rate 27
+AIECONOMY 46863 player 3 situation reserve 0 centres 2 money 1125 hackers 0 harvesters 2 need 4000 income_buildings 0 tech 0 free 0 gather_rate 27 minutes_left 0.0 invest 0
+46890 B50564D9
+46920 EB9C4735
+46950 C64AC81E
+46980 7E62E5DE
+47010 CC29125F
+47040 A1DBF155
+47070 0608A333
+47100 3D94ED94
+47130 8D424F91
+47160 244C0BD0
+AIPOWER 47163 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+47190 9F127A07
+AIPOSTS 47193 player 3 posts 2 army 2025 posted 1575 idle_home 0 idle_field 0 script_team 225 mission 225
+AISQUAD 47193 player 3 picked 6 of 6 value 1350 ratio 0.68 min_ratio 0.80 invited 0 covered 0 defenders 3 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+47220 34650148
+47250 E553FDED
+47280 54EE8F6E
+47310 0B743400
+47340 D8E449E1
+AISCOUT 47358 player 3 scout AmericaInfantryRanger target 1592 240 again
+47370 751C6AD3
+47400 C1B9589A
+47430 0EB41C37
+47460 7CC3631C
+AIPOWER 47463 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+47490 D826F213
+47520 A6DC7B24
+47550 79652696
+47580 3041F4AF
+47610 68E1A868
+47640 432D87AD
+47670 F1B7C198
+47700 BC891545
+STATE frame 47700 mode 2 players 6 objects 612 recorder 0 particles 90/702
+47730 54CFCE49
+47760 D27257BA
+AIPOWER 47763 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+AIMIX 47763 player 3 front 500/200 anti_vehicle 0/289 anti_infantry 500/360 anti_air 0/100 siege 0/50 distance 879
+AITHREAT 47763 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 47763 player 3 have 2 queued 0 wanted 2 ordered 3 lost 3
+47790 353DF4A7
+47820 D59477A8
+47850 275B3519
+AISTRIKE 47850 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 1592 y 240
+AISCOUT 47853 player 3 done unit AmericaInfantryRanger
+47880 FD6D9F08
+47910 EC32CDE0
+47940 D82F1F90
+47970 1BACDA45
+48000 34A6ED6C
+48030 09233AF9
+48060 C89BD2EB
+AIPOWER 48063 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+48090 3A1E7778
+AISCRIPT 48093 player 3 teams 1 value 225 top USA Garrison P2 B31=225;
+AIPOSTS 48093 player 3 posts 2 army 2025 posted 1800 idle_home 225 idle_field 0 script_team 225 mission 0
+AISQUAD 48093 player 3 picked 6 of 7 value 1350 ratio 0.12 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+48120 20D22805
+48150 86033B9E
+48180 92CF6B47
+48210 1A84037A
+48240 665E5CE8
+48270 F3631CB9
+48300 DC56AC67
+48330 D31D5F73
+48360 48B42802
+AIPOWER 48363 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+48390 3F2AAF88
+48420 865A3832
+48450 5A57CC51
+48480 8A9B9938
+48510 42F06F85
+48540 036E380A
+48570 1A26DC36
+48600 50224FA7
+STATE frame 48600 mode 2 players 6 objects 592 recorder 0 particles 41/427
+48630 092AD51D
+48660 8E0DD3C5
+AIPOWER 48663 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+AIMIX 48663 player 3 front 500/200 anti_vehicle 0/296 anti_infantry 500/353 anti_air 0/100 siege 0/50 distance 893
+AITHREAT 48663 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 48663 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 120 squad_shares 0 small_force 0 regrow 0 started 0 force 3450/3188 units 13/4 idle_s 60 gather_s 0 attack_s 0
+AIWORKERS 48663 player 3 have 2 queued 0 wanted 2 ordered 3 lost 3
+AIBUDGET 48663 player 3 money 1725 base 0 free -275 priority_open 1
+AIMONEY 48663 player 3 money 1725 delta 600 free -275 reserve 2000 base 0 need 4000 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 600 spent 0 other 0 harvesters 2 gather_rate 14
+AIECONOMY 48663 player 3 situation reserve 0 centres 2 money 1725 hackers 0 harvesters 2 need 4000 income_buildings 0 tech 0 free 0 gather_rate 14 minutes_left 0.0 invest 0
+48690 F43081EB
+48720 C772F976
+48750 3C70C491
+48780 78D810DE
+48810 D5E53B1F
+48840 7FD2CDF0
+48870 8CC39B93
+48900 42FF801A
+48930 5E382B50
+48960 C7065C74
+AIPOWER 48963 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+48990 6E1CCE13
+AIPOSTS 48993 player 3 posts 2 army 2025 posted 1800 idle_home 0 idle_field 0 script_team 225 mission 0
+AISQUAD 48993 player 3 picked 6 of 7 value 1350 ratio 0.18 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+49020 F31B995B
+49050 374BFDAD
+49080 42BBE32F
+49110 F9A5133A
+49140 9F11BD59
+49170 49EFBA74
+AISTRIKE 49170 player 3 special_power SuperweaponDaisyCutter use area value 2250 wanted 1440 held_s 0 x 1135 y 220
+49200 BA71C37A
+49230 020FD352
+49260 F674EC02
+AIPOWER 49263 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+49290 5CAC748B
+49320 47EB9726
+49350 435B541D
+49380 D447EDE9
+49410 A97B46AA
+49440 BC958294
+49470 4C757990
+49500 4E3072F6
+STATE frame 49500 mode 2 players 6 objects 596 recorder 0 particles 41/423
+AIECONOMY 49503 player 3 build AmericaWarFactory have 3 target 4 reserve 0 reason unit_production
+49530 92D6BFEB
+49560 02FA676B
+AIPOWER 49563 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+AIMIX 49563 player 3 front 500/246 anti_vehicle 0/203 anti_infantry 500/400 anti_air 0/100 siege 0/50 distance 707
+AITHREAT 49563 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 49563 player 3 have 2 queued 0 wanted 2 ordered 3 lost 3
+49590 EA5D0849
+49620 C70D8523
+49650 C22BD48D
+AISTRIKE 49650 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 775 y 498
+49680 E934EE4E
+49710 29B71F01
+49740 D7C40DB4
+49770 891B1BE2
+49800 E2269D41
+49830 82D8FC9A
+49860 5C1680A5
+AIPOWER 49863 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 3
+49890 93B0235D
+AISCRIPT 49893 player 3 teams 1 value 225 top USA Garrison P2 B31=225;
+AIPOSTS 49893 player 3 posts 2 army 2025 posted 1800 idle_home 0 idle_field 0 script_team 225 mission 0
+AISQUAD 49893 player 3 picked 6 of 7 value 1350 ratio 0.10 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+49920 E70B0F69
+49950 5B4E1C50
+49980 EB2D79AD
+50010 56525C64
+50040 E3DFC5C6
+50070 24D74CE2
+50100 009A7301
+50130 858119D0
+50160 D5AAA19A
+AIPOWER 50163 player 3 production 30 consumption 15 underpowered_s 0 power_plants 4 defence 3
+50190 D2BDC0A0
+50220 82F219F3
+50250 36364855
+50280 1E8918BF
+50310 05E458A3
+50340 1979A103
+50370 29372283
+50400 09BC4793
+STATE frame 50400 mode 2 players 6 objects 594 recorder 0 particles 41/434
+50430 44F7D15B
+50460 D5E3FE44
+AIPOWER 50463 player 3 production 30 consumption 15 underpowered_s 0 power_plants 4 defence 3
+AIMIX 50463 player 3 front 500/200 anti_vehicle 0/284 anti_infantry 500/365 anti_air 0/100 siege 0/50 distance 868
+AITHREAT 50463 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 50463 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 120 squad_shares 0 small_force 0 regrow 0 started 0 force 3450/3188 units 13/4 idle_s 60 gather_s 0 attack_s 0
+AIWORKERS 50463 player 3 have 2 queued 0 wanted 2 ordered 3 lost 3
+AIBUDGET 50463 player 3 money 325 base 0 free 325 priority_open 1
+AIMONEY 50463 player 3 money 325 delta -1400 free 325 reserve 0 base 0 need 4000 unit 0 upgrade 0 defence 0 factory 2000 economy 0 worker 0 income 600 spent 2000 other 0 harvesters 2 gather_rate 7
+AIECONOMY 50463 player 3 situation reserve 0 centres 2 money 325 hackers 0 harvesters 2 need 4000 income_buildings 0 tech 0 free 0 gather_rate 7 minutes_left 0.0 invest 0
+50490 159A7BCB
+50520 F5BF0436
+50550 B87CFC26
+50580 8D56A715
+50610 8D44D2D3
+50640 5DD94063
+50670 062A28F7
+50700 B3F18CE9
+50730 A95C7336
+50760 7C28F60D
+AIPOWER 50763 player 3 production 30 consumption 15 underpowered_s 0 power_plants 4 defence 3
+50790 D0DC5268
+AIPOSTS 50793 player 3 posts 2 army 2025 posted 1800 idle_home 0 idle_field 0 script_team 225 mission 0
+AISQUAD 50793 player 3 picked 6 of 7 value 1350 ratio 0.12 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+50820 124B234D
+50850 04DAA14E
+50880 81C77094
+50910 244BC1C7
+50940 B3DC8EA3
+50970 D852178E
+51000 0A506AFC
+51030 C68E2C2F
+51060 7063A358
+AIPOWER 51063 player 3 production 30 consumption 15 underpowered_s 0 power_plants 4 defence 3
+51090 6BB4A631
+AISCOUT 51093 player 3 scout AmericaInfantryRanger target 1592 240 again
+51120 C41317BC
+51150 AD5AA438
+51180 2F0118F8
+51210 F3B774CB
+AIGUARD 51213 player 3 workers_back 1
+51240 EF642200
+AIGUARD 51243 player 3 workers_back 1
+51270 25EAABB1
+AIGUARD 51273 player 3 workers_back 1
+51300 456DC9BE
+STATE frame 51300 mode 2 players 6 objects 597 recorder 0 particles 93/967
+AIGUARD 51303 player 3 workers_back 1
+51330 6713971B
+51360 B0644694
+AIPOWER 51363 player 3 production 30 consumption 15 underpowered_s 0 power_plants 4 defence 3
+AIMIX 51363 player 3 front 500/199 anti_vehicle 0/284 anti_infantry 500/365 anti_air 0/99 siege 0/49 distance 868
+AITHREAT 51363 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 51363 player 3 have 2 queued 0 wanted 2 ordered 3 lost 3
+51390 92A8364B
+51420 E39BB205
+51450 AB91B5BF
+AISTRIKE 51450 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 1592 y 240
+AISCOUT 51453 player 3 scout AmericaInfantryRanger target 890 981 again
+51480 AD30CC8D
+51510 C61CCC0A
+51540 98011278
+51570 ECE82239
+51600 3E6FEEF7
+51630 494108D3
+51660 242485BD
+AIPOWER 51663 player 3 production 30 consumption 15 underpowered_s 0 power_plants 4 defence 3
+51690 F6FEECFC
+AISCRIPT 51693 player 3 teams 1 value 225 top USA Garrison P2 B31=225;
+AIPOSTS 51693 player 3 posts 2 army 2025 posted 1575 idle_home 0 idle_field 0 script_team 225 mission 225
+AISQUAD 51693 player 3 picked 6 of 6 value 1350 ratio 0.19 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+51720 AE672A1D
+51750 26C36EF7
+AISCOUT 51768 player 3 done unit AmericaInfantryRanger
+51780 DA5B33E5
+51810 0B869440
+51840 C16EC404
+51870 43FB7F3B
+51900 EF03D8FB
+51930 23184428
+51960 B7861D21
+AIPOWER 51963 player 3 production 30 consumption 15 underpowered_s 0 power_plants 4 defence 3
+51990 2F739458
+52020 C41A6969
+52050 A2FAACB2
+52080 7388B95C
+52110 19A08B18
+52140 C84B0F26
+52170 61290CD6
+52200 128BF3C0
+STATE frame 52200 mode 2 players 6 objects 596 recorder 0 particles 64/724
+52230 C0038A40
+52260 B44B8D58
+AIPOWER 52263 player 3 production 30 consumption 15 underpowered_s 0 power_plants 4 defence 3
+AIMIX 52263 player 3 front 500/200 anti_vehicle 0/283 anti_infantry 500/366 anti_air 0/100 siege 0/50 distance 867
+AITHREAT 52263 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 52263 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 120 squad_shares 0 small_force 0 regrow 0 started 0 force 3450/3188 units 13/4 idle_s 60 gather_s 0 attack_s 0
+AIWORKERS 52263 player 3 have 2 queued 0 wanted 2 ordered 3 lost 3
+AIBUDGET 52263 player 3 money 925 base 0 free 925 priority_open 1
+AIMONEY 52263 player 3 money 925 delta 600 free 925 reserve 0 base 0 need 4000 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 600 spent 0 other 0 harvesters 2 gather_rate 3
+AIECONOMY 52263 player 3 situation reserve 0 centres 2 money 925 hackers 0 harvesters 2 need 4000 income_buildings 0 tech 0 free 0 gather_rate 3 minutes_left 0.0 invest 0
+52290 0CC03066
+52320 FB391EC0
+52350 DE0CE801
+52380 37EB8761
+52410 AB32A1DB
+52440 9065E3F0
+52470 00B161AF
+52500 AC79EEF9
+52530 00B13178
+52560 764663E9
+AIPOWER 52563 player 3 production 30 consumption 15 underpowered_s 0 power_plants 4 defence 3
+52590 6C9F2607
+AIPOSTS 52593 player 3 posts 2 army 2025 posted 1800 idle_home 225 idle_field 0 script_team 225 mission 0
+AISQUAD 52593 player 3 picked 6 of 7 value 1350 ratio 0.32 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+52620 E0FA695C
+52650 2B63E086
+52680 1BC4869A
+52710 FD1256AB
+52740 D4DCCA34
+52770 49F63D32
+52800 B1CB53CC
+52830 FD89BFAF
+52860 6FB9591E
+AIPOWER 52863 player 3 production 30 consumption 15 underpowered_s 0 power_plants 4 defence 3
+AISCOUT 52863 player 3 scout AmericaInfantryRanger target 779 267 again
+52890 7B9383FA
+52920 491C9097
+52950 14FBE5B0
+52980 B327D2FA
+53010 4D234080
+53040 8C749FB0
+53070 73AAEA4D
+53100 82892011
+STATE frame 53100 mode 2 players 6 objects 596 recorder 0 particles 53/567
+53130 546D3131
+53160 B6136331
+AIPOWER 53163 player 3 production 30 consumption 15 underpowered_s 0 power_plants 4 defence 3
+AIMIX 53163 player 3 front 500/200 anti_vehicle 0/284 anti_infantry 500/365 anti_air 0/100 siege 0/50 distance 868
+AITHREAT 53163 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 53163 player 3 have 2 queued 0 wanted 2 ordered 3 lost 3
+53190 6DAF96A5
+53220 552D9DE6
+53250 68932CEA
+AISTRIKE 53250 player 3 special_power SpecialPowerSpySatellite use scout value 0 wanted 0 held_s 0 x 779 y 267
+AISCOUT 53253 player 3 scout AmericaInfantryRanger target 1121 488 again
+53280 4E3C5324
+53310 C550BDCD
+53340 C92B5D32
+53370 E6080A40
+53400 9C5E36EE
+53430 8EF79C04
+53460 9ED6A52D
+AIPOWER 53463 player 3 production 30 consumption 15 underpowered_s 0 power_plants 4 defence 3
+53490 F3772D40
+AISCRIPT 53493 player 3 teams 1 value 225 top USA Garrison P2 B31=225;
+AIPOSTS 53493 player 3 posts 2 army 2025 posted 1575 idle_home 0 idle_field 0 script_team 225 mission 225
+AISQUAD 53493 player 3 picked 6 of 6 value 1350 ratio 0.31 min_ratio 0.80 invited 0 covered 0 defenders 4 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 1
+53520 C2515BD4
+53550 1EF35335
+53580 650F82B5
+53610 61099F7F
+53640 FB73F807
+53670 AED2B084
+53700 60F73FDA
+53730 0279F0CA
+53760 88ABA244
+AIPOWER 53763 player 3 production 30 consumption 15 underpowered_s 0 power_plants 4 defence 3
+53790 00D9A346
+53820 DC432CFF
+53850 2DB2ED65
+53880 C0EB659E
+53910 7AFAD958
+53940 8A91A7D0
+AISTRIKE 53940 player 3 special_power SuperweaponA10ThunderboltMissileStrike use area value 2250 wanted 864 held_s 0 x 1135 y 220
+AISCOUT 53943 player 3 done unit AmericaInfantryRanger
+53970 8F7C25CF
+END maxFrames 54000
+54000 6757F0E9
+STATE frame 0 mode 6 players 1 objects 0 recorder 2 particles 0/0
+BENCH ticks 53998 mean 0.541 p50 0.444 p95 1.187 p99 1.761 max 31.507 total 29198 ms
+FRAMES frames 53940 mean 0.543 p50 0.446 p95 1.189 p99 1.763 max 31.509 total 29274 ms
+PATHFINDING 0.0825 ms per tick with requests (11596 ticks, max 8.100 ms) requests 18251 cells 2223706 queue 1.6 max 26 rest 0.00 requests_per_tick 8055 2842 607 92 batch_max 8.100 ms wait_ticks mean 0.1 p95 1 max 3 queue_full 0 batches 11701 goal_taken 13 resumed 77 searched_again 11 search_ahead 0.0781 ms
+PATHFINDING_KINDS path 13456 cells 1162785 ms 778.4 max 7.79 nearest 435 cells 63031 ms 41.0 max 2.77 attack 3321 cells 989998 ms 269.8 max 0.86 cost 6989 cells 5 ms 0.7 max 0.00 ground 70 cells 4816 ms 8.5 max 1.41 evade 478 cells 19485 ms 5.5 max 0.05 line_of_sight 896314 steps 10667500 aborts 890118 pool_empty 824 path_failures 3 of_pool_empty 3
+LOGICPHASES 54001 ticks, 0.3515 ms per tick (mean/max ms): script 0.0328/6.041 terrain 0.0001/0.010 commands 0.0008/22.584 updates 0.2077/7.822 ai 0.0693/29.983 build 0.0001/0.018 partition 0.0343/3.068 tick_end 0.0064/0.382
+LOGICMODULES 59 types (ms per tick, calls per tick, longest call ms): AIUpdateInterface 0.1048 20.6 1.544 PhysicsBehavior 0.0166 31.1 2.536 ProductionUpdate 0.0087 31.9 7.790 SupplyTruckAIUpdate 0.0078 3.8 0.301 ChinookAIUpdate 0.0067 5.2 0.438 DozerAIUpdate 0.0044 3.3 0.582 ObjectWeaponStatusHelper 0.0043 48.3 0.319 JetAIUpdate 0.0038 2.2 0.865 StealthDetectorUpdate 0.0036 0.7 0.136 TransportAIUpdate 0.0031 0.4 1.429 StealthUpdate 0.0026 28.2 0.361 GarrisonContain 0.0021 14.4 0.125
+LOGICPEAK from tick 31: longest tick 15728 31.098 ms: script 0.095 terrain 0.000 commands 0.000 updates 0.853 ai 29.983 build 0.000 partition 0.162 tick_end 0.004; longest update 7.790 ms tick 1443 ProductionUpdate on ChinaBarracks
+COLLISIONS 54006 ticks, 0.0299 ms per tick (max 3.066): cells 0.0140 pairs 0.0041 tests 0.0038 on_collide 0.0081 per tick: objects 36.9 pairs 75.9 touching 11.4
+GPUEFFECTS flags 0xCFDDFFFF samples 8 frames 49 frame 10.7703 ms (49) ground_detail draws 0.0 of 0.0 cells 300 table 1 textures -1 mountains draws 0.0 heightfield 0 x 0 textures -1 relief draws 0.0 atlas 1 tessellation draws 0.0 sections 0.00 patches 0 points 0 triangles 0 measured 0 heights 1 rock 0.00 cb_ring writes 287.1 wraps 0.09
+PARTICLETIME simulation 0.0002 ms per tick (53 ticks, 0.0 particles) prepare 0.0000 ms per frame (0 frames, 0.0 particles visible)
+EXIT code 0

@@ -439,7 +439,7 @@ void MinefieldBehavior::onCollide( Object *other, const Coord3D *loc, const Coor
 	}
 
 	Coord3D detPt = *other->getPosition();
-	obj->getGeometryInfo().clipPointToFootprint(*obj->getPosition(), detPt);
+	obj->getGeometryInfo().clipPointToFootprint(*obj->getPosition(), detPt, obj->getOrientation());
 	detonateOnce(detPt);
 }
 

@@ -13,9 +13,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <system_error>
 
@@ -134,6 +136,69 @@ void parseModManifest(std::string_view text, ModInfo &info)
 		info.title = info.name;
 }
 
+namespace
+{
+
+// The mod at this path, false if it is none.
+bool readMod(const std::filesystem::directory_entry &entry, ModInfo &info)
+{
+	info.name = narrowFromPath(entry.path().filename());
+	const std::string extension = lower(narrowFromPath(entry.path().extension()));
+	std::error_code typeError;
+	if (entry.is_directory(typeError))
+	{
+		if (sameName(info.name, "Texturstufen"))
+			return false;
+		info.kind = ModKind::Folder;
+#if defined(_WIN32)
+		info.path = narrowFromPath(entry.path()) + "\\";
+#else
+		info.path = narrowFromPath(entry.path()) + "/";
+#endif
+	}
+	else if (extension == ".big" || extension == ".zip")
+	{
+		info.kind = extension == ".zip" ? ModKind::Zip : ModKind::Big;
+		info.path = narrowFromPath(entry.path());
+	}
+	else
+		return false;
+
+	std::string text;
+	bool found = false;
+	if (info.kind == ModKind::Folder)
+	{
+		std::FILE *fp = openFile(entry.path() / "mod.txt", "rb");
+		if (fp != nullptr)
+		{
+			char buffer[4096];
+			std::size_t got = 0;
+			while ((got = std::fread(buffer, 1, sizeof(buffer), fp)) > 0 && text.size() < MAX_MANIFEST)
+				text.append(buffer, got);
+			std::fclose(fp);
+			found = true;
+		}
+	}
+	else
+		found = readArchiveManifest(info.path, info.kind == ModKind::Zip, text);
+	if (found)
+		parseModManifest(text, info);
+	else
+		info.title = info.name;
+	return true;
+}
+
+}	// namespace
+
+bool readModInfo(std::string_view narrowPath, ModInfo &info)
+{
+	while (!narrowPath.empty() && (narrowPath.back() == '\\' || narrowPath.back() == '/'))
+		narrowPath.remove_suffix(1);
+	std::error_code ec;
+	const std::filesystem::directory_entry entry(pathFromNarrow(narrowPath), ec);
+	return !ec && entry.exists(ec) && readMod(entry, info);
+}
+
 std::vector<ModInfo> scanModFolder(std::string_view narrowFolder)
 {
 	namespace fs = std::filesystem;
@@ -143,54 +208,64 @@ std::vector<ModInfo> scanModFolder(std::string_view narrowFolder)
 	for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
 	{
 		ModInfo info;
-		info.name = narrowFromPath(it->path().filename());
-		const std::string extension = lower(narrowFromPath(it->path().extension()));
-		std::error_code typeError;
-		if (it->is_directory(typeError))
-		{
-			if (sameName(info.name, "Texturstufen"))
-				continue;
-			info.kind = ModKind::Folder;
-#if defined(_WIN32)
-			info.path = narrowFromPath(it->path()) + "\\";
-#else
-			info.path = narrowFromPath(it->path()) + "/";
-#endif
-		}
-		else if (extension == ".big" || extension == ".zip")
-		{
-			info.kind = extension == ".zip" ? ModKind::Zip : ModKind::Big;
-			info.path = narrowFromPath(it->path());
-		}
-		else
-			continue;
-
-		std::string text;
-		bool found = false;
-		if (info.kind == ModKind::Folder)
-		{
-			std::FILE *fp = openFile(it->path() / "mod.txt", "rb");
-			if (fp != nullptr)
-			{
-				char buffer[4096];
-				std::size_t got = 0;
-				while ((got = std::fread(buffer, 1, sizeof(buffer), fp)) > 0 && text.size() < MAX_MANIFEST)
-					text.append(buffer, got);
-				std::fclose(fp);
-				found = true;
-			}
-		}
-		else
-			found = readArchiveManifest(info.path, info.kind == ModKind::Zip, text);
-		if (found)
-			parseModManifest(text, info);
-		else
-			info.title = info.name;
-		mods.push_back(std::move(info));
+		if (readMod(*it, info))
+			mods.push_back(std::move(info));
 	}
 	std::sort(mods.begin(), mods.end(), [](const ModInfo &a, const ModInfo &b) { return lower(a.name) < lower(b.name); });
 	return mods;
 }
+
+namespace
+{
+
+// In the active list only what would break it is escaped, so that ordinary names stay readable.
+const struct { char c; const char *escaped; } LIST_ESCAPES[] = { { ';', "%3B" }, { ' ', "%20" }, { '%', "%25" } };
+
+bool startsWithListEscape(std::string_view text, char *out)
+{
+	for (const auto &escape : LIST_ESCAPES)
+	{
+		if (text.starts_with(escape.escaped))
+		{
+			*out = escape.c;
+			return true;
+		}
+	}
+	return false;
+}
+
+std::string unescapeListName(std::string_view text)
+{
+	std::string name;
+	while (!text.empty())
+	{
+		char c = text.front();
+		text.remove_prefix(startsWithListEscape(text, &c) ? 3 : 1);
+		name += c;
+	}
+	return name;
+}
+
+std::string escapeListName(std::string_view name)
+{
+	std::string text;
+	for (std::size_t i = 0; i < name.size(); ++i)
+	{
+		char unused;
+		const bool edge = i == 0 || i + 1 == name.size();
+		if (name[i] == ';')
+			text += "%3B";
+		else if (name[i] == ' ' && edge)
+			text += "%20";
+		else if (name[i] == '%' && startsWithListEscape(name.substr(i), &unused))
+			text += "%25";
+		else
+			text += name[i];
+	}
+	return text;
+}
+
+}	// namespace
 
 std::vector<std::string> splitModList(std::string_view list)
 {
@@ -198,9 +273,9 @@ std::vector<std::string> splitModList(std::string_view list)
 	while (true)
 	{
 		const std::size_t end = list.find(';');
-		const std::string_view name = trim(list.substr(0, end));
-		if (!name.empty() && std::none_of(names.begin(), names.end(), [name](const std::string &n) { return sameName(n, name); }))
-			names.emplace_back(name);
+		const std::string name = unescapeListName(trim(list.substr(0, end)));
+		if (!name.empty() && std::none_of(names.begin(), names.end(), [&name](const std::string &n) { return sameName(n, name); }))
+			names.push_back(name);
 		if (end == std::string_view::npos)
 			break;
 		list.remove_prefix(end + 1);
@@ -215,7 +290,7 @@ std::string joinModList(const std::vector<std::string> &names)
 	{
 		if (!list.empty())
 			list += ';';
-		list += name;
+		list += escapeListName(name);
 	}
 	return list;
 }
@@ -383,6 +458,33 @@ std::string joinEntries(const std::vector<std::string> &entries, std::size_t cou
 	return text;
 }
 
+// FNV-1a over the lower-case text (names compare without case), eight hexadecimal digits.
+std::string tagHash(std::string_view text)
+{
+	std::uint32_t hash = 2166136261u;
+	for (char c : lower(text))
+		hash = (hash ^ static_cast<unsigned char>(c)) * 16777619u;
+	return std::format("{:08x}", hash);
+}
+
+// The "+N" or "+N.hash" entry of a cut tag.
+bool isCountEntry(std::string_view entry)
+{
+	if (entry.size() < 2 || entry.front() != '+')
+		return false;
+	const std::size_t end = entry.find_first_not_of("0123456789", 1);
+	return end == std::string_view::npos
+		|| (end > 1 && entry[end] == '.' && entry.find_first_not_of("0123456789abcdef", end + 1) == std::string_view::npos);
+}
+
+std::string_view hashOfTag(std::string_view tag)
+{
+	const std::size_t comma = tag.rfind(',');
+	const std::string_view entry = comma == std::string_view::npos ? tag : tag.substr(comma + 1);
+	const std::size_t dot = entry.find('.');
+	return isCountEntry(entry) && dot != std::string_view::npos ? entry.substr(dot + 1) : std::string_view();
+}
+
 }	// namespace
 
 std::string encodeModTag(const std::vector<ModTagEntry> &mods, std::size_t maxLength)
@@ -402,15 +504,20 @@ std::string encodeModTag(const std::vector<ModTagEntry> &mods, std::size_t maxLe
 	std::string tag = joinEntries(entries, entries.size());
 	if (tag.size() <= maxLength)
 		return tag;
-	// keep as many entries as fit next to the count of the rest
-	for (std::size_t kept = entries.size(); kept-- > 0;)
+	// Keep as many entries as fit next to the count of the rest and a hash, by which two long lists that
+	// differ only in the rest are told apart; without the hash if it leaves no room.
+	const std::string hash = '.' + tagHash(tag);
+	for (const std::string &suffix : { hash, std::string() })
 	{
-		tag = joinEntries(entries, kept);
-		if (kept > 0)
-			tag += ',';
-		tag += '+' + std::to_string(entries.size() - kept);
-		if (tag.size() <= maxLength)
-			return tag;
+		for (std::size_t kept = entries.size(); kept-- > 0;)
+		{
+			tag = joinEntries(entries, kept);
+			if (kept > 0)
+				tag += ',';
+			tag += '+' + std::to_string(entries.size() - kept) + suffix;
+			if (tag.size() <= maxLength)
+				return tag;
+		}
 	}
 	return tag;
 }
@@ -427,7 +534,7 @@ std::vector<ModTagEntry> decodeModTag(std::string_view tag, int *omitted)
 		tag = comma == std::string_view::npos ? std::string_view() : tag.substr(comma + 1);
 		if (entry.empty())
 			continue;
-		if (entry.front() == '+' && entry.size() > 1 && entry.find_first_not_of("0123456789", 1) == std::string_view::npos)
+		if (isCountEntry(entry))
 		{
 			if (omitted)
 				*omitted = std::atoi(std::string(entry.substr(1)).c_str());
@@ -448,7 +555,7 @@ bool sameModTags(std::string_view a, std::string_view b)
 	int omittedA = 0, omittedB = 0;
 	const std::vector<ModTagEntry> left = decodeModTag(a, &omittedA);
 	const std::vector<ModTagEntry> right = decodeModTag(b, &omittedB);
-	if (left.size() != right.size() || omittedA != omittedB)
+	if (left.size() != right.size() || omittedA != omittedB || hashOfTag(a) != hashOfTag(b))
 		return false;
 	for (std::size_t i = 0; i < left.size(); ++i)
 		if (lower(left[i].name) != lower(right[i].name) || left[i].version != right[i].version)

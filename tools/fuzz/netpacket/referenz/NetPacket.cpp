@@ -4541,6 +4541,9 @@ Bool NetPacket::isFrameRepeat(NetCommandRef *msg) {
 	if (m_lastCommand->getCommand()->getNetCommandType() != NETCOMMANDTYPE_FRAMEINFO) {
 		return FALSE;
 	}
+	if (m_lastCommand->getCommand()->getPlayerID() != msg->getCommand()->getPlayerID()) {
+		return FALSE;
+	}
 	NetFrameCommandMsg *framemsg = static_cast<NetFrameCommandMsg *>(msg->getCommand());
 	NetFrameCommandMsg *lastmsg = static_cast<NetFrameCommandMsg *>(m_lastCommand->getCommand());
 	if (framemsg->getCommandCount() != 0) {
@@ -4673,6 +4676,9 @@ Bool NetPacket::isAckRepeat(NetCommandRef *msg) {
 		return FALSE;
 	}
 	if (m_lastCommand->getCommand()->getNetCommandType() != msg->getCommand()->getNetCommandType()) {
+		return FALSE;
+	}
+	if (m_lastCommand->getCommand()->getPlayerID() != msg->getCommand()->getPlayerID()) {
 		return FALSE;
 	}
 	if (msg->getCommand()->getNetCommandType() == NETCOMMANDTYPE_ACKBOTH) {
@@ -5390,11 +5396,11 @@ Bool NetPacket::readGameMessageArgumentFromPacket(GameMessageArgumentDataType ty
 		msg->addArgument(type, arg);
 	} else if (type == ARGUMENTDATATYPE_BOOLEAN) {
 		GameMessageArgumentType arg;
-		Bool thebool;
+		UnsignedByte thebool;	// any value but 0 and 1 is undefined in a Bool: read like the current code
 		if (!PacketHasBytes(i, sizeof(thebool), dataLength)) return FALSE;
 		memcpy(&thebool, data + i, sizeof(thebool));
 		i += sizeof(thebool);
-		arg.boolean = thebool;
+		arg.boolean = thebool != 0;
 		msg->addArgument(type, arg);
 	} else if (type == ARGUMENTDATATYPE_OBJECTID) {
 		GameMessageArgumentType arg;

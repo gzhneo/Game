@@ -20,8 +20,10 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include <stdlib.h>
+#if defined(_WIN32)
 #include <windows.h>
 #include <io.h>
+#endif
 #include <time.h>
 #include "Common/ThingFactory.h"
 #include "formatinto.h"
@@ -89,7 +91,9 @@
 #include "GameLogic/ScriptEngine.h"		// For TheScriptEngine - jkmcd
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/PartitionManager.h"	// shroud status of light positions (dynamic lights)
+#if defined(_WIN32)
 #include "Win32Device/Common/Win32AppWindow.h"
+#endif
 #include "GameClient/GameClient.h"	// isRenderOnlyFrame()
 #include "Engine/ThreadRole.h"
 #include "Lib/SafeString.h"
@@ -112,10 +116,20 @@ void W3DDisplay::writeRenderStatistics(void)
 		DEBUG_LOG(( "D3D11 effects: %s\n", line ));
 	}
 	RenderDevice::Get_Device_Statistics( line, sizeof(line) );
-	if( line[0] )
+	// One log line per text line (the ray tracing self-test result comes after the device's own line).
+	for( char *part = line; *part; )
 	{
-		GameEngine_RunnerLog( line );
-		DEBUG_LOG(( "Render device: %s\n", line ));
+		char *end = strchr( part, '\n' );
+		if( end )
+			*end = 0;
+		if( part[0] )
+		{
+			GameEngine_RunnerLog( part );
+			DEBUG_LOG(( "Render device: %s\n", part ));
+		}
+		if( !end )
+			break;
+		part = end + 1;
 	}
 	RenderDevice::Get_Shader_Failures( line, sizeof(line) );
 	if( line[0] )

@@ -76,6 +76,7 @@ public:
 	static void CopyIndexed(Vector3 *dst,const Vector3 *src, const unsigned int *index, const int count);
 	static void CopyIndexed(Vector4 *dst,const Vector4 *src, const unsigned int *index, const int count);
 	static void CopyIndexed(unsigned char* dst, const unsigned char* src, const unsigned int *index, int count);
+	static void CopyIndexed(unsigned short* dst, const unsigned short* src, const unsigned int *index, int count);
 	static void CopyIndexed(float* dst, float* src, const unsigned int *index, int count);
 	static void Clamp(Vector4 *dst,const Vector4 *src, const float min, const float max, const int count);
 	static void Clear (Vector3 *dst, const int count);

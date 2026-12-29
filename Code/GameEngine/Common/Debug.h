@@ -50,6 +50,7 @@
 #define __DEBUG_H_
 
 #include "Engine/FormatCheck.h"
+#include "Lib/GzhCompat.h"	// __int64
 
 class AsciiString;
 
@@ -182,12 +183,15 @@ class AsciiString;
 		any args to DebugCrash due to the varargs nature of it. 
 		We'll just let it slide in this case...
 	*/
-	DEBUG_EXTERN_C char* TheCurrentIgnoreCrashPtr;
+	DEBUG_EXTERN_C thread_local char* TheCurrentIgnoreCrashPtr;
 
 	#if defined(_DEBUG)
 	/// Keeps -ignoreAsserts in effect after TheGlobalData is destroyed (leak report at the end of
 	/// WinMain); ~GameEngine calls this before the teardown.
 	void DebugLatchIgnoreAsserts( void );
+	/// While suppressed (calls nest), asserts are only logged, without a dialog: for input the caller
+	/// checks and reports itself, such as an INI block typed into an editor.
+	void DebugSuppressAssertDialogs( bool suppress );
 	#endif
 
 	#define DEBUG_CRASH(m)	\

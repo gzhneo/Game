@@ -85,14 +85,11 @@ void ProductionPrerequisite::resolveNames()
 		//
 		if( m_prereqUnits[ i ].name.isNotEmpty() )
 		{
-			m_prereqUnits[i].unit = TheThingFactory->findTemplate(m_prereqUnits[i].name);	// might be null
-
- 			/** @todo for now removing this assert until we can completely remove
- 			the GDF stuff, the problem is that some INI files refer to GDF names, and they
- 			aren't yet loaded in the world builder but will all go away later anyway etc */
-			DEBUG_ASSERTCRASH(m_prereqUnits[i].unit,("could not find prereq %s\n",m_prereqUnits[i].name.str()));
-
-			m_prereqUnits[i].name.clear(); // we're done with it
+			// Null if there is no such object, or not yet: a map.ini may define it further down. The name stays
+			// for the next call and for the tooltip.
+			m_prereqUnits[i].unit = TheThingFactory->findTemplate(m_prereqUnits[i].name, FALSE);
+			if (m_prereqUnits[i].unit != nullptr)
+				m_prereqUnits[i].name.clear();
 		}
 
 	}
@@ -257,41 +254,43 @@ UnicodeString ProductionPrerequisite::getRequiresList(const Player *player) cons
 	}
 	
 	// check to see if anything is required
-	const ThingTemplate *unit;
-	UnicodeString unitName;
+	const auto unitName = [this]( Int index )
+	{
+		if (m_prereqUnits[index].unit != nullptr)
+			return m_prereqUnits[index].unit->getDisplayName();
+		UnicodeString name;		// unknown object: its name in the INI
+		name.translate(m_prereqUnits[index].name);
+		return name;
+	};
 	Bool firstRequirement = true;
 	for (i = 0; i < cnt; i++)
 	{
 		// we have an unfulfilled requirement
 		if (ownCount[i] == 0) {
 			
-			if(orRequirements[i])
-			{
-				unit = m_prereqUnits[i-1].unit;
-				unitName = unit->getDisplayName();
-				unitName.concat( L" " );
-				unitName.concat(TheGameText->fetch("CONTROLBAR:OrRequirement", nullptr));
-				unitName.concat( L" " );
-				requiresList.concat(unitName);
-			}
+			if (firstRequirement)
+				firstRequirement = false;
+			else
+				requiresList.concat(L"\n");
 
-			// get the requirement and then its name
-			unit = m_prereqUnits[i].unit;
-			unitName = unit->getDisplayName();
+			// all alternatives that end with this one
+			Int first = i;
+			while (first > 0 && orRequirements[first])
+				--first;
+			for (Int alternative = first; alternative < i; ++alternative)
+			{
+				requiresList.concat(unitName(alternative));
+				requiresList.concat( L" " );
+				requiresList.concat(TheGameText->fetch("CONTROLBAR:OrRequirement", nullptr));
+				requiresList.concat( L" " );
+			}
 
 			// gets command button, and then modifies unitName
 			//CommandButton *cmdButton = TheControlBar->findCommandButton(unit->getName());
 			//if (cmdButton)
 				//unitName.translate(TheGameText->fetch(cmdButton->m_textLabel.str()));
 
-			// format name appropriately with 'returns' if necessary
-			if (firstRequirement)
-				firstRequirement = false;
-			else
-				unitName.concat(L"\n");
-
-			// add it to the list
-			requiresList.concat(unitName);
+			requiresList.concat(unitName(i));
 		}
 	}
 
@@ -307,7 +306,7 @@ UnicodeString ProductionPrerequisite::getRequiresList(const Player *player) cons
 		if (firstRequirement) {
 			firstRequirement = false;
 		} else {
-			unitName.concat(L"\n");
+			requiresList.concat(L"\n");
 		}
 		requiresList.concat(TheGameText->fetch("CONTROLBAR:GeneralsPromotion", nullptr));
 	}

@@ -333,7 +333,8 @@ Bool MissileAIUpdate::projectileHandleCollision( Object *other )
 			return true;
 		}
 
-		if (d->m_garrisonHitKillCount > 0)
+		// Start protection: clearing a garrison bypasses the damage check, so enemies are spared here.
+		if (d->m_garrisonHitKillCount > 0 && !TheGameLogic->isGraceProtected( other, obj, 0 ))
 		{
 			ContainModuleInterface* contain = other->getContain();
 			if( contain && contain->getContainCount() > 0 && contain->isGarrisonable() && !contain->isImmuneToClearBuildingAttacks() )

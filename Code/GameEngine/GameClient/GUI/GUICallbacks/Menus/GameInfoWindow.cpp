@@ -166,6 +166,8 @@ void RefreshGameInfoWindow(GameInfo *gameInfo, UnicodeString gameName)
 			if (key)
 			{
 				UnicodeString aiText = TheGameText->fetch(key);
+				if (slot->getAIKind() == AI_KIND_COMMANDER && slot->getAITier() != AI_TIER_BRUTAL)
+					aiText.concat(TheGameText->fetch(AITierTextKey(slot->getAITier())));
 				if (slot->getAIKind() == AI_KIND_COMMANDER)
 				{
 					aiText.concat(L" ");

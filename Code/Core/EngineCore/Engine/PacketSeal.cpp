@@ -241,6 +241,30 @@ void SealedChannel::setKeys(const SealSessionKeys &keys)
 	m_hasKeys = true;
 }
 
+SealedChannel::Progress SealedChannel::progress() const
+{
+	Progress p;
+	crypto_blake2b_ctx ctx;
+	crypto_blake2b_init(&ctx, sizeof(p.keyId));
+	crypto_blake2b_update(&ctx, m_sendKey, sizeof(m_sendKey));
+	crypto_blake2b_update(&ctx, m_receiveKey, sizeof(m_receiveKey));
+	crypto_blake2b_final(&ctx, p.keyId);
+	p.sendCounter = m_sendCounter;
+	p.receiveHighest = m_receiveHighest;
+	p.receiveWindow = m_receiveWindow;
+	return p;
+}
+
+bool SealedChannel::resume(const Progress &progress)
+{
+	if (!m_hasKeys || std::memcmp(this->progress().keyId, progress.keyId, sizeof(progress.keyId)) != 0)
+		return false;
+	m_sendCounter = progress.sendCounter;
+	m_receiveHighest = progress.receiveHighest;
+	m_receiveWindow = progress.receiveWindow;
+	return true;
+}
+
 void SealedChannel::clear()
 {
 	crypto_wipe(m_sendKey, sizeof(m_sendKey));

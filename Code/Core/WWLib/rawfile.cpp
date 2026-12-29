@@ -55,7 +55,9 @@
 
 #include	"always.h"
 #include	"RAWFILE.H"
+#if defined(_WIN32)  // Win32 implementation
 #include	<direct.h>
+#endif
 //#include	<share.h>
 #include	<stddef.h>
 #include	<stdio.h>
@@ -1109,4 +1111,3 @@ void RawFileClass::Detach (void)
 	Time = 0;
 	Handle = NULL_HANDLE;	
 }
-

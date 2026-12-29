@@ -339,6 +339,7 @@ protected:
 		::Engine::NetAddress host;			///< the endpoint that answered
 		UnsignedInt64 sessionId = 0;		///< 0: whatever game the host runs (direct connect)
 		UnsignedByte nonce[8] = {};
+		std::vector<UnsignedByte> sealed;	///< our data in JOIN, sealed once: the nonce serves for one text only
 		UnsignedByte hostKey[::Engine::SEAL_KEY_SIZE] = {};
 		UnsignedByte cookie[16] = {};
 		AsciiString expectedCode;			///< fingerprint text the host key must match; empty for none
@@ -551,7 +552,11 @@ protected:
 	Bool openLobbyTransport( void );
 	Bool openGameTransport( void );
 	void closeGameTransport( void );
-	void linkGame( void );					///< the game links work with our identity, keys and game socket
+	void linkGame( Transport *running = nullptr );	///< the game links work with our identity, keys and game socket (`running`: the socket the running game owns)
+	/// Our game started: serviceInGame() is in charge, not update().
+	Bool inStartedGame( void ) const { return m_currentGame != nullptr && !m_inLobby && !m_isInLANMenu; }
+	void serviceGameLinks( UnsignedInt now );		///< probes and relay on the game socket while the game runs
+	void tellRelayUsed( Int slot );					///< the player of this member record is reached through the relay now
 	void newKeyPair( void );
 	void addSelfToLobby( void );
 	void leaveGame( Bool hostLeft );
@@ -612,6 +617,8 @@ protected:
 	void memberReceives( const ::Engine::SessionMessage &m, const Transport::RawDatagram &d );
 	void handleMember( const ::Engine::SessionMessage &m );
 	void handleRelay( const ::Engine::SessionMessage &m );
+	void joinWaitingRelay( void );
+	::Engine::SessionMessage m_waitingRelay;	///< RELAY whose server has no address yet (relayId 0: none)
 
 	// GameLobbyWatch.cpp
 	Lobby::HostRoom::Refresh refreshRoom( UnsignedInt now );

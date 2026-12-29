@@ -74,6 +74,20 @@ ExperienceScalarUpgrade::~ExperienceScalarUpgrade( void )
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+Bool ExperienceScalarUpgrade::resetUpgrade( UpgradeMaskType keyMask )
+{
+	if( !UpgradeModule::resetUpgrade( keyMask ) )
+		return FALSE;
+
+	ExperienceTracker *xpTracker = getObject()->getExperienceTracker();
+	if( xpTracker )
+		xpTracker->setExperienceScalar( xpTracker->getExperienceScalar() - getExperienceScalarUpgradeModuleData()->m_addXPScalar );
+
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
 void ExperienceScalarUpgrade::upgradeImplementation( )
 {
 	const ExperienceScalarUpgradeModuleData *data = getExperienceScalarUpgradeModuleData();

@@ -332,7 +332,9 @@ void LanLobbyMenuShutdown( WindowLayout *layout, void *userData )
 	// hide menu
 	//layout->hide( TRUE );
 
-	TheLobby->RequestLobbyLeave( true );
+	// The back button frees the lobby right away; the program ending before the menu is gone runs this again.
+	if (TheLobby)
+		TheLobby->RequestLobbyLeave( true );
 
 	// Reset the LAN singleton
 	//TheLobby->reset();

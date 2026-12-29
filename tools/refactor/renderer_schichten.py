@@ -2,24 +2,24 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Schichten des Renderers: Include-Regeln zwischen Common/, D3D11/ und Vulkan/ unter WW3D2.
+"""Layers of the renderer: include rules between Common/, D3D11/ and Vulkan/ under WW3D2.
 
-Regeln:
-  - Common/ bindet weder D3D11/ noch Vulkan/ ein, auch nicht deren System-Koepfe (d3d11*.h, dxgi*.h, d3dcompiler.h bzw.
-    vulkan/*.h, volk.h, vk_mem_alloc.h); dxgiformat.h (nur Formatnummern) ist neutral;
-  - D3D11/ bindet nichts aus Vulkan/ ein und Vulkan/ nichts aus D3D11/ (samt System-Koepfen);
-  - der Rest von Code/ (Szenen-Klassen in WW3D2, Engine, Plattform, Werkzeuge) bindet keine der beiden Schichten und keinen
-    ihrer System-Koepfe ein, damit sich jede Schicht aus dem Bau nehmen laesst (GZH_RENDER_D3D11, GZH_RENDER_VULKAN).
-    Ausgenommen sind Code/Tests/ (die Tests der Schichten) und die benannten Stellen in AUSSERHALB.
-Welche Datei zu welcher Schicht gehoert, sagt ihr Ordner; liegt sie noch flach in WW3D2, die Tabelle
-tools/refactor/renderer_ordner.tsv. So laeuft die Pruefung vor der Verschiebung (gegen die Tabelle) und danach gleich.
-Bekannte Verstoesse stehen unten als benannte Ausnahmen; eine Ausnahme, die nicht mehr vorkommt, wird gemeldet und soll
-dann aus der Liste.
+Rules:
+  - Common/ includes neither D3D11/ nor Vulkan/, nor their system headers (d3d11*.h, dxgi*.h, d3dcompiler.h or
+    vulkan/*.h, volk.h, vk_mem_alloc.h); dxgiformat.h (format numbers only) is neutral;
+  - D3D11/ includes nothing from Vulkan/ and Vulkan/ nothing from D3D11/ (with system headers);
+  - the rest of Code/ (scene classes in WW3D2, engine, platform, tools) includes neither layer and none of
+    their system headers, so that every layer can be taken out of the build (GZH_RENDER_D3D11, GZH_RENDER_VULKAN).
+    Excepted are Code/Tests/ (the tests of the layers) and the named places in AUSSERHALB.
+Which file belongs to which layer is told by its folder; if it still lies flat in WW3D2, by the table
+tools/refactor/renderer_ordner.tsv. So the check works the same before the move (against the table) and after it.
+Known violations are listed below as named exceptions; an exception that no longer occurs is reported and is to
+be removed from the list.
 
-Der Ordner WW3D2 wird gesucht (heute Code/Libraries/Source/WWVegas/WW3D2, spaeter Code/Renderer/WW3D2) oder mit --ww3d2 gesetzt.
+The folder WW3D2 is searched for (today Code/Libraries/Source/WWVegas/WW3D2, later Code/Renderer/WW3D2) or set with --ww3d2.
 
-Aufruf:  python3 tools/refactor/renderer_schichten.py [--ww3d2 <Pfad>]
-Rueckgabewert 0: keine Verstoesse ausser den Ausnahmen; 1: neue Verstoesse oder eine veraltete Ausnahme.
+Usage:  python3 tools/refactor/renderer_schichten.py [--ww3d2 <path>]
+Return value 0: no violations except the exceptions; 1: new violations or an outdated exception.
 """
 import argparse
 import os
@@ -42,17 +42,21 @@ VERBOTEN = {"Common": {"D3D11", "Vulkan"}, "D3D11": {"Vulkan"}, "Vulkan": {"D3D1
 AUSNAHMEN = {
 }
 # Outside the layers (path below Code/, included head): queries of the machine that load their DLL at runtime and work in
-# every build.
+# every build, and window systems that make a Vulkan surface.
 AUSSERHALB = {
+    ("Tools/Editors/MapEditor/Engine/EngineRenderWindowXcb.cpp", "vulkan.h"):
+        "window system of the editors' X11 windows (Linux only): makes the VkSurfaceKHR, libvulkan loaded dynamically",
+    ("Core/EngineCore/Engine/TextureTier.cpp", "vulkan_core.h"):
+        "the same query where there is no DXGI: declarations only, libvulkan.so.1 loaded dynamically",
     ("Core/EngineCore/Engine/TextureTier.cpp", "dxgi1_4.h"):
-        "Grafikspeicher fuer die automatische Texturstufe, dxgi.dll dynamisch geladen (Core kann den Renderer nicht fragen)",
+        "graphics memory for the automatic texture level, dxgi.dll loaded dynamically (Core cannot ask the renderer)",
     ("Core/EngineCore/Engine/TextureTier.cpp", "d3d11.h"):
-        "UMA-Kennung ueber ein Geraet ohne Fenster, d3d11.dll dynamisch geladen, in jedem Bau (Windows hat d3d11.dll immer)",
+        "UMA flag via a device without a window, d3d11.dll loaded dynamically, in every build (Windows always has d3d11.dll)",
 }
 
 
 def finde_ww3d2(dateien, vorgabe=None):
-    """Ordner von WW3D2: --ww3d2, sonst der eine Ordner namens WW3D2 unter Code/ mit rendercore.h oder Common/rendercore.h."""
+    """Folder of WW3D2: --ww3d2, otherwise the one folder named WW3D2 under Code/ with rendercore.h or Common/rendercore.h."""
     if vorgabe:
         return vorgabe.rstrip("/")
     kandidaten = set()
@@ -60,7 +64,7 @@ def finde_ww3d2(dateien, vorgabe=None):
         if p.startswith("Code/") and (p.endswith("/WW3D2/rendercore.h") or p.endswith("/WW3D2/Common/rendercore.h")):
             kandidaten.add(p[:p.index("/WW3D2/") + len("/WW3D2")])
     if len(kandidaten) != 1:
-        sys.exit("Ordner WW3D2 nicht eindeutig gefunden (%s); bitte --ww3d2 <Pfad> angeben" % ", ".join(sorted(kandidaten)) or "keiner")
+        sys.exit("Folder WW3D2 not found unambiguously (%s); please give --ww3d2 <path>" % ", ".join(sorted(kandidaten)) or "none")
     return kandidaten.pop()
 
 
@@ -76,14 +80,21 @@ def tabelle():
     return t
 
 
+def verfolgt(ordner):
+    """Files below the folder: from git, or from the file system where the tree is not a repository."""
+    r = subprocess.run(["git", "ls-files", "--", ordner], cwd=WURZEL, capture_output=True, text=True)
+    if r.returncode == 0 and r.stdout:
+        return [p for p in r.stdout.splitlines() if p]
+    return sorted(os.path.relpath(os.path.join(d, f), WURZEL).replace(os.sep, "/")
+                  for d, _, fs in os.walk(os.path.join(WURZEL, ordner)) for f in fs)
+
+
 def dateien():
-    out = subprocess.run(["git", "ls-files", "--", WW3D2], cwd=WURZEL, capture_output=True, text=True, check=True).stdout
-    return [p for p in out.splitlines() if p]
+    return verfolgt(WW3D2)
 
 
 def alle_dateien():
-    out = subprocess.run(["git", "ls-files", "--", "Code"], cwd=WURZEL, capture_output=True, text=True, check=True).stdout
-    return [p for p in out.splitlines() if p]
+    return verfolgt("Code")
 
 
 def schicht_von(pfad, t):
@@ -96,7 +107,7 @@ def schicht_von(pfad, t):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--ww3d2", help="Ordner von WW3D2 (Standard: gefunden)")
+    ap.add_argument("--ww3d2", help="folder of WW3D2 (default: found)")
     a = ap.parse_args()
     global WW3D2
     WW3D2 = finde_ww3d2(alle_dateien(), a.ww3d2)
@@ -130,7 +141,7 @@ def main():
             if schluessel in AUSSERHALB:
                 aussen.add(schluessel)
                 continue
-            verstoesse.append("%s:%d: ausserhalb der Schichten, bindet %s ein" % (p, nr, text))
+            verstoesse.append("%s:%d: outside the layers, includes %s" % (p, nr, text))
     for p in liste:
         if not p.endswith((".cpp", ".h", ".inl")):
             continue
@@ -152,7 +163,7 @@ def main():
                 continue
             if s is None:
                 if ziel != "Common":
-                    verstoesse.append("%s:%d: ausserhalb der Schichten, bindet %s ein (%s)" % (p, nr, text, ziel))
+                    verstoesse.append("%s:%d: outside the layers, includes %s (%s)" % (p, nr, text, ziel))
                 continue
             if ziel not in VERBOTEN[s]:
                 continue
@@ -160,20 +171,20 @@ def main():
             if schluessel in AUSNAHMEN:
                 ausnahmen.add(schluessel)
                 continue
-            verstoesse.append("%s:%d: %s/ bindet %s ein (%s)" % (p, nr, s, text, ziel))
-    print("Schichten: %d Dateien in Common, D3D11 und Vulkan%s" % (
-        sum(1 for p in liste if schicht_von(p, t)[0]), " (%d davon noch flach, nach der Tabelle)" % simuliert if simuliert else ""))
+            verstoesse.append("%s:%d: %s/ includes %s (%s)" % (p, nr, s, text, ziel))
+    print("Layers: %d files in Common, D3D11 and Vulkan%s" % (
+        sum(1 for p in liste if schicht_von(p, t)[0]), " (%d of them still flat, by the table)" % simuliert if simuliert else ""))
     for v in verstoesse:
         print("VERSTOSS", v)
     for k in sorted(ausnahmen):
-        print("Ausnahme  %s -> %s: %s" % (k[0], k[1], AUSNAHMEN[k]))
+        print("Exception  %s -> %s: %s" % (k[0], k[1], AUSNAHMEN[k]))
     for k in sorted(set(AUSNAHMEN) - ausnahmen):
-        print("Ausnahme kommt nicht mehr vor, bitte aus der Liste nehmen: %s -> %s" % k)
+        print("Exception no longer occurs, please remove from the list: %s -> %s" % k)
     for k in sorted(aussen):
-        print("Ausserhalb %s -> %s: %s" % (k[0], k[1], AUSSERHALB[k]))
+        print("Outside %s -> %s: %s" % (k[0], k[1], AUSSERHALB[k]))
     for k in sorted(set(AUSSERHALB) - aussen):
-        print("Stelle ausserhalb kommt nicht mehr vor, bitte aus der Liste nehmen: %s -> %s" % k)
-    print("%d Verstoesse, %d benannte Ausnahmen, %d benannte Stellen ausserhalb" % (len(verstoesse), len(ausnahmen), len(aussen)))
+        print("Place outside no longer occurs, please remove from the list: %s -> %s" % k)
+    print("%d violations, %d named exceptions, %d named places outside" % (len(verstoesse), len(ausnahmen), len(aussen)))
     veraltet = (set(AUSNAHMEN) - ausnahmen) | (set(AUSSERHALB) - aussen)
     return 1 if verstoesse or veraltet else 0
 

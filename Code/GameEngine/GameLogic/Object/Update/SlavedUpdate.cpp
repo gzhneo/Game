@@ -229,7 +229,7 @@ UpdateSleepTime SlavedUpdate::update( void )
 	{
 		//3RD PRIORITY: Hover above master's current move destination (as close as wander distance
 		//allows).
-		if( masterAI->getPath() )
+		if( masterAI && masterAI->getPath() )
 		{
 			const Coord3D *masterDest = masterAI->getPath()->getLastNode()->getPosition();
 
@@ -639,7 +639,7 @@ void SlavedUpdate::setRepairState( RepairStates repairState )
 							}
 
 							weldingSys->setPosition( &pos );
-							Real time = static_cast<Real>(m_framesToWait * LOGICFRAMES_PER_SECOND);
+							Real time = static_cast<Real>(m_framesToWait);	// already in frames
 							weldingSys->setLifetimeRange( time, time );
 
 							AudioEventRTS soundToPlay = TheLogicAudio->getMiscAudio()->m_repairSparks;	

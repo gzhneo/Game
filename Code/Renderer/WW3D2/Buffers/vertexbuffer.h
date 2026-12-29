@@ -88,12 +88,12 @@ class VertexBufferClass : public W3DMPO, public RefCountClass
 	//W3DMPO_GLUE(VertexBufferClass)
 
 protected:
-	VertexBufferClass(unsigned type, unsigned FVF, unsigned short VertexCount, unsigned vertex_size=0);
+	VertexBufferClass(unsigned type, unsigned FVF, unsigned VertexCount, unsigned vertex_size=0);
 	~VertexBufferClass() override;
 public:
 
 	inline const FVFInfoClass& FVF_Info() const { return *fvf_info; }
-	inline unsigned short Get_Vertex_Count() const { return VertexCount; }
+	inline unsigned Get_Vertex_Count() const { return VertexCount; }
 	inline unsigned Type() const { return type; }
 
 	void Add_Engine_Ref() const;
@@ -120,7 +120,7 @@ public:
 
 protected:
 	unsigned							type;
-	unsigned short					VertexCount;
+	unsigned					VertexCount;
 	mutable int						engine_refs;
 	FVFInfoClass*					fvf_info;
 };
@@ -146,8 +146,8 @@ class DynamicVBAccessClass
 
 	const FVFInfoClass& FVFInfo;
 	unsigned Type;
-	unsigned short VertexCount;
-	unsigned short VertexBufferOffset;
+	unsigned VertexCount;
+	unsigned VertexBufferOffset;
 	VertexBufferClass* VertexBuffer;
 //	static VertexFormatXYZNDUV2* _Get_Sorting_Vertex_Array();
 
@@ -159,19 +159,19 @@ public:
 	// Note: Even though the constructor takes fvf as a parameter, currently the
 	// only acceptable parameter is "dynamic_fvf_type". Any other type will
 	// result to an assert.
-	DynamicVBAccessClass(unsigned type,unsigned fvf,unsigned short vertex_count);
+	DynamicVBAccessClass(unsigned type,unsigned fvf,unsigned vertex_count);
 	~DynamicVBAccessClass();
 
 	// Access fvf
 	const FVFInfoClass& FVF_Info() const { return FVFInfo; }
 	unsigned Get_Type() const { return Type; }
-	unsigned short Get_Vertex_Count() const { return VertexCount; }
+	unsigned Get_Vertex_Count() const { return VertexCount; }
 
 	// Call at the end of the execution, or at whatever time you wish to release
 	// the recycled dynamic vertex buffer.
 	static void _Deinit();
 	static void _Reset(bool frame_changed);
-	static unsigned short Get_Default_Vertex_Count(void);	///<current size of dynamic vertex buffer
+	static unsigned Get_Default_Vertex_Count(void);	///<current size of dynamic vertex buffer
 
 	// To lock the vertex buffer, create instance of this write class locally.
 	// The buffer is automatically unlocked when you exit the scope.
@@ -221,11 +221,11 @@ public:
 		USAGE_NPATCHES=4
 	};
 
-	DeviceVertexBufferClass(unsigned FVF, unsigned short VertexCount, UsageType usage=USAGE_DEFAULT, unsigned vertex_size=0); // Vertex size not used with FVF formats
-	DeviceVertexBufferClass(const Vector3* vertices, const Vector3* normals, const Vector2* tex_coords, unsigned short VertexCount,UsageType usage=USAGE_DEFAULT);
-	DeviceVertexBufferClass(const Vector3* vertices, const Vector3* normals, const Vector4* diffuse, const Vector2* tex_coords, unsigned short VertexCount,UsageType usage=USAGE_DEFAULT);
-	DeviceVertexBufferClass(const Vector3* vertices, const Vector4* diffuse, const Vector2* tex_coords, unsigned short VertexCount,UsageType usage=USAGE_DEFAULT);
-	DeviceVertexBufferClass(const Vector3* vertices, const Vector2* tex_coords, unsigned short VertexCount,UsageType usage=USAGE_DEFAULT);
+	DeviceVertexBufferClass(unsigned FVF, unsigned VertexCount, UsageType usage=USAGE_DEFAULT, unsigned vertex_size=0); // Vertex size not used with FVF formats
+	DeviceVertexBufferClass(const Vector3* vertices, const Vector3* normals, const Vector2* tex_coords, unsigned VertexCount,UsageType usage=USAGE_DEFAULT);
+	DeviceVertexBufferClass(const Vector3* vertices, const Vector3* normals, const Vector4* diffuse, const Vector2* tex_coords, unsigned VertexCount,UsageType usage=USAGE_DEFAULT);
+	DeviceVertexBufferClass(const Vector3* vertices, const Vector4* diffuse, const Vector2* tex_coords, unsigned VertexCount,UsageType usage=USAGE_DEFAULT);
+	DeviceVertexBufferClass(const Vector3* vertices, const Vector2* tex_coords, unsigned VertexCount,UsageType usage=USAGE_DEFAULT);
 
 	WW3DVertexBufferHandle Get_Device_Vertex_Buffer() { return VertexBuffer; }
 
@@ -262,7 +262,7 @@ class SortingVertexBufferClass : public VertexBufferClass
 protected:
 	~SortingVertexBufferClass() override;
 public:
-	SortingVertexBufferClass(unsigned short VertexCount);
+	SortingVertexBufferClass(unsigned VertexCount);
 };
 
 

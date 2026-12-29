@@ -31,6 +31,7 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include "Common/GameState.h"
 #include "Common/ModelState.h"
 #include "Common/Player.h"
 #include "Common/Xfer.h"
@@ -126,14 +127,32 @@ void RadarUpgrade::onCapture( Player *oldOwner, Player *newOwner )
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+Bool RadarUpgrade::resetUpgrade( UpgradeMaskType keyMask )
+{
+	if( !UpgradeModule::resetUpgrade( keyMask ) )
+		return FALSE;
+
+	// a disabled object already gave its radar back
+	Player *player = getObject()->getControllingPlayer();
+	if( player && !getObject()->isDisabled() )
+		player->removeRadar( getRadarUpgradeModuleData()->m_isDisableProof );
+
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
 void RadarUpgrade::upgradeImplementation( void )
 {
 	const RadarUpgradeModuleData *md = getRadarUpgradeModuleData();
 
 	Player *player = getObject()->getControllingPlayer();
 
-	// update the player with another radar facility
-	player->addRadar( md->m_isDisableProof );
+	// Update the player with another radar facility. A disabled object adds its radar when it works again.
+	// While a save game loads, the players' radar counts are already restored and the new object still belongs to
+	// the neutral team, which would keep the radar.
+	if( !getObject()->isDisabled() && !(TheGameState && TheGameState->isInLoadGame()) )
+		player->addRadar( md->m_isDisableProof );
 
 	// find the radar update module of this object
 	NameKeyType radarUpdateKey = NAMEKEY( "RadarUpdate" );

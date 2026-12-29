@@ -2506,6 +2506,14 @@ void DozerAIUpdate::loadPostProcess( void )
 {
  // extend base class
 	AIUpdateInterface::loadPostProcess();
+
+	// Still building: sounds are not part of a saved game.
+	if( m_currentTask == DOZER_TASK_BUILD && m_buildSubTask == DOZER_DO_BUILD_AT_DOCK )
+	{
+		const Object *site = TheGameLogic->findObjectByID( getTaskTarget( DOZER_TASK_BUILD ) );
+		if( site && site->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
+			startBuildingSound( site->getTemplate()->getPerUnitSound( "UnderConstruction" ), site->getID() );
+	}
 }  // end loadPostProcess
 
 

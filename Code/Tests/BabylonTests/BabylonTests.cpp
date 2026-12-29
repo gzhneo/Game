@@ -116,6 +116,9 @@ static void testText()
 	CHECK(fromLatin1("\xE4\xF6\xFC") == u("\xC3\xA4\xC3\xB6\xC3\xBC"));
 	int lost = 0;
 	CHECK(toLatin1(u("a\xE6\x97\xA5" "b"), &lost) == "a?b" && lost == 1);
+	lost = 0;
+	CHECK(fromCodePage1252("\x84x\x93\x80\xE4") == u"\u201Ex\u201C\u20AC\u00E4");
+	CHECK(toCodePage1252(u"\u201Ex\u201C\u20AC\u00E4", &lost) == "\x84x\x93\x80\xE4" && lost == 0);
 	CHECK(equalNoCase(u"GUI:Ok", u"gui:OK"));
 	CHECK(!equalNoCase(u"GUI:Ok", u"GUI:Oka"));
 
@@ -630,6 +633,18 @@ static void testExchange()
 		const ImportResult r = importSheet(copy, filled, never);
 		CHECK(r.ok && r.updated == 1);
 	}
+	// a number with a format of its own counts as what the cell shows
+	{
+		Database copy = db;
+		Sheet filled = sheet;
+		filled.setNumber(3, 6, 0.5);
+		filled.at(3, 6).text = "50%";
+		CHECK(filled.text(3, 6) == "0.5" && filled.shownText(3, 6) == "50%");
+		FixedVerifier never(false);
+		const ImportResult r = importSheet(copy, filled, never);
+		const Translation *taken = copy.labels[1].texts[0].translation(Lang::German);
+		CHECK(r.ok && taken && taken->text == u"50%");
+	}
 	// a row whose label does not match: the verifier decides
 	{
 		Database copy = db;
@@ -655,6 +670,29 @@ static void testExchange()
 		FixedVerifier v(false);
 		const ImportResult r = importSheet(copy, filled, v);
 		CHECK(r.ok && r.unmatched == 1 && r.errors == 1 && r.updated == 0);
+	}
+	// an outdated translation that comes back unchanged stays outdated; a new text makes it current
+	{
+		Database copy = db;
+		copy.labels[1].texts[0].addTranslation(Lang::German) = Translation{Lang::German, u"%d alt", u"", 1, {}, false};
+		copy.labels[1].texts[0].revision = 2;
+		copy.modified = false;
+		ExportOptions with = options;
+		with.includeTranslations = true;
+		Sheet out = exportSheet(copy, Lang::German, with, noFiles);
+		int row = 0;
+		for (int i = 2; i < 6; ++i)
+			if (out.text(i, 6) == "%d alt")
+				row = i;
+		CHECK(row > 0);
+		FixedVerifier v(false);
+		const ImportResult r = importSheet(copy, out, v);
+		const Translation *t = copy.labels[1].texts[0].translation(Lang::German);
+		CHECK(r.ok && r.stale == 1 && r.updated == 0 && t && t->revision == 1 && !copy.modified);
+		out.setText(row, 6, "%d fresh");
+		const ImportResult now = importSheet(copy, out, v);
+		t = copy.labels[1].texts[0].translation(Lang::German);
+		CHECK(now.ok && now.stale == 0 && now.updated == 1 && t && t->revision == 2 && t->text == u"%d fresh");
 	}
 	// not a translation sheet
 	{
@@ -744,8 +782,9 @@ static void testGenerate()
 	CHECK(strEntries.size() == 4 && strEntries[2].text == "Hallo,  Kommandant. \\n Willkommen!");
 	const Database reread = parseStr(std::string(str.data.begin(), str.data.end()));
 	CHECK(reread.labels.size() == 4 && reread.labels[2].texts[0].wave == u"HELLO01");
+	CHECK(std::string(str.data.begin(), str.data.end()).find("HELLO01g") != std::string::npos);
 	const GeneratedFile strJa = generateGameFile(db, "Generals", Lang::Japanese, options, noFiles);
-	CHECK(!strJa.warnings.empty() && strJa.warnings[0].find("Latin-1") != std::string::npos);
+	CHECK(!strJa.warnings.empty() && strJa.warnings[0].find("code page 1252") != std::string::npos);
 
 	// a label without a name cannot go into a .csf
 	Database nameless = db;
@@ -790,12 +829,40 @@ static void testGameImport()
 	CHECK(r.ok && r.unchanged == 1 && r.updated == 0);
 	CHECK(!importGameFile(target, Lang::US, labels).ok);
 
+	// a label whose case changed in Generals.str keeps its translations; two labels that differ only in case stay two
+	{
+		Database old = target;
+		Database changed = parseStr(SAMPLE_STR);
+		changed.labels[2].name = u"dialog:HELLO";
+		const UpdateCounts counts = updateDatabase(changed, old, nullptr, true);
+		CHECK(counts.newLabels == 0 && counts.deletedLabels == 0 && old.labels.size() == 4 && old.labels[2].name == u"dialog:HELLO");
+		CHECK(old.labels.size() == 4 && old.labels[2].texts[0].translation(Lang::French) != nullptr);
+		const Database both = parseStr("E\n\"one\"\nEND\ne\n\"two\"\nEND\n");
+		Database twice = freshDb(both);
+		const UpdateCounts same = updateDatabase(both, twice, nullptr, true);
+		CHECK(same.changes == 0 && twice.labels.size() == 2 && twice.labels[1].texts[0].text == u"two");
+	}
+
 	// a .str file works the same; unknown labels are counted
 	CHECK(readGameFile(std::vector<std::uint8_t>{'X', '\n', '"', 'x', '"', '\n', 'E', 'N', 'D', '\n'}, labels, error) && labels.size() == 1);
 	CHECK(importGameFile(target, Lang::French, labels).unknown == 1);
 	std::vector<std::uint8_t> brokenCsf = fr.data;
 	brokenCsf.resize(30);
 	CHECK(!readGameFile(brokenCsf, labels, error));
+	// the header of a .csf names its language, a .str file does not
+	Lang fileLanguage = Lang::Unknown;
+	CHECK(readGameFile(fr.data, labels, error, &fileLanguage) && fileLanguage == Lang::French);
+	CHECK(readGameFile(std::vector<std::uint8_t>{'X', '\n', '"', 'x', '"', '\n', 'E', 'N', 'D', '\n'}, labels, error, &fileLanguage) && fileLanguage == Lang::Unknown);
+	// other encodings: a byte order mark is an error, UTF-8 letters are a warning
+	{
+		Database none;
+		std::vector<StrProblem> found;
+		CHECK(!readStrFile("\xEF\xBB\xBFX\n\"x\"\nEND\n", none, found) && none.labels.empty() && found.size() == 1 && found[0].error);
+		found.clear();
+		CHECK(readStrFile("X\n\"Caf\xC3\xA9\"\nEND\n", none, found) && found.size() == 1 && !found[0].error);
+		found.clear();
+		CHECK(readStrFile("X\n\"Caf\xE9\"\nEND\n", none, found) && found.empty());
+	}
 
 	// Quotes, backslashes and a line break without a space before it survive .csf -> .str -> database -> .csf.
 	const std::vector<StrOutLabel> special = {{u"GUI:HostWantsToStart", {{u"Click \\\"Accept\\\".", u"host"}}},

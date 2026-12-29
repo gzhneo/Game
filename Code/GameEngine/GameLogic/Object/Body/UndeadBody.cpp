@@ -79,14 +79,16 @@ void UndeadBody::attemptDamage( DamageInfo *damageInfo )
 	// If we are on our first life, see if this damage will kill us.  If it will, bind it to one hitpoint
 	// remaining, then go ahead and take it.
 	Bool shouldStartSecondLife = FALSE;
+	const Real damageAfterArmor = estimateDamage( damageInfo->in );
 
 	if( damageInfo->in.m_damageType != DAMAGE_UNRESISTABLE  
 			&& !m_isSecondLife
-			&& damageInfo->in.m_amount >= getHealth()
+			&& damageAfterArmor >= getHealth()
 			&& IsHealthDamagingDamage(damageInfo->in.m_damageType)
 			)
 	{
-		damageInfo->in.m_amount = min( damageInfo->in.m_amount, getHealth() - 1 );
+		// the armor is applied to this amount again
+		damageInfo->in.m_amount *= max( getHealth() - 1.0f, 0.0f ) / damageAfterArmor;
 		shouldStartSecondLife = TRUE;
 	}
 

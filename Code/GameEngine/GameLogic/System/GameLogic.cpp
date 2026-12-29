@@ -1357,6 +1357,9 @@ void GameLogic::update( void )
 		GameEngine_RunnerLog(line);
 	}
 
+	if (TheGlobalData->m_aiStatsInterval > 0 && getGameMode() != GAME_SHELL && getGameMode() != GAME_NONE)
+		AIStats_sampleTraffic(m_frame);
+
 	// Log for AI-versus-AI series (-aiStats); only reads the state.
 	if (TheGlobalData->m_aiStatsInterval > 0 && getGameMode() != GAME_SHELL && getGameMode() != GAME_NONE
 		&& (m_frame % TheGlobalData->m_aiStatsInterval) == 0)

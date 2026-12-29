@@ -19,6 +19,7 @@
 #include "App/GuiEngine.h"
 #include "App/SelfTest.h"
 #include "EditorCommon/Language.h"
+#include "EditorCommon/NativeView.h"
 
 #include <QApplication>
 #include <QDir>
@@ -31,6 +32,9 @@ using namespace EditorCommon;
 
 int main(int argc, char *argv[])
 {
+#ifndef _WIN32
+	EditorCommon::preferX11();
+#endif
 	QApplication app(argc, argv);
 	QApplication::setApplicationName(QStringLiteral("GuiEditor"));
 	QApplication::setOrganizationName(QStringLiteral("GZH Neo"));
@@ -49,6 +53,16 @@ int main(int argc, char *argv[])
 	if (selftest)
 		return runSelfTest(window, options);
 	window.show();
+#ifndef _WIN32
+	// In the unpacked package the game's folder lies beside the editor's.
+	if (options.data.isEmpty())
+	{
+		const QDir beside(QCoreApplication::applicationDirPath()
+			+ (options.game == Game::Generals ? QStringLiteral("/../Generals") : QStringLiteral("/../ZeroHour")));
+		if (beside.exists(QStringLiteral("Data")) || !beside.entryList({QStringLiteral("*.big")}, QDir::Files).isEmpty())
+			options.data = QDir::cleanPath(beside.absolutePath());
+	}
+#endif
 	if (options.data.isEmpty())
 	{
 		QMessageBox::information(&window, T("GUI Editor"), T("Start the editor with --data <game data folder>."));

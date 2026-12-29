@@ -79,7 +79,7 @@ void flush()
 {
 	if (s_indices.empty())
 		return;
-	DynamicVBAccessClass vb(BUFFER_TYPE_DYNAMIC_DEVICE, dynamic_fvf_type, static_cast<unsigned short>(s_vertices.size()));
+	DynamicVBAccessClass vb(BUFFER_TYPE_DYNAMIC_DEVICE, dynamic_fvf_type, static_cast<unsigned>(s_vertices.size()));
 	{
 		DynamicVBAccessClass::WriteLockClass lock(&vb);
 		const FVFInfoClass &fi = vb.FVF_Info();
@@ -92,14 +92,14 @@ void flush()
 			va += fi.Get_FVF_Size();
 		}
 	}
-	DynamicIBAccessClass ib(BUFFER_TYPE_DYNAMIC_DEVICE, static_cast<unsigned short>(s_indices.size()));
+	DynamicIBAccessClass ib(BUFFER_TYPE_DYNAMIC_DEVICE, static_cast<unsigned>(s_indices.size()));
 	{
 		DynamicIBAccessClass::WriteLockClass lock(&ib);
 		std::copy(s_indices.begin(), s_indices.end(), lock.Get_Index_Array());
 	}
 	RenderDevice::Set_Vertex_Buffer(vb);
 	RenderDevice::Set_Index_Buffer(ib, 0);
-	RenderDevice::Draw_Triangles(0, static_cast<unsigned short>(s_indices.size() / 3), 0, static_cast<unsigned short>(s_vertices.size()));
+	RenderDevice::Draw_Triangles(0, static_cast<unsigned>(s_indices.size() / 3), 0, static_cast<unsigned>(s_vertices.size()));
 	s_vertices.clear();
 	s_indices.clear();
 }

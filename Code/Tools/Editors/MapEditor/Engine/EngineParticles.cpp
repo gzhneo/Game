@@ -28,6 +28,11 @@
 #include "GameLogic/TerrainLogic.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
 
+#if !defined(_WIN32)
+#include <unistd.h>
+#include <filesystem>
+#endif
+
 #include <algorithm>
 #include <chrono>
 #include <map>
@@ -226,13 +231,23 @@ const std::vector<std::string> &names()
 // A file in the temp folder; the engine's writer and the INI reader work on files only.
 std::string tempFile()
 {
+#if defined(_WIN32)
 	char dir[MAX_PATH + 1] = {};
 	const DWORD n = GetTempPathA(MAX_PATH + 1, dir);
 	if (n == 0 || n > MAX_PATH)
 		return std::string();
+	const unsigned long process = GetCurrentProcessId();
+#else
+	std::error_code error;
+	const std::filesystem::path temp = std::filesystem::temp_directory_path(error);
+	if (error)
+		return std::string();
+	const std::string dir = temp.string() + "/";
+	const unsigned long process = static_cast<unsigned long>(getpid());
+#endif
 	static unsigned counter = 0;
 	char name[80];
-	std::snprintf(name, sizeof(name), "MapEditorParticles_%lu_%u.ini", static_cast<unsigned long>(GetCurrentProcessId()), ++counter);
+	std::snprintf(name, sizeof(name), "MapEditorParticles_%lu_%u.ini", process, ++counter);
 	return std::string(dir) + name;
 }
 
@@ -282,6 +297,10 @@ bool loadIni(const std::string &text, std::string &reason)
 	bool ok = written;
 	if (written)
 	{
+#if defined(_DEBUG)
+		// The reader asserts on an invalid value before it throws; the editor reports it instead.
+		DebugSuppressAssertDialogs(true);
+#endif
 		try
 		{
 			INI ini;
@@ -293,6 +312,9 @@ bool loadIni(const std::string &text, std::string &reason)
 			ok = false;
 			reason = "unknown field or invalid value";
 		}
+#if defined(_DEBUG)
+		DebugSuppressAssertDialogs(false);
+#endif
 	}
 	else
 	{

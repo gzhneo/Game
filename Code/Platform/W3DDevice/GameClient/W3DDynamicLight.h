@@ -53,6 +53,7 @@ protected:
 	Int			m_minX, m_minY, m_maxX, m_maxY;
 
 	Bool		m_enabled;
+	Bool		m_inLightPass;	///< the renderer puts this light on the opaque scene itself (this frame)
 
 	Bool		m_decayRange;
 	Bool		m_decayColor;
@@ -74,6 +75,9 @@ public:
 
 	void setEnabled(Bool enabled) { m_enabled = enabled; m_decayRange = false; m_decayFrameCount = 0; m_decayColor = false; m_increaseFrameCount = 0;};
 	Bool isEnabled(void) {return m_enabled;};
+	/// Set per drawn frame by W3DDisplay: terrain and object lighting leave the light out then.
+	void setInLightPass(Bool inPass) { m_inLightPass = inPass; }
+	Bool isInLightPass(void) const { return m_inLightPass; }
 
 
 	/// 0 frameIncreaseTime means it starts out full size/intensity, 0 decay time means it lasts forever.

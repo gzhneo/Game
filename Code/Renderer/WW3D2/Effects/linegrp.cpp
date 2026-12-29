@@ -320,7 +320,7 @@ void	LineGroupClass::Render(RenderInfoClass &rinfo)
 	// construct the tetrahedra in the index buffers
 	// assume first vertex is the apex, followed by offset[0-3]	
 
-	DynamicIBAccessClass iba(static_cast<unsigned short>(sort?BUFFER_TYPE_DYNAMIC_SORTING:BUFFER_TYPE_DYNAMIC_DEVICE),static_cast<unsigned short>(num_indices));
+	DynamicIBAccessClass iba(static_cast<unsigned>(sort?BUFFER_TYPE_DYNAMIC_SORTING:BUFFER_TYPE_DYNAMIC_DEVICE),static_cast<unsigned>(num_indices));
 
 	{
 		DynamicIBAccessClass::WriteLockClass lock(&iba);
@@ -392,7 +392,7 @@ void	LineGroupClass::Render(RenderInfoClass &rinfo)
 
 	// make the vertex buffers	
 
-	DynamicVBAccessClass vba(sort ? BUFFER_TYPE_DYNAMIC_SORTING : BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned short>(num_vertices));
+	DynamicVBAccessClass vba(sort ? BUFFER_TYPE_DYNAMIC_SORTING : BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned>(num_vertices));
 
 	{
 		DynamicVBAccessClass::WriteLockClass lock(&vba);
@@ -475,9 +475,9 @@ void	LineGroupClass::Render(RenderInfoClass &rinfo)
 	RenderDevice::Set_Vertex_Buffer(vba);
 	
 	if (sort) {
-		SortingRendererClass::Insert_Triangles(0, static_cast<unsigned short>(num_tris), 0, static_cast<unsigned short>(num_vertices));
+		SortingRendererClass::Insert_Triangles(0, static_cast<unsigned>(num_tris), 0, static_cast<unsigned>(num_vertices));
 	} else {
-		RenderDevice::Draw_Triangles(0, static_cast<unsigned short>(num_tris), 0, static_cast<unsigned short>(num_vertices));
+		RenderDevice::Draw_Triangles(0, static_cast<unsigned>(num_tris), 0, static_cast<unsigned>(num_vertices));
 	}		
 	
 	// restore the matrices

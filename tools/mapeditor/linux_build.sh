@@ -2,19 +2,19 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Baut das Kartenmodell und den Kern des neuen Karteneditors (Code/Tools/Editors/MapEditor/Model, Core), die Tests
-# (Code/Tests/MapEditorTests) und das Kommandozeilenwerkzeug MapTool unter Linux.
+# Builds the map model and the core of the new map editor (Code/Tools/Editors/MapEditor/Model, Core), the tests
+# (Code/Tests/MapEditorTests) and the command-line tool MapTool on Linux.
 #
-#   tools/mapeditor/linux_build.sh [--sanitize | --mingw] [Arbeitsordner]
+#   tools/mapeditor/linux_build.sh [--sanitize | --mingw] [work folder]
 #
-#   (ohne)      nativ mit g++ und strengen Warnungen (-Werror)
-#   --sanitize  nativ mit clang, AddressSanitizer und UBSan
-#   --mingw     Windows-Programme mit dem MinGW-Cross-Compiler (Windows-Header, -static), zum
-#               Ausfuehren unter Wine (MapEditorTests.exe, MapTool.exe)
+#   (none)      native with g++ and strict warnings (-Werror)
+#   --sanitize  native with clang, AddressSanitizer and UBSan
+#   --mingw     Windows programs with the MinGW cross compiler (Windows headers, -static), to
+#               run under Wine (MapEditorTests.exe, MapTool.exe)
 #
-# Die Kompressionsbibliothek des Spiels kommt aus dem Spiegel von tools/syntaxcheck
-# (Schreibweisen-Aliase); nativ mit den MSVC-Ersatzdefinitionen des Fuzzing-Laufs.
-# Rueckgabewert 0 bei Erfolg.
+# The game's compression library comes from the mirror of tools/syntaxcheck
+# (spelling aliases); native with the MSVC substitute definitions of the fuzzing run.
+# Exit code 0 on success.
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -39,7 +39,7 @@ case $MODE in
 	mingw)    CXX=x86_64-w64-mingw32-g++; OPT=(-O1); EXE=.exe; LINK=(-static) ;;
 esac
 STRICT=(-std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -I "$ROOT/Code/Tools/Editors/MapEditor")
-# Kopfdateien des Spiels als Systempfade, damit ihre Warnungen die strenge Stufe nicht stoeren.
+# Game headers as system paths, so that their warnings do not disturb the strict level.
 GAME_INC=(-isystem "$SYNTAXCHECK_DIR/shim" -isystem "$T/Core/Compression" -isystem "$T/Core"
 	-isystem "$T/Core/WWLib")
 if [ $MODE != mingw ]; then
@@ -48,14 +48,14 @@ fi
 
 objs=()
 pids=()
-build() {	# Quelle, Objektname, Schalter...
+build() {	# source, object name, switches...
 	local src=$1 name=$2; shift 2
 	"$CXX" "${OPT[@]}" "$@" -c "$src" -o "$WORK/obj/$name.o" 2> "$WORK/obj/$name.log" &
 	pids+=($!)
 	objs+=("$WORK/obj/$name.o")
 }
 
-# Die Bibliothek des Spiels: fremder Code, ohne eigene Warnstufe.
+# The game's library: third-party code, without its own warning level.
 for f in "$T/Core/Compression/CompressionManager.cpp" "$T"/Core/Compression/EAC/*.cpp; do
 	build "$f" "lib_$(basename "$f" .cpp)" -std=c++20 -w "${GAME_INC[@]}"
 done
@@ -65,7 +65,7 @@ done
 for f in BuildListCommands CliffTexture Contours Fairness GameLaunch GraphicsLevels History HeightImage HeightShapes LayerCommands MapCheck MapCompare MapPreview MapSettingsCommands MapSize ObjectCommands ParticleIni WaypointCommands AreaCommands PlacementCommands RoadCommands ScriptCommands ScriptExchange SelectionTools SidesCommands References Slope Symmetry TerrainCommands TextureBlend TextureCommands WaterLook; do
 	build "$ROOT/Code/Tools/Editors/MapEditor/Core/$f.cpp" "core_$f" "${STRICT[@]}"
 done
-# Einzige Datei mit Compression.h (Lib/BaseType.h).
+# The only file with Compression.h (Lib/BaseType.h).
 build "$ROOT/Code/Tools/Editors/MapEditor/Model/CompressionCodec.cpp" model_CompressionCodec "${STRICT[@]}" "${GAME_INC[@]}"
 
 failed=0

@@ -10,6 +10,11 @@
 // received datagram with its sender and the time and sends what comes out. Rooms and relay sessions
 // live in memory only and expire. See Rendezvous.h for the messages.
 //
+// What the server keeps is limited per host and per network, so nobody fills the tables alone. The
+// limits only mean something if the sender's address is real: rooms are "verified" once their host
+// has answered a challenge. Clients that cannot do that still get rooms and relays, but only from a
+// quarter of the tables, which is all a flood with forged addresses can use up.
+//
 // No engine header: tested by EngineTests.
 
 #pragma once
@@ -17,7 +22,7 @@
 #ifndef ENGINE_RENDEZVOUSSERVER_H
 #define ENGINE_RENDEZVOUSSERVER_H
 
-#include "Engine/RateLimiter.h"
+#include "Engine/AddressBudget.h"
 #include "Engine/Rendezvous.h"
 
 #include <cstddef>
@@ -35,16 +40,21 @@ public:
 	struct Config
 	{
 		std::size_t maxRooms = 4096;
-		int roomsPerAddress = 4;
+		int roomsPerAddress = 4;					///< IPv6: per /64
+		int roomsPerNetwork = 32;					///< IPv4 /24, IPv6 /48
 		std::uint32_t roomTtlMs = 60000;			///< without a refresh
 		bool relay = true;
+		bool relayUnproven = true;					///< also for hosts whose members cannot answer a CHALLENGE
 		std::size_t maxRelays = 512;
+		int relaysPerAddress = 4;
+		int relaysPerNetwork = 16;
 		std::uint32_t relayTtlMs = 120000;			///< without traffic or refresh
 		std::uint32_t relayBytesPerSecond = 128 * 1024;		///< per relay session
 		std::uint64_t relayTotalBytesPerSecond = 16ull * 1024 * 1024;
 		std::uint32_t knocksPerRoomPerSecond = 4;
+		std::uint32_t knocksPerJoinerPerSecond = 2;	///< of those, so one address cannot use them up
 		RateLimit perSender{ 60, 120 };				///< control messages per address
-		RateLimit shared{ 600, 1200 };
+		RateLimit perNetwork{ 240, 480 };			///< control messages per network
 		std::vector<std::string> peers;				///< other servers, "host[:port]"
 	};
 
@@ -92,9 +102,19 @@ private:
 		bool isPublic = false;
 		TreffGame game;
 		std::uint32_t lastRefresh = 0;
-		std::uint32_t addressKey = 0;
+		AddressPrefix host;
+		AddressPrefix network;
+		bool verified = false;			///< the host receives at this address
 		std::uint32_t knockWindow = 0;
 		std::uint32_t knocks = 0;
+		struct Knocker
+		{
+			AddressPrefix joiner;
+			std::uint32_t knocks = 0;
+		};
+		std::vector<Knocker> knockers;	///< of this second
+		bool joinersProve = false;		///< TREFF_JOINERS_PROVE
+		bool membersProve = false;		///< TREFF_MEMBERS_PROVE
 	};
 
 	struct Binding
@@ -108,6 +128,11 @@ private:
 	struct Relay
 	{
 		std::string room;
+		std::uint8_t owner[16] = {};	///< of the room; its name may be somebody else's by now
+		AddressPrefix host;
+		AddressPrefix network;
+		bool verified = false;			///< the host receives at its address, and membersProve
+		bool membersProve = false;		///< binds only who receives at the address
 		std::vector<Binding> members;
 		std::uint32_t lastUse = 0;
 		std::uint32_t window = 0;
@@ -121,19 +146,34 @@ private:
 		std::vector<Datagram> &out);
 	void handleRelayFrame(const WireEndpoint &from, const std::uint8_t *data, std::size_t size, std::uint32_t nowMs,
 		std::vector<Datagram> &out);
-	int roomsOf(std::uint32_t addressKey) const;
+	void handleRegister(const WireEndpoint &from, const TreffMessage &m, std::uint32_t nowMs, std::vector<Datagram> &out);
+	void bindRelay(const WireEndpoint &from, const TreffMessage &m, std::size_t size, std::uint32_t nowMs, std::vector<Datagram> &out);
+	void openRelay(const WireEndpoint &from, const TreffMessage &m, std::uint32_t nowMs, std::vector<Datagram> &out);
+	void challenge(std::vector<Datagram> &out, const WireEndpoint &to, const TreffMessage &m, std::uint32_t nowMs);
+	bool isProven(const WireEndpoint &from, const TreffMessage &m, std::uint32_t nowMs);
+	void rotateSecrets(std::uint32_t nowMs);
 
 	Config m_config;
 	std::map<std::string, Room> m_rooms;
+	/// Room the last LIST answer to a client ended with; the next one goes on after it.
+	struct Listed
+	{
+		WireEndpoint client;
+		std::string room;
+	};
+	std::vector<Listed> m_listed;		///< the last clients that asked, a ring
+	std::size_t m_nextListed = 0;
+	std::string m_listedLast;			///< of any client: where one starts that is not in m_listed
 	std::map<std::uint64_t, Relay> m_relays;
-	RateLimiter m_limiter;
+	AddressBudget m_budget;
+	std::uint8_t m_secrets[2][32] = {};		///< for cookies: the current one and the one before
+	std::uint32_t m_secretTime = 0;
+	bool m_haveSecrets = false;
 	std::uint32_t m_totalWindow = 0;
 	std::uint64_t m_totalWindowBytes = 0;
+	std::uint64_t m_unprovenWindowBytes = 0;	///< part of it: relays without membersProve
 	Stats m_stats;
 };
-
-/// 32-bit key of an address for budgets: the IPv4 address, or a hash of the /64 of an IPv6 one.
-std::uint32_t rendezvousAddressKey(const WireEndpoint &endpoint);
 
 } // namespace Engine
 

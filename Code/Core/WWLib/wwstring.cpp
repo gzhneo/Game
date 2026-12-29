@@ -313,6 +313,7 @@ StringClass::Release_Resources (void)
 // Copy_Wide
 //
 ///////////////////////////////////////////////////////////////////
+#if defined(_WIN32)  // WideCharToMultiByte
 bool StringClass::Copy_Wide (const WCHAR *source)
 {
 	if (source != nullptr) {
@@ -337,3 +338,4 @@ bool StringClass::Copy_Wide (const WCHAR *source)
 	// Failure.
 	return (false);
 }
+#endif // _WIN32

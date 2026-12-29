@@ -366,7 +366,7 @@ void EMPUpdate::doDisableAttack( void )
 			coord.sub( pos );
 
 			Real lengthSqr = coord.lengthSqr();
-			if( lengthSqr <= radius * 2.0f || lengthSqr <= 40.0f * 40.0f )
+			if( lengthSqr <= 40.0f * 40.0f )
 			{
 				//Disable the target for a specified amount of time.
 				intendedVictim->setDisabledUntil( DISABLED_EMP, TheGameLogic->getFrame() + data->m_disabledDuration );
@@ -392,9 +392,20 @@ void EMPUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
+
+	// The constructor counts from the current frame, so a loaded pulse would go off again.
+	if( version >= 2 )
+	{
+		UpdateModule::xfer( xfer );
+		xfer->xferUnsignedInt( &m_dieFrame );
+		xfer->xferUnsignedInt( &m_tintEnvFadeFrames );
+		xfer->xferUnsignedInt( &m_tintEnvPlayFrame );
+		xfer->xferReal( &m_targetScale );
+		xfer->xferReal( &m_currentScale );
+	}
 
 }  // end xfer
 
@@ -557,15 +568,26 @@ void LeafletDropBehavior::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: base class, m_fxFired */
 // ------------------------------------------------------------------------------------------------
 void LeafletDropBehavior::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
+
+	if( version >= 2 )
+	{
+		UpdateModule::xfer( xfer );
+		xfer->xferBool( &m_fxFired );
+	}
+	else
+	{
+		m_fxFired = TRUE;	// the first update starts the effect
+	}
 
   xfer->xferUnsignedInt( &m_startFrame );
 

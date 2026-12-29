@@ -137,6 +137,8 @@ public:
 
 	/// The whole entry, unpacked, with size and CRC checked.
 	ZipArchiveError readEntry(const Entry &entry, std::vector<unsigned char> &data) const;
+	/// The same into memory of the caller, which holds entry.size bytes.
+	ZipArchiveError readEntryTo(const Entry &entry, void *dest) const;
 
 	const std::vector<ZipArchiveSkipped> &rejected() const { return m_rejected; }
 

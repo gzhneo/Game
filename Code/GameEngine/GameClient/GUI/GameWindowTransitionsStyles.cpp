@@ -1007,6 +1007,7 @@ void ScoreScaleUpTransition::skip( void )
 
 MainMenuScaleUpTransition::MainMenuScaleUpTransition ( void )
 {
+	m_growWin = nullptr;
 	m_frameLength = MAINMENUSCALEUPTRANSITION_END;
 	m_win = nullptr;
 	m_drawState = -1;
@@ -1124,6 +1125,7 @@ void MainMenuScaleUpTransition::skip( void )
 
 MainMenuMediumScaleUpTransition::MainMenuMediumScaleUpTransition ( void )
 {
+	m_growWin = nullptr;
 	m_frameLength = MAINMENUMEDIUMSCALEUPTRANSITION_END;
 	m_win = nullptr;
 	m_drawState = -1;
@@ -1243,6 +1245,7 @@ void MainMenuMediumScaleUpTransition::skip( void )
 
 MainMenuSmallScaleDownTransition::MainMenuSmallScaleDownTransition ( void )
 {
+	m_growWin = nullptr;
 	m_frameLength = MAINMENUSMALLSCALEDOWNTRANSITION_END;
 	m_win = nullptr;
 	m_drawState = -1;
@@ -1418,7 +1421,9 @@ void TextTypeTransition::update( Int frame )
 	if(frame >= m_frameLength)
 	{
 		m_win->winHide(FALSE);
-
+		// a shorter text ends before TEXTTYPETRANSITION_END
+		if(m_isForward)
+			m_isFinished = TRUE;
 	}
 	if(frame > TEXTTYPETRANSITION_START && frame < m_frameLength)
 	{

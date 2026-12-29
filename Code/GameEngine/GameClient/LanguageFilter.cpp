@@ -30,6 +30,7 @@
 #include "GameClient/LanguageFilter.h"
 #include "Common/FileSystem.h"
 #include "Common/file.h"
+#include "Engine/Utf16.h"
 
 
 
@@ -53,15 +54,20 @@ void LanguageFilter::init() {
 		return;
 	}
 
-	wchar_t word[128];
-	while (readWord(file1, reinterpret_cast<UnsignedShort*>(word))) {
-		Int wordLen = static_cast<Int>(wcslen(word));
+	// the file holds UTF-16 code units, each combined with the key
+	constexpr Int MAX_WORD_UNITS = 128;
+	UnsignedShort units[MAX_WORD_UNITS] = {};
+	WideChar word[MAX_WORD_UNITS + 1];
+	while (readWord(file1, units, MAX_WORD_UNITS)) {
+		Int wordLen = 0;
+		while (wordLen < MAX_WORD_UNITS && units[wordLen] != 0) {
+			units[wordLen] = static_cast<UnsignedShort>(units[wordLen] ^ LANGUAGE_XOR_KEY);
+			++wordLen;
+		}
 		if (wordLen == 0) {
 			continue;
 		}
-		for (Int i = 0; i < wordLen; ++i) {
-			word[i] = word[i] ^ LANGUAGE_XOR_KEY;
-		}
+		word[Engine::Utf16::decode(units, static_cast<size_t>(wordLen), word)] = 0;
 		UnicodeString uniword(word);
 		unHaxor(uniword);
 		//DEBUG_LOG(("Just read %ls from the bad word file.  Entered as %ls\n", word, uniword.str()));
@@ -89,14 +95,17 @@ void LanguageFilter::filterLine(UnicodeString &line)
 	UnicodeString newLine(line);
 	UnicodeString token(L"");
 
+	// The tokens come in the order of the line, so each one is looked for behind the previous one.
+	wchar_t *from = buf.get();
 	while (newLine.nextToken(&token, UnicodeString(L" ;,.!?:=\\/><`~()&^%#\n\t"))) {
-		wchar_t *pos = wcsstr(buf.get(), token.str());
+		wchar_t *pos = wcsstr(from, token.str());
 		if (pos == nullptr) {
 			DEBUG_CRASH(("Couldn't find the token in its own string."));
 			continue;
 		}
 
 		Int len = token.getLength(); // need to get the length of the original word, not the unhaxor'd word.
+		from = pos + len;
 
 		unHaxor(token);
 		LangMapIter iter = m_wordList.find(token);
@@ -153,37 +162,25 @@ void LanguageFilter::unHaxor(UnicodeString &word) {
 }
 
 // returning true means that there are more words in the file.
-Bool LanguageFilter::readWord(File *file1, UnsignedShort *buf) {
+Bool LanguageFilter::readWord(File *file1, UnsignedShort *buf, Int capacity) {
 	Int index = 0;
-	Bool retval = TRUE;
-	Int val = 0;
+	Bool more = TRUE;
 
-	UnsignedShort c;
-
-	val = file1->read(&c, sizeof(UnsignedShort));
-	if ((val == -1) || (val == 0)) {
-		buf[index] = 0;
-		return FALSE;
-	}
-	buf[index] = c;
-
-	while (buf[index] != L' ') {
-		++index;
-		val = file1->read(&c, sizeof(UnsignedShort));
-		if ((val == -1) || (val == 0)) {
-			c = WEOF;
-		}
-
-		if ((c == WEOF) || (c == L' ')) {
-			buf[index] = 0;
-			if (c == WEOF) {
-				retval = FALSE;
-			}
+	for (;;) {
+		UnsignedShort c = 0;
+		if (file1->read(&c, sizeof(c)) != static_cast<Int>(sizeof(c)) || c == static_cast<UnsignedShort>(WEOF)) {
+			more = FALSE;
 			break;
 		}
-		buf[index] = c;
+		if (c == L' ') {
+			break;
+		}
+		if (index < capacity - 1) {
+			buf[index++] = c;
+		}
 	}
-	return retval;
+	buf[index] = 0;
+	return more;
 }
 
 LanguageFilter * createLanguageFilter() 

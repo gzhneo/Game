@@ -79,6 +79,26 @@ double drawnShare(const QImage &frame)
 	return static_cast<double>(differing) / static_cast<double>(std::max<qint64>(1, qint64(image.width()) * image.height()));
 }
 
+// Share of the pixels that differ between two pictures of the same size.
+double changedShare(const QImage &a, const QImage &b)
+{
+	if (a.isNull() || b.isNull() || a.size() != b.size())
+		return 0.0;
+	const QImage x = a.convertToFormat(QImage::Format_RGB32);
+	const QImage y = b.convertToFormat(QImage::Format_RGB32);
+	qint64 differing = 0;
+	for (int r = 0; r < x.height(); ++r)
+	{
+		const QRgb *rowX = reinterpret_cast<const QRgb *>(x.constScanLine(r));
+		const QRgb *rowY = reinterpret_cast<const QRgb *>(y.constScanLine(r));
+		for (int c = 0; c < x.width(); ++c)
+			if (std::abs(qRed(rowX[c]) - qRed(rowY[c])) + std::abs(qGreen(rowX[c]) - qGreen(rowY[c]))
+				+ std::abs(qBlue(rowX[c]) - qBlue(rowY[c])) > 12)
+				++differing;
+	}
+	return static_cast<double>(differing) / static_cast<double>(std::max<qint64>(1, qint64(x.width()) * x.height()));
+}
+
 // Draws the current layout into the BMP file and reads it back.
 QImage capture(EditorWindow &window, const QString &bmp)
 {
@@ -536,6 +556,51 @@ int testWithoutEngine(EditorWindow &window, const QDir &folder, const QStringLis
 			largest = layout;
 		}
 	}
+	// Windows without a name: what is selected is what changes, moves and goes. The file in front of the names
+	// leads out of every folder; the copy still lands in the autosave folder.
+	{
+		WndModel::Layout nameless = WndModel::newLayout();
+		const std::string file = "../../Outside.wnd";
+		const auto add = [&](const WndModel::WindowPath &parent, int left) {
+			WndModel::insertWindow(nameless, parent, 99, WndModel::makeWindow("USER", file, "", WndModel::defaultRect("USER", left, 0)));
+		};
+		add({}, 0);
+		for (int i = 1; i <= 4; ++i)
+			add({0}, i);
+		const QString path = folder.filePath(QStringLiteral("Nameless.wnd"));
+		QFile out(path);
+		const std::string text = WndModel::write(nameless);
+		const bool written = out.open(QIODevice::WriteOnly) && out.write(text.data(), static_cast<qint64>(text.size())) > 0;
+		out.close();
+		window.openLayout(path);
+		const auto lefts = [&] {
+			QStringList found;
+			WndModel::forEachWindow(window.layout(), [&](const WndModel::Window &w, int) { found << QString::number(w.rect() ? w.rect()->left : -1); });
+			return found.join(QLatin1Char(' '));
+		};
+		const auto keyOf = [&](std::size_t index) { return QString::fromStdString(WndModel::windowKeys(window.layout())[index]); };
+		window.setSelection({keyOf(3)});
+		window.nudgeSelection(100, 0);
+		const QString nudged = lefts();
+		window.editProperty(QStringLiteral("left"), QStringLiteral("203"));
+		wait(50);
+		const QString typed = lefts();
+		window.reorderSelection(1);
+		const QString forward = lefts();
+		const bool kept = window.selection() == QStringList{keyOf(4)};
+		window.moveInto({keyOf(4), keyOf(1)}, QString(), 0);
+		const QString moved = lefts();
+		window.setSelection({keyOf(4)});
+		window.deleteSelection();
+		const QString removed = lefts();
+		line(written && nudged == QLatin1String("0 1 2 103 4") && typed == QLatin1String("0 1 2 203 4") && forward == QLatin1String("0 1 2 4 203")
+				&& kept && moved == QLatin1String("203 1 0 2 4") && removed == QLatin1String("203 1 0 2") && window.selection().isEmpty(),
+			QStringLiteral("windows without a name, each on its own: %1; %2; %3; %4; %5").arg(nudged, typed, forward, moved, removed));
+		const QString autosave = QDir::cleanPath(window.autosavePath());
+		line(autosave.endsWith(QStringLiteral("/Autosave/Outside.wnd")), QStringLiteral("autosave stays in its folder: %1").arg(autosave));
+		while (!window.document().undoSteps().empty())
+			window.undo();
+	}
 	if (!largest.isEmpty())
 		window.openLayout(largest);
 
@@ -751,14 +816,14 @@ int runSelfTest(EditorWindow &window, Options options)
 	if (started)
 	{
 		// Without --layout: three layouts of the game. The options menu is mostly gadgets; the main menu is
-		// not used because the game shows most of it through transitions. The score screen starts with all
-		// windows hidden (the game shows them as the game ends), so it must draw nothing.
+		// not used because the game shows most of it through transitions. The replay control starts hidden as a
+		// whole (the only such layout of the game data; the game shows it during a replay), so it must draw nothing.
 		const bool viewer = options.layouts.isEmpty();
 		QStringList hidden;
 		if (viewer)
 		{
-			options.layouts = {QStringLiteral("Menus/OptionsMenu.wnd"), QStringLiteral("ControlBar.wnd"), QStringLiteral("Menus/ScoreScreen.wnd")};
-			hidden << QStringLiteral("Menus/ScoreScreen.wnd");
+			options.layouts = {QStringLiteral("Menus/OptionsMenu.wnd"), QStringLiteral("ControlBar.wnd"), QStringLiteral("ReplayControl.wnd")};
+			hidden << QStringLiteral("ReplayControl.wnd");
 		}
 		for (const QString &layout : options.layouts)
 		{
@@ -795,19 +860,27 @@ int runSelfTest(EditorWindow &window, Options options)
 			line(layouts.size() >= 10 && has("Menus/OptionsMenu.wnd") && has("ControlBar.wnd"),
 				QStringLiteral("game layouts listed: %1").arg(layouts.size()));
 
-			// Hidden windows: the main menu shows little until the game's transitions run.
-			const int mainCount = window.open({LayoutSource::Kind::Game, QStringLiteral("Menus/MainMenu.wnd")});
-			const double plain = drawnShare(capture(window, folder.filePath(QStringLiteral("MainMenu.bmp"))));
+			// Hidden windows: the replay control is hidden as a whole, so the request must change the picture. The
+			// game's file marks every window SEE_THRU (the game draws none of them), so with its data only the
+			// outlines change from hidden to shown.
+			const int mainCount = window.open({LayoutSource::Kind::Game, QStringLiteral("ReplayControl.wnd")});
+			const QImage plain = capture(window, folder.filePath(QStringLiteral("ReplayControlPlain.bmp")));
 			window.setShowHidden(true);
-			const double shown = drawnShare(capture(window, folder.filePath(QStringLiteral("MainMenuShown.bmp"))));
+			const QImage shown = capture(window, folder.filePath(QStringLiteral("ReplayControlShown.bmp")));
 			window.setShowHidden(false);
-			line(mainCount > 0 && shown > plain + 0.01,
-				QStringLiteral("hidden windows shown on request: %1 % instead of %2 % drawn").arg(percent(shown), percent(plain)));
+			const double changed = changedShare(plain, shown);
+			line(mainCount > 0 && changed > 0.0005,
+				QStringLiteral("hidden windows shown on request: %1 % of the picture change").arg(percent(changed)));
 
 			// What the game data offer for the pickers.
 			const GuiEngine &engine = GuiEngine::instance();
 			const std::vector<GuiEngine::ImageInfo> imageList = engine.images();
-			const QImage preview = engine.imagePreview(QStringLiteral("BtnM_N"), 32);
+			// A button piece of the test data, else a picture of the game data that comes from the language folder.
+			QString previewName = QStringLiteral("SAAmbulance");
+			for (const GuiEngine::ImageInfo &i : imageList)
+				if (i.name == QLatin1String("BtnM_N"))
+					previewName = i.name;
+			const QImage preview = engine.imagePreview(previewName, 32);
 			const double previewShare = preview.isNull() ? 0.0 : [&preview] {
 				int opaque = 0;
 				for (int y = 0; y < preview.height(); ++y)
@@ -819,26 +892,41 @@ int runSelfTest(EditorWindow &window, Options options)
 			const QString cancel = engine.text(QStringLiteral("GUI:Cancel"), &exists);
 			line(imageList.size() >= 20 && previewShare > 0.1 && engine.callbacks("system").size() >= 10 && engine.callbacks("init").size() >= 5
 					&& engine.textKeys().size() >= 100 && exists && !cancel.isEmpty(),
-				QStringLiteral("catalogs: %1 images (preview %2 % covered), %3 system and %4 init callbacks, %5 texts (GUI:Cancel = %6), %7 header templates (the test data have none)")
+				QStringLiteral("catalogs: %1 images (preview of %8 %2 % covered), %3 system and %4 init callbacks, %5 texts (GUI:Cancel = %6), %7 header templates (the test data have none)")
 					.arg(imageList.size()).arg(percent(previewShare)).arg(engine.callbacks("system").size()).arg(engine.callbacks("init").size())
-					.arg(engine.textKeys().size()).arg(cancel).arg(engine.headerTemplates().size()));
+					.arg(engine.textKeys().size()).arg(cancel).arg(engine.headerTemplates().size()).arg(previewName));
 
 			{
-				// The image picker loads its pictures a few at a time.
+				// The image picker loads its pictures a few at a time. A few images of the game data name a texture
+				// the data lack (the game cannot draw them either); the picker leaves those empty.
 				std::vector<Picker::Item> items;
+				QStringList withoutTexture;
 				for (const GuiEngine::ImageInfo &i : imageList)
+				{
 					items.push_back({i.name, QStringLiteral("%1 x %2").arg(i.width).arg(i.height)});
+					if (engine.imagePreview(i.name, 16).isNull())
+						withoutTexture << i.name;
+				}
+				const int readable = static_cast<int>(imageList.size()) - static_cast<int>(withoutTexture.size());
 				Picker picker(&window, QStringLiteral("Image"), std::move(items), QString(),
 					[&engine](const QString &name) { return QIcon(QPixmap::fromImage(engine.imagePreview(name, 48))); }, 48);
 				picker.show();
-				wait(1500);
 				auto *list = picker.findChild<QListWidget *>(QStringLiteral("PickerList"));
 				int pictures = 0;
-				for (int i = 0; list && i < list->count(); ++i)
-					pictures += list->item(i)->icon().isNull() ? 0 : 1;
+				for (int waited = 0; list && waited < 30000; waited += 250)
+				{
+					wait(250);
+					pictures = 0;
+					for (int i = 0; i < list->count(); ++i)
+						pictures += list->item(i)->icon().isNull() ? 0 : 1;
+					if (pictures >= readable)
+						break;
+				}
 				picker.grab().save(folder.filePath(QStringLiteral("Picker.png")));
-				line(list && pictures == list->count() && pictures == static_cast<int>(imageList.size()),
-					QStringLiteral("image picker shows %1 pictures").arg(pictures));
+				line(list && list->count() == static_cast<int>(imageList.size()) && pictures == readable
+						&& withoutTexture.size() * 50 <= static_cast<qsizetype>(imageList.size()),
+					QStringLiteral("image picker shows %1 pictures; %2 images without a texture (%3)")
+						.arg(pictures).arg(withoutTexture.size()).arg(withoutTexture.join(QStringLiteral(", "))));
 				picker.reject();
 			}
 

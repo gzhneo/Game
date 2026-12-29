@@ -45,6 +45,8 @@ struct Request
 	bool targetCovered = false;		///< buildings with weapons protect the target
 	int maxUnits = 1000;
 	float valueLimit = 1.0e9f;
+	float minValue = 0.0f;				///< keep adding until the squad is worth this much ...
+	int minUnits = 0;							///< ... and has this many units, whatever the forecast
 	float goalRatio = 1.3f;				///< stop adding at this forecast ratio (own strength / defenders)
 	float minRatio = 0.8f;				///< below this at the end the squad is not sent
 	float minHealth = 0.5f;
@@ -67,9 +69,10 @@ struct Result
 
 inline bool hasRole( const Unit &u, unsigned role ) { return (u.roles & role) != 0; }
 
-/// ratioOf(picked) is the forecast strength ratio of that selection at the target (large without defenders).
+/// goalOf(picked): forecast strength ratio that decides how big the squad gets; ratioOf(picked): the one that decides whether it
+/// goes (large without defenders).
 inline Result composeSquad( const std::vector<Unit> &units, const Request &req,
-	const std::function<float( const std::vector<int> & )> &ratioOf )
+	const std::function<float( const std::vector<int> & )> &goalOf, const std::function<float( const std::vector<int> & )> &ratioOf )
 {
 	Result r;
 	std::vector<int> eligible;
@@ -188,8 +191,8 @@ inline Result composeSquad( const std::vector<Unit> &units, const Request &req,
 		if (i < 0)
 			break;
 		add( i );
-		r.ratio = ratioOf( r.picked );
-		if (r.ratio >= req.goalRatio && shortRoles( true ) == 0)
+		r.ratio = goalOf( r.picked );
+		if (r.ratio >= req.goalRatio && r.value >= req.minValue && static_cast<int>( r.picked.size() ) >= req.minUnits && shortRoles( true ) == 0)
 			break;
 	}
 	if (r.picked.empty())
@@ -203,6 +206,11 @@ inline Result composeSquad( const std::vector<Unit> &units, const Request &req,
 		r.missing |= AIRoles::ROLE_FRONT;
 	r.ok = core && r.ratio >= req.minRatio;		// the shares are met as far as the units allow, they do not block the squad
 	return r;
+}
+
+inline Result composeSquad( const std::vector<Unit> &units, const Request &req, const std::function<float( const std::vector<int> & )> &ratioOf )
+{
+	return composeSquad( units, req, ratioOf, ratioOf );
 }
 
 }  // namespace AISquad

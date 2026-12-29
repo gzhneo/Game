@@ -47,6 +47,8 @@
 #include "GameLogic/ExperienceTracker.h" //veterancy logic
 #include "GameLogic/Module/StealthUpdate.h"
 
+#include <algorithm>
+
 
 constexpr auto NONE_SPAWNED_YET = 0xffffffff;
 
@@ -84,6 +86,7 @@ SpawnBehavior::SpawnBehavior( Thing *thing, const ModuleData* moduleData )
 	// The initializing of the initial bursters is handled in the first update @todo invent an object::postConstructionProcess() some day
 	m_initialBurstCountdown = md->m_initialBurst;
 	m_initialBurstTimesInited = FALSE;
+	m_initialGroupEnd = 0;
 
 
 	
@@ -209,19 +212,19 @@ UpdateSleepTime SpawnBehavior::update( void )
 		m_initialBurstTimesInited = TRUE;
 
 		Bool runtimeProduced = getObject()->getProducerID()!=INVALID_ID; //this was produced by a production module, rather than a script or worldbuilder
-		Int now = TheGameLogic->getFrame();
-		Int burstInitCount = m_initialBurstCountdown;
+		const Int now = TheGameLogic->getFrame();
 		for( int listIndex = 0; listIndex < md->m_spawnNumberData; listIndex++ )
 		{
 			if ( md->m_initialBurst > 0 )
 			{
-				UnsignedInt birthFrame = now;
-				if ( runtimeProduced && burstInitCount > 0)
-				{
-					--burstInitCount;
-					birthFrame += (listIndex*SPAWN_DELAY_MIN_FRAMES);
-				}
-				m_replacementTimes.push_back( runtimeProduced  );// Set all spawns to be created in rapid succession
+				// From a building the burst comes out one after the other, the rest buds off once the burst is through
+				// (it would use up the burst's exits otherwise). Placed on the map: all at once.
+				Int birthFrame = 0;
+				if ( runtimeProduced && listIndex > 0 )
+					birthFrame = now + std::min( listIndex, md->m_initialBurst ) * SPAWN_DELAY_MIN_FRAMES;
+				m_replacementTimes.push_back( birthFrame );
+				if ( runtimeProduced )
+					m_initialGroupEnd = now + std::min( md->m_spawnNumberData, md->m_initialBurst ) * SPAWN_DELAY_MIN_FRAMES + 2 * SPAWN_UPDATE_RATE;
 			}
 			else
 				m_replacementTimes.push_back( listIndex );// Set all spawns to be created as soon as possible
@@ -747,6 +750,15 @@ Bool SpawnBehavior::createSpawn()
 }
 
 //-------------------------------------------------------------------------------------------------
+// Members of a group fresh from its building are still to come: losing the first ones does not end the group.
+Bool SpawnBehavior::isInitialGroupPending() const
+{
+	const Int end = m_initialGroupEnd;
+	return m_active && static_cast<Int>( TheGameLogic->getFrame() ) <= end
+		&& std::any_of( m_replacementTimes.begin(), m_replacementTimes.end(), [end]( Int time ) { return time <= end; } );
+}
+
+//-------------------------------------------------------------------------------------------------
 void SpawnBehavior::onSpawnDeath( ObjectID deadSpawn, DamageInfo *damageInfo )
 {
 	objectIDListIterator it = std::find(m_spawnIDs.begin(), m_spawnIDs.end(), deadSpawn);
@@ -766,7 +778,7 @@ void SpawnBehavior::onSpawnDeath( ObjectID deadSpawn, DamageInfo *damageInfo )
 
 	--m_spawnCount;
 
-	if ( (m_spawnCount == 0) && m_aggregateHealth) // I'm dead without my spawn
+	if ( (m_spawnCount == 0) && m_aggregateHealth && !isInitialGroupPending() ) // I'm dead without my spawn
 	{
 		Object *killer = TheGameLogic->findObjectByID(damageInfo->in.m_sourceID);
 		if (killer != nullptr) {
@@ -1064,7 +1076,7 @@ void SpawnBehavior::crc( Xfer *xfer )
 {
 
 	// extend base class
-	BehaviorModule::crc( xfer );
+	UpdateModule::crc( xfer );
 
 }  // end crc
 
@@ -1073,6 +1085,7 @@ void SpawnBehavior::crc( Xfer *xfer )
 	* Version Info:
 	* 1: Initial version 
 	* 2: Added m_initialBurstTimesInited to the save. jba. 
+	* 4: Added m_initialGroupEnd
 */
 // ------------------------------------------------------------------------------------------------
 void SpawnBehavior::xfer( Xfer *xfer )
@@ -1080,17 +1093,24 @@ void SpawnBehavior::xfer( Xfer *xfer )
 	AsciiString name;
 
 	// version
-	XferVersion currentVersion = 2;
+	XferVersion currentVersion = 4;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
 	// extend base class
-	BehaviorModule::xfer( xfer );
+	if( version >= 3 )
+		UpdateModule::xfer( xfer );	// with the next call frame
+	else
+		BehaviorModule::xfer( xfer );
 
 	
 	if (version >= 2) {
 		xfer->xferBool(&m_initialBurstTimesInited);
 	}
+	if (version >= 3)
+		xfer->xferUnsignedInt(&m_initialBurstCountdown);
+	if (version >= 4)
+		xfer->xferInt(&m_initialGroupEnd);
 
 	// spawn template
 	name = m_spawnTemplate ? m_spawnTemplate->getName() : AsciiString::TheEmptyString;
@@ -1153,6 +1173,6 @@ void SpawnBehavior::loadPostProcess( void )
 {
 
 	// extend base class
-	BehaviorModule::loadPostProcess();
+	UpdateModule::loadPostProcess();
 
 }  // end loadPostProcess

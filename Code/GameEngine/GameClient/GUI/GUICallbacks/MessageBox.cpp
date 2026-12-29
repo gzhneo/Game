@@ -136,6 +136,24 @@ void growWindows( GameWindow *window, const GrowPass &pass, Bool parentMoved )
 	}
 }
 
+// The lowest edge of the windows of the box, without those that cover the screen.
+Int lowestEdge( GameWindow *window, Int screenWidth )
+{
+	Int lowest = 0;
+	for( GameWindow *child = window->winGetChild(); child; child = child->winGetNext() )
+	{
+		Int x, y, w, h;
+		child->winGetScreenPosition( &x, &y );
+		child->winGetSize( &w, &h );
+		if( w < screenWidth && y + h > lowest )
+			lowest = y + h;
+		const Int below = lowestEdge( child, screenWidth );
+		if( below > lowest )
+			lowest = below;
+	}
+	return lowest;
+}
+
 // The size of the message text in the 800 x 600 raster, the label size of the options pages.
 constexpr Int MESSAGE_POINTS = 12;
 
@@ -256,7 +274,11 @@ void MessageBoxFitText(GameWindow *messageBox)
 	Int target = needH + needH / 8;
 	if( target < minimum )
 		target = minimum;
-	const Int grow = target - textH;
+	Int grow = target - textH;
+	// The buttons stay on the screen; a text too long for it is cut off.
+	const Int room = TheDisplay->getHeight() - lowestEdge( messageBox, TheDisplay->getWidth() );
+	if( grow > room )
+		grow = room > 0 ? room : 0;
 	if( grow != 0 )
 	{
 		GrowPass pass;

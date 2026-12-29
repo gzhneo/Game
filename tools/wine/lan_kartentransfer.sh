@@ -4,7 +4,7 @@
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
 #
 # Map transfer in a LAN game under Wine, with the debug leak report: two instances of the debug build
-# (tools/wine/build_game.sh --debug), the host picks a user map that only it has (<user data>\Maps\MeineKarte, with a
+# (tools/wine/build_game.sh --debug), the host picks a user map that only it has (<user data>\Maps\MyMap, with a
 # map.str), the guest joins and receives the map at the start; both play 200 logic frames, leave through the game menu
 # and quit. Afterwards the transfer must have arrived and both leak reports ("Leaked a block ...") must be empty.
 #
@@ -12,16 +12,18 @@
 #
 # Each instance runs in its own network namespace (10.76.0.1 host, 10.76.0.2 guest) with its own Wine prefix and its
 # own copy of a freshly generated data set. Needs root and iproute2. CNC_WINE_DIR selects the debug build (default
-# ${TMPDIR:-/tmp}/cnc-wine-dbg). Exit code 0 if the transfer arrived and neither instance leaks, 1 otherwise.
+# ${TMPDIR:-/tmp}/cnc-wine-dbg), GZH_NATIVE a native debug build. Exit code 0 if the transfer arrived and neither instance leaks, 1 otherwise.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/game_env.sh"
 [ $# -ge 1 ] || { sed -n 6,15p "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 OUT=$1
 BAU="${CNC_WINE_DIR:-${TMPDIR:-/tmp}/cnc-wine-dbg}"
 export CNC_WINE_DIR="$BAU"
-[ -f "$BAU/game/GZHNeoZH.exe" ] || { echo "kein Debug-Bau in $BAU (tools/wine/build_game.sh --debug)"; exit 2; }
-command -v ip >/dev/null || { echo "ip fehlt (Paket iproute2)"; exit 2; }
-[ "$(id -u)" = 0 ] || { echo "braucht root (ip netns)"; exit 2; }
+gzh_native && BAU="$(gzh_work_dir)"
+gzh_require_debug_build "$BAU"
+command -v ip >/dev/null || { echo "ip missing (package iproute2)"; exit 2; }
+[ "$(id -u)" = 0 ] || { echo "needs root (ip netns)"; exit 2; }
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 
@@ -41,7 +43,7 @@ for i in 1 2; do
 done
 
 DATA="$OUT/testdaten"
-rm -rf "$DATA" && python3 "$HERE/testdaten/generate.py" "$DATA" > /dev/null || { echo "Generator fehlgeschlagen"; exit 2; }
+rm -rf "$DATA" && python3 "$HERE/testdaten/generate.py" "$DATA" > /dev/null || { echo "Generator failed"; exit 2; }
 
 # The host opens the game with the user map (the only map besides the data set's, which the lobby takes as its default;
 # checked below in the host's log); it waits for the guest, who accepts right after joining.
@@ -65,15 +67,15 @@ gast_ablauf() {
 for i in 1 2; do
 	D="$OUT/daten$i"
 	rm -rf "$D" && cp -r "$DATA" "$D"
-	rm -f "$D/GZHNeoZH.exe" "$D/Shaders" "$D/ProjectData"
-	U="$BAU/wineprefix-kt$i/drive_c/users/${WINEUSER_CNC:-$(id -un)}/Documents/GZH Neo/Zero Hour"
+	gzh_unlink_build "$D"
+	U="$(gzh_user_folder "$D" "$BAU/wineprefix-kt$i")"
 	rm -rf "$U/Maps" && mkdir -p "$U"
 	printf '[Lan]\r\nUserName = Spieler%d\r\n' "$i" > "$U/State.ini"
 	if [ $i = 1 ]; then
-		mkdir -p "$U/Maps/MeineKarte"
-		cp "$D/Maps/TestVersus/TestVersus.map" "$U/Maps/MeineKarte/MeineKarte.map"
-		printf 'MAP:TestVersus\r\n"Meine Karte"\r\nEND\r\n' > "$U/Maps/MeineKarte/map.str"
-		[ -f "$D/Maps/TestVersus/TestVersus.tga" ] && cp "$D/Maps/TestVersus/TestVersus.tga" "$U/Maps/MeineKarte/MeineKarte.tga"
+		mkdir -p "$U/Maps/MyMap"
+		cp "$D/Maps/TestVersus/TestVersus.map" "$U/Maps/MyMap/MyMap.map"
+		printf 'MAP:TestVersus\r\n"My map"\r\nEND\r\n' > "$U/Maps/MyMap/map.str"
+		[ -f "$D/Maps/TestVersus/TestVersus.tga" ] && cp "$D/Maps/TestVersus/TestVersus.tga" "$U/Maps/MyMap/MyMap.tga"
 	fi
 done
 host_ablauf > "$OUT/daten1/ablauf.txt"
@@ -90,16 +92,16 @@ wait "$P2"; RC2=$?
 
 fehler=0
 LH=$(ls "$OUT/daten1"/*DebugLogFile*.txt 2>/dev/null | head -1)
-if [ -n "$LH" ] && ! grep -aiq "setMap() - Looking for .*maps.meinekarte" "$LH"; then
-	echo "Host: die Benutzerkarte war nicht gewaehlt"
+if [ -n "$LH" ] && ! grep -aiq "setMap() - Looking for .*maps.mymap" "$LH"; then
+	echo "Host: the user map was not chosen"
 	fehler=$((fehler + 1))
 fi
 # the guest creates the folders in the case of the transferred names (lower case)
-GM=$(find "$BAU/wineprefix-kt2/drive_c/users" -ipath "*/maps/meinekarte/meinekarte.map" 2>/dev/null | head -1)
+GM=$(find "$(gzh_user_folder "$OUT/daten2" "$BAU/wineprefix-kt2")" -ipath "*/maps/mymap/mymap.map" 2>/dev/null | head -1)
 if [ -n "$GM" ] && cmp -s "$GM" "$OUT/daten1/Maps/TestVersus/TestVersus.map"; then
-	echo "Kartentransfer: angekommen ($(ls "$(dirname "$GM")" | tr '\n' ' '))"
+	echo "Map transfer: arrived ($(ls "$(dirname "$GM")" | tr '\n' ' '))"
 else
-	echo "Kartentransfer: FEHLT"
+	echo "Map transfer: MISSING"
 	fehler=$((fehler + 1))
 fi
 for i in 1 2; do
@@ -107,16 +109,16 @@ for i in 1 2; do
 	L=$(ls "$OUT/daten$i"/*DebugLogFile*.txt 2>/dev/null | head -1)
 	name=$([ $i = 1 ] && echo Host || echo Gast)
 	if [ -z "$L" ]; then
-		echo "$name: kein Debug-Protokoll (Exit ${!rc})"
+		echo "$name: no debug log (exit ${!rc})"
 		fehler=$((fehler + 1))
 		continue
 	fi
 	n=$(grep -ac "Leaked a block" "$L")
 	e=$(grep -a "TESTSCRIPT ERROR" "$OUT/daten$i/crc.log" 2>/dev/null | head -1)
-	echo "$name: Exit ${!rc}, $n Lecks${e:+, $e}"
+	echo "$name: exit ${!rc}, $n leaks${e:+, $e}"
 	grep -a "Leaked a block" "$L" | head -10 | sed 's/^/  /'
 	[ "$n" -eq 0 ] && [ "${!rc}" -eq 0 ] && [ -z "$e" ] || fehler=$((fehler + 1))
 done
-[ $fehler -eq 0 ] && { echo "Kartentransfer ohne Lecks"; exit 0; }
-echo "Kartentransfer: $fehler Fehler"
+[ $fehler -eq 0 ] && { echo "Map transfer without leaks"; exit 0; }
+echo "Map transfer: $fehler errors"
 exit 1

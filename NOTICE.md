@@ -24,7 +24,7 @@ to show which game it is based on.
 
 ## Changes since EA's release
 
-This notice belongs to GZH Neo 2.0-alpha-3 (the first public version was 2.0-alpha-1). Modifications since 2026, in broad
+This notice belongs to GZH Neo 2.0-alpha-4 (the first public version was 2.0-alpha-1). Modifications since 2026, in broad
 terms:
 
 - Builds with a current MSVC toolchain as conforming C++20 (`/std:c++20 /permissive-`); 64-bit (x64)
@@ -38,6 +38,8 @@ terms:
 - Graphics additions: shadow maps, ambient occlusion, anti-aliasing, new water, terrain detail and
   rock layers, widescreen support, frame rate decoupled from the logic tick, higher-resolution texture
   tiers.
+- Optional ray tracing with Vulkan: sun shadows, water reflections, shadows of explosion and fire lights, smoke in the
+  shade, light on rock walls.
 - Audio through XAudio2 instead of the Miles Sound System; video through FFmpeg instead of Bink.
 - Standard C++ library instead of STLport; no Windows registry; keyboard input without DirectInput.
 - Online services removed (GameSpy, patch download, copy protection). Network play through a new
@@ -50,7 +52,7 @@ terms:
   game data ([ASSET_CREDITS.md](ASSET_CREDITS.md)).
 - New map editor and GUI editor (Qt 6) instead of WorldBuilder, ParticleEditor and GUIEdit; the
   translation tool Babylon without Excel.
-- Program names `GZHNeo.exe` and `GZHNeoZH.exe`, window titles and version 2.0-alpha-3 mark the
+- Program names `GZHNeo.exe` and `GZHNeoZH.exe`, window titles and version 2.0-alpha-4 mark the
   program as GZH Neo, not as EA's original game.
 - A Windows setup (Inno Setup) with a setup program that finds the player's installation of Generals and
   Zero Hour (Steam, EA app, Origin, disc) and copies the game data, reading the installation only.
@@ -78,15 +80,42 @@ to the executables. They are not part of this repository. The Windows setup puts
 | [DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler) | compiles the HLSL shaders to SPIR-V; `dxcompiler.dll` is loaded at runtime by the Vulkan renderer and shipped next to the game | University of Illinois/NCSA Open Source License (LLVM Release License) |
 | [Qt 6](https://www.qt.io) (`qtbase`, `qtsvg`) | map editor `Code/Tools/Editors/MapEditor/App`, only with the vcpkg feature `editor`; Qt DLLs and plugins shipped next to the editor | LGPL 3.0 only, used under the LGPL (Qt is dual-licensed LGPL-3.0 / GPL-2.0 / GPL-3.0 / commercial); dynamically linked |
 
-Included in this repository (one cast added in `monocypher.c` for a compiler warning, see its README):
+Linux only (the native Linux build, still in an early state): fetched by `tools/linux_einrichten.sh`,
+each release pinned by the checksum of its archive, or taken from the system packages; not part of this repository and
+not part of the Windows build.
+
+| Component | Use | License |
+|---|---|---|
+| [SDL 3](https://github.com/libsdl-org/SDL) 3.4.22 | window, input, clipboard and message boxes of the Linux build; built from source with a one-line fix in its X11 input method code | zlib License |
+| [DirectXTex](https://github.com/microsoft/DirectXTex) oct2025, [DirectXMath](https://github.com/microsoft/DirectXMath) apr2025, [DirectX-Headers](https://github.com/microsoft/DirectX-Headers) 1.619.5 | texture loading and conversion, vector math, format declarations | MIT |
+| `sal.h` of [.NET](https://github.com/dotnet/runtime) 9.0.2 | source annotations DirectXMath includes (build only) | MIT |
+| [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers), [volk](https://github.com/zeux/volk) 1.4.357.0, [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator) 3.4.0 | Vulkan renderer: declarations, function loader (loads `libvulkan.so.1`), GPU memory | Apache 2.0, MIT, MIT |
+| [DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler) 1.9.2602.24 (`libdxcompiler.so`) | compiles the HLSL shaders to SPIR-V at run time | University of Illinois/NCSA Open Source License (`LICENSE-LLVM.txt`, `LICENSE-MS.txt` in the release) |
+| [FreeType](https://freetype.org) (system package) | draws the text | FreeType License (used under it; the alternative is the GPL 2) |
+| [fontconfig](https://www.freedesktop.org/wiki/Software/fontconfig/) (system package) | finds the installed fonts | fontconfig licence (MIT style) |
+
+Text uses the fonts installed on the system (metric compatible replacements such as Liberation for Arial); no font
+file is part of this repository.
+
+Included in this repository (changes to the sources are listed in the README beside them):
 
 | Component | Use | License |
 |---|---|---|
 | [Monocypher](https://monocypher.org) 4.0.2 (`Code/Core/Monocypher`) | key exchange and authenticated encryption of network game packets | BSD 2-Clause or CC0 1.0, at your choice (`LICENCE.md` next to the source) |
+| [OpenLibm](https://github.com/JuliaMath/openlibm) 0.8.7, a selection of the FreeBSD msun files (`Code/Core/LogicMath`) | elementary functions of the game logic, the same bits in every build | permissive notice of Sun Microsystems (in every file; `openlibm/LICENSE.md` beside them) |
 
 Some shaders implement published rendering methods in code of their own; no third-party source is
 included: FXAA (T. Lottes), contrast adaptive sharpening after AMD FidelityFX CAS, and ground truth
 ambient occlusion (Jimenez et al. 2016).
+
+The native Linux build links libraries that are not part of this repository. The archive made by
+`tools/linuxnativ/package.sh` carries [SDL 3](https://libsdl.org) (built by `tools/linux_einrichten.sh` from its release
+archive) and the DirectX Shader Compiler in its folder `lib`, with the licence texts of these and of everything linked
+into the programs in its folder `licenses`. Everything else comes from the system and is not distributed: the FFmpeg
+libraries (the packages of Ubuntu are built with `--enable-gpl`, so a program linked with them is covered by the GPL,
+here version 3 or later), Qt 6 for the editors (LGPL 3), the Vulkan loader, FreeType, fontconfig, zlib and libxcb. The
+XAudio2 and X3DAudio declarations of the Linux build and their implementation in `Code/Platform/SoftwareAudio` are the
+project's own.
 
 The following system components are used from the Windows SDK and Windows itself and are not
 redistributed: Direct3D 11, DXGI, `d3dcompiler_47`, XAudio2, DbgHelp. The legacy Debug Window tool uses

@@ -326,6 +326,8 @@ add_library(GameEngineGameLogic STATIC
 	${SHARED_GAMEENGINE_DIR}/GameLogic/AI/AIGuard.cpp
 	${SHARED_GAMEENGINE_DIR}/GameLogic/AI/AIGuardRetaliate.cpp
 	${SHARED_GAMEENGINE_DIR}/GameLogic/AI/AIPathfind.cpp
+	${SHARED_GAMEENGINE_DIR}/GameLogic/AI/AIPathfindBatch.cpp
+	${SHARED_GAMEENGINE_DIR}/GameLogic/AI/AIPathfindContext.cpp
 	${SHARED_GAMEENGINE_DIR}/GameLogic/AI/AIPathfindZones.cpp
 	${SHARED_GAMEENGINE_DIR}/GameLogic/AI/AIPathfindQueries.cpp
 	${SHARED_GAMEENGINE_DIR}/GameLogic/AI/AIPathfindSearch.cpp
@@ -691,6 +693,19 @@ target_include_directories(GameEngineGameNetwork PRIVATE
 	${SHARED_CODE_DIR}/Core/Compression
 	${SHARED_LIB_INCLUDE}
 )
+if(NOT WIN32)
+	target_sources(GameEngineGameNetwork PRIVATE
+		${SHARED_GAMEENGINE_DIR}/GameNetwork/PosixNetwork.cpp
+		${SHARED_GAMEENGINE_DIR}/GameNetwork/UdpSocketPosix.cpp
+	)
+endif()
 # Winsock (ws2_32) is needed by the transport itself.
-target_link_libraries(GameEngineGameNetwork PUBLIC GameEngineGameLogic ws2_32)
+target_link_libraries(GameEngineGameNetwork PUBLIC GameEngineGameLogic)
+if(WIN32)
+	target_link_libraries(GameEngineGameNetwork PUBLIC ws2_32)
+else()
+	# A few files of the client and the network include headers of the device layer.
+	target_include_directories(GameEngineGameClient PRIVATE ${SHARED_PLATFORM_DIR})
+	target_include_directories(GameEngineGameNetwork PRIVATE ${SHARED_PLATFORM_DIR})
+endif()
 target_compile_definitions(GameEngineGameNetwork PUBLIC _WINSOCK_DEPRECATED_NO_WARNINGS)

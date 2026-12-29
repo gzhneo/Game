@@ -115,6 +115,12 @@ void NeutronBlastBehavior::neutronBlastToObject( Object *obj )
 		return;
 	}
 
+	// Start protection: the kills below bypass the damage check, so enemies are spared here.
+	if (TheGameLogic->isGraceProtected( obj, getObject(), 0 ))
+	{
+		return;
+	}
+
 	// Kill if object is infantry
 	if (obj->isKindOf(KINDOF_INFANTRY))
 	{

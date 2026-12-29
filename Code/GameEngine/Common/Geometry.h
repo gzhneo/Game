@@ -182,9 +182,9 @@ public:
 	void makeRandomOffsetWithinFootprint(Coord3D& pt) const;
 	void makeRandomOffsetOnPerimeter(Coord3D& pt) const; //Chooses a random point on the extent border.
 
-	void clipPointToFootprint(const Coord3D& geomCenter, Coord3D& ptToClip) const;
+	void clipPointToFootprint(const Coord3D& geomCenter, Coord3D& ptToClip, Real angle) const;
 
-	Bool isPointInFootprint(const Coord3D& geomCenter, const Coord3D& pt) const;
+	Bool isPointInFootprint(const Coord3D& geomCenter, const Coord3D& pt, Real angle) const;
 
 	// given an object with this geom, SET how far above the object's canonical position its max z should extend.
 	void setMaxHeightAbovePosition(Real z);

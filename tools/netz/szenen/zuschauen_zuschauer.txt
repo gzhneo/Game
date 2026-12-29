@@ -1,6 +1,6 @@
-# Zuschauen-Test, Zuschauer: wird erst gestartet, wenn die Partie laeuft. Die laufende Partie in der LAN-Liste
-# waehlen und beitreten (das macht ihn zum Zuschauer), {LOGIK} Logik-Frames zuschauen, dabei die Kamera
-# bewegen (Eingaben eines Zuschauers duerfen die Partie nicht erreichen), dann das Spiel beenden.
+# Spectating test, spectator: only started once the game is running. Choose the running game in the LAN list
+# and join (that makes it a spectator), watch {LOGIK} logic frames, moving the camera meanwhile
+# (a spectator's inputs must not reach the game), then quit the game.
 mainMenu
 click MainMenu.wnd:ButtonMultiplayer
 click MainMenu.wnd:ButtonNetwork
@@ -13,5 +13,5 @@ log ZUSCHAUER SIEHT ZU
 logic {LOGIK}
 scroll key right 30
 wheel 2
-log ZUSCHAUER GEHT
+log SPECTATOR LEAVES
 quit

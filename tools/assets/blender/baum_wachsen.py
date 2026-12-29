@@ -11,15 +11,15 @@
 # Parameters (lengths in metres):
 #   art          "baum" (one trunk with branches), "halme" (clump of culms, bamboo) or "palme" (palm: besides the whole tree
 #                the objects wedel_1, wedel_2 hold single flat fronds, rendered from above for the frond cards)
-#   wedel        palm: number of fronds; wedel_laenge, wedel_breite (leaflet length at mid frond), fiedern (leaflets per side)
-#   hoehe, stamm_radius, keim; stamm_anteil (trunk ends at this share of the height; willow: short, branches form the crown)
+#   `wedel`        palm: number of fronds; `wedel_laenge`, `wedel_breite` (leaflet length at mid frond), `fiedern` (leaflets per side)
+#   `hoehe`, `stamm_radius`, `keim`; `stamm_anteil` (trunk ends at this share of the height; willow: short, branches form the crown)
 #   aeste        first-order branches; ast_ab (share of trunk height), ast_winkel (degrees from the trunk),
-#                ast_laenge (share of height), haengen (gravity per metre, large for willow), zweige (second order per branch)
-#   halme        number of culms (art "halme"), streuung (clump radius), neigung (degrees)
-#   blatt_bild   colour/opacity of the leaf image (path relative to <modelle>), blatt_groesse, blatt_dichte (cards per metre),
+#                `ast_laenge` (share of height), `haengen` (gravity per metre, large for willow), `zweige` (second order per branch)
+#   `halme`        number of culms (art `halme`), `streuung` (clump radius), `neigung` (degrees)
+#   blatt_bild   colour/opacity of the leaf image (path relative to the models folder), blatt_groesse, blatt_dichte (cards per metre),
 #                blatt_haengen (cards hang vertically: willow)
 #   blatt_toenung  [r, g, b]: leaves only, grey value of the leaf image times this colour (blossom)
-#   rinde        "birke" (computed: white with dark horizontal marks) or path of a bark texture
+#   `rinde`        `birke` (computed: white with dark horizontal marks) or path of a bark texture
 import json
 import math
 import os
@@ -125,7 +125,7 @@ class Netz:
                 self.mat.append(0)
 
     def karte(self, mitte, rechts, oben):
-        """Leaf card: quad around mitte with edges rechts and oben (full length), UV over the whole leaf image."""
+        """Leaf card: quad around 'mitte' with edges 'rechts' and 'oben' (full length), UV over the whole leaf image."""
         i = len(self.ecken)
         for du, dv in ((-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)):
             self.ecken.append(mitte + rechts * du + oben * dv)
@@ -134,7 +134,7 @@ class Netz:
         self.mat.append(1)
 
     def raute(self, fuss, rechts, laenge):
-        """Opaque leaflet: diamond from fuss along laenge, widest (rechts) at 35 % of its length."""
+        """Opaque leaflet: diamond from 'fuss' along 'laenge', widest ('rechts') at 35 % of its length."""
         i = len(self.ecken)
         self.ecken.extend([fuss, fuss + laenge * 0.35 + rechts * 0.5, fuss + laenge, fuss + laenge * 0.35 - rechts * 0.5])
         self.uv.extend([(0.5, 0.0), (0.7, 0.35), (0.5, 1.0), (0.3, 0.35)])
@@ -143,7 +143,7 @@ class Netz:
 
 
 def ast(start, richtung, laenge, radius, p, rng, schritte=8):
-    """Branch points: straight along richtung, bent by gravity (haengen) and some randomness."""
+    """Branch points: straight along 'richtung', bent by gravity ('haengen') and some randomness."""
     punkte, radien = [start.copy()], [radius]
     d = richtung.normalized()
     s = laenge / schritte
@@ -245,7 +245,7 @@ def halme(p, rng):
 
 
 def wedel(netz, p, rng, ursprung, aus, quer, hoch):
-    """One frond: rachis from ursprung along 'aus' (unit vector), leaflet cards on both sides pointing forwards and
+    """One frond: rachis from 'ursprung' along 'aus' (unit vector), leaflet cards on both sides pointing forwards and
     sideways (axis 'quer'), lifted along 'hoch'. Flat when hoch is zero; the game mesh bends the rendered frond itself."""
     laenge, breite = float(p['wedel_laenge']) * rng.uniform(0.9, 1.1), float(p['wedel_breite'])
     n = int(p.get('fiedern', 36))
@@ -318,7 +318,7 @@ def main():
     os.makedirs(os.path.dirname(ziel), exist_ok=True)
     bpy.ops.file.pack_all()
     bpy.ops.wm.save_as_mainfile(filepath=ziel)
-    print('BAUM WACHSEN', ziel, len(netz.ecken), 'Ecken', len(netz.flaechen), 'Flächen', flush=True)
+    print('BAUM WACHSEN', ziel, len(netz.ecken), 'vertices', len(netz.flaechen), 'faces', flush=True)
 
 
 main()

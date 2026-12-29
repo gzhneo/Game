@@ -32,6 +32,8 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
+
+#include <algorithm>
 #include "Common/LogicToClient.h"
 #include "Common/GameState.h"
 #include "Common/Player.h"
@@ -41,6 +43,7 @@
 #include "Common/TunnelTracker.h"
 #include "Common/Xfer.h"
 #include "GameClient/Drawable.h"
+#include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/CaveContain.h"
 #include "GameLogic/CaveSystem.h"
@@ -115,15 +118,21 @@ void CaveContain::removeFromContain( Object *obj, Bool exposeStealthUnits )
 void CaveContain::removeAllContained( Bool exposeStealthUnits )
 {
 	TunnelTracker *myTracker = TheCaveSystem->getTunnelTrackerForCaveIndex( m_caveIndex );
+	// Work on a copy: removing a rider can remove further entries from the live list.
 	const ContainedItemsList *fullList = myTracker->getContainedItemsList();
+	const ContainedItemsList snapshot( *fullList );
 
-	Object *obj;
-	ContainedItemsList::const_iterator it;
-	it = (*fullList).begin();
-	while( it != (*fullList).end() )
+	for( ContainedItemsList::const_iterator it = snapshot.begin(); it != snapshot.end(); ++it )
 	{
-		obj = *it;
-		it++;
+		Object *obj = *it;
+		if( !TheGameLogic->isObjectPointerLive( obj ) )
+		{
+			DEBUG_CRASH(("CaveContain::removeAllContained - '%s' holds a destroyed occupant\n", getObject()->getTemplate()->getName().str()));
+			continue;
+		}
+		// An earlier occupant can take this one out of the container; the copy still lists it.
+		if( std::find( (*fullList).begin(), (*fullList).end(), obj ) == (*fullList).end() )
+			continue;
 		removeFromContain( obj, exposeStealthUnits );
 	}
 }

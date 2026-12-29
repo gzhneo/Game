@@ -18,6 +18,8 @@
 /build-x64-profile/
 # Preset x64-tools: Spiele und Werkzeuge beider Baeume als x64 (BUILD.md "Tools")
 /build-x64-tools/
+# Native Linux presets (linux-debug, linux-release, linux-clang-*)
+/build-linux-*/
 /build-x64-d3d11-only/
 /build-x64-vulkan-only/
 /build-x64-editor/
@@ -44,3 +46,7 @@ tests/replays/**/*.csv
 /render-out/
 # Ausgabe von tools/lecksuche (Standard --out).
 /lecksuche-*/
+# Work folder of tools/determinism/platformcheck.py
+/platformcheck-out*/
+# Archives of tools/linuxnativ/package.sh
+/package-linux/

@@ -36,6 +36,7 @@
 #include "GameClient/GameText.h"
 #include "GameNetwork/NetworkDefs.h"	// MAX_SLOTS
 #include "Engine/JobSystem.h"
+#include "Engine/LocalFiles.h"
 #include "Common/GameEdition.h"
 #include "Engine/TextureTier.h"
 
@@ -84,6 +85,11 @@ static void ConvertShortMapPathToLongMapPath(AsciiString &mapName)
 		DEBUG_CRASH(("Invalid map name %s", mapName.str()));
 		return;
 	}
+#if !defined(_WIN32)
+	// the tokens below drop the separator an absolute path starts with
+	if (!path.isEmpty() && (path.getCharAt(0) == '\\' || path.getCharAt(0) == '/'))
+		actualpath.concat('\\');
+#endif
 	AsciiString folder;	// last folder before the file name
 	path.nextToken(&token, "\\/");
 	while (!token.endsWithNoCase(".map") && (token.getLength() > 0))
@@ -462,17 +468,6 @@ Int parseLowDetail(char *args[], int num)
 
 //=============================================================================
 //=============================================================================
-Int parseNoDynamicLOD(char *args[], int num)
-{
-	if (TheWritableGlobalData)
-	{
-		TheWritableGlobalData->m_enableDynamicLOD = FALSE;
-	}
-	return 1;
-}
-
-//=============================================================================
-//=============================================================================
 Int parseNoStaticLOD(char *args[], int num)
 {
 	if (TheWritableGlobalData)
@@ -610,16 +605,7 @@ Int parsePreload( char *args[], int num )
 #endif
 
 
-#if defined(_DEBUG) 
-Int parseDisplayDebug(char *args[], int)
-{
-	if (TheWritableGlobalData)
-	{
-		TheWritableGlobalData->m_displayDebug = TRUE;
-	}
-	return 1;
-}
-
+// -file <map>: starts a map directly, in release builds too (the map editor's "Test in game").
 Int parseFile(char *args[], int num)
 {
 	if (TheWritableGlobalData && num > 1)
@@ -628,6 +614,16 @@ Int parseFile(char *args[], int num)
 		ConvertShortMapPathToLongMapPath(TheWritableGlobalData->m_initialFile);
 	}
 	return 2;
+}
+
+#if defined(_DEBUG) 
+Int parseDisplayDebug(char *args[], int)
+{
+	if (TheWritableGlobalData)
+	{
+		TheWritableGlobalData->m_displayDebug = TRUE;
+	}
+	return 1;
 }
 
 
@@ -773,6 +769,17 @@ Int parseWinCursors(char *args[], int num)
 	if (TheWritableGlobalData)
 	{
 		TheWritableGlobalData->m_winCursors = TRUE;
+	}
+	return 1;
+}
+
+//=============================================================================
+//=============================================================================
+Int parseNoDynamicLOD(char *args[], int num)
+{
+	if (TheWritableGlobalData)
+	{
+		TheWritableGlobalData->m_noDynamicLOD = TRUE;
 	}
 	return 1;
 }
@@ -1149,7 +1156,13 @@ Int parseMod(char *args[], Int num)
 
 		// now check for dir-ness
 		struct _stat statBuf;
+#if defined(_WIN32)
 		if (_stat(modPath.str(), &statBuf) != 0)
+#else
+		// from here on the name as the file system has it
+		modPath = ::Engine::LocalFiles::findSpelling(modPath.str()).c_str();
+		if (_stat(GzhNativePath(modPath.str()).c_str(), &statBuf) != 0)
+#endif
 		{
 			DEBUG_LOG(("Could not _stat() mod.\n"));
 			return 2; // could not stat the file/dir.
@@ -1366,18 +1379,26 @@ Int parseAIStats(char *args[], int num)
 
 // Bits of a comma list of AIPart names; an unknown name gives AI_PART_UNKNOWN, which the AI reports in
 // its AIOFF log line.
-static UnsignedInt parseAIPartList( const char *text )
+static UnsignedInt64 parseAIPartList( const char *text )
 {
-	static const struct { const char *name; UnsignedInt part; } parts[] =
+	static const struct { const char *name; UnsignedInt64 part; } parts[] =
 	{
 		{ "forecast", AI_PART_FORECAST_RETREAT }, { "confirm", AI_PART_CONFIRM }, { "regrow", AI_PART_REGROW },
 		{ "launchgate", AI_PART_LAUNCH_GATE }, { "target", AI_PART_PLANNER_TARGET }, { "counters", AI_PART_COUNTERS },
 		{ "raids", AI_PART_RAIDS }, { "micro", AI_PART_MICRO }, { "superweapon", AI_PART_SUPERWEAPON },
 		{ "growth", AI_PART_GROWTH }, { "budget", AI_PART_BUDGET }, { "factories", AI_PART_FACTORIES },
 		{ "earlyproduction", AI_PART_EARLY_PRODUCTION }, { "earlyattack", AI_PART_EARLY_ATTACK },
-		{ "defence", AI_PART_DEFENCE }, { "scouting", AI_PART_SCOUTING }, { "energy", AI_PART_ENERGY }, { "memorymix", AI_PART_MEMORY_MIX }, { "mix", AI_PART_MIX }, { "threat", AI_PART_THREAT }, { "posts", AI_PART_POSTS }, { "evade", AI_PART_EVADE }, { "squad", AI_PART_SQUAD }, { "march", AI_PART_MARCH }, { "durability", AI_PART_DURABILITY }, { "takeover", AI_PART_TAKEOVER }, { "strength", AI_PART_STRENGTH }, { "release", AI_PART_RELEASE }
+		{ "defence", AI_PART_DEFENCE }, { "scouting", AI_PART_SCOUTING }, { "energy", AI_PART_ENERGY }, { "memorymix", AI_PART_MEMORY_MIX }, { "mix", AI_PART_MIX }, { "threat", AI_PART_THREAT }, { "posts", AI_PART_POSTS }, { "evade", AI_PART_EVADE }, { "squad", AI_PART_SQUAD }, { "march", AI_PART_MARCH }, { "durability", AI_PART_DURABILITY }, { "takeover", AI_PART_TAKEOVER }, { "strength", AI_PART_STRENGTH }, { "release", AI_PART_RELEASE },
+		{ "workers", AI_PART_WORKERS }, { "headquarters", AI_PART_HEADQUARTERS }, { "guard", AI_PART_GUARD }, { "selloff", AI_PART_SELLOFF },
+		{ "powerneed", AI_PART_POWER_NEED }, { "echelons", AI_PART_ECHELONS }, { "regroup", AI_PART_REGROUP },
+		{ "powers", AI_PART_POWERS }, { "ownsuperweapon", AI_PART_OWN_SUPERWEAPON }, { "air", AI_PART_AIR }, { "combined", AI_PART_COMBINED },
+		{ "rescout", AI_PART_RESCOUT }, { "skills", AI_PART_SKILLS }, { "battleplans", AI_PART_BATTLE_PLANS },
+		{ "squadsize", AI_PART_SQUAD_SIZE }, { "fundrelease", AI_PART_FUND_RELEASE }, { "reinforcements", AI_PART_REINFORCEMENTS },
+		{ "outlook", AI_PART_OUTLOOK }, { "openings", AI_PART_OPENINGS }, { "finish", AI_PART_FINISH }, { "guards", AI_PART_GUARDS },
+		{ "sitesupport", AI_PART_SITE_SUPPORT }, { "commit", AI_PART_COMMIT }, { "parked", AI_PART_PARKED },
+		{ "tier", AI_PART_TIER }, { "latepressure", AI_PART_LATE_PRESSURE }, { "passlists", AI_PART_PASS_LISTS }
 	};
-	UnsignedInt bits = 0;
+	UnsignedInt64 bits = 0;
 	std::string list = text;
 	size_t start = 0;
 	while (start <= list.size())
@@ -1388,7 +1409,7 @@ static UnsignedInt parseAIPartList( const char *text )
 		const std::string name = list.substr( start, end - start );
 		if (!name.empty())
 		{
-			UnsignedInt bit = AI_PART_UNKNOWN;
+			UnsignedInt64 bit = AI_PART_UNKNOWN;
 			for (const auto &p : parts)
 			{
 				if (name == p.name)
@@ -1401,24 +1422,44 @@ static UnsignedInt parseAIPartList( const char *text )
 	return bits;
 }
 
-// -aiOff forecast,regrow,...: switch parts of the new AI off (AIPart).
+static void switchAIParts( const char *text, bool off )
+{
+	const char *list = nullptr;
+	const int slot = AIPartSwitches::slotOf( text, &list );
+	const UnsignedInt64 bits = parseAIPartList( list );
+	AIPartSwitches &parts = TheWritableGlobalData->m_aiParts;
+	parts.set( slot, bits & ~AI_PART_UNKNOWN, off );
+	if (slot == AIPartSwitches::BAD_SLOT || (bits & AI_PART_UNKNOWN) != 0)
+		parts.all |= AI_PART_UNKNOWN;		// every AI reports the typing error
+}
+
+// -aiOff forecast,regrow,...: switch parts of the new AI off (AIPart). With a slot number in front ("2:forecast,regrow") only for
+// the player of that slot; slots as in -sceneFile (0 is the observer, 1 the first entry of -skirmishAI). May be given several times.
 Int parseAIOff(char *args[], int num)
 {
 	if (TheWritableGlobalData && num > 1)
-		TheWritableGlobalData->m_aiPartsOff |= parseAIPartList( args[1] );
+		switchAIParts( args[1], true );
 	return 2;
 }
 
-// -aiOn factories,...: switch parts of the new AI on that are off by default (AI_PARTS_OFF_BY_DEFAULT).
+// -aiOn factories,...: the reverse, also for parts that are off by default (AI_PARTS_OFF_BY_DEFAULT).
 Int parseAIOn(char *args[], int num)
 {
 	if (TheWritableGlobalData && num > 1)
-	{
-		const UnsignedInt bits = parseAIPartList( args[1] );
-		TheWritableGlobalData->m_aiPartsOff &= ~(bits & ~AI_PART_UNKNOWN);
-		TheWritableGlobalData->m_aiPartsOff |= bits & AI_PART_UNKNOWN;
-	}
+		switchAIParts( args[1], false );
 	return 2;
+}
+
+// The deadlock fix and the traffic rules are part of the game logic: with another setting the program neither joins the
+// games of the default one nor takes its replays for its own.
+static void mixLogicSwitchesIntoProgramCRC( void )
+{
+	UnsignedInt h = TheGlobalData->m_blockedDeadlockFix ? TheGlobalData->m_blockedDeadlockFixFrame : 0xFFFFFFFFu;
+	if (h != 0)
+		TheWritableGlobalData->m_exeCRC ^= (h ^ 0x5BD1E995u) * 0x9E3779B1u;
+	const UnsignedInt traffic = (TheGlobalData->m_trafficSteering ? 0u : 1u) | (TheGlobalData->m_trafficWideGroups ? 2u : 0u);
+	if (traffic != 0)
+		TheWritableGlobalData->m_exeCRC ^= (traffic ^ 0x5BD1E995u) * 0x85EBCA6Bu;
 }
 
 // -noDeadlockFix: without the new path for vehicles that have been blocked by moving vehicles for seconds (EA behavior, for
@@ -1441,10 +1482,40 @@ Int parseDeadlockFixFrom(char *args[], int num)
 	return 2;
 }
 
+// -traffic <none|steer|wide|steer,wide>: ground units drive around others in their way (steer, the default); large groups
+// move in as many columns as rows (wide). Both are part of the game logic, so they change the program CRC like the deadlock fix.
+Int parseTraffic(char *args[], int num)
+{
+	if (TheWritableGlobalData && num > 1)
+	{
+		TheWritableGlobalData->m_trafficSteering = strstr(args[1], "steer") != nullptr;
+		TheWritableGlobalData->m_trafficWideGroups = strstr(args[1], "wide") != nullptr;
+	}
+	return 2;
+}
+
 Int parseSkirmishSeed(char *args[], int num)
 {
 	if (TheWritableGlobalData && num > 1)
 		TheWritableGlobalData->m_autoSkirmishSeed = atoi(args[1]);
+	return 2;
+}
+
+// -skirmishSide <PlayerTemplate>: every AI slot of the auto skirmish plays this player template (name from PlayerTemplate.ini,
+// e.g. FactionChina) instead of a random one, so that a scene has the same sides in every game.
+Int parseSkirmishSide(char *args[], int num)
+{
+	if (TheWritableGlobalData && num > 1)
+		TheWritableGlobalData->m_autoSkirmishSide = args[1];
+	return 2;
+}
+
+// -sceneFile <file>: exercise scene. After the start of the auto skirmish the file places units for the players
+// (lines "unit <slot> <Template> <x> <y> [degrees]", "clear <slot>", "hunt <slot>", see GameLogic::startNewGame).
+Int parseSceneFile(char *args[], int num)
+{
+	if (TheWritableGlobalData && num > 1)
+		TheWritableGlobalData->m_sceneFile = args[1];
 	return 2;
 }
 
@@ -2133,7 +2204,8 @@ Int parseMission(char *args[], int num)
 // -effects <list> (also -d3d11Effects, the older name) selects the render effects (fxaa, sharpen[=0..1], softparticles, ssao,
 // colorgrade, bloom[=0..2], heat[=0..2], haze[=0..1], lights[=0..2], particlelight[=0..1], particleground,
 // terrainnormal[=0..2], terraintess[=0..2], rocktess[=0..2], alphacoverage, softshadows[=0..2],
-// contactshadows, shadowcascades, msaadepth, hdr, deband, waterssr, gtao, taa, flatsnow[=0..1], all, none; msaa=n for comparisons) and overrides Options.ini "D3D11Effects". "none"
+// contactshadows, shadowcascades, msaadepth, hdr, deband, waterssr, gtao, taa, flatsnow[=0..1], rockmantle[=0..2], rtshadows[=1..8],
+// rtlights[=1..32], rtreflections, rtsmoke, rtrock[=1..4], beamglow[=0..2], shockwave[=0..2], embers[=0..2], all, none; msaa=n for comparisons) and overrides Options.ini "D3D11Effects". "none"
 // gives the plain EA image.
 Int parseD3D11Effects(char *args[], int num)
 {
@@ -2156,7 +2228,24 @@ Int parseD3D11Effects(char *args[], int num)
 			&TheWritableGlobalData->m_renderEffectShadowSoft,	// softshadows[=x]
 			&TheWritableGlobalData->m_renderEffectFlatSnow,		// flatsnow[=x]
 			&TheWritableGlobalData->m_renderEffectHeightFog,	// heightfog[=x]
-			&TheWritableGlobalData->m_renderEffectSunShafts);	// sunshafts[=x]
+			&TheWritableGlobalData->m_renderEffectSunShafts,	// sunshafts[=x]
+			&TheWritableGlobalData->m_renderEffectGpuSmoke,		// gpusmoke[=x]
+			&TheWritableGlobalData->m_renderEffectRtShadows,	// rtshadows[=n]
+			&TheWritableGlobalData->m_renderEffectRtLights,	// rtlights[=n]
+			&TheWritableGlobalData->m_renderEffectRtReflections,	// rtreflections
+			&TheWritableGlobalData->m_renderEffectRtSmoke,	// rtsmoke
+			&TheWritableGlobalData->m_renderEffectBeamGlow,	// beamglow[=x]
+			&TheWritableGlobalData->m_renderEffectShockWave,	// shockwave[=x]
+			&TheWritableGlobalData->m_renderEffectEmbers,	// embers[=x]
+			&TheWritableGlobalData->m_renderEffectClouds,		// clouds[=x]
+			&TheWritableGlobalData->m_renderEffectGroundMist,	// groundmist[=x]
+			&TheWritableGlobalData->m_renderEffectSnowfall,		// snowfall[=x]
+			&TheWritableGlobalData->m_renderEffectSkyLight,	// skylight[=x]
+			&TheWritableGlobalData->m_renderEffectSmokeShadows,	// smokeshadows[=x]
+			&TheWritableGlobalData->m_renderEffectSnowCover,	// snowcover[=x]
+			&TheWritableGlobalData->m_renderEffectSnowTracks,	// snowtracks[=x]
+			&TheWritableGlobalData->m_renderEffectRockMantle,	// rockmantle[=x]
+			&TheWritableGlobalData->m_renderEffectRtRock);		// rtrock[=n]
 		TheWritableGlobalData->m_renderEffectsFromCommandLine = TRUE;
 		UserSettings::setCommandLine("Detail.D3D11Effects", args[1]);
 	}
@@ -2170,6 +2259,39 @@ Int parseCpuTerrainLights(char *args[], int)
 	if (TheWritableGlobalData)
 	{
 		TheWritableGlobalData->m_cpuTerrainLights = TRUE;
+	}
+	return 1;
+}
+
+// -noWeaponLights: no lights from beams, tracers and muzzle flash meshes, and one light per particle system however wide
+// it is; for comparisons.
+Int parseNoWeaponLights(char *args[], int)
+{
+	if (TheWritableGlobalData)
+	{
+		TheWritableGlobalData->m_noWeaponLights = TRUE;
+	}
+	return 1;
+}
+
+// -noSmokeLights: smoke and dust take light from the light pulses only, not from the other lights of the light pass; for
+// comparisons.
+Int parseNoSmokeLights(char *args[], int)
+{
+	if (TheWritableGlobalData)
+	{
+		TheWritableGlobalData->m_noSmokeLights = TRUE;
+	}
+	return 1;
+}
+
+// -postLights: dynamic lights (effect "lights") on the finished image and in the terrain and object lighting instead
+// of the light pass on the opaque scene; for comparisons.
+Int parsePostLights(char *args[], int)
+{
+	if (TheWritableGlobalData)
+	{
+		TheWritableGlobalData->m_postLights = TRUE;
 	}
 	return 1;
 }
@@ -2212,6 +2334,16 @@ Int parseNoMeshInstancing(char *args[], int)
 	if (TheWritableGlobalData)
 	{
 		TheWritableGlobalData->m_noMeshInstancing = TRUE;
+	}
+	return 1;
+}
+
+// -rtSelfTest: ask the render device for ray tracing and run its self-test once; the result goes to the runner log.
+Int parseRtSelfTest(char *args[], int)
+{
+	if (TheWritableGlobalData)
+	{
+		TheWritableGlobalData->m_rtSelfTest = TRUE;
 	}
 	return 1;
 }
@@ -2263,7 +2395,11 @@ static CommandLineParam params[] =
 	{ "-cpuTerrainLights", parseCpuTerrainLights },
 	{ "-cpuSkinning", parseCpuSkinning },
 	{ "-cpuParticles", parseCpuParticles },
+	{ "-postLights", parsePostLights },
+	{ "-noWeaponLights", parseNoWeaponLights },
+	{ "-noSmokeLights", parseNoSmokeLights },
 	{ "-noMeshInstancing", parseNoMeshInstancing },
+	{ "-rtSelfTest", parseRtSelfTest },
 	{ "-simThread", parseSimThread },
 	// Runner and auto skirmish (all build configurations)
 	{ "-replay", parseReplay },
@@ -2276,12 +2412,15 @@ static CommandLineParam params[] =
 	{ "-skirmish", parseSkirmish },
 	{ "-skirmishAI", parseSkirmishAI },
 	{ "-skirmishSeed", parseSkirmishSeed },
+	{ "-skirmishSide", parseSkirmishSide },
 	{ "-graceTime", parseSchonzeit },
 	{ "-superweaponLimit", parseSuperwaffenlimit },
 	{ "-startMoney", parseStartkapital },
+	{ "-sceneFile", parseSceneFile },
 	{ "-aiStats", parseAIStats },
 	{ "-aiOff", parseAIOff },
 	{ "-aiOn", parseAIOn },
+	{ "-traffic", parseTraffic },
 	{ "-noDeadlockFix", parseNoDeadlockFix },
 	{ "-deadlockFixFrom", parseDeadlockFixFrom },
 	{ "-recordReplay", parseRecordReplay },
@@ -2375,6 +2514,8 @@ static CommandLineParam params[] =
 	{ "-modelCheck", parseModelCheck },
 	{ "-noshaders", parseNoShaders },
 	{ "-quickstart", parseQuickStart },
+	{ "-file", parseFile },
+	{ "-noDynamicLOD", parseNoDynamicLOD },
 
 #if defined(_DEBUG)
 	{ "-noaudio", parseNoAudio },
@@ -2409,7 +2550,6 @@ static CommandLineParam params[] =
 	{ "-nocinematic", parseNoCinematic },
 	{ "-noViewLimit", parseNoViewLimit },
 	{ "-lowDetail", parseLowDetail },
-	{ "-noDynamicLOD", parseNoDynamicLOD },
 	{ "-noStaticLOD", parseNoStaticLOD },
 	{ "-useWaveEditor", parseUseWaveEditor },
 	{ "-fps", parseFPSLimit },
@@ -2421,7 +2561,6 @@ static CommandLineParam params[] =
 	{ "-jabber", parseJabber },
 	{ "-munkee", parseMunkee },
 	{ "-displayDebug", parseDisplayDebug },
-	{ "-file", parseFile },
   
 //	{ "-preload", parsePreload },
 	
@@ -2558,6 +2697,8 @@ void parseCommandLine(int argc, char *argv[])
 			arg++;
 		}
 	}
+
+	mixLogicSwitchesIntoProgramCRC();
 
 	// Choose the texture tier and load its archives with priority. Done here because only now are
 	// TheGlobalData (resolution, Options.ini) and -textureQuality known. The free content goes above the

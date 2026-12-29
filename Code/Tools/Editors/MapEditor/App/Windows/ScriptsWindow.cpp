@@ -105,7 +105,7 @@ QString warningText(const std::vector<std::string> &warnings, const QString &tex
 {
 	QString out = text;
 	for (const std::string &w : warnings)
-		out += QStringLiteral("\n") + utf8(w);
+		out += QStringLiteral("\n") + latin(w);
 	return out;
 }
 
@@ -235,7 +235,7 @@ QWidget *ScriptsWindow::parameterField(const MapModel::ScriptParameter &p, const
 			if (p.type == Param::BOUNDARY && m_editor.openMap() && m_editor.openMap()->map().heightMap
 				&& count >= std::max<int>(1, static_cast<int>(m_editor.openMap()->map().heightMap->boundaries.size())))
 				break;
-			combo->addItem(utf8(v.name), v.value);
+			combo->addItem(latin(v.name), v.value);
 			++count;
 		}
 		int row = combo->findData(p.intValue);
@@ -285,7 +285,7 @@ QWidget *ScriptsWindow::parameterField(const MapModel::ScriptParameter &p, const
 	}
 	if (p.type == Param::TEXT_STRING || p.type == Param::TEAM_STATE)
 	{
-		auto *edit = new QLineEdit(utf8(p.text));
+		auto *edit = new QLineEdit(latin(p.text));
 		QObject::connect(edit, &QLineEdit::textEdited, edit, [value, commit](const QString &text) {
 			value->text = ascii(text);
 			commit();
@@ -308,7 +308,7 @@ QWidget *ScriptsWindow::parameterField(const MapModel::ScriptParameter &p, const
 		fromSelection = "";
 	combo->completer()->setFilterMode(Qt::MatchContains);
 	combo->completer()->setCaseSensitivity(Qt::CaseInsensitive);
-	combo->setCurrentText(utf8(p.text));
+	combo->setCurrentText(latin(p.text));
 	combo->setMinimumContentsLength(24);
 	QObject::connect(combo, &QComboBox::currentTextChanged, combo, [value, commit](const QString &text) {
 		value->text = ascii(text);
@@ -329,7 +329,7 @@ QWidget *ScriptsWindow::parameterField(const MapModel::ScriptParameter &p, const
 		if (text.empty())
 			m_editor.toast(o ? T("The selected object has no such name.") : T("Nothing is selected."));
 		else
-			combo->setCurrentText(utf8(text));
+			combo->setCurrentText(latin(text));
 	});
 	row->addWidget(take);
 	return box;
@@ -352,7 +352,7 @@ void ScriptsWindow::showProblems()
 	list->setObjectName(QStringLiteral("ScriptProblemList"));
 	for (const MapEditorCore::ScriptProblem &p : problems)
 	{
-		auto *item = new QListWidgetItem(utf8(p.text), list);
+		auto *item = new QListWidgetItem(latin(p.text), list);
 		item->setData(ROLE_SIDE, p.path.side);
 		item->setData(ROLE_GROUP, p.path.group);
 		item->setData(ROLE_SCRIPT, p.path.script);
@@ -455,7 +455,7 @@ bool ScriptsWindow::importFile(const QString &path, QString *summary, QStringLis
 	const MapEditorCore::ScriptImportReport report = MapEditorCore::importScripts(map, read.file, std::max(0, m_path.side));
 	auto step = MapEditorCore::mapPartsStep(map, before, "Import scripts");
 	for (const std::string &m : report.messages)
-		messages->append(utf8(m));
+		messages->append(latin(m));
 	*summary = T("Imported: %1 scripts, %2 groups, %3 objects, %4 areas, %5 teams, %6 players")
 		.arg(report.scripts).arg(report.groups).arg(report.objects).arg(report.areas).arg(report.teams).arg(report.players);
 	if (!step)
@@ -523,7 +523,7 @@ void ScriptsWindow::refresh()
 	// A script with a problem (a value that does not exist, an entry the game does not know) is marked,
 	// as the old dialog did with its warning icon.
 	const auto scriptLabel = [&templates, &check](const MapModel::Script &s) {
-		QString text = utf8(s.name);
+		QString text = latin(s.name);
 		if (s.isSubroutine)
 			text += QStringLiteral(" ") + T("(subroutine)");
 		if (!s.isActive)
@@ -544,7 +544,7 @@ void ScriptsWindow::refresh()
 	{
 		const MapModel::Side &side = sides.sides[s];
 		const std::string player = MapEditorCore::playerName(side);
-		auto *playerItem = new QTreeWidgetItem(tree, {player.empty() ? T("(neutral)") : utf8(player)});
+		auto *playerItem = new QTreeWidgetItem(tree, {player.empty() ? T("(neutral)") : latin(player)});
 		setItemPath(playerItem, {static_cast<int>(s), -1, -1});
 		playerItem->setFlags(playerItem->flags() & ~Qt::ItemIsDragEnabled);
 		if (m_path == MapEditorCore::ScriptPath{static_cast<int>(s), -1, -1})
@@ -554,7 +554,7 @@ void ScriptsWindow::refresh()
 			const MapModel::Script &script = side.scripts.scripts[i];
 			auto *item = new QTreeWidgetItem(playerItem, {scriptLabel(script)});
 			setItemPath(item, {static_cast<int>(s), -1, static_cast<int>(i)});
-			item->setToolTip(0, utf8(script.comment));
+			item->setToolTip(0, latin(script.comment));
 			styled(item, script.isActive);
 			if (m_path == pathOf(item))
 				current = item;
@@ -562,7 +562,7 @@ void ScriptsWindow::refresh()
 		for (std::size_t g = 0; g < side.scripts.groups.size(); ++g)
 		{
 			const MapModel::ScriptGroup &group = side.scripts.groups[g];
-			QString text = QStringLiteral("[") + utf8(group.name) + QStringLiteral("]");
+			QString text = QStringLiteral("[") + latin(group.name) + QStringLiteral("]");
 			if (std::any_of(group.scripts.begin(), group.scripts.end(), [&templates, &check](const MapModel::Script &gs) { return MapEditorCore::scriptHasProblems(gs, templates, check); }))
 				text = QStringLiteral("[!] ") + text;
 			if (group.isSubroutine)
@@ -579,7 +579,7 @@ void ScriptsWindow::refresh()
 				const MapModel::Script &script = group.scripts[i];
 				auto *item = new QTreeWidgetItem(groupItem, {scriptLabel(script)});
 				setItemPath(item, {static_cast<int>(s), static_cast<int>(g), static_cast<int>(i)});
-				item->setToolTip(0, utf8(script.comment));
+				item->setToolTip(0, latin(script.comment));
 				styled(item, script.isActive);
 				if (m_path == pathOf(item))
 					current = item;
@@ -711,7 +711,7 @@ void ScriptsWindow::refresh()
 	{
 		auto *form = new QFormLayout;
 		ecol->addLayout(form);
-		auto *name = new QLineEdit(utf8(group->name));
+		auto *name = new QLineEdit(latin(group->name));
 		name->setObjectName(QStringLiteral("ScriptGroupName"));
 		connect(name, &QLineEdit::editingFinished, this, [this, name, at] {
 			const std::string text = ascii(name->text().trimmed());
@@ -763,7 +763,7 @@ void ScriptsWindow::refresh()
 	};
 	auto *form = new QFormLayout;
 	ecol->addLayout(form);
-	auto *name = new QLineEdit(utf8(script->name));
+	auto *name = new QLineEdit(latin(script->name));
 	name->setObjectName(QStringLiteral("ScriptName"));
 	connect(name, &QLineEdit::editingFinished, this, [name, changeScript] {
 		const std::string text = ascii(name->text().trimmed());
@@ -775,7 +775,7 @@ void ScriptsWindow::refresh()
 		}, false, true);
 	});
 	form->addRow(T("Name"), name);
-	auto *comment = new QPlainTextEdit(utf8(script->comment));
+	auto *comment = new QPlainTextEdit(latin(script->comment));
 	comment->setObjectName(QStringLiteral("ScriptComment"));
 	comment->setFixedHeight(60);
 	connect(comment, &QPlainTextEdit::textChanged, this, [comment, changeScript] {
@@ -943,7 +943,7 @@ void ScriptsWindow::refresh()
 	});
 	crow->addStretch(1);
 	ecol->addLayout(crow);
-	auto *conditionComment = new QLineEdit(utf8(script->conditionComment));
+	auto *conditionComment = new QLineEdit(latin(script->conditionComment));
 	conditionComment->setObjectName(QStringLiteral("ScriptConditionComment"));
 	conditionComment->setPlaceholderText(T("Comment on the conditions"));
 	connect(conditionComment, &QLineEdit::textEdited, this, [changeScript](const QString &text) {
@@ -1047,7 +1047,7 @@ void ScriptsWindow::refresh()
 		ecol->addLayout(row);
 	};
 	actionList(T("THEN"), false, "ScriptActions");
-	auto *actionComment = new QLineEdit(utf8(script->actionComment));
+	auto *actionComment = new QLineEdit(latin(script->actionComment));
 	actionComment->setObjectName(QStringLiteral("ScriptActionComment"));
 	actionComment->setPlaceholderText(T("Comment on the actions"));
 	connect(actionComment, &QLineEdit::textEdited, this, [changeScript](const QString &text) {
@@ -1101,7 +1101,7 @@ void ScriptsWindow::editCall(bool action, MapModel::ScriptCall call, std::functi
 		{
 			if (path.empty())
 				continue;
-			const QStringList parts = utf8(path).split(QLatin1Char('/'));
+			const QStringList parts = latin(path).split(QLatin1Char('/'));
 			QTreeWidgetItem *parent = nullptr;
 			QString key;
 			for (int p = 0; p + 1 < parts.size(); ++p)
@@ -1122,7 +1122,7 @@ void ScriptsWindow::editCall(bool action, MapModel::ScriptCall call, std::functi
 			leafText.remove(QRegularExpression(QStringLiteral("\\[\\d+\\]$")));
 			auto *leaf = parent ? new QTreeWidgetItem(parent, {leafText}) : new QTreeWidgetItem(tree, {leafText});
 			leaf->setData(0, ROLE_TEMPLATE, static_cast<int>(i));
-			leaf->setToolTip(0, utf8(list[i].internalName));
+			leaf->setToolTip(0, latin(list[i].internalName));
 			if (&list[i] == currentTemplate && !currentLeaf)
 				currentLeaf = leaf;
 		}
@@ -1176,11 +1176,11 @@ void ScriptsWindow::editCall(bool action, MapModel::ScriptCall call, std::functi
 		}
 		auto *form = new QFormLayout(fields);
 		const MapEditorCore::ScriptTemplate *t = MapEditorCore::callTemplate(templates, action, *state);
-		help->setText(t ? (t->help.empty() ? utf8(t->internalName) : utf8(t->help) + QStringLiteral(" (") + utf8(t->internalName) + QStringLiteral(")"))
+		help->setText(t ? (t->help.empty() ? latin(t->internalName) : latin(t->help) + QStringLiteral(" (") + latin(t->internalName) + QStringLiteral(")"))
 			: T("The game does not know this entry; it stays as it is."));
 		for (std::size_t i = 0; i < state->parameters.size(); ++i)
 		{
-			QString caption = t && i < t->uiStrings.size() ? utf8(t->uiStrings[i]).trimmed() : QString();
+			QString caption = t && i < t->uiStrings.size() ? latin(t->uiStrings[i]).trimmed() : QString();
 			if (caption.isEmpty())
 				caption = T("Value %1").arg(i + 1);
 			QWidget *field = parameterField(state->parameters[i], [state, i, updateSentence](const MapModel::ScriptParameter &p) {

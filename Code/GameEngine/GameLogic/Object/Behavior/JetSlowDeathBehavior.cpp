@@ -196,14 +196,7 @@ void JetSlowDeathBehavior::beginSlowDeath( const DamageInfo *damageInfo )
 	ObjectCreationList::create( modData->m_oclInitialDeath, us, nullptr );
 
 	// start audio loop playing
-	m_deathLoopSound = modData->m_deathLoopSound;
-	if( m_deathLoopSound.getEventName().isEmpty() == FALSE )
-	{
-
-		m_deathLoopSound.setObjectID( us->getID() );
-		m_deathLoopSound.setPlayingHandle( TheLogicAudio->addAudioEvent( &m_deathLoopSound ) );
-
-	}  // end if
+	startDeathLoopSound();
 
 	// initialize our roll rate to that defined as the initial value in the module data
 	m_rollRate = modData->m_rollRate;
@@ -216,6 +209,18 @@ void JetSlowDeathBehavior::beginSlowDeath( const DamageInfo *damageInfo )
 	locomotor->setMaxTurnRate( 0.0f );
 
 }  // end beginSlowDeath
+
+// ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+void JetSlowDeathBehavior::startDeathLoopSound( void )
+{
+	m_deathLoopSound = getJetSlowDeathBehaviorModuleData()->m_deathLoopSound;
+	if( m_deathLoopSound.getEventName().isEmpty() == FALSE )
+	{
+		m_deathLoopSound.setObjectID( getObject()->getID() );
+		m_deathLoopSound.setPlayingHandle( TheLogicAudio->addAudioEvent( &m_deathLoopSound ) );
+	}
+}
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
@@ -385,5 +390,9 @@ void JetSlowDeathBehavior::loadPostProcess( void )
 
 	// extend base class
 	SlowDeathBehavior::loadPostProcess();
+
+	// Still falling: sounds are not part of a saved game.
+	if( isSlowDeathActivated() && m_timerOnGroundFrame == 0 )
+		startDeathLoopSound();
 
 }  // end loadPostProcess

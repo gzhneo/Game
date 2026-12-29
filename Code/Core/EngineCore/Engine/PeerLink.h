@@ -48,7 +48,8 @@ public:
 	bool takeProbe(std::uint32_t nowMs);
 	/// An answer to our probe. UseDirect if it ends relaying (unless relaying is forced).
 	Change answered(std::uint32_t value, bool forceRelay);
-	/// UseRelay once the player stayed silent too long (or relaying is forced) and a relay is bound.
+	/// UseRelay once the player stayed silent too long (or relaying is forced) and a relay is bound; also
+	/// when a direct way stops answering.
 	Change update(std::uint32_t nowMs, bool relayBound, bool forceRelay);
 
 private:
@@ -59,6 +60,8 @@ private:
 	std::uint32_t m_nonce = 0;
 	std::uint32_t m_since = 0;
 	std::uint32_t m_nextProbe = 0;
+	std::uint32_t m_silentSince = 0;	///< first probe without an answer (valid while m_unanswered > 0)
+	std::uint32_t m_unanswered = 0;		///< probes since the last answer
 	bool m_direct = false;
 	bool m_relayed = false;
 };

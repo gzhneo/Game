@@ -103,7 +103,9 @@ struct TRoadSegInfo
 };
 
 // The individual data for a road segment.
-enum {MAX_SEG_VERTEX=500, MAX_SEG_INDEX=2000};
+// Large enough for a road across the diagonal of the largest map (1000 x 1000 cells, two vertices and
+// six indices per cell).
+enum {MAX_SEG_VERTEX=3000, MAX_SEG_INDEX=9000};
 enum TCorner 
 {
 	SEGMENT, 
@@ -144,6 +146,7 @@ public:
 	void SetRoadSegInfo(TRoadSegInfo *pInfo) {m_info = *pInfo;};
 	void GetRoadSegInfo(TRoadSegInfo *pInfo) {*pInfo = m_info;};
 	const SphereClass &getBounds(void) {return m_bounds;};
+	Bool covers(Real x, Real y) const;	///< true if the segment lies over this place on the map
 	Int GetNumVertex(void) {return m_numVertex;};
 	Int GetNumIndex(void) {return m_numIndex;};
 	Int GetVertices(VertexFormatXYZDUV1 *destination_vb, Int numToCopy);
@@ -213,6 +216,8 @@ public:
 	void updateLighting(void);
 	/// Notifies that the camera moved.
 	void updateCenter(void);
+	/// True if a road lies over this place on the map.
+	Bool isRoadAt(Real x, Real y) const;
 
 protected:
 	RoadType *m_roadTypes;	///<Roads texture
@@ -235,7 +240,8 @@ protected:
 	Int			m_curNumRoadVertices; ///<Number of vertices used in current road type.
 	Int			m_curNumRoadIndices;	///<Number of indices used in current road type;
 
-	Bool m_updateBuffers; ///< If true, update the vertex buffers.
+	Bool m_updateBuffers; ///< If true, update the vertex buffers if the visible road segments changed.
+	Bool m_lightingChanged; ///< If true, update the vertex buffers: their colors are out of date.
 
 	void addMapObjects(void);
 	void addMapObject(RoadSegment *pRoad, Bool updateTheCounts);

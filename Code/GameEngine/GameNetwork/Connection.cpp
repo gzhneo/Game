@@ -172,7 +172,9 @@ void Connection::sendNetCommandMsg(NetCommandMsg *msg, UnsignedByte relay) {
 				NetCommandRef *ref1 = list->getFirstMessage();
 				while (ref1 != nullptr) {
 					NetCommandRef *ref2 = m_netCommandList->addMessage(ref1->getCommand());
-					ref2->setRelay(relay);
+					if (ref2 != nullptr) {	// null: this chunk is queued already
+						ref2->setRelay(relay);
+					}
 
 					ref1 = ref1->getNext();
 				}
@@ -222,9 +224,9 @@ void Connection::clearCommandsExceptFrom( Int playerIndex )
 		{
 			DEBUG_LOG(("Connection::clearCommandsExceptFrom(%d) - clearing a command from %d for frame %d\n",
 				playerIndex, tmp->getCommand()->getPlayerID(), tmp->getCommand()->getExecutionFrame()));
-			m_netCommandList->removeMessage(tmp);
 			NetCommandRef *toDelete = tmp;
-			tmp = tmp->getNext();
+			tmp = tmp->getNext();	// removeMessage clears the links
+			m_netCommandList->removeMessage(toDelete);
 			deleteInstanceOf(toDelete);
 		} else {
 			tmp = tmp->getNext();

@@ -68,7 +68,6 @@
 /*
 ** Global Instance of the MeshRenderer
 */
-MeshRendererClass TheMeshRenderer;
 bool TextureCategoryClass::m_gForceMultiply = false; // Forces opaque materials to use the multiply blend - pseudo transparent effect.  jba.
 // ----------------------------------------------------------------------------
 
@@ -78,6 +77,9 @@ static DynamicVectorClass<Vector3>				_TempNormalBuffer;
 static MultiListClass<MeshModelClass>			_RegisteredMeshList;
 static TextureCategoryList							texture_category_delete_list;
 static FVFCategoryList								fvf_category_container_delete_list;
+
+// Defined after the lists above: its destructor still uses them, so it has to be destroyed first.
+MeshRendererClass TheMeshRenderer;
 
 // helper data structure
 class PolyRemover : public MultiListObjectClass
@@ -1018,13 +1020,13 @@ void RigidFVFCategoryContainer::Add_Mesh(MeshModelClass* mmc_)
 		int vb_size=4000;
 		if (vb_size<needed_vertices) vb_size=needed_vertices;
 		if (sorting) {
-			vertex_buffer=NEW_REF(SortingVertexBufferClass,(static_cast<unsigned short>(vb_size)));
+			vertex_buffer=NEW_REF(SortingVertexBufferClass,(static_cast<unsigned>(vb_size)));
 			WWASSERT(vertex_buffer->FVF_Info().Get_FVF()==FVF);	// Only one sorting FVF type!
 		}
 		else {
 			vertex_buffer=NEW_REF(DeviceVertexBufferClass,(
 				FVF,
-				static_cast<unsigned short>(vb_size),
+				static_cast<unsigned>(vb_size),
 				(RenderCaps::Support_NPatches() && WW3D::Get_NPatches_Level()>1) ? DeviceVertexBufferClass::USAGE_NPATCHES : DeviceVertexBufferClass::USAGE_DEFAULT));
 		}
 	}
@@ -1218,11 +1220,11 @@ void FVFCategoryContainer::Generate_Texture_Categories(Vertex_Split_Table& split
 		int ib_size=12000;  
 		if (ib_size<index_count) ib_size=index_count;
 		if (sorting) {
-			index_buffer=NEW_REF(SortingIndexBufferClass,(static_cast<unsigned short>(ib_size)));
+			index_buffer=NEW_REF(SortingIndexBufferClass,(static_cast<unsigned>(ib_size)));
 		}
 		else {
 			index_buffer=NEW_REF(DeviceIndexBufferClass,(
-				static_cast<unsigned short>(ib_size),
+				static_cast<unsigned>(ib_size),
 				(RenderCaps::Support_NPatches() && WW3D::Get_NPatches_Level()>1) ? DeviceIndexBufferClass::USAGE_NPATCHES : DeviceIndexBufferClass::USAGE_DEFAULT));
 		}
 	}
@@ -1489,7 +1491,7 @@ bool SkinFVFCategoryContainer::Check_If_Mesh_Fits(MeshModelClass* mmc)
 		required_polygons+=mmc->Get_Gap_Filler()->Get_Polygon_Count();
 	}
 
-	if ((required_polygons*3*mmc->Get_Pass_Count())<=index_buffer->Get_Index_Count()-used_indices) {
+	if (static_cast<unsigned>(required_polygons*3*mmc->Get_Pass_Count())<=index_buffer->Get_Index_Count()-used_indices) {
 		return true;
 	}
 	return false;
@@ -1885,6 +1887,7 @@ void TextureCategoryClass::Render(void)
 		}
 		else {
 			SNAPSHOT_SAY(("No light environment\n"));
+			RenderDevice::Set_Snow_Cover(false);
 		}
 
 		/*
@@ -2082,6 +2085,7 @@ void MeshRendererClass::Shutdown(void)
 	_TempNormalBuffer.Clear();
 	delete s_groupTasksScratch;
 	s_groupTasksScratch = nullptr;
+	MeshGeometryClass::Free_Work_Memory();
 
 	// Render tasks come from static pools whose blocks would otherwise only die after the memory
 	// report at the end of WinMain and show up as leaks. Memory is freed only if no task is alive.
@@ -2291,6 +2295,7 @@ void MeshRendererClass::Flush(void)
 		Render_FVF_Category_Container_List_Delayed_Passes(*texture_category_container_lists_rigid[i]);
 	}
 
+	RenderDevice::Set_Snow_Cover(false);
 	RenderDevice::Set_Vertex_Buffer(nullptr);
 	RenderDevice::Set_Index_Buffer(nullptr,0);
 }

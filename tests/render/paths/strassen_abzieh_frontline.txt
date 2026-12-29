@@ -1,5 +1,5 @@
 # Strassen frei, Abziehbilder zh thefrontline
-# frame   x      y      zoom       drehung   neigung
+# frame   x      y      zoom       rotation   pitch
 # helipad, wordcaution
 60        0.864  0.227  0.30       0         standard
 120       0.864  0.227  0.30       0         standard

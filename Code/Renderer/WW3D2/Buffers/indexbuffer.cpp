@@ -49,13 +49,13 @@ constexpr auto DEFAULT_IB_SIZE = 5000;
 
 static bool _DynamicSortingIndexArrayInUse=false;
 static SortingIndexBufferClass* _DynamicSortingIndexArray;
-static unsigned short _DynamicSortingIndexArraySize=0;
+static unsigned _DynamicSortingIndexArraySize=0;
 static unsigned _DynamicSortingIndexArrayOffset=0;		// wider than the 16 bit index range: the sum of a frame can pass 65535	
 
 static bool _DynamicDeviceIndexBufferInUse=false;
 static DeviceIndexBufferClass* _DynamicDeviceIndexBuffer=nullptr;
-static unsigned short _DynamicDeviceIndexBufferSize=DEFAULT_IB_SIZE;
-static unsigned short _DynamicDeviceIndexBufferOffset=0;	
+static unsigned _DynamicDeviceIndexBufferSize=DEFAULT_IB_SIZE;
+static unsigned _DynamicDeviceIndexBufferOffset=0;	
 
 static int _IndexBufferCount;
 static int _IndexBufferTotalIndices;
@@ -67,7 +67,7 @@ static int _IndexBufferTotalSize;
 //
 // ----------------------------------------------------------------------------
 
-IndexBufferClass::IndexBufferClass(unsigned type_, unsigned short index_count_)
+IndexBufferClass::IndexBufferClass(unsigned type_, unsigned index_count_)
 	:
 	index_count(index_count_),
 	type(type_),
@@ -277,7 +277,7 @@ IndexBufferClass::AppendLockClass::~AppendLockClass()
 //
 // ----------------------------------------------------------------------------
 
-DeviceIndexBufferClass::DeviceIndexBufferClass(unsigned short index_count_,UsageType usage)
+DeviceIndexBufferClass::DeviceIndexBufferClass(unsigned index_count_,UsageType usage)
 	:
 	IndexBufferClass(BUFFER_TYPE_DEVICE,index_count_)
 {
@@ -339,7 +339,7 @@ DeviceIndexBufferClass::~DeviceIndexBufferClass()
 //
 // ----------------------------------------------------------------------------
 
-SortingIndexBufferClass::SortingIndexBufferClass(unsigned short index_count_)
+SortingIndexBufferClass::SortingIndexBufferClass(unsigned index_count_)
 	:
 	IndexBufferClass(BUFFER_TYPE_SORTING,index_count_)
 {
@@ -361,7 +361,7 @@ SortingIndexBufferClass::~SortingIndexBufferClass()
 //
 // ----------------------------------------------------------------------------
 
-DynamicIBAccessClass::DynamicIBAccessClass(unsigned short type_, unsigned short index_count_)
+DynamicIBAccessClass::DynamicIBAccessClass(unsigned type_, unsigned index_count_)
 	:
 	IndexCount(index_count_),
 	IndexBuffer(0),
@@ -508,7 +508,7 @@ void DynamicIBAccessClass::Allocate_Sorting_Dynamic_Buffer()
 	}
 	if (new_index_count>_DynamicSortingIndexArraySize) {
 		REF_PTR_RELEASE(_DynamicSortingIndexArray);
-		_DynamicSortingIndexArraySize=static_cast<unsigned short>(new_index_count);
+		_DynamicSortingIndexArraySize=new_index_count;
 		if (_DynamicSortingIndexArraySize<DEFAULT_IB_SIZE) _DynamicSortingIndexArraySize=DEFAULT_IB_SIZE;
 	}
 
@@ -518,7 +518,7 @@ void DynamicIBAccessClass::Allocate_Sorting_Dynamic_Buffer()
 	}
 
 	REF_PTR_SET(IndexBuffer,_DynamicSortingIndexArray);
-	IndexBufferOffset=static_cast<unsigned short>(_DynamicSortingIndexArrayOffset);
+	IndexBufferOffset=_DynamicSortingIndexArrayOffset;
 }
 
 void DynamicIBAccessClass::_Reset(bool frame_changed)
@@ -527,7 +527,7 @@ void DynamicIBAccessClass::_Reset(bool frame_changed)
 	if (frame_changed) _DynamicDeviceIndexBufferOffset=0;
 }
 
-unsigned short DynamicIBAccessClass::Get_Default_Index_Count(void)
+unsigned DynamicIBAccessClass::Get_Default_Index_Count(void)
 {
 	return _DynamicDeviceIndexBufferSize;
 }

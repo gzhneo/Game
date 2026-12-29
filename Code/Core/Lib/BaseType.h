@@ -35,6 +35,7 @@
 
 #include <math.h>
 #include <string.h>
+#include "Lib/GzhCompat.h"
 
 /*
 **	Turn off some unneeded warnings.
@@ -44,16 +45,24 @@
 
 // 'unreferenced formal parameter': the engine's module interfaces have fixed signatures that many
 // modules do not use fully.
+#if defined(_MSC_VER)
 #pragma warning(disable : 4100)
+#endif
 
 // actually, it turned out not to be too bad, so this is now ENABLED. (srj)
+#if defined(_MSC_VER)
 #pragma warning(error : 4706)
+#endif
 
 // 'local variable is initialized but not referenced'. good thing to know about...
+#if defined(_MSC_VER)
 #pragma warning(error : 4189)
+#endif
 
 // 'unreferenced local variable'. good thing to know about...
+#if defined(_MSC_VER)
 #pragma warning(error : 4101)
+#endif
 
 #ifndef PI
 #define PI     3.14159265359f
@@ -70,12 +79,29 @@
 //#define abs(x) (((x) < 0) ? -(x) : (x))
 //#endif
 
+#if defined(_WIN32)
 #ifndef min
 #define min(x,y) (((x)<(y)) ? (x) : (y))
 #endif
 
 #ifndef max
 #define max(x,y) (((x)>(y)) ? (x) : (y))
+#endif
+#else
+// libstdc++ and libc++ declare std::min and std::max with these names, so function-like macros would
+// break any standard header included after this one. Function templates give the same result type
+// (the common arithmetic type) and the same comparison as the macros above.
+#include <type_traits>
+#ifdef min
+#undef min
+#endif
+#ifdef max
+#undef max
+#endif
+template <typename A, typename B>
+constexpr std::common_type_t<A, B> min(const A &a, const B &b) { return (a < b) ? a : b; }
+template <typename A, typename B>
+constexpr std::common_type_t<A, B> max(const A &a, const B &b) { return (a > b) ? a : b; }
 #endif
 
 #ifndef TRUE
@@ -153,6 +179,7 @@ inline Real deg2rad(Real rad) { return rad * (PI/180); }
 //-------------------------------------------------------------------------------------------------
 
 #include <xmmintrin.h>	// fast_float2long_round
+#include "LogicMath/LogicMath.h"
 
 // Uses SSE cvtss2si, so the result depends on the current MXCSR rounding mode (GameLogic sets
 // round-to-nearest). Other code may change the mode, so use this function with caution.
@@ -263,7 +290,7 @@ inline Real Coord2D::toAngle( void ) const
 	if (x == 0.0f && y == 0.0f)
 		return 0.0f;
 
-	return (Real)atan2f(y, x);
+	return (Real)LogicMath::atan2f(y, x);
 }  // end toAngle
 
 struct ICoord2D 

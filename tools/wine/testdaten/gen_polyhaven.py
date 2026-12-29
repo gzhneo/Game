@@ -298,7 +298,7 @@ def built_dir(res):
     texture set and side colours; the result stays in the cache. None without Blender."""
     blender = _blender()
     if not blender:
-        print('Blender nicht gefunden (BLENDER oder PATH): Gebaeude, Fahrzeuge und Einheiten bleiben Quader')
+        print('Blender not found (BLENDER or PATH): buildings, vehicles and units stay boxes')
         return None
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'blender_modelle.py')
     sides = {side: list(colour) for side, tmpl, disp, colour in gen_logic.SIDES}
@@ -312,14 +312,14 @@ def built_dir(res):
                   'scene': {'ground': diffuse(SCENE_GROUND, res), 'width': 1024, 'height': 768}}
         path = os.path.join(folder, 'config.json')
         json.dump(config, open(path, 'w', encoding='utf-8'), indent=1)
-        print('Blender baut %d Modelle und das Ladebild (einmalig, rund zwei Minuten) ...' % len(BUILT_PARTS))
+        print('Blender builds %d models and the load screen (once, about two minutes) ...' % len(BUILT_PARTS))
         p = subprocess.run([blender, '-b', '--factory-startup', '-P', script, '--', path],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         missing = [x for x in BUILT_PARTS if not os.path.exists(os.path.join(folder, x + '.gltf'))]
         if not os.path.exists(os.path.join(folder, 'scene.png')):
             missing.append('scene.png')
         if p.returncode != 0 or missing:
-            raise RuntimeError('Blender fehlgeschlagen (Rueckgabe %d, fehlt: %s):\n%s'
+            raise RuntimeError('Blender failed (return %d, missing: %s):\n%s'
                                % (p.returncode, ', '.join(missing), p.stdout[-3000:]))
         open(os.path.join(folder, 'fertig'), 'w').close()
     return folder

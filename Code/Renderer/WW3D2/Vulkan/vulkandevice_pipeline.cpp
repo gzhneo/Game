@@ -15,8 +15,13 @@
 #include "Engine/Watchdog.h"
 #include <cstdio>
 #include <cstring>
+#include <unordered_set>
 
 namespace vkdev {
+
+namespace {
+const size_t KEY_LIST_MAX = 4096;
+}
 
 // ==================================================================================================
 // Translation tables
@@ -177,8 +182,9 @@ size_t PipelineKeyHash::operator()(const PipelineKey& k) const
 // ==================================================================================================
 
 /// Pipeline cache file beside the shader cache of the render core (%LOCALAPPDATA%\GZHNeo\ShaderCache).
-bool Gpu::Pipeline_Cache_Path(char* path, size_t size) const
+bool Gpu::Pipeline_Cache_Path(char* path, size_t size, const char* prefix) const
 {
+#if defined(_WIN32)
 	char base[MAX_PATH];
 	const DWORD length = GetEnvironmentVariableA("LOCALAPPDATA", base, sizeof(base));
 	if (length == 0 || length >= sizeof(base)) return false;
@@ -187,7 +193,12 @@ bool Gpu::Pipeline_Cache_Path(char* path, size_t size) const
 	CreateDirectoryA(folder, nullptr);
 	std::snprintf(folder, sizeof(folder), "%s\\GZHNeo\\ShaderCache", base);
 	CreateDirectoryA(folder, nullptr);
-	const int n = std::snprintf(path, size, "%s\\vulkan_pipelines_%04x_%04x.bin", folder, m_properties.vendorID, m_properties.deviceID);
+	const int n = std::snprintf(path, size, "%s\\%s_%04x_%04x.bin", folder, prefix, m_properties.vendorID, m_properties.deviceID);
+#else
+	char folder[MAX_PATH];
+	if (!GzhUserCacheFolder("ShaderCache", folder, sizeof(folder))) return false;
+	const int n = std::snprintf(path, size, "%s%s_%04x_%04x.bin", folder, prefix, m_properties.vendorID, m_properties.deviceID);
+#endif
 	return n > 0 && static_cast<size_t>(n) < size;
 }
 
@@ -197,7 +208,7 @@ bool Gpu::Create_Layouts()
 		VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
 		VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT, VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT };
 	for (unsigned s = 0; s < STAGE_COUNT; ++s) {
-		VkDescriptorSetLayoutBinding bindings[CB_SLOTS + SRV_SLOTS + SAMPLER_SLOTS] = {};
+		VkDescriptorSetLayoutBinding bindings[CB_SLOTS + SRV_SLOTS + SAMPLER_SLOTS + 1] = {};
 		unsigned n = 0;
 		for (unsigned i = 0; i < CB_SLOTS; ++i, ++n) {
 			bindings[n].binding = SPIRV_BINDING_CB + i;
@@ -206,7 +217,7 @@ bool Gpu::Create_Layouts()
 			bindings[n].stageFlags = stages[s];
 		}
 		for (unsigned i = 0; i < SRV_SLOTS; ++i, ++n) {
-			bindings[n].binding = SPIRV_BINDING_SRV + i;
+			bindings[n].binding = Spirv_Srv_Binding(i);
 			bindings[n].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
 			bindings[n].descriptorCount = 1;
 			bindings[n].stageFlags = stages[s];
@@ -216,6 +227,13 @@ bool Gpu::Create_Layouts()
 			bindings[n].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
 			bindings[n].descriptorCount = 1;
 			bindings[n].stageFlags = stages[s];
+		}
+		if ((s == STAGE_PS || s == STAGE_VS) && m_rt_device) {
+			bindings[n].binding = SPIRV_BINDING_ACCEL;
+			bindings[n].descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
+			bindings[n].descriptorCount = 1;
+			bindings[n].stageFlags = stages[s];
+			++n;
 		}
 		VkDescriptorSetLayoutCreateInfo create = {};
 		create.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -256,6 +274,7 @@ bool Gpu::Create_Layouts()
 	if (!saved.empty()) { WWDEBUG_SAY(("Vulkan: pipeline cache %u KB from disk\n", static_cast<unsigned>(saved.size() >> 10))); }
 	m_pipeline_stats = PipelineStats();
 	m_pipeline_stats.disk_kb = cache.initialDataSize ? static_cast<unsigned>(saved.size() >> 10) : 0;
+	Load_Key_List();
 
 	// What empty slots read in Direct3D 11: zeros, and the default sampler.
 	GPU_TEXTURE2D_DESC td = {};
@@ -280,7 +299,7 @@ bool Gpu::Create_Layouts()
 	GPU_BUFFER_DESC bd = {};
 	bd.ByteWidth = 65536;
 	bd.Usage = GPU_USAGE_DEFAULT;
-	bd.BindFlags = GPU_BIND_CONSTANT_BUFFER;
+	bd.BindFlags = GPU_BIND_CONSTANT_BUFFER | GPU_BIND_VERTEX_BUFFER;
 	std::vector<uint8_t> zeros(bd.ByteWidth, 0);
 	GPU_SUBRESOURCE_DATA binit = { zeros.data(), 0, 0 };
 	m_null_buffer = new Buffer(this, bd);
@@ -298,13 +317,13 @@ bool Gpu::Create_Layouts()
 void Gpu::Destroy_Layouts()
 {
 	// Written next to the temporary name first, so a crash cannot leave half a file.
-	char path[MAX_PATH], temp[MAX_PATH + 8];
+	char path[MAX_PATH], temp[MAX_PATH + 24];
 	size_t size = 0;
 	if (m_pipeline_cache && Pipeline_Cache_Path(path, sizeof(path)) &&
 		vkGetPipelineCacheData(m_device, m_pipeline_cache, &size, nullptr) == VK_SUCCESS && size > 0) {
 		std::vector<uint8_t> data(size);
 		if (vkGetPipelineCacheData(m_device, m_pipeline_cache, &size, data.data()) == VK_SUCCESS) {
-			std::snprintf(temp, sizeof(temp), "%s.tmp", path);
+			std::snprintf(temp, sizeof(temp), "%s.%lu.tmp", path, static_cast<unsigned long>(::GetCurrentProcessId()));	// several games may run
 			FILE* file = fopen(temp, "wb");
 			if (file) {
 				const bool ok = fwrite(data.data(), 1, size, file) == size;
@@ -315,8 +334,16 @@ void Gpu::Destroy_Layouts()
 			}
 		}
 	}
-	for (auto& p : m_pipelines) vkDestroyPipeline(m_device, p.second, nullptr);
+	Save_Key_List();
+	Release_Preloaded();
+	m_shader_store.clear();
+	for (auto& p : m_pipelines) {
+		if (!p.second.shared) vkDestroyPipeline(m_device, p.second.pipeline, nullptr);
+	}
 	m_pipelines.clear();
+	m_prebuild_pending.clear();
+	for (auto& p : m_prebuilt) vkDestroyPipeline(m_device, p.second, nullptr);
+	m_prebuilt.clear();
 	if (m_pipeline_cache) vkDestroyPipelineCache(m_device, m_pipeline_cache, nullptr);
 	if (m_pipeline_layout) vkDestroyPipelineLayout(m_device, m_pipeline_layout, nullptr);
 	for (VkDescriptorSetLayout& l : m_set_layouts) {
@@ -371,7 +398,9 @@ bool Shader<Interface>::Recreate_Handles()
 template <class Interface>
 Shader<Interface>::~Shader()
 {
+	this->m_gpu->Keep_Shader(this);
 	this->m_gpu->Forget_Pipelines(id);
+	this->m_gpu->Unregister_Part(content, static_cast<ShaderBase*>(this));
 	this->m_gpu->Retire(VK_OBJECT_TYPE_SHADER_MODULE, reinterpret_cast<uint64_t>(module));
 	for (const Linked& l : linked) this->m_gpu->Retire(VK_OBJECT_TYPE_SHADER_MODULE, reinterpret_cast<uint64_t>(l.module));
 }
@@ -379,12 +408,14 @@ Shader<Interface>::~Shader()
 InputLayout::~InputLayout()
 {
 	m_gpu->Forget_Pipelines(m_id);
+	m_gpu->Unregister_Part(m_content, this);
 }
 
 template <class Interface, class Desc>
 StateObject<Interface, Desc>::~StateObject()
 {
 	this->m_gpu->Forget_Pipelines(this->m_id);
+	this->m_gpu->Unregister_Part(m_content, this);
 }
 
 template class StateObject<GpuBlendState, GPU_BLEND_DESC>;
@@ -411,9 +442,15 @@ HRESULT Gpu::Create_Shader(unsigned stage, const void* code, SIZE_T size, GpuObj
 	}
 	base->words.resize(size / 4);
 	memcpy(base->words.data(), code, size);
+	base->source = base->words;
 	char error[256];
 	if (!Spirv_Prepare(base->words, stage, base->reflection, error, sizeof(error))) {
 		WWDEBUG_SAY(("Vulkan: shader not usable: %s\n", error));
+		object->Release();
+		return E_INVALIDARG;
+	}
+	if (base->reflection.accel && (!m_rt_device || (stage != STAGE_PS && stage != STAGE_VS))) {
+		WWDEBUG_SAY(("Vulkan: shader not usable: it needs an acceleration structure (%s)\n", m_rt_device ? "vertex and pixel stage only" : "ray tracing is not on"));
 		object->Release();
 		return E_INVALIDARG;
 	}
@@ -422,6 +459,8 @@ HRESULT Gpu::Create_Shader(unsigned stage, const void* code, SIZE_T size, GpuObj
 		object->Release();
 		return E_FAIL;
 	}
+	base->content = Hash(0x5348u, base->words.data(), base->words.size() * sizeof(uint32_t));
+	Register_Part(base->content, base);
 	*out = object;
 	return S_OK;
 }
@@ -507,6 +546,14 @@ HRESULT Gpu::CreateInputLayout(const GPU_INPUT_ELEMENT_DESC* elements, UINT coun
 		next_offset[e.InputSlot] = el.offset + f.block_bytes;
 		layout->m_elements.push_back(el);
 	}
+	uint64_t content = 0x494Cu;
+	for (const InputElement& e : layout->m_elements) {
+		content = Hash(content, e.semantic, strlen(e.semantic));
+		const uint32_t fields[5] = { e.index, static_cast<uint32_t>(e.format), e.slot, e.offset, e.per_instance ? 1u : 0u };
+		content = Hash(content, fields, sizeof(fields));
+	}
+	layout->m_content = content;
+	Register_Part(content, layout);
 	*out = layout;
 	return S_OK;
 }
@@ -515,7 +562,10 @@ HRESULT Gpu::CreateBlendState(const GPU_BLEND_DESC* desc, GpuBlendState** out)
 {
 	if (!desc) return E_INVALIDARG;
 	if (!out) return S_FALSE;
-	*out = new BlendState(this, *desc);
+	BlendState* state = new BlendState(this, *desc);
+	state->m_content = Hash(0x4253u, desc, sizeof(*desc));
+	Register_Part(state->m_content, state);
+	*out = state;
 	return S_OK;
 }
 
@@ -523,7 +573,10 @@ HRESULT Gpu::CreateDepthStencilState(const GPU_DEPTH_STENCIL_DESC* desc, GpuDept
 {
 	if (!desc) return E_INVALIDARG;
 	if (!out) return S_FALSE;
-	*out = new DepthStencilState(this, *desc);
+	DepthStencilState* state = new DepthStencilState(this, *desc);
+	state->m_content = Hash(0x4453u, desc, sizeof(*desc));
+	Register_Part(state->m_content, state);
+	*out = state;
 	return S_OK;
 }
 
@@ -531,7 +584,10 @@ HRESULT Gpu::CreateRasterizerState(const GPU_RASTERIZER_DESC* desc, GpuRasterize
 {
 	if (!desc) return E_INVALIDARG;
 	if (!out) return S_FALSE;
-	*out = new RasterizerState(this, *desc);
+	RasterizerState* state = new RasterizerState(this, *desc);
+	state->m_content = Hash(0x5253u, desc, sizeof(*desc));
+	Register_Part(state->m_content, state);
+	*out = state;
 	return S_OK;
 }
 
@@ -667,10 +723,48 @@ VkPipeline Gpu::Find_Pipeline()
 	}
 	if (!key.samples) key.samples = 1;
 	auto found = m_pipelines.find(key);
-	if (found != m_pipelines.end()) return found->second;
+	if (found != m_pipelines.end()) {
+		found->second.used = true;
+		return found->second.pipeline;
+	}
+	PipelineParts parts = {};
+	for (unsigned s = 0; s < STAGE_COUNT; ++s) parts.shader[s] = m_stages[s].code;
+	if (m_input_layout) {
+		parts.elements = m_input_layout->m_elements.data();
+		parts.element_count = static_cast<unsigned>(m_input_layout->m_elements.size());
+	}
+	if (m_blend) parts.blend = &m_blend->m_desc;
+	if (m_depth_stencil) parts.depth_stencil = &m_depth_stencil->m_desc;
+	if (m_rasterizer) parts.rasterizer = &m_rasterizer->m_desc;
+	PipelineEntry entry = {};
+	entry.used = true;
+	PipelineRecord& rec = entry.record;
+	rec.content = key;
+	for (unsigned s = 0; s < STAGE_COUNT; ++s) rec.content.shader[s] = parts.shader[s] ? parts.shader[s]->content : 0;
+	rec.content.input_layout = m_input_layout ? m_input_layout->m_content : 0;
+	rec.content.blend = m_blend ? m_blend->m_content : 0;
+	rec.content.depth_stencil = m_depth_stencil ? m_depth_stencil->m_content : 0;
+	rec.content.rasterizer = m_rasterizer ? m_rasterizer->m_content : 0;
+	rec.valid = parts.element_count <= PipelineRecord::MAX_ELEMENTS;
+	if (rec.valid) {
+		rec.has_layout = m_input_layout.Get() != nullptr;
+		rec.element_count = parts.element_count;
+		for (unsigned i = 0; i < parts.element_count; ++i) rec.elements[i] = parts.elements[i];
+		if ((rec.has_blend = parts.blend != nullptr)) rec.blend = *parts.blend;
+		if ((rec.has_depth_stencil = parts.depth_stencil != nullptr)) rec.depth_stencil = *parts.depth_stencil;
+		if ((rec.has_rasterizer = parts.rasterizer != nullptr)) rec.rasterizer = *parts.rasterizer;
+	}
+	// Built ahead from the key list of the last run?
+	auto ahead = m_prebuilt.find(rec.content);
+	if (ahead != m_prebuilt.end()) {
+		entry.pipeline = ahead->second;
+		entry.shared = true;
+		m_pipelines.emplace(key, entry);
+		return entry.pipeline;
+	}
 	LARGE_INTEGER start, end, frequency;
 	QueryPerformanceCounter(&start);
-	VkPipeline pipeline = Create_Pipeline(key);
+	VkPipeline pipeline = Create_Pipeline(key, parts);
 	QueryPerformanceCounter(&end);
 	QueryPerformanceFrequency(&frequency);
 	const double ms = static_cast<double>(end.QuadPart - start.QuadPart) * 1000.0 / static_cast<double>(frequency.QuadPart);
@@ -679,7 +773,8 @@ VkPipeline Gpu::Find_Pipeline()
 	st.total_ms += ms;
 	st.frame_ms += ms;
 	++st.frame_built;
-	m_pipelines.emplace(key, pipeline);		// failures too, so they are not retried every draw
+	entry.pipeline = pipeline;
+	m_pipelines.emplace(key, entry);		// failures too, so they are not retried every draw
 	return pipeline;
 }
 
@@ -736,6 +831,11 @@ void Gpu::Get_Device_Statistics(char* text, unsigned size)
 		st.frames, st.built, st.failed, st.total_ms, st.frames_with_builds, st.frames_over, st.worst_ms, st.worst_built,
 		static_cast<unsigned long long>(st.worst_frame), st.disk_kb, static_cast<unsigned>(m_pipelines.size()), b_med, t_med, r_med,
 		b_max, t_max, r_max, static_cast<unsigned long long>(st.barriers), static_cast<unsigned long long>(st.transitions));
+	if (n > 0 && static_cast<unsigned>(n) < size) {
+		n += std::snprintf(text + n, size - n, " prebuild %s key_list %u prebuilt %u prebuild_failed %u prebuild_time %.1f ms pending %u shaders_preloaded %u",
+			m_prebuild_enabled ? "on" : "off", m_keys_loaded, st.prebuilt, st.prebuild_failed, st.prebuild_ms,
+			static_cast<unsigned>(m_prebuild_pending.size()), st.preloaded_shaders);
+	}
 	for (unsigned i = 0; i < st.spike_count && n > 0 && static_cast<unsigned>(n) < size; ++i) {
 		const PipelineSpike& s = st.spikes[i];
 		n += std::snprintf(text + n, size - n, "%s%llu:%u:%.1f", i ? "," : " spikes ", static_cast<unsigned long long>(s.frame), s.count, s.ms);
@@ -753,18 +853,19 @@ void Gpu::Forget_Pipelines(uint64_t id)
 			++it;
 			continue;
 		}
-		if (it->second == m_bound_pipeline) m_bound_pipeline = VK_NULL_HANDLE;
-		Retire(VK_OBJECT_TYPE_PIPELINE, reinterpret_cast<uint64_t>(it->second));
+		if (it->second.pipeline == m_bound_pipeline) m_bound_pipeline = VK_NULL_HANDLE;
+		if (it->second.used && it->second.pipeline && it->second.record.valid && m_retired_used.size() < KEY_LIST_MAX) m_retired_used.push_back(it->second.record);
+		if (!it->second.shared) Retire(VK_OBJECT_TYPE_PIPELINE, reinterpret_cast<uint64_t>(it->second.pipeline));
 		it = m_pipelines.erase(it);
 	}
 }
 
-VkPipeline Gpu::Create_Pipeline(const PipelineKey& key)
+VkPipeline Gpu::Create_Pipeline(const PipelineKey& key, const PipelineParts& parts)
 {
-	ShaderBase* vs = m_stages[STAGE_VS].code;
-	ShaderBase* ps = m_stages[STAGE_PS].code;
-	ShaderBase* hs = m_stages[STAGE_HS].code;
-	ShaderBase* ds = m_stages[STAGE_DS].code;
+	ShaderBase* vs = parts.shader[STAGE_VS];
+	ShaderBase* ps = parts.shader[STAGE_PS];
+	ShaderBase* hs = parts.shader[STAGE_HS];
+	ShaderBase* ds = parts.shader[STAGE_DS];
 	if (!vs) {
 		WWDEBUG_SAY(("Vulkan: pipeline without vertex shader\n"));
 		return VK_NULL_HANDLE;
@@ -804,8 +905,9 @@ VkPipeline Gpu::Create_Pipeline(const PipelineKey& key)
 		const SpirvIo& in = vs->reflection.inputs[i];
 		if (in.location == ~0u) continue;
 		const InputElement* match = nullptr;
-		if (m_input_layout) {
-			for (const InputElement& e : m_input_layout->m_elements) {
+		if (parts.elements) {
+			for (const InputElement* ep = parts.elements; ep != parts.elements + parts.element_count; ++ep) {
+				const InputElement& e = *ep;
 				if (e.index == in.index && strcmp(e.semantic, in.semantic) == 0) { match = &e; break; }
 			}
 		}
@@ -855,7 +957,7 @@ VkPipeline Gpu::Create_Pipeline(const PipelineKey& key)
 	rd.FillMode = GPU_FILL_SOLID;
 	rd.CullMode = GPU_CULL_BACK;
 	rd.DepthClipEnable = TRUE;
-	if (m_rasterizer) rd = m_rasterizer->m_desc;
+	if (parts.rasterizer) rd = *parts.rasterizer;
 	VkPipelineRasterizationStateCreateInfo raster = {};
 	raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
 	raster.depthClampEnable = rd.DepthClipEnable ? VK_FALSE : VK_TRUE;
@@ -877,14 +979,14 @@ VkPipeline Gpu::Create_Pipeline(const PipelineKey& key)
 	bd.RenderTarget[0].SrcBlend = bd.RenderTarget[0].SrcBlendAlpha = GPU_BLEND_ONE;
 	bd.RenderTarget[0].DestBlend = bd.RenderTarget[0].DestBlendAlpha = GPU_BLEND_ZERO;
 	bd.RenderTarget[0].BlendOp = bd.RenderTarget[0].BlendOpAlpha = GPU_BLEND_OP_ADD;
-	if (m_blend) bd = m_blend->m_desc;
+	if (parts.blend) bd = *parts.blend;
 	multisample.alphaToCoverageEnable = bd.AlphaToCoverageEnable ? VK_TRUE : VK_FALSE;
 
 	GPU_DEPTH_STENCIL_DESC dd = {};
 	dd.DepthEnable = TRUE;
 	dd.DepthWriteMask = GPU_DEPTH_WRITE_MASK_ALL;
 	dd.DepthFunc = GPU_COMPARISON_LESS;
-	if (m_depth_stencil) dd = m_depth_stencil->m_desc;
+	if (parts.depth_stencil) dd = *parts.depth_stencil;
 	VkPipelineDepthStencilStateCreateInfo depth = {};
 	depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
 	if (key.depth_format) {
@@ -951,15 +1053,283 @@ VkPipeline Gpu::Create_Pipeline(const PipelineKey& key)
 	VkPipeline pipeline = VK_NULL_HANDLE;
 	// Building a pipeline without a cache entry can take long; keep the watchdog informed.
 	Engine::Watchdog::get().heartbeat(Engine::WATCHDOG_MAIN);
-	Engine::Watchdog::get().heartbeat(Engine::WATCHDOG_SIM);
 	const VkResult result = vkCreateGraphicsPipelines(m_device, m_pipeline_cache, 1, &create, nullptr, &pipeline);
 	Engine::Watchdog::get().heartbeat(Engine::WATCHDOG_MAIN);
-	Engine::Watchdog::get().heartbeat(Engine::WATCHDOG_SIM);
 	if (result != VK_SUCCESS) {
 		WWDEBUG_SAY(("Vulkan: vkCreateGraphicsPipelines failed (%d)\n", static_cast<int>(result)));
 		return VK_NULL_HANDLE;
 	}
 	return pipeline;
+}
+
+// ==================================================================================================
+// Build ahead from the key list of the last run
+// ==================================================================================================
+
+namespace {
+
+struct KeyListHeader
+{
+	uint32_t	magic;
+	uint32_t	record_size;
+	uint32_t	count;
+	uint32_t	version;
+	uint64_t	checksum;	///< over the records
+};
+
+const uint32_t KEY_LIST_MAGIC = 0x4B505A47u;	// "GZPK"
+const uint32_t KEY_LIST_VERSION = 3;
+const uint64_t LIST_CHECKSUM_SEED = 0xCBF29CE484222325ull;
+
+}
+
+void Gpu::Register_Part(uint64_t content, void* part)
+{
+	if (!content || !part) return;
+	m_parts[content] = part;
+	m_parts_changed = true;
+}
+
+void Gpu::Unregister_Part(uint64_t content, void* part)
+{
+	if (!content) return;
+	auto found = m_parts.find(content);
+	if (found != m_parts.end() && found->second == part) m_parts.erase(found);
+}
+
+void Gpu::Load_Key_List()
+{
+	m_prebuild_pending.clear();
+	m_retired_used.clear();
+	m_keys_loaded = 0;
+	char path[MAX_PATH];
+	if (!Pipeline_Cache_Path(path, sizeof(path), "vulkan_pipeline_keys")) return;
+	FILE* file = fopen(path, "rb");
+	if (!file) return;
+	KeyListHeader header = {};
+	if (fread(&header, sizeof(header), 1, file) == 1 && header.magic == KEY_LIST_MAGIC && header.version == KEY_LIST_VERSION &&
+		header.record_size == sizeof(PipelineRecord) && header.count <= KEY_LIST_MAX) {
+		m_prebuild_pending.resize(header.count);
+		if (header.count && fread(m_prebuild_pending.data(), sizeof(PipelineRecord), header.count, file) != header.count) m_prebuild_pending.clear();
+		// The driver gets what stands here, so a damaged file must not reach it.
+		if (Hash(LIST_CHECKSUM_SEED, m_prebuild_pending.data(), m_prebuild_pending.size() * sizeof(PipelineRecord)) != header.checksum)
+			m_prebuild_pending.clear();
+	}
+	fclose(file);
+	m_keys_loaded = static_cast<unsigned>(m_prebuild_pending.size());
+	m_parts_changed = true;
+	if (m_keys_loaded) {
+		Load_Shader_List();
+		// Before the first draw: the loading screen already needs some of the pipelines.
+		Prebuild_Pipelines();
+	}
+	if (m_keys_loaded) { WWDEBUG_SAY(("Vulkan: %u pipeline keys of the last run\n", m_keys_loaded)); }
+}
+
+void Gpu::Save_Key_List()
+{
+	std::unordered_set<PipelineKey, PipelineKeyHash> unique;
+	std::vector<const PipelineRecord*> records;
+	auto add = [&](const PipelineRecord& r) {
+		if (r.valid && records.size() < KEY_LIST_MAX && unique.insert(r.content).second) records.push_back(&r);
+	};
+	for (const PipelineRecord& r : m_retired_used) add(r);
+	for (const auto& p : m_pipelines) {
+		if (p.second.used && p.second.pipeline) add(p.second.record);
+	}
+	// A short visit (menu only) must not shrink the list of a long game.
+	if (records.empty() || (m_pipeline_stats.frames < 3000 && records.size() < m_keys_loaded / 2)) return;
+	char path[MAX_PATH], temp[MAX_PATH + 8];
+	if (!Pipeline_Cache_Path(path, sizeof(path), "vulkan_pipeline_keys")) return;
+	std::snprintf(temp, sizeof(temp), "%s.tmp", path);
+	FILE* file = fopen(temp, "wb");
+	if (!file) return;
+	KeyListHeader header = { KEY_LIST_MAGIC, static_cast<uint32_t>(sizeof(PipelineRecord)), static_cast<uint32_t>(records.size()), KEY_LIST_VERSION, LIST_CHECKSUM_SEED };
+	for (const PipelineRecord* r : records) header.checksum = Hash(header.checksum, r, sizeof(*r));
+	bool ok = fwrite(&header, sizeof(header), 1, file) == 1;
+	for (size_t i = 0; ok && i < records.size(); ++i) ok = fwrite(records[i], sizeof(PipelineRecord), 1, file) == 1;
+	if (fclose(file) == 0 && ok && MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING)) {
+		WWDEBUG_SAY(("Vulkan: %u pipeline keys written\n", static_cast<unsigned>(records.size())));
+		Save_Shader_List(records);
+	}
+	else DeleteFileA(temp);
+}
+
+void Gpu::Keep_Shader(const ShaderBase* shader)
+{
+	if (!shader->content || m_shader_store.count(shader->content)) return;
+	bool needed = false;
+	for (unsigned s = 0; s < STAGE_COUNT && !needed; ++s) {
+		for (const auto& p : m_pipelines) {
+			if (p.second.used && p.second.record.content.shader[s] == shader->content) { needed = true; break; }
+		}
+		for (const PipelineRecord& r : m_retired_used) needed = needed || r.content.shader[s] == shader->content;
+	}
+	if (!needed) return;
+	m_shader_store[shader->content] = StoredShader{ shader->stage, shader->source };
+}
+
+void Gpu::Release_Preloaded()
+{
+	for (GpuObject* o : m_preloaded) o->Release();
+	m_preloaded.clear();
+}
+
+namespace {
+
+struct ShaderListHeader
+{
+	uint32_t	magic;
+	uint32_t	version;
+	uint32_t	count;
+	uint32_t	reserved;
+	uint64_t	checksum;	///< over everything after the header
+};
+
+const uint32_t SHADER_LIST_MAGIC = 0x53505A47u;	// "GZPS"
+
+}
+
+void Gpu::Save_Shader_List(const std::vector<const PipelineRecord*>& records)
+{
+	std::unordered_map<uint64_t, StoredShader> shaders;
+	for (const PipelineRecord* r : records) {
+		for (unsigned s = 0; s < STAGE_COUNT; ++s) {
+			const uint64_t content = r->content.shader[s];
+			if (!content || shaders.count(content)) continue;
+			auto live = m_parts.find(content);
+			if (live != m_parts.end()) {
+				const ShaderBase* b = static_cast<const ShaderBase*>(live->second);
+				shaders[content] = StoredShader{ b->stage, b->source };
+				continue;
+			}
+			auto kept = m_shader_store.find(content);
+			if (kept != m_shader_store.end()) shaders[content] = kept->second;
+		}
+	}
+	char path[MAX_PATH], temp[MAX_PATH + 8];
+	if (shaders.empty() || !Pipeline_Cache_Path(path, sizeof(path), "vulkan_pipeline_shaders")) return;
+	std::snprintf(temp, sizeof(temp), "%s.tmp", path);
+	FILE* file = fopen(temp, "wb");
+	if (!file) return;
+	ShaderListHeader header = { SHADER_LIST_MAGIC, KEY_LIST_VERSION, static_cast<uint32_t>(shaders.size()), 0, LIST_CHECKSUM_SEED };
+	bool ok = fwrite(&header, sizeof(header), 1, file) == 1;
+	for (const auto& s : shaders) {
+		const uint64_t content = s.first;
+		const uint32_t fields[2] = { s.second.stage, static_cast<uint32_t>(s.second.words.size()) };
+		header.checksum = Hash(header.checksum, &content, sizeof(content));
+		header.checksum = Hash(header.checksum, fields, sizeof(fields));
+		header.checksum = Hash(header.checksum, s.second.words.data(), s.second.words.size() * sizeof(uint32_t));
+		ok = ok && fwrite(&content, sizeof(content), 1, file) == 1 && fwrite(fields, sizeof(fields), 1, file) == 1 &&
+			fwrite(s.second.words.data(), sizeof(uint32_t), s.second.words.size(), file) == s.second.words.size();
+	}
+	ok = ok && fseek(file, 0, SEEK_SET) == 0 && fwrite(&header, sizeof(header), 1, file) == 1;	// now with the checksum
+	if (fclose(file) == 0 && ok && MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING)) {
+		WWDEBUG_SAY(("Vulkan: %u shaders written for the key list\n", static_cast<unsigned>(shaders.size())));
+	}
+	else DeleteFileA(temp);
+}
+
+void Gpu::Load_Shader_List()
+{
+	std::unordered_set<uint64_t> wanted;
+	for (const PipelineRecord& r : m_prebuild_pending) {
+		for (unsigned s = 0; s < STAGE_COUNT; ++s) {
+			if (r.content.shader[s]) wanted.insert(r.content.shader[s]);
+		}
+	}
+	char path[MAX_PATH];
+	if (!Pipeline_Cache_Path(path, sizeof(path), "vulkan_pipeline_shaders")) return;
+	FILE* file = fopen(path, "rb");
+	if (!file) return;
+	ShaderListHeader header = {};
+	if (fread(&header, sizeof(header), 1, file) == 1 && header.magic == SHADER_LIST_MAGIC && header.version == KEY_LIST_VERSION &&
+		header.count <= KEY_LIST_MAX) {
+		// Read as a whole and checked before the driver gets any of it.
+		std::vector<uint8_t> data;
+		if (fseek(file, 0, SEEK_END) == 0) {
+			const long size = ftell(file);
+			const long start = static_cast<long>(sizeof(header));
+			if (size > start && size < (256L << 20) && fseek(file, start, SEEK_SET) == 0) {
+				data.resize(static_cast<size_t>(size - start));
+				if (fread(data.data(), 1, data.size(), file) != data.size()) data.clear();
+			}
+		}
+		if (Hash(LIST_CHECKSUM_SEED, data.data(), data.size()) != header.checksum) data.clear();
+		size_t at = 0;
+		for (uint32_t i = 0; i < header.count; ++i) {
+			uint64_t content = 0;
+			uint32_t fields[2] = {};
+			if (data.size() - at < sizeof(content) + sizeof(fields)) break;
+			memcpy(&content, &data[at], sizeof(content));
+			memcpy(fields, &data[at + sizeof(content)], sizeof(fields));
+			at += sizeof(content) + sizeof(fields);
+			if (fields[0] >= STAGE_COUNT || fields[1] == 0 || fields[1] > (data.size() - at) / sizeof(uint32_t)) break;
+			std::vector<uint32_t> words(fields[1]);
+			memcpy(words.data(), &data[at], words.size() * sizeof(uint32_t));
+			at += words.size() * sizeof(uint32_t);
+			if (!wanted.count(content)) continue;
+			GpuObject* object = nullptr;
+			if (SUCCEEDED(Create_Shader(fields[0], words.data(), words.size() * sizeof(uint32_t), &object)) && object) {
+				m_preloaded.push_back(object);
+				++m_pipeline_stats.preloaded_shaders;
+			}
+		}
+	}
+	fclose(file);
+}
+
+void Gpu::Prebuild_Pipelines()
+{
+	if (!m_preloaded.empty() && (m_prebuild_pending.empty() || m_pipeline_stats.frames >= 300)) Release_Preloaded();
+	if (!m_prebuild_enabled || m_prebuild_pending.empty() || !m_parts_changed || !m_device || m_orphaned) return;
+	// The first frames (start, loading) build everything that is ready; later a frame loses no more than the budget.
+	const double budget_ms = m_pipeline_stats.frames < 30 ? 1.0e9 : 6.0;
+	LARGE_INTEGER frequency, begin;
+	QueryPerformanceFrequency(&frequency);
+	QueryPerformanceCounter(&begin);
+	bool complete = true;
+	size_t i = 0;
+	while (i < m_prebuild_pending.size()) {
+		const PipelineRecord& rec = m_prebuild_pending[i];
+		PipelineParts parts = {};
+		PipelineKey key = rec.content;
+		bool found = true;
+		for (unsigned s = 0; s < STAGE_COUNT; ++s) {
+			if (!rec.content.shader[s]) continue;
+			auto it = m_parts.find(rec.content.shader[s]);
+			if (it == m_parts.end()) { found = false; break; }
+			parts.shader[s] = static_cast<ShaderBase*>(it->second);
+			key.shader[s] = parts.shader[s]->id;
+		}
+		if (!found || !parts.shader[STAGE_VS]) {
+			++i;		// shaders not created yet (or gone): wait
+			continue;
+		}
+		if (rec.has_layout) {
+			parts.elements = rec.elements;
+			parts.element_count = rec.element_count;
+		}
+		if (rec.has_blend) parts.blend = &rec.blend;
+		if (rec.has_depth_stencil) parts.depth_stencil = &rec.depth_stencil;
+		if (rec.has_rasterizer) parts.rasterizer = &rec.rasterizer;
+		const PipelineKey content = rec.content;
+		LARGE_INTEGER start, end;
+		QueryPerformanceCounter(&start);
+		VkPipeline pipeline = Create_Pipeline(key, parts);
+		QueryPerformanceCounter(&end);
+		PipelineStats& st = m_pipeline_stats;
+		if (pipeline) ++st.prebuilt; else ++st.prebuild_failed;
+		st.prebuild_ms += static_cast<double>(end.QuadPart - start.QuadPart) * 1000.0 / static_cast<double>(frequency.QuadPart);
+		if (pipeline && !m_prebuilt.emplace(content, pipeline).second) Retire(VK_OBJECT_TYPE_PIPELINE, reinterpret_cast<uint64_t>(pipeline));
+		m_prebuild_pending[i] = m_prebuild_pending.back();
+		m_prebuild_pending.pop_back();
+		if (static_cast<double>(end.QuadPart - begin.QuadPart) * 1000.0 / static_cast<double>(frequency.QuadPart) >= budget_ms) {
+			complete = false;
+			break;
+		}
+	}
+	m_parts_changed = !complete;
 }
 
 }  // namespace vkdev

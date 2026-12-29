@@ -11,6 +11,7 @@
 // every end that meets there. And the self test of all that.
 
 #include "App/MainWindow.h"
+#include "App/Common.h"
 
 #include "App/EngineClient.h"
 #include "App/Language.h"
@@ -70,7 +71,7 @@ bool MainWindow::bridgeTool() const
 std::string MainWindow::roadToolType() const
 {
 	const char *prefix = bridgeTool() ? BRIDGE_TOOL_PREFIX : ROAD_TOOL_PREFIX;
-	return m_placeTemplate.mid(static_cast<qsizetype>(std::strlen(prefix))).toUtf8().toStdString();
+	return ascii(m_placeTemplate.mid(static_cast<qsizetype>(std::strlen(prefix))));
 }
 
 std::vector<float> MainWindow::toolLines() const
@@ -307,11 +308,11 @@ void MainWindow::addRoadEditors(QVBoxLayout *box)
 	for (const MeRoadInfo &road : EngineClient::instance().roads())
 	{
 		if ((road.bridge != 0) == bridge)
-			type->addItem(QString::fromUtf8(road.name));
+			type->addItem(latin(road.name));
 	}
-	if (type->findText(utf8(a.templateName)) < 0)
-		type->addItem(utf8(a.templateName));	// a type the data does not list (kept as it is)
-	type->setCurrentText(utf8(a.templateName));
+	if (type->findText(latin(a.templateName)) < 0)
+		type->addItem(latin(a.templateName));	// a type the data does not list (kept as it is)
+	type->setCurrentText(latin(a.templateName));
 	auto *corner = new QComboBox;
 	corner->setObjectName(QStringLiteral("RoadCorner"));
 	corner->addItems(corners);
@@ -321,7 +322,7 @@ void MainWindow::addRoadEditors(QVBoxLayout *box)
 	join->setChecked((a.flags & MapEditorCore::ROAD_JOIN) != 0);
 	const auto apply = [this, first, type, corner, join] {
 		const std::int32_t style = cornerFlags(corner->currentIndex()) | (join->isChecked() ? MapEditorCore::ROAD_JOIN : 0);
-		runCommand(MapEditorCore::changeRoad(m_state.map->map(), first, type->currentText().toUtf8().toStdString(), style));
+		runCommand(MapEditorCore::changeRoad(m_state.map->map(), first, ascii(type->currentText()), style));
 	};
 	connect(type, &QComboBox::activated, this, apply);
 	connect(corner, &QComboBox::activated, this, apply);

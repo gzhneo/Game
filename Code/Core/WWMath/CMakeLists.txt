@@ -28,4 +28,4 @@ add_library(WWMath STATIC
 
 target_include_directories(WWMath PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(WWMath PRIVATE G_CODE_BASE)
-target_link_libraries(WWMath PUBLIC WWLib WWDebug WWSaveLoad)
+target_link_libraries(WWMath PUBLIC WWLib WWDebug WWSaveLoad LogicMath)

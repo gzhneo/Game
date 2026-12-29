@@ -1,5 +1,5 @@
 # Strassen frei, Nahpruefung generals lone eagle
-# frame   x      y      zoom       drehung   neigung
+# frame   x      y      zoom       rotation   pitch
 # kreuzung4 dirtroadsnow
 0         0.106  0.167  0.45       0         standard
 120       0.106  0.167  0.45       0         standard

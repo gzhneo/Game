@@ -181,13 +181,14 @@ void PointDefenseLaserUpdate::fireWhenReady()
 			{
 				//We were in range last frame, but the target has moved out of firing range, so 
 				//re-evaluate by forcing a new scan.
+				m_inRange = false;
+				target = nullptr; //Set target to NULL so we don't shoot at it
 				m_nextScanFrames = GameLogicRandomValue( 0, 3 );
 				m_bestTargetID = INVALID_ID;
 				if( !m_nextScanFrames )
 				{
 					scanClosestTarget();
 					m_nextScanFrames = data->m_scanFrames;
-					target = nullptr; //Set target to NULL so we don't shoot at it (might be out of range)
 				}
 			}
 			else
@@ -319,7 +320,7 @@ Object* PointDefenseLaserUpdate::scanClosestTarget()
 					pos.add( other->getPosition() );
 					
 					//Recalculate the distance.
-					fDist = sqrt( ThePartitionManager->getDistanceSquared( me, other, DistanceCalculationType::FROM_CENTER_2D ) );
+					fDist = sqrt( ThePartitionManager->getDistanceSquared( me, &pos, DistanceCalculationType::FROM_CENTER_2D ) );
 				}
 			}
 

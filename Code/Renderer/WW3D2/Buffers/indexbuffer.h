@@ -65,12 +65,12 @@ class IndexBufferClass : public W3DMPO, public RefCountClass
 protected:
 	~IndexBufferClass() override;
 public:
-	IndexBufferClass(unsigned type, unsigned short index_count);
+	IndexBufferClass(unsigned type, unsigned index_count);
 
 	void Copy(unsigned int* indices,unsigned start_index,unsigned index_count);
 	void Copy(unsigned short* indices,unsigned start_index,unsigned index_count);
 
-	inline unsigned short Get_Index_Count() const { return index_count; }
+	inline unsigned Get_Index_Count() const { return index_count; }
 
 	inline unsigned Type() const { return type; }
 
@@ -108,7 +108,7 @@ public:
 
 protected:
 	mutable int					engine_refs;
-	unsigned short				index_count;		// number of indices
+	unsigned				index_count;		// number of indices
 	unsigned						type;
 };
 
@@ -123,25 +123,25 @@ class DynamicIBAccessClass : public W3DMPO
 	friend SortingRendererClass;
 
 	unsigned Type;
-	unsigned short IndexCount;	
-	unsigned short IndexBufferOffset;
+	unsigned IndexCount;	
+	unsigned IndexBufferOffset;
 	IndexBufferClass* IndexBuffer;
 
 	void Allocate_Sorting_Dynamic_Buffer();
 	void Allocate_Dynamic_Buffer();
 
 public:
-	DynamicIBAccessClass(unsigned short type, unsigned short index_count);
+	DynamicIBAccessClass(unsigned type, unsigned index_count);
 	~DynamicIBAccessClass() override;
 
 	unsigned Get_Type() const { return Type; }
-	unsigned short Get_Index_Count() const { return IndexCount; }
+	unsigned Get_Index_Count() const { return IndexCount; }
 
 	// Call at the end of the execution, or at whatever time you wish to release
 	// the recycled dynamic index buffer.
 	static void _Deinit();
 	static void _Reset(bool frame_changed);
-	static unsigned short Get_Default_Index_Count(void);	///<current size of dynamic index buffer
+	static unsigned Get_Default_Index_Count(void);	///<current size of dynamic index buffer
 
 	// To lock the index buffer, create instance of this write class locally.
 	// The buffer is automatically unlocked when you exit the scope.
@@ -178,7 +178,7 @@ public:
 		USAGE_NPATCHES=4
 	};
 
-	DeviceIndexBufferClass(unsigned short index_count,UsageType usage=USAGE_DEFAULT);
+	DeviceIndexBufferClass(unsigned index_count,UsageType usage=USAGE_DEFAULT);
 	~DeviceIndexBufferClass() override;
 
 	void Copy(unsigned int* indices,unsigned start_index,unsigned index_count);
@@ -202,7 +202,7 @@ class SortingIndexBufferClass : public IndexBufferClass
 	friend IndexBufferClass::AppendLockClass;
 	friend DynamicIBAccessClass::WriteLockClass;
 public:
-	SortingIndexBufferClass(unsigned short index_count);
+	SortingIndexBufferClass(unsigned index_count);
 	~SortingIndexBufferClass() override;
 
 protected:

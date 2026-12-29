@@ -29,6 +29,9 @@
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	
+
+#include <unordered_set>
+
 #include "Common/LogicAudio.h"
 #include "Common/Xfer.h"
 
@@ -47,6 +50,7 @@
 
 #include "GameClient/Drawable.h"
 #include "GameClient/Statistics.h"
+#include "LogicMath/LogicMath.h"
 
 
 ///#define RAILROAD_DESYNC_TEST
@@ -586,6 +590,8 @@ void RailroadBehavior::loadTrackData( void )
 		track->push_back( trackPoint );
 	}
 
+	std::unordered_set<const Waypoint*> visited = { scanner };
+
 	while ( scanner )
 	{
 		trackPoint.clear();// clean up the local workspace to make debugging more fun
@@ -593,6 +599,9 @@ void RailroadBehavior::loadTrackData( void )
 		if ( scanner->getNumLinks() )
 		{
 			Waypoint *anotherWaypoint = scanner->getLink( 0 );
+
+			// A track that runs into itself anywhere but at the anchor has no way back to its start: it ends there.
+			const Bool runsIntoItself = anotherWaypoint != anchorWaypoint && !visited.insert( anotherWaypoint ).second;
 
 			// if scanner's link is valid, we'll add it to the track. now
 			if ( anotherWaypoint != nullptr )
@@ -610,7 +619,7 @@ void RailroadBehavior::loadTrackData( void )
 				trackPoint.m_distanceFromPrev = distFromTo;
 				trackPoint.m_distanceFromFirst = m_track->m_length;
 				trackPoint.m_isFirstPoint = FALSE;
-				trackPoint.m_isLastPoint = anotherWaypoint->getLink( 0 ) == nullptr;
+				trackPoint.m_isLastPoint = runsIntoItself || anotherWaypoint->getLink( 0 ) == nullptr;
 				trackPoint.m_isTunnelOrBridge = anotherWaypoint->getName().endsWith("Tunnel");
 				trackPoint.m_isStation = anotherWaypoint->getName().endsWith("Station");
 				trackPoint.m_isPingPong = scanner->getName().endsWith("PingPong");
@@ -620,6 +629,9 @@ void RailroadBehavior::loadTrackData( void )
 				track->push_back( trackPoint );
 
 			}
+
+			if ( runsIntoItself )
+				break;
 
 			scanner = anotherWaypoint;
 
@@ -978,6 +990,8 @@ void RailroadBehavior::createCarriages( void )
 
 	if (xferCarriage != nullptr)
 		closeCarriage = xferCarriage;
+	else if ( m_carriagesCreated )
+		return; // Loaded from a save after the carriages were lost: they don't come back.
 	else
 		closeCarriage = ThePartitionManager->getClosestObject( &myHitchLoc, maxRadius, DistanceCalculationType::FROM_CENTER_2D, filters);
 
@@ -1108,6 +1122,7 @@ void RailroadBehavior::hitchNewCarriagebyProximity( ObjectID locoID, TrainTrack 
 	m_track = track;				//ALWAYS INCREFERENCE WHENEVER YOU INHERIT THIS POINTER
 	m_track->incReference();//ALWAYS INCREFERENCE WHENEVER YOU INHERIT THIS POINTER
 
+	const Bool hitchedBefore = m_hasEverBeenHitched;	// true after loading a save
 	m_hasEverBeenHitched = TRUE;// so no other trains try to hitch me onto them
 
 
@@ -1135,7 +1150,7 @@ void RailroadBehavior::hitchNewCarriagebyProximity( ObjectID locoID, TrainTrack 
 	}
 	if (xferCarriage != nullptr)
 		closeCarriage = xferCarriage;
-	else
+	else if ( !hitchedBefore )
 		closeCarriage = ThePartitionManager->getClosestObject( &myHitchLoc, maxRadius, DistanceCalculationType::FROM_CENTER_2D, filters);
 
 	
@@ -1304,7 +1319,7 @@ void RailroadBehavior::updatePositionTrackDistance( PullInfo *pullerInfo, PullIn
 	trackPosDelta.z = 0;
 	Real dx = pullerInfo->towHitchPosition.x - turnPos.x;
 	Real dy = pullerInfo->towHitchPosition.y - turnPos.y;
-	Real desiredAngle = atan2(dy, dx);
+	Real desiredAngle = LogicMath::atan2f(dy, dx);
 
 
 	Real relAngle = stdAngleDiff(desiredAngle, obj->getTransformMatrix()->Get_Z_Rotation());

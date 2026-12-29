@@ -173,6 +173,7 @@ void MainWindow::applyOverlay()
 
 bool MainWindow::confirmUnsavedChanges()
 {
+	finishToolDrag();
 	if (!m_state.map || !m_state.map->history.isModified())
 		return true;
 	QMessageBox box(this);

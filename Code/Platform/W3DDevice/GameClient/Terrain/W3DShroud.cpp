@@ -503,6 +503,21 @@ void W3DShroud::fillBorderShroudData(W3DShroudLevel level, SurfaceClass* pDestSu
 }
 
 /**Set the shroud color within the border area of the map*/
+// As in ShroudTextureShader::set: the origin is moved by one cell for the unused border texels.
+WW3DTextureHandle W3DShroud::getWorldMapping(float (&uv)[4])
+{
+	if (!m_pDstTexture)
+	{
+		uv[0] = uv[1] = uv[2] = uv[3] = 0.0f;
+		return nullptr;
+	}
+	uv[0] = 1.0f / (m_cellWidth * static_cast<Real>(m_dstTextureWidth));
+	uv[1] = 1.0f / (m_cellHeight * static_cast<Real>(m_dstTextureHeight));
+	uv[2] = (m_cellWidth - m_drawOriginX) * uv[0];
+	uv[3] = (m_cellHeight - m_drawOriginY) * uv[1];
+	return m_pDstTexture->Peek_D3D_Texture();
+}
+
 void W3DShroud::setBorderShroudLevel(W3DShroudLevel level)
 {
 	m_boderShroudLevel = level;

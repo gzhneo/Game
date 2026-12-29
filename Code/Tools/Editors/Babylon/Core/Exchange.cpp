@@ -157,6 +157,12 @@ ImportResult readSheetRows(Database &db, const Sheet &sheet, ImportVerifier &ver
 		r.log.push_back("The sheet is of an unknown language or no translation sheet (A1: \"" + sheet.text(0, 0) + "\")");
 		return r;
 	}
+	if (info->id == Lang::US)
+	{
+		// As a translation it would replace the master text in the generated files.
+		r.log.push_back("US English is the master text (Generals.str) and is not imported");
+		return r;
+	}
 	r.lang = info->id;
 	auto index = indexById(db);
 	int changed = 0;
@@ -192,7 +198,9 @@ ImportResult readSheetRows(Database &db, const Sheet &sheet, ImportVerifier &ver
 			++r.errors;
 			continue;
 		}
-		const std::u16string translation = cellToText(sheet.text(row, COL_LOCALIZED));
+		const std::u16string translation = cellToText(sheet.shownText(row, COL_LOCALIZED));
+		if (const Cell *cell = sheet.get(row, COL_LOCALIZED); !sentMode && cell && cell->kind == Cell::Kind::Number && !cell->text.empty() && cell->text != sheet.text(row, COL_LOCALIZED))
+			r.log.push_back("row " + std::to_string(row + 1) + ": the translation is a number in the sheet, taken as shown: " + cell->text);
 		if (!sentMode && translation.empty())
 		{
 			++r.missing;
@@ -237,8 +245,14 @@ ImportResult readSheetRows(Database &db, const Sheet &sheet, ImportVerifier &ver
 			++r.added;
 			trans = &text.addTranslation(info->id);
 		}
-		if (trans->revision == revision && trans->text == translation)
+		// An export with translations hands out the outdated ones too; one that comes back as it was is not a
+		// translation of the new English text.
+		if (trans->text == translation)
+		{
+			if (trans->revision != revision)
+				++r.stale;
 			continue;
+		}
 		trans->text = translation;
 		trans->wave.valid = false;
 		trans->revision = revision;
@@ -259,6 +273,8 @@ ImportResult readSheetRows(Database &db, const Sheet &sheet, ImportVerifier &ver
 	{
 		r.log.push_back("New         : " + std::to_string(r.added));
 		r.log.push_back("Updates     : " + std::to_string(r.updated - r.added));
+		if (r.stale)
+			r.log.push_back("Outdated    : " + std::to_string(r.stale) + " (came back unchanged, still outdated)");
 		if (r.missing)
 			r.log.push_back("Missing     : " + std::to_string(r.missing));
 		if (r.unmatched)

@@ -267,10 +267,9 @@ void ScriptList::xfer( Xfer *xfer )
 	}  // end if
 
 	// all script data here
-	for( script = getScript(); script; script = script->getNext() )	{
+	for( script = getScript(); script && scriptCount > 0; script = script->getNext() )	{
 		xfer->xferSnapshot( script );
 		scriptCount--;
-		if (scriptCount==0) break;
 	}
 	if (scriptCount>0) {
 		DEBUG_CRASH(("Stripping out extra scripts - Bad..."));
@@ -296,10 +295,9 @@ void ScriptList::xfer( Xfer *xfer )
 	}  // end if
 
 	// all script group data
-	for( scriptGroup = getScriptGroup(); scriptGroup; scriptGroup = scriptGroup->getNext() ) {
+	for( scriptGroup = getScriptGroup(); scriptGroup && scriptGroupCount > 0; scriptGroup = scriptGroup->getNext() ) {
 		xfer->xferSnapshot( scriptGroup );
 		scriptGroupCount--;
-		if (scriptGroupCount==0) break;
 	}
 	if (scriptGroupCount>0) {
 		DEBUG_CRASH(("Stripping out extra groups. - Bad..."));
@@ -713,10 +711,9 @@ void ScriptGroup::xfer( Xfer *xfer )
 	}  // end if
 
 	// xfer script data
-	for( script = getScript(); script; script = script->getNext() )	{
+	for( script = getScript(); script && scriptCount > 0; script = script->getNext() )	{
 		xfer->xferSnapshot( script );
 		scriptCount--;
-		if (scriptCount==0) break;
 	}
 	if (scriptCount>0) {
 		DEBUG_CRASH(("Stripping out extra scripts - Bad..."));
@@ -972,7 +969,7 @@ void Script::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -980,6 +977,10 @@ void Script::xfer( Xfer *xfer )
 	Bool active = isActive();
 	xfer->xferBool( &active );
 	setActive( active );
+
+	// next evaluation of a script with an interval
+	if( version >= 2 )
+		xfer->xferUnsignedInt( &m_frameToEvaluateAt );
 
 }  // end xfer
 
@@ -1647,6 +1648,21 @@ AsciiString Condition::getUiText(void)
 
 
 /**
+* Where the template expects a kind-of, the value is used as a bit index. ReadParameter only checks it for the
+* parameter type named in the file, which may differ from the template.
+*/
+static Bool kindOfParametersValid(const Template *pTemplate, Parameter *const *parms, Int numParms)
+{
+	for (Int i=0; i<numParms; i++) {
+		if (pTemplate->getParameterType(i) == Parameter::KIND_OF_PARAM
+			&& (parms[i]->getInt() < KINDOF_FIRST || parms[i]->getInt() >= KINDOF_COUNT)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
 * Condition::WriteConditionDataChunk - Writes a condition chunk.
 * Format is the newer CHUNKY format.
 *	Input: DataChunkInput 
@@ -1728,7 +1744,7 @@ Bool Condition::ParseConditionDataChunk(DataChunkInput &file, DataChunkInfo *inf
 	
 	if (file.getChunkVersion() < K_SCRIPT_CONDITION_VERSION_2) {
 		for (int j = 0; ParameterChangesVer2[j] != -1; ++j) {
-			if (pCondition->m_conditionType == ParameterChangesVer2[j] && pCondition->m_numParms < MAX_PARMS) {
+			if (pCondition->m_conditionType == ParameterChangesVer2[j] && pCondition->m_numParms == 2) {	// with fewer the condition counts as invalid below
 				pCondition->m_parms[pCondition->m_numParms] = newInstance(Parameter)(Parameter::SURFACES_ALLOWED, 3);
 				pCondition->m_numParms = 3;
 			}
@@ -1753,10 +1769,15 @@ Bool Condition::ParseConditionDataChunk(DataChunkInput &file, DataChunkInfo *inf
 	conT->m_firstMapUsed = TheGlobalData->m_mapName;
 #endif
 	if (pCondition->m_conditionType < 0 || pCondition->m_conditionType >= Condition::NUM_ITEMS
-		|| ct->getNumParameters() != pCondition->getNumParameters()) {
+		|| ct->getNumParameters() != pCondition->getNumParameters()
+		|| !kindOfParametersValid(ct, pCondition->m_parms, pCondition->m_numParms)) {
 		// Invalid script [3/20/2003]
 		DEBUG_CRASH(("Invalid script condition.  Making it false. jba."));
 		pCondition->m_conditionType = ConditionType::CONDITION_FALSE;
+		for (Int k = 0; k < pCondition->m_numParms; k++) {
+			deleteInstanceOf(pCondition->m_parms[k]);
+			pCondition->m_parms[k] = nullptr;
+		}
 		pCondition->m_numParms = 0;
 	}
 	Condition *pLast = pOr->getFirstAndCondition();
@@ -2165,6 +2186,12 @@ Parameter *Parameter::ReadParameter(DataChunkInput &file)
 		pParm->m_string = file.readAsciiString();
 	}
 
+	if (pParm->getParameterType() == COUNTER || pParm->getParameterType() == FLAG)
+	{
+		// the script engine caches the array index here at run time
+		pParm->m_int = 0;
+	}
+
 	if (pParm->getParameterType() == OBJECT_TYPE) 
 	{
 		// quick hack to make loading models with "Fundamentalist" switch to "GLA"
@@ -2528,6 +2555,14 @@ ScriptAction *ScriptAction::ParseAction(DataChunkInput &file, DataChunkInfo *inf
 				pScriptAction->m_parms[0]->friend_setString(THIS_PLAYER);
 			}
 			break;
+		case TEAM_ALL_USE_COMMANDBUTTON_ON_NAMED:
+			if (pScriptAction->m_numParms == 2)
+			{
+				// saved without the target; the empty name finds no unit
+				pScriptAction->m_numParms = 3;
+				pScriptAction->m_parms[2] = newInstance(Parameter)(Parameter::UNIT);
+			}
+			break;
 		case TEAM_FOLLOW_WAYPOINTS:
 			if (pScriptAction->m_numParms == 2)
 			{
@@ -2626,10 +2661,15 @@ ScriptAction *ScriptAction::ParseAction(DataChunkInput &file, DataChunkInfo *inf
 	}
 
 	if (pScriptAction->m_actionType < 0 || pScriptAction->m_actionType >= ScriptAction::NUM_ITEMS
-		|| at->getNumParameters() != pScriptAction->getNumParameters()) {
+		|| at->getNumParameters() != pScriptAction->getNumParameters()
+		|| !kindOfParametersValid(at, pScriptAction->m_parms, pScriptAction->m_numParms)) {
 		// Invalid script [3/20/2003]
 		DEBUG_CRASH(("Invalid script action.  Making it noop. jba."));
 		pScriptAction->m_actionType = ScriptAction::NO_OP;
+		for (Int k = 0; k < pScriptAction->m_numParms; k++) {
+			deleteInstanceOf(pScriptAction->m_parms[k]);
+			pScriptAction->m_parms[k] = nullptr;
+		}
 		pScriptAction->m_numParms = 0;
 	}
 	DEBUG_ASSERTCRASH(file.atEndOfChunk(), ("Unexpected data left over."));	

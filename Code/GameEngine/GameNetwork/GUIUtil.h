@@ -59,7 +59,8 @@ UnsignedShort GetMaxZoomComboBoxPercent(GameWindow *comboBox);
 // The new AI in the player combo boxes: entries NEW_AI_COMBO_FIRST.. after Open, Closed, Easy, Medium and
 // Brutal, one block of the difficulties (Easy, Medium, Brutal) per personality, standard first;
 // item data = slot state | AI kind << 8 | personality << 16.
-enum { NEW_AI_COMBO_FIRST = 5, NEW_AI_COMBO_DIFFICULTIES = 3 };
+// per personality: Easy, Medium, Brutal, Brutal+, Brutal++
+enum { NEW_AI_COMBO_FIRST = 5, NEW_AI_COMBO_DIFFICULTIES = 5 };
 void AddNewAIComboEntries( GameWindow *comboBox, Color color );
 
 void EnableSlotListUpdates( Bool val );

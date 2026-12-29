@@ -1,42 +1,42 @@
-# Befehle aus fremder Hand: Replays mit veränderten Befehlen
+# Commands from a stranger's hand: replays with altered commands
 
-Im Netzspiel führt jeder Rechner die Befehle aller Mitspieler aus
-(`GameLogic::logicMessageDispatcher`); ein Replay enthält dieselben Befehle, und die Wiedergabe führt
-sie genauso aus. Ein manipuliertes Replay prüft also die Befehlsausführung so, wie ein manipulierter
-Mitspieler sie erreicht. Der Leser selbst ist mit `tools/fuzz/engine/run.sh replay` geprüft; hier
-geht es um das Ausführen, und das braucht eine laufende Partie mit den Spieldaten, also Windows.
+In a network game every machine executes the commands of all players
+(`GameLogic::logicMessageDispatcher`); a replay contains the same commands, and playback executes
+them the same way. A manipulated replay therefore tests command execution the way a manipulated
+player reaches it. The reader itself is tested with `tools/fuzz/engine/run.sh replay`; this is
+about execution, and that needs a running game with the game data, so Windows.
 
-    python tools/fuzz/replaycmd/replaycmd.py selftest <rep>...     Format lesen und unverändert schreiben
-    python tools/fuzz/replaycmd/replaycmd.py dump <rep>            Befehle auflisten
-    python tools/fuzz/replaycmd/replaycmd.py types                 Netzwerk-Befehle mit Nummer
-    python tools/fuzz/replaycmd/replaycmd.py mutate <rep> <Ordner> [--count N] [--seed S] [--from-frame F]
-    python tools/fuzz/replaycmd/replaycmd.py play --exe <exe> <Ordner> [--timeout S] [--extra ...]
+    python tools/fuzz/replaycmd/replaycmd.py selftest <rep>...     read the format and write it back unchanged
+    python tools/fuzz/replaycmd/replaycmd.py dump <rep>            list the commands
+    python tools/fuzz/replaycmd/replaycmd.py types                 network commands with their number
+    python tools/fuzz/replaycmd/replaycmd.py mutate <rep> <folder> [--count N] [--seed S] [--from-frame F]
+    python tools/fuzz/replaycmd/replaycmd.py play --exe <exe> <folder> [--timeout S] [--extra ...]
 
-- **mutate** (Linux oder Windows): Die Referenzreplays (KI gegen KI, lokaler Spieler Beobachter)
-  enthalten nur Kamera- und CRC-Befehle. Jede Variante bekommt deshalb ein bis acht eingefügte Befehle
-  eines KI-Spielers (meist nach einer Auswahl von Objektnummern `MSG_CREATE_SELECTED_GROUP`), Typ aus
-  allen Netzwerk-Befehlen von `MessageStream.h`, Argumentliste zufällig aus üblichen Werten (kleine
-  Zahlen, Objektnummern bis 3000, Orte auf der Karte) und Grenzwerten (-1, `INT_MIN`, NaN, unendlich,
-  1e9). Dazu werden vorhandene Befehle verändert (Argumentwert, Spielernummer, Argumentliste gekürzt,
-  verlängert, Typ getauscht). `manifest.txt` nennt je Variante, was geändert ist.
-- **play** (Windows): spielt jede Variante mit `-runner -replay -multiInstance` ab (Fenster, `tools/determinism/runner.py`
-  `run_game`, mit `--parallel N` mehrere Spiele gleichzeitig) und schreibt `bericht.txt`: OK, Abweichung (erwartet, Exit-Code 2: die
-  veränderten Befehle ändern die Partie), ABSTURZ (anderer Exit-Code; bei `--parallel 1` mit Absturzbericht unter `Crashes\`, darin
-  `Stack.txt` mit der Aufrufkette), HAENGER (Zeitlimit). Debug-Build mit `--extra -ignoreAsserts` laufen lassen: jede Assertion
-  steht danach mit ihrer Variante in `assertions.txt` (aus den Protokollen `m<pid>_DebugLogFileD.txt`), die häufigsten am Ende der Ausgabe.
+- **mutate** (Linux or Windows): the reference replays (AI against AI, local player observer)
+  only contain camera and CRC commands. Each variant therefore gets one to eight inserted commands
+  of an AI player (mostly after a selection of object IDs `MSG_CREATE_SELECTED_GROUP`), type from
+  all network commands of `MessageStream.h`, argument list random from usual values (small
+  numbers, object IDs up to 3000, places on the map) and limit values (-1, `INT_MIN`, NaN, infinity,
+  1e9). In addition existing commands are altered (argument value, player number, argument list shortened,
+  lengthened, type swapped). `manifest.txt` names for each variant what was changed.
+- **play** (Windows): plays every variant with `-runner -replay -multiInstance` (window, `tools/determinism/runner.py`
+  `run_game`, several games at once with `--parallel N`) and writes `bericht.txt`: OK, deviation (expected, exit code 2: the
+  altered commands change the game), CRASH (other exit code; with `--parallel 1` with a crash report under `Crashes\`, in it
+  `Stack.txt` with the call chain), HANG (time limit). Run the debug build with `--extra -ignoreAsserts`: every assertion
+  is then listed with its variant in `assertions.txt` (from the logs `m<pid>_DebugLogFileD.txt`), the most frequent at the end of the output.
 
-Vorschlag für einen Lauf (Windows, Debug-Build, Zero Hour):
+Suggested run (Windows, debug build, Zero Hour):
 
     python tools/fuzz/replaycmd/replaycmd.py mutate tests/replays/zh/x64/e0zh-green-pastures-2ai-seed1.rep fuzzrep --count 300 --from-frame 300
     python tools/fuzz/replaycmd/replaycmd.py play --exe build-x64/GeneralsMD/Code/Main/Debug/GZHNeoZH.exe fuzzrep --timeout 900 --extra -ignoreAsserts
 
-Jede auffällige Variante ist ein Befund: Variante, Zeile aus `manifest.txt`,
-Aufrufkette aus dem Absturzbericht.
+Every conspicuous variant is a finding: variant, line from `manifest.txt`,
+call chain from the crash report.
 
-## Grenzen
+## Limits
 
-- Die Befehle kommen von KI-Spielern einer laufenden Partie; die Wiedergabe im Beobachtermodus
-  prüft keine Befehle eines lokalen menschlichen Spielers.
-- Nach dem ersten veränderten Befehl weicht die Partie ab; spätere Befehle der Datei treffen auf
-  einen anderen Zustand (das ist gewollt, aber ein Fund ist nicht immer dem ersten Befehl zuzuordnen:
-  `manifest.txt` und Frame im Absturzbericht vergleichen).
+- The commands come from AI players of a running game; playback in observer mode
+  does not test commands of a local human player.
+- After the first altered command the game deviates; later commands in the file meet
+  a different state (this is intended, but a finding cannot always be assigned to the first command:
+  compare `manifest.txt` and the frame in the crash report).

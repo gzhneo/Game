@@ -71,6 +71,8 @@ public:
 
 	virtual void setHidden(Bool h) override;
 	virtual void doDrawModule(const Matrix3D* transformMtx) override;
+	virtual void showInterpolated(const Matrix3D* transformMtx, Real alpha) override;
+	virtual void endInterpolated() override;
 	virtual void setFullyObscuredByShroud(Bool fullyObscured) override;
 
 protected:
@@ -81,6 +83,10 @@ protected:
 	/// debris emitters for when tank is moving
 	ParticleSystem* m_treadDebrisLeft;
 	ParticleSystem* m_treadDebrisRight;
+	ParticleSystemID m_treadDebrisLeftID;		///< to notice that the manager has deleted the system
+	ParticleSystemID m_treadDebrisRightID;
+
+	void forgetExpiredEmitters( void );
 
 	RenderObjClass *m_prevRenderObj;
 
@@ -92,10 +98,12 @@ protected:
 		RenderObjClass	*m_robj;	///<sub-object for tread
 		TreadType	m_type;			///<kind of tread
 		RenderObjClass::Material_Override m_materialSettings;	///<used to set current uv scroll amount.
+		TreadScroll m_scroll;
 	};
 
 	TreadObjectInfo m_treads[MAX_TREADS_PER_TANK];
 	Int m_treadCount;
+	UnsignedInt m_treadSerial;	///< engine tick that last ran the treads
 	Coord3D m_lastDirection;		///< orientation of tank last time it was drawn.
 
 	void createEmitters( void );					///< Create particle effects.

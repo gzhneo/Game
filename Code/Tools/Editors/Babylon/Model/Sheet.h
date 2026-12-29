@@ -31,7 +31,7 @@ struct Cell
 		Formula
 	};
 	Kind kind = Kind::Empty;
-	std::string text;		// UTF-8; for a formula read from a file its last computed value
+	std::string text;		// UTF-8; for a formula read from a file its last computed value, for a number what the cell shows
 	double number = 0;
 	std::string formula;	// A1 syntax without '=' and with ',' between arguments: LEN(G3)
 };
@@ -61,6 +61,8 @@ struct Sheet
 
 	// The value as text: texts as they are, whole numbers without decimals.
 	[[nodiscard]] std::string text(int row, int column) const;
+	// What the cell shows: "50%" for the number 0.5 formatted that way (.ods), otherwise like text().
+	[[nodiscard]] std::string shownText(int row, int column) const;
 	// Whole number of a cell (also a number written as text); fallback if empty or no number.
 	[[nodiscard]] int integer(int row, int column, int fallback) const;
 	[[nodiscard]] int rowCount() const { return static_cast<int>(rows.size()); }

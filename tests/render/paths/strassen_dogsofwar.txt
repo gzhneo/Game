@@ -1,5 +1,5 @@
 # Strassen frei, Nahpruefung zh dogsofwar
-# frame   x      y      zoom       drehung   neigung
+# frame   x      y      zoom       rotation   pitch
 # kurve cautionstrip
 0         0.164  0.435  0.45       0         standard
 120       0.164  0.435  0.45       0         standard

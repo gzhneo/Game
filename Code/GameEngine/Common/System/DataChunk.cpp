@@ -32,11 +32,13 @@
 
 #include "stdlib.h"
 #include "string.h"
+#include <vector>
 #include "Compression.h"
 #include "Common/DataChunk.h"
 #include "Common/file.h"
 #include "Common/FileSystem.h"
 #include "Engine/UserDataFiles.h"
+#include "Engine/Utf16.h"
 
 // If verbose, lots of debug logging.
 #define not_VERBOSE
@@ -362,9 +364,11 @@ void DataChunkOutput::writeAsciiString( const AsciiString& theString )
 
 void DataChunkOutput::writeUnicodeString( UnicodeString theString ) 
 { 
-	UnsignedShort len = static_cast<UnsignedShort>(theString.getLength());
+	// the file holds UTF-16 code units, and the length counts them
+	const Engine::Utf16::WideText text( theString.str(), static_cast<size_t>(theString.getLength()) );
+	UnsignedShort len = static_cast<UnsignedShort>(text.size());
 	::fwrite( reinterpret_cast<const char *>(&len), sizeof(UnsignedShort) , 1, m_tmp_file );
-	::fwrite( theString.str(), len*sizeof(WideChar) , 1, m_tmp_file ); 
+	::fwrite( text.units(), len*sizeof(UnsignedShort) , 1, m_tmp_file ); 
 }
 
 void DataChunkOutput::writeNameKey( const NameKeyType key ) 
@@ -994,14 +998,17 @@ UnicodeString DataChunkInput::readUnicodeString(void)
 	requireData( sizeof(UnsignedShort) );
 	m_file->read( &len, sizeof(UnsignedShort) );
 	decrementDataLeft( sizeof(UnsignedShort) );
-	requireData( len*sizeof(WideChar) );
+	const Int byteCount = static_cast<Int>(len) * static_cast<Int>(sizeof(UnsignedShort));
+	requireData( byteCount );
 	UnicodeString theString;
 	if (len>0) {
+		// the file holds UTF-16 code units; a string of len units has at most len characters
+		std::vector<UnsignedShort> units( len );
+		m_file->read( reinterpret_cast<char*>(units.data()), byteCount );
+		decrementDataLeft( byteCount );
 		WideChar *str = theString.getBufferForRead(len);
-		m_file->read( reinterpret_cast<char*>(str), len*sizeof(WideChar) );
-		decrementDataLeft( len*sizeof(WideChar) );
 		// add null delimiter to string.  Note that getBufferForRead allocates space for terminating null.
-		str[len] = '\000';
+		str[Engine::Utf16::decode( units.data(), len, str )] = '\000';
 	}
 
 	return theString; 

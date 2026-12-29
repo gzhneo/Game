@@ -32,6 +32,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "Common/crc.h"
+#include "Common/GameEdition.h"
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
 #include "Common/UserSettings.h"
@@ -178,14 +179,7 @@ void GameLobby::hostUpdate( UnsignedInt now )
 			break;
 	}
 
-	m_links.probe(now, [this]( Int slot ) {
-		const Int s = slotOf(m_links.member(slot).identity);
-		if (s < 0)
-			return;
-		UnicodeString text;
-		text.formatUnchecked(TheGameText->fetch("GZH:LanRelayUsed").str(), m_currentGame->getConstLANSlot(s)->getName().str());
-		systemChat(text);
-	});
+	m_links.probe(now, [this]( Int slot ) { tellRelayUsed(slot); });
 	m_links.bindRelay(now);
 }
 
@@ -202,7 +196,9 @@ void GameLobby::sendAnnounce( void )
 	fingerprintBytes(m_keyPair.publicKey, m.fingerprint);
 	m.gameName = toUtf8(m_currentGame->getName());
 	m.hostName = toUtf8(m_name);
-	m.mapName = m_currentGame->getMap().str();
+	// The portable name: the real path of an own map holds the Windows user name.
+	const AsciiString map = m_currentGame->getMap();
+	m.mapName = map.isEmpty() ? "" : TheGameState->realMapPathToPortableMapPath(map).str();
 	if (m.mapName.size() > ::Engine::SESSION_MAX_MAP)
 		m.mapName.clear();
 	Int players = 0;
@@ -609,6 +605,15 @@ void GameLobby::showInvite( void )
 	UnicodeString text;
 	text.formatUnchecked(TheGameText->fetch("GZH:LanInvite").str(), m_inviteCode.str());
 	systemChat(text);
+	// Private is the default: say how the game gets into the list, else the others wait for it to appear there.
+	if (mode() == Mode::Internet && !listedPublicly())
+	{
+		// only Zero Hour's game options have the check box
+		if (isGameEditionZeroHour())
+			systemChat(TheGameText->fetch("GZH:InternetHostPrivate"));
+		else
+			systemChat(TheGameText->fetch("GZH:InternetHostPrivateChat"));
+	}
 }
 
 // A sealed message of a member of our game.
@@ -684,6 +689,9 @@ void GameLobby::roomAnswer( const ::Engine::TreffMessage &m, const Transport::Ra
 		case HostRoom::Answer::RelayOpened:
 		{
 			m_links.joinRelay(m_room.server(), m_room.serverText(), m_room.relayId(), m_room.relayToken(0), now);
+			// nobody reads the session socket of a member in the game; the session keeps its ID and tokens
+			if (m_currentGame->isGameInProgress())
+				break;
 			for (Int slot = 1; slot < MAX_SLOTS; ++slot)
 			{
 				const LANGameSlot *s = m_currentGame->getConstLANSlot(slot);

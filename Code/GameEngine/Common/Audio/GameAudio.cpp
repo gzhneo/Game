@@ -185,6 +185,7 @@ AudioManager::~AudioManager()
 
 	// cleanup all of the loaded AudioEventInfos
 	m_allAudioEventInfo.clear();
+	m_overriddenAudioEventInfo.clear();
 
 	m_silentAudioEvent = nullptr;
 	
@@ -248,6 +249,8 @@ void AudioManager::postProcessLoad()
 //-------------------------------------------------------------------------------------------------
 void AudioManager::reset()
 {
+	restoreOverriddenAudioEventInfos();
+
 	// clear out any adjusted volumes we might have set.
 	m_adjustedVolumes.clear();
 
@@ -421,6 +424,14 @@ AudioEventRTS *AudioManager::prepareAudioEvent(const AudioEventRTS *eventToAdd, 
 		culled = "uninterruptible speech playing";
 
 	if (culled) {
+		// Script sounds choose their files with logic random numbers. Draw them here too, or a computer without
+		// sound runs out of sync with the others.
+		if (eventToAdd->getIsLogicalAudio()) {
+			AudioEventRTS unheard(*eventToAdd);
+			unheard.generateFilename();
+			(const_cast<AudioEventRTS*>(eventToAdd))->setPlayingAudioIndex( unheard.getPlayingAudioIndex() );
+			unheard.generatePlayInfo();
+		}
 		AudioLog("dropped %s: %s", eventToAdd->getEventName().str(), culled);
 		handleOut = AHSV_NoSound;
 		return nullptr;
@@ -845,6 +856,34 @@ AudioEventInfo *AudioManager::newAudioEventInfo( AsciiString audioName )
 }
 
 //-------------------------------------------------------------------------------------------------
+AudioEventInfo *AudioManager::overrideAudioEventInfo( const AsciiString &eventName )
+{
+	AudioEventInfo *eventInfo = findAudioEventInfo( eventName );
+	if( eventInfo == nullptr )
+		return newAudioEventInfo( eventName );
+
+	PoolPtr<AudioEventInfo> &kept = m_overriddenAudioEventInfo[eventName];
+	if( !kept )
+	{
+		kept.reset( newInstance(AudioEventInfo) );
+		*kept = *eventInfo;
+	}
+	return eventInfo;
+}
+
+//-------------------------------------------------------------------------------------------------
+// Values are written back in place: events keep pointers to their AudioEventInfo.
+void AudioManager::restoreOverriddenAudioEventInfos( void )
+{
+	for( const auto &[name, kept] : m_overriddenAudioEventInfo )
+	{
+		if( AudioEventInfo *eventInfo = findAudioEventInfo( name ) )
+			*eventInfo = *kept;
+	}
+	m_overriddenAudioEventInfo.clear();
+}
+
+//-------------------------------------------------------------------------------------------------
 // Add an AudioEventInfo structure allocated elsewhere to the audio event list
 void AudioManager::addAudioEventInfo( AudioEventInfo * newEvent )
 {
@@ -1010,6 +1049,10 @@ Bool AudioManager::isCurrentSpeakerTypeSurroundSound()
 //-------------------------------------------------------------------------------------------------
 Bool AudioManager::shouldPlayLocally(const AudioEventRTS *audioEvent)
 {
+	// Without a player list (the GUI editor's engine has no game) there is no one to restrict a sound to.
+	if (ThePlayerList == nullptr)
+		return TRUE;
+
 	Player *localPlayer = ThePlayerList->getLocalPlayer();
 	if( !localPlayer->isPlayerActive() ) 
 	{

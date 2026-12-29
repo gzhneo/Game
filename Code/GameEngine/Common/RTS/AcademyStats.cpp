@@ -304,7 +304,7 @@ void AcademyStats::update()
 
 	UnsignedInt now = TheGameLogic->getFrame();
 	
-	if( m_nextUpdateFrame >= now )
+	if( now >= m_nextUpdateFrame )
 	{
 		m_nextUpdateFrame = now + FRAMES_BETWEEN_UPDATES;
 		m_player->iterateObjects( updateAcademyStats, reinterpret_cast<void*>(this) );
@@ -489,7 +489,7 @@ void AcademyStats::recordIncome()
 {
 	UnsignedInt now = TheGameLogic->getFrame();
 
-	UnsignedInt delta = m_lastIncomeFrame - now;
+	UnsignedInt delta = now - m_lastIncomeFrame;
 	if( delta > m_maxFramesBetweenIncome )
 	{
 		m_maxFramesBetweenIncome = delta;
@@ -958,7 +958,7 @@ void AcademyStats::evaluateTier3Advice( AcademyAdviceInfo *info, Int numAvailabl
 	}
 
 	//30) No income for 2 minutes?
-	UnsignedInt delta = m_lastIncomeFrame - now;
+	UnsignedInt delta = now - m_lastIncomeFrame;
 	if( delta > m_maxFramesBetweenIncome )
 	{
 		m_maxFramesBetweenIncome = delta;

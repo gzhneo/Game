@@ -85,7 +85,6 @@ struct PoolSizeRec
 // not const -- we might override from INI
 static PoolSizeRec sizes[] = 
 {
-	{ "PartitionContactListNode", 2048, 512 },
 	{ "BattleshipUpdate", 32, 32 },
 	{ "FlyToDestAndDestroyUpdate", 32, 32 },
 	{ "MusicTrack", 32, 32 },
@@ -541,6 +540,9 @@ static PoolSizeRec sizes[] =
 	{ "AttackPriorityInfo", 32, 32 },
 	{ "SequentialScript", 32, 32 },
 	{ "Win32LocalFile", 1024, 256 },
+#if !defined(_WIN32)
+	{ "PosixLocalFile", 1024, 256 },
+#endif
 	{ "RAMFile", 32, 32 },
 	{ "BattlePlanBonuses", 32, 32 },
 	{ "KindOfPercentProductionChange", 32, 32 },

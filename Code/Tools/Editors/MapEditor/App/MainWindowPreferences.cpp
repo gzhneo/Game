@@ -149,7 +149,12 @@ QWidget *MainWindow::buildSettingsPage()
 		auto *choose = new QPushButton(T("Choose\u2026"));
 		choose->setCursor(Qt::PointingHandCursor);
 		connect(choose, &QPushButton::clicked, this, [this, g] {
-			const QString chosen = QFileDialog::getOpenFileName(this, T("Game program"), m_state.gameProgram(g), T("Programs (*.exe);;All files (*)"));
+#ifdef _WIN32
+			const QString programs = T("Programs (*.exe);;All files (*)");
+#else
+			const QString programs = T("All files (*)");
+#endif
+			const QString chosen = QFileDialog::getOpenFileName(this, T("Game program"), m_state.gameProgram(g), programs);
 			if (chosen.isEmpty())
 				return;
 			m_state.setGameProgram(g, QDir::toNativeSeparators(chosen));

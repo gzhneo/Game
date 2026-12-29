@@ -274,6 +274,68 @@ void LaserUpdate::updateEndPos()
 }
 
 //-------------------------------------------------------------------------------------------------
+static void showMovedPoint( Coord3D *drawn, const Coord3D &now, Real alpha )
+{
+	Coord3D way = now;
+	way.sub( drawn );
+	if( way.length() < RENDER_INTERPOLATION_SNAP_DIST )
+	{
+		way.scale( alpha );
+		drawn->add( &way );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void LaserUpdate::getShownPoints( Coord3D *start, Coord3D *end, Real alpha ) const
+{
+	const Drawable *parent = m_parentID != INVALID_DRAWABLE_ID ? TheGameClient->findDrawableByID( m_parentID ) : nullptr;
+	if( parent )
+	{
+		Matrix3D mtx;
+		if( m_parentBoneName.isEmpty() || !parent->getCurrentWorldspaceClientBonePositions( m_parentBoneName.str(), mtx ) )
+			parent->getShownTransform( &mtx );
+		start->set( mtx.Get_X_Translation(), mtx.Get_Y_Translation(), mtx.Get_Z_Translation() );
+	}
+	else
+		showMovedPoint( start, m_startPos, alpha );
+
+	const Drawable *target = m_targetID != INVALID_DRAWABLE_ID ? TheGameClient->findDrawableByID( m_targetID ) : nullptr;
+	if( target && !( target->getObject() && target->getObject()->isEffectivelyDead() ) )
+	{
+		Matrix3D mtx;
+		target->getShownTransform( &mtx );
+		end->set( mtx.Get_X_Translation(), mtx.Get_Y_Translation(), mtx.Get_Z_Translation() );
+	}
+	else
+		showMovedPoint( end, m_endPos, alpha );
+}
+
+//-------------------------------------------------------------------------------------------------
+Real LaserUpdate::getShownWidthScale( Real alpha ) const
+{
+	// The logic frame has gone on since clientUpdate: this is the width the next one will compute.
+	const Real now = static_cast<Real>( TheGameLogic->getFrame() );
+	Real next = m_currentWidthScalar;
+	if( m_decaying )
+		next = 1.0f - ( now - m_decayStartFrame ) / static_cast<Real>( m_decayFinishFrame - m_decayStartFrame );
+	else if( m_widening )
+		next = ( now - m_widenStartFrame ) / static_cast<Real>( m_widenFinishFrame - m_widenStartFrame );
+	next = min( max( next, 0.0f ), 1.0f );
+	return m_currentWidthScalar + ( next - m_currentWidthScalar ) * alpha;
+}
+
+//-------------------------------------------------------------------------------------------------
+void LaserUpdate::showFlares( const Coord3D &start, const Coord3D &end )
+{
+	if( m_particleSystemID )
+		if( ParticleSystem *system = TheParticleSystemManager->findParticleSystem( m_particleSystemID ) )
+			system->setShownEmitter( Vector3( start.x, start.y, start.z ) );
+	if( m_targetParticleSystemID )
+		if( ParticleSystem *system = TheParticleSystemManager->findParticleSystem( m_targetParticleSystemID ) )
+			system->setShownEmitter( Vector3( end.x, end.y, end.z ) );
+}
+
+//-------------------------------------------------------------------------------------------------
 Bool LaserUpdate::isSupersededInPair() const
 {
 	if( m_pairParentID == INVALID_DRAWABLE_ID )

@@ -174,6 +174,7 @@ void GameLobby::clearSession( void )
 	m_room.reset();
 	m_inviteCode.clear();
 	m_join = JoinAttempt();
+	m_waitingRelay = ::Engine::SessionMessage();
 	m_links.reset();
 	m_hostHeard = 0;
 	m_nextPing = 0;
@@ -220,14 +221,14 @@ void GameLobby::closeGameTransport( void )
 Transport *GameLobby::takeGameTransport( void )
 {
 	Transport *socket = m_gameTransport.release();
-	linkGame();	// the game owns the socket now; the links must not touch it any more
+	linkGame();	// the game owns the socket now; the links only borrow it (serviceGameLinks)
 	return socket;
 }
 
-void GameLobby::linkGame( void )
+void GameLobby::linkGame( Transport *running )
 {
 	GameLinks::Context context;
-	context.gameSocket = m_gameTransport.get();
+	context.gameSocket = running != nullptr ? running : m_gameTransport.get();
 	context.ownKeys = &m_keyPair;
 	context.sessionId = m_sessionId;
 	context.ownIdentity = m_localIP;
@@ -344,8 +345,9 @@ void GameLobby::systemChat( const UnicodeString &text )
 
 void GameLobby::update( void )
 {
-	// a spectator or a returning player is served by serviceInGame() from the welcome on
-	if (LANbuttonPushed || m_watch.active || m_return.active)
+	// a spectator or a returning player is served by serviceInGame() from the welcome on, players from the
+	// start of their game; the LAN menu stays on the shell stack below a running game and still calls this
+	if (LANbuttonPushed || m_watch.active || m_return.active || inStartedGame())
 		return;
 	const UnsignedInt now = timeGetTime();
 	if (!due(now, m_lastUpdate + Timing::UPDATE))
@@ -1169,7 +1171,13 @@ void GameLobby::writeRouterLog( void )
 	{
 		m_routerLogNamed = TRUE;
 		UnicodeString text;
-		text.formatUnchecked(TheGameText->fetch("GZH:LanRouterLog").str(), path.str());
+#ifdef _WIN32
+		const std::string shown = path.str();
+#else
+		std::string shown = path.str();
+		std::replace(shown.begin(), shown.end(), '\\', '/');
+#endif
+		text.formatUnchecked(TheGameText->fetch("GZH:LanRouterLog").str(), shown.c_str());
 		systemChat(text);
 	}
 }

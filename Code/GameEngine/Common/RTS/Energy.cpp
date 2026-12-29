@@ -285,6 +285,10 @@ void Energy::addConsumption(Int amt)
 void Energy::crc( Xfer *xfer )
 {
 
+	xfer->xferInt( &m_energyProduction );
+	xfer->xferInt( &m_energyConsumption );
+	xfer->xferUnsignedInt( &m_powerSabotagedTillFrame );
+
 }  // end crc
 
 // ------------------------------------------------------------------------------------------------

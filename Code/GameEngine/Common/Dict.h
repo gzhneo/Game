@@ -268,7 +268,7 @@ private:
 	void releaseData();
 	DictPair *ensureUnique(int numPairsNeeded, Bool preserveData, DictPair *pairToTranslate);
 	
-	enum DictPairKeyType
+	enum DictPairKeyType : UnsignedInt	// name key and data type packed
 	{
 		DICTPAIRKEY_ILLEGAL = 0
 	};
@@ -311,11 +311,13 @@ private:
 		inline UnicodeString* asUnicodeString() { return reinterpret_cast<UnicodeString*>(&m_value); }
 	};
 
-	struct DictPairData
+	/// The pairs follow this header in the same block, so its size keeps their pointers aligned.
+	struct alignas(void*) DictPairData
 	{
 		unsigned short	m_refCount;						// reference count
 		unsigned short	m_numPairsAllocated;  // length of data allocated
 		unsigned short	m_numPairsUsed;				// length of data allocated
+		unsigned short	m_unused;							// fills the header to pointer size
 		//DictPair m_pairs[];
 
 		inline DictPair* peek() { return reinterpret_cast<DictPair*>(this+1); }

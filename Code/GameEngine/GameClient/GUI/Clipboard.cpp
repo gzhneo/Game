@@ -8,6 +8,9 @@
 
 #include "GameClient/Clipboard.h"
 
+// The clipboard itself is read and written by the platform: here on Windows, else by the window package.
+#if defined(_WIN32)
+
 #include <cstring>
 
 extern HWND ApplicationHWnd;
@@ -55,6 +58,8 @@ Bool ClipboardSetText( const UnicodeString &text )
 	CloseClipboard();
 	return ok;
 }
+
+#endif // _WIN32
 
 UnicodeString ClipboardFirstLine( const UnicodeString &text )
 {

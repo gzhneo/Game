@@ -31,6 +31,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 #include "Common/Xfer.h"
 #include "GameClient/TerrainVisual.h"
+#include "LogicMath/LogicMath.h"
 
 
 
@@ -174,7 +175,7 @@ SeismicSimulationFilterBase::SeismicSimStatusCode DomeStyleSeismicFilter::filter
     
         if ( distance < radius )
         {
-          Real distScalar = cos( ( distance / radius * (PI/2) ) );
+          Real distScalar = LogicMath::cosf( ( distance / radius * (PI/2) ) );
           Real height = (offsScalar * distScalar); 
 
           workspace[ (radius + x) +  workspaceWidth * (radius + y) ] = height + heightMap->getBilinearSampleSeismicZVelocity( centerX + x,  centerY + y ) ;//kaleidoscope

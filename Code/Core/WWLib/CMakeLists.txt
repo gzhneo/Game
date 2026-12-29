@@ -45,3 +45,7 @@ target_include_directories(WWLib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURR
 target_include_directories(WWLib PUBLIC ${SHARED_LIB_INCLUDE})
 target_compile_definitions(WWLib PRIVATE REGEX_MALLOC STDC_HEADERS)
 target_link_libraries(WWLib PUBLIC WWDebug)
+if(NOT WIN32)
+	# widestring.cpp converts with the header-only code page tables.
+	target_include_directories(WWLib PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../EngineCore)
+endif()

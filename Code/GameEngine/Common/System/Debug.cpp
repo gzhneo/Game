@@ -63,6 +63,10 @@
 #include "Lib/SafeString.h"
 #include "Engine/UserDataFiles.h"
 #include "Engine/EngineLog.h"
+#include "Engine/Watchdog.h"
+
+#include <iterator>
+#include <mutex>
 #if defined(DEBUG_STACKTRACE) || defined(IG_DEBUG_STACKTRACE)
 	#include "Common/StackDump.h"
 #endif
@@ -107,7 +111,7 @@ static DWORD theMainThreadID = 0;
 // PUBLIC DATA 
 // ----------------------------------------------------------------------------
 
-char* TheCurrentIgnoreCrashPtr = nullptr;
+thread_local char* TheCurrentIgnoreCrashPtr = nullptr;
 #ifdef DEBUG_LOGGING
 // DEBUG_LOG_LEVEL, see Common/Debug.h.
 UnsignedInt DebugLevelMask = 0;
@@ -150,6 +154,12 @@ void DebugLatchIgnoreAsserts( void )
 	if (TheGlobalData && TheGlobalData->m_debugIgnoreAsserts)
 		s_ignoreAssertsLatched = TRUE;
 }
+
+static int s_assertDialogsSuppressed = 0;
+void DebugSuppressAssertDialogs( bool suppress )
+{
+	s_assertDialogsSuppressed += suppress ? 1 : -1;
+}
 #endif
 
 inline Bool ignoringAsserts()
@@ -157,7 +167,7 @@ inline Bool ignoringAsserts()
 #if defined(_DEBUG)
 	// -ignoreAsserts stays in effect after TheGlobalData is destroyed, see DebugLatchIgnoreAsserts().
 	DebugLatchIgnoreAsserts();
-	return !RenderDevice_IsWindowed || s_ignoreAssertsLatched;
+	return !RenderDevice_IsWindowed || s_ignoreAssertsLatched || s_assertDialogsSuppressed > 0;
 #else
 	return !RenderDevice_IsWindowed;
 #endif
@@ -175,7 +185,12 @@ inline HWND getThreadHWND()
 // path in a user folder outside the code page stays readable.
 static int narrowMessageBox( HWND owner, const char *text, const char *caption, UINT type )
 {
+#if defined(_WIN32)
 	return ::MessageBoxW(owner, ::Engine::pathFromNarrow(text).c_str(), ::Engine::pathFromNarrow(caption).c_str(), type);
+#else
+	// Narrow paths and text are UTF-8 here already, and a '\' in the text is not a separator.
+	return ::MessageBoxA(owner, text, caption, type);
+#endif
 }
 
 int MessageBoxWrapper( LPCSTR lpText, LPCSTR lpCaption, UINT uType )
@@ -184,6 +199,7 @@ int MessageBoxWrapper( LPCSTR lpText, LPCSTR lpCaption, UINT uType )
 	if (!threadHWND)
 		return (uType & MB_ABORTRETRYIGNORE)?IDIGNORE:IDYES;
 
+	const ::Engine::WatchdogSuspension watchdogSuspension;	// the main thread waits for the user
 	return narrowMessageBox(threadHWND, lpText, lpCaption, uType);
 }
 
@@ -412,8 +428,14 @@ void DebugInit(int flags)
 		safe_strcat(curbuf, gAppPrefix);
 		safe_strcat(curbuf, DEBUG_FILE_NAME);
 
+#if defined(_WIN32)
  		remove(prevbuf);
 		rename(curbuf, prevbuf);
+#else
+		// the names are engine paths with '\' as separator
+		remove(GzhNativePath(prevbuf).c_str());
+		rename(GzhNativePath(curbuf).c_str(), GzhNativePath(prevbuf).c_str());
+#endif
 		theLogFile = fopen(curbuf, "w");
 		if (theLogFile != nullptr)
 		{
@@ -487,11 +509,12 @@ void DebugCrash(const char *format, ...)
 	// make it not static so that it'll be thread-safe.
 	// make it big to avoid weird overflow bugs in debug mode
 	char theCrashBuffer[ LARGE_BUFFER ];	
+	const char *const place = format;	// the message text stands for the place in the code
 	if (theDebugFlags == 0)
 	{
 		if (!RenderDevice_IsWindowed) {
 			if (ApplicationHWnd) {
-				ShowWindow(ApplicationHWnd, SW_HIDE);
+				ShowWindowAsync(ApplicationHWnd, SW_HIDE);	// another thread may own the window and wait for this one
 			}
 		}
 		MessageBoxWrapper("DebugCrash - Debug not inited properly", "", MB_OK|MB_TASKMODAL);
@@ -506,11 +529,35 @@ void DebugCrash(const char *format, ...)
   vsnprintf(theCrashBuffer + used, sizeof(theCrashBuffer) - used, format, arg);
   va_end(arg);
 
+	if (theMainThreadID != 0 && theMainThreadID != GetCurrentThreadId())
+	{
+		// The main thread shows it (GameEngine::update); the dialog, the ignore flag and the input
+		// devices are its own. Once per place, a failing job would fill the queue otherwise.
+		static std::mutex s_mutex;
+		static const char *s_reported[64];
+		static size_t s_reportedCount = 0;
+		{
+			const std::lock_guard<std::mutex> lock(s_mutex);
+			for (size_t i = 0; i < s_reportedCount; ++i)
+				if (s_reported[i] == place)
+					return;
+			if (s_reportedCount == std::size(s_reported))
+				return;
+			s_reported[s_reportedCount++] = place;
+		}
+		::Engine::Log::postAssertFromThread(nullptr, 0, nullptr, theCrashBuffer);
+#ifdef DEBUG_STACKTRACE
+		if (!(TheGlobalData && TheGlobalData->m_debugIgnoreStackTrace))
+			doStackDump();
+#endif
+		return;
+	}
+
 	if (strlen(theCrashBuffer) >= sizeof(theCrashBuffer))
 	{
 		if (!RenderDevice_IsWindowed) {
 			if (ApplicationHWnd) {
-				ShowWindow(ApplicationHWnd, SW_HIDE);
+				ShowWindowAsync(ApplicationHWnd, SW_HIDE);	// another thread may own the window and wait for this one
 			}
 		}
 		MessageBoxWrapper("String too long for debug buffers", "", MB_OK|MB_TASKMODAL);
@@ -718,7 +765,7 @@ void ReleaseCrash(const char *reason)
 
 	if (!RenderDevice_IsWindowed) {
 		if (ApplicationHWnd) {
-			ShowWindow(ApplicationHWnd, SW_HIDE);
+			ShowWindowAsync(ApplicationHWnd, SW_HIDE);	// another thread may own the window and wait for this one
 		}
 	}
 //#if defined(_DEBUG)
@@ -767,7 +814,7 @@ void ReleaseCrash(const char *reason)
 
 	if (!RenderDevice_IsWindowed) {
 		if (ApplicationHWnd) {
-			ShowWindow(ApplicationHWnd, SW_HIDE);
+			ShowWindowAsync(ApplicationHWnd, SW_HIDE);	// another thread may own the window and wait for this one
 		}
 	}
 #if defined(_DEBUG)
@@ -815,7 +862,7 @@ void ReleaseCrashLocalized(const AsciiString& p, const AsciiString& m)
 
 	if (!RenderDevice_IsWindowed) {
 		if (ApplicationHWnd) {
-			ShowWindow(ApplicationHWnd, SW_HIDE);
+			ShowWindowAsync(ApplicationHWnd, SW_HIDE);	// another thread may own the window and wait for this one
 		}
 	}
 

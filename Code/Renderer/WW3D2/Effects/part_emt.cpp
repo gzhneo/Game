@@ -83,7 +83,7 @@ ParticleEmitterClass::ParticleEmitterClass(float emit_rate, unsigned int burst_s
 			const W3dEmitterLinePropertiesStruct * line_props
 ) :
 	RenderObjClass(),
-	EmitRate(emit_rate > 0.0f ? static_cast<unsigned int>(1000.0f / emit_rate) : 1000U),
+	EmitRate(Emit_Interval(emit_rate)),
 	BurstSize(burst_size != 0	? burst_size : 1),
 	OneTimeBurstSize(1),
 	OneTimeBurst(false),
@@ -115,7 +115,10 @@ ParticleEmitterClass::ParticleEmitterClass(float emit_rate, unsigned int burst_s
 	// The maximum number of particles is determined by the emission rate, burst size and lifetime.
 	// However, it is capped both by the particle cap and by the maximum buffer size, if these are
 	// active.
-	int max_num = static_cast<int>(BurstSize * emit_rate * (max_age + 1));
+	// All of them come from the file: the product need not fit an int, nor the buffers the memory.
+	const float MAX_BUFFERED_PARTICLES = 65536.0f;
+	const float wanted_num = BurstSize * emit_rate * (max_age + 1);
+	int max_num = static_cast<int>(wanted_num < MAX_BUFFERED_PARTICLES ? MAX(wanted_num, 0.0f) : MAX_BUFFERED_PARTICLES);
 	if (max_particles > 0) max_num = MIN(max_num, max_particles);
 	if (max_buffer_size > 0) max_num = MIN(max_num, max_buffer_size);
 	max_num = MAX(max_num, 2);	// max_num of 1 causes problems

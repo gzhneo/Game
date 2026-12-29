@@ -104,6 +104,11 @@ protected:
 
 	void applyDisconnectVote(Int slot, UnsignedInt frame, Int castingSlot, ConnectionManager *conMgr);
 
+	void applyDropNotices(ConnectionManager *conMgr);	///< drop the players whose notice this machine can confirm
+	Bool isDropJustified(Int slot, Int sender, ConnectionManager *conMgr);	///< may the sender have this player dropped?
+	Bool isMissingHere(Int slot, ConnectionManager *conMgr);	///< this machine waits for the player's commands, too
+	Bool hasEverybodyVotedOut(Int slot, UnsignedByte alsoVoting, ConnectionManager *conMgr);	///< alsoVoting: bit per slot counted as a vote
+
 	UnsignedInt m_lastFrame;
 	time_t m_lastFrameTime;
 	DisconnectStateType m_disconnectState;
@@ -122,6 +127,8 @@ protected:
 	UnsignedInt m_disconnectFrames[MAX_SLOTS];
 	Bool m_disconnectFramesReceived[MAX_SLOTS];
 	Bool m_haveNotifiedOtherPlayersOfCurrentFrame;
+
+	UnsignedByte m_dropNotices[MAX_SLOTS] = {};	///< who told us to drop this player (bit per sender), until confirmed
 
 	time_t m_timeOfDisconnectScreenOn;
 	Int m_pingsSent;

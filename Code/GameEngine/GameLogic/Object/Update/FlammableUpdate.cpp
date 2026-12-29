@@ -325,4 +325,8 @@ void FlammableUpdate::loadPostProcess( void )
 	// extend base class
 	UpdateModule::loadPostProcess();
 
+	// sounds are not part of a saved game
+	if( m_status == FS_AFLAME )
+		startBurningSound();
+
 }  // end loadPostProcess

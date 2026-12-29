@@ -34,6 +34,8 @@
 //      port: the frames before its return come from the host's executed commands (the replay), from
 //      the return frame on it plays in the lockstep again; nobody destroys its units
 //  13. as 12 without coming back: once the return window has run out everybody closes it in the same frame
+//  14. three players, one claims that another was dropped though nobody misses it: all play on
+//  15. as 4, afterwards a player that is not the host announces the return of the dropped one: ignored
 // In a game of two there is no vote (scenario 1 tries).
 //
 //   LockstepTest <seed dir> <ignored> <ignored>   (arguments as the harnesses, see run.sh)
@@ -45,6 +47,15 @@
 // The test advances each player's logic frame itself; GameLogic keeps the counter private.
 #define private public
 #include "GameLogic/GameLogic.h"
+#undef private
+
+#include "GameNetwork/ConnectionManager.h"
+#include "GameNetwork/NetCommandMsg.h"
+// A forged command is sent past the network's own functions, which never send it.
+#define private public
+#define protected public
+#include "GameNetwork/Network.h"
+#undef protected
 #undef private
 
 #include "Engine/EngineContext.h"
@@ -109,7 +120,11 @@ struct Scenario
 	Int observer = -1;				///< slot that watches instead of playing
 	Bool comesBack = FALSE;			///< the hanging leaver comes back after the drop (new key, new port)
 	Int returnWindowSeconds = 300;
+	Int forger = -1;				///< slot that sends a forged command: the return of the leaver, without one a drop
+	UnsignedInt forgeFrame = 0;
 };
+
+constexpr Int FORGED_DROP = 2;		///< whom the forger claims to have been dropped
 
 constexpr Int AWAY_MS = 1500;
 
@@ -397,6 +412,26 @@ public:
 			m_voteAccepted = TheNetwork->voteToRemovePlayer( s.leaver );
 			m_voted = TRUE;
 		}
+		if ( m_slot == s.forger && m_frame == s.forgeFrame && !m_forged )
+		{
+			m_forged = TRUE;
+			if ( s.leaver >= 0 )
+			{
+				UnsignedInt prefill = 0;
+				m_forgedReturn = TheNetwork->announcePlayerReturn( s.leaver, m_keys.publicKey, m_port,
+					::Engine::WireEndpoint::ipv4( LOOPBACK, m_port ), prefill );
+			}
+			else
+			{
+				NetDisconnectPlayerCommandMsg *drop = newInstance( NetDisconnectPlayerCommandMsg );
+				drop->setDisconnectSlot( FORGED_DROP );
+				drop->setDisconnectFrame( m_frame );
+				drop->setPlayerID( m_slot );
+				drop->setID( GenerateNextCommandID() );
+				static_cast<Network *>( TheNetwork )->m_conMgr->sendLocalCommandDirect( drop, static_cast<UnsignedByte>(0xff ^ (1 << m_slot)) );
+				drop->detach();
+			}
+		}
 		if ( s.players == 2 && m_slot == 0 && m_frame == 60 && !m_voted )
 		{
 			m_voteAccepted = TheNetwork->voteToRemovePlayer( 1 );	// refused: two players
@@ -443,6 +478,8 @@ public:
 	Bool voted() const { return m_voted; }
 	Bool returned() const { return m_returned; }
 	Bool voteAccepted() const { return m_voteAccepted; }
+	Bool forged() const { return m_forged; }
+	UnsignedInt forgedReturn() const { return m_forgedReturn; }
 	const RecordedEvents &events() const { return m_events; }
 	/// Frame in which this player executed the leaving of the scenario's leaver (0: not yet).
 	UnsignedInt leaverGoneAt() const { return m_leaverGoneAt; }
@@ -472,6 +509,8 @@ private:
 	std::chrono::steady_clock::time_point m_back;
 	Bool m_voteAccepted = FALSE;
 	Bool m_returning = FALSE;
+	Bool m_forged = FALSE;
+	UnsignedInt m_forgedReturn = 0;		///< return frame the forger announced
 	UnsignedInt m_firstOwnFrame = 0;
 	RecordedEvents m_events;
 	std::map<UnsignedInt, std::vector<std::string>> m_executed;
@@ -782,6 +821,19 @@ void runScenario( const Scenario &s, Int index )
 		check( players[0]->voted() && !players[0]->voteAccepted(), "in a game of two there is no vote" );
 	check( leaveOk, s.leaver >= 0 ? "the others are told once that the leaver left" : "nobody is reported as gone" );
 
+	if ( s.forger >= 0 )
+	{
+		Bool ignored = players[s.forger]->forged() && (s.leaver < 0 || players[s.forger]->forgedReturn() != 0);
+		for ( const std::unique_ptr<Player> &p : players )
+		{
+			if ( p->slot() != s.leaver && (!p->events().returned.empty() || (s.leaver >= 0 && p->isConnected( s.leaver ))
+					|| (s.leaver < 0 && p->slot() != FORGED_DROP && !p->isConnected( FORGED_DROP ))) )
+				ignored = FALSE;
+		}
+		check( ignored, s.leaver >= 0 ? "a return announced by a player that is not the host is ignored"
+			: "a drop claimed by a player is ignored while nobody misses the one named" );
+	}
+
 	if ( s.hangs && s.observer < 0 && (s.comesBack || s.returnWindowSeconds < 60) )
 	{
 		// back: reported once, in the game again everywhere, its units never destroyed; else the window closes
@@ -859,6 +911,8 @@ int main( int argc, char **argv )
 		{ "the host observes (slot 0, no packet router) and is away for 1.5 s", 3, 300, 200, -1, 0, FALSE, FALSE, FALSE, 60, 0, 100, 0 },
 		{ "three players, one stops answering, is dropped and comes back with a new key", 3, 600, 500, 2, 100, TRUE, FALSE, FALSE, 90, -1, 0, -1, TRUE },
 		{ "three players, one stops answering and its return window runs out", 3, 300, 200, 2, 100, TRUE, FALSE, FALSE, 60, -1, 0, -1, FALSE, 2 },
+		{ "three players, one claims that another was dropped", 3, 300, 200, -1, 0, FALSE, FALSE, FALSE, 60, -1, 0, -1, FALSE, 300, 1, 150 },
+		{ "three players, one stops answering, another than the host announces its return", 3, 400, 300, 2, 100, TRUE, FALSE, FALSE, 60, -1, 0, -1, FALSE, 300, 1, 200 },
 	};
 	// LOCKSTEP_SCENARIO=<n> runs only scenario n (from 1), with HARNESS_VERBOSE=1 for its debug log
 	const char *only = std::getenv( "LOCKSTEP_SCENARIO" );

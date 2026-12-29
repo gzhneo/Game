@@ -66,14 +66,39 @@ public:
 	/// Runner log line with the CPU times of simulation and render preparation (empty without data).
 	void formatCpuTimes(char *text, size_t size) const;
 
+	/// How the particles of one system are shown in this frame.
+	struct SystemView
+	{
+		const ParticleSystem *sys;
+		const ParticleState *states;
+		UnsignedInt slots;
+		Real renderAlpha;
+		Bool interpolate;											///< show every particle on its way to the next tick
+		Bool additive;
+		Coord3D emitterOffset;								///< for particles that go along with the emitter
+		Bool carryShortLived;
+		const ParticleState *carriedHead;			///< newest point of a streak, stays at the emitter; may be null
+	};
+	/// The values of a particle as shown in this frame.
+	struct ShownParticle
+	{
+		Coord3D pos;
+		RGBColor color;
+		Real alpha;
+		Real size;
+		Real angleZ;
+	};
+	SystemView getSystemView( ParticleSystem *sys ) const;
+	static void getShownParticle( const SystemView &view, UnsignedInt slot, ShownParticle *shown );
+
 private:
-	enum { MAX_POINTS_PER_GROUP = 512 };
+	enum { INITIAL_POINT_BUFFER_SIZE = 512 };
 
 	/// A system whose particles are drawn as GPU instances built straight from its states.
 	struct InstancedSystem
 	{
 		ParticleSystem *sys;
-		UnsignedInt first;											///< its range in m_instances (at most MAX_POINTS_PER_GROUP)
+		UnsignedInt first;											///< its range in m_instances, as long as the system has slots
 		UnsignedInt count;											///< visible particles written
 		UnsignedInt fieldParticles;								///< of these, ground aligned area effect particles
 	};
@@ -81,17 +106,18 @@ private:
 	{
 		Real centerX, centerY, centerZ;
 		Real extentX, extentY, extentZ;
-		Real renderAlpha;
-		Bool interpolate;
 	};
-	static void buildInstances( InstancedSystem &system, const CullBox &cull, RenderParticleInstance *out );
+	static Bool isCulled( const ShownParticle &shown, const CullBox &cull );
+	void ensurePointBuffers( Int points );
+	void buildInstances( InstancedSystem &system, const CullBox &cull, RenderParticleInstance *out ) const;
 
 	std::unique_ptr<PointGroupClass> m_pointGroup;							///< the point group that contains all of the particles
 	StreakLineClass *m_streakLine;							///< the streak class that contains all of the streaks
 	ShareBufferClass<Vector3> *m_posBuffer;			///< array of particle positions
 	ShareBufferClass<Vector4> *m_RGBABuffer;		///< array of particle color and alpha
 	ShareBufferClass<float> *m_sizeBuffer;			///< array of particle sizes
-	ShareBufferClass<uint8> *m_angleBuffer;			///< array of particle orientations
+	ShareBufferClass<uint16> *m_angleBuffer;			///< array of particle orientations
+	std::vector<unsigned int> m_personalities;	///< particle numbers for the streak
 	Bool m_readyToRender;											///< if true, it is OK to render
 	double m_updateMs;													///< statistics: CPU time of the simulation
 	double m_updateParticles;										///< statistics: particles over all simulated ticks

@@ -262,6 +262,11 @@ private:
 	// False if the system clipboard could not be set; the copy then stays inside the editor.
 	bool toSystemClipboard(const MapEditorCore::Clipboard &clipboard);
 	std::optional<MapEditorCore::Clipboard> fromSystemClipboard() const;
+	// The map holds an unfinished step (a brush stroke, a drag): no undo, redo or saving until it is recorded.
+	bool dragInProgress() const;
+	// Ends a tool drag before the tool, the page or the map changes, so its step is recorded: the release would
+	// reach another tool or a view that no longer exists. A shape being dragged out is dropped.
+	void finishToolDrag();
 	void undo();
 	void redo();
 	// Brings the 3D view and the panel in line with the model after a command.
@@ -462,6 +467,7 @@ private:
 	bool hasView() const override;
 	const MapModel::MapObject *firstSelectedObject() const override;
 	void recordStep(std::unique_ptr<MapEditorCore::Command> step) override;
+	void changeRecorded();					// after a step whose change the model and the views already show
 	// What the views show (MainWindowDisplay.cpp).
 	MeDisplayOptions engineDisplay() const;
 	// Sends the display options to the engine and the overview.
@@ -707,7 +713,7 @@ private:
 	bool m_sidesEditing = false;			// the window made the change (keep its fields)
 	QPointer<QTimer> m_autosaveTimer;
 	QString m_autosaveFolder;				// set by the self test
-	int m_editSerial = 0;					// counts applied changes
+	int m_editSerial = 0;					// counts recorded and applied changes
 	int m_autosavedSerial = 0;
 	int m_buildSide = 0;
 	int m_buildEntry = -1;

@@ -19,7 +19,11 @@
 #ifndef GPUTYPES_H
 #define GPUTYPES_H
 
-#include <windows.h>	// UINT, BOOL, FLOAT, RECT, HRESULT -- the device layer runs on Windows
+#if defined(_WIN32)
+#include <windows.h>	// UINT, BOOL, FLOAT, RECT, HRESULT
+#else
+#include "Lib/GzhTypes.h"	// the same names without the Windows headers
+#endif
 
 #include "gputypes_enums.h"
 
@@ -255,5 +259,14 @@ struct GPU_SHADER_MACRO
 	LPCSTR	Name;
 	LPCSTR	Definition;
 };
+
+/// Flags of GPU_RT_GEOMETRY_DESC (ray tracing, see GpuRayTracing in gpudevice.h).
+/// Triangles never call an any-hit shader (alpha test is not evaluated).
+#define GPU_RT_GEOMETRY_OPAQUE	0x1u
+/// Prefer a short build time over fast traversal (structures rebuilt often).
+#define GPU_RT_BUILD_FAST		0x2u
+/// Rays that skip back faces hit this instance from both sides. Front faces are counterclockwise seen from outside.
+#define GPU_RT_INSTANCE_TWO_SIDED	0x1u
+#define GPU_RT_INSTANCE_CUTOUT		0x2u	// the shader decides about each hit, whatever the structure was built with
 
 #endif // GPUTYPES_H

@@ -112,8 +112,18 @@ public:
 	virtual void revert(MapModel::Map &map) override { set(map, m_before); }
 	virtual std::string name() const override { return m_name; }
 	virtual Changes changes() const override;
+	virtual std::size_t bytes() const override { return size(m_before) + size(m_after); }
 
 private:
+	// The terrain alone: the rest is small beside it.
+	static std::size_t size(const Content &c)
+	{
+		std::size_t sum = c.heightMap ? c.heightMap->heights.size() : 0;
+		if (c.blendTiles)
+			sum += (c.blendTiles->tiles.size() + c.blendTiles->blends.size() + c.blendTiles->extraBlends.size()
+				+ c.blendTiles->cliffInfoIndices.size()) * sizeof(std::int16_t);
+		return sum;
+	}
 	static void set(MapModel::Map &map, const Content &content);
 
 	Content m_before;

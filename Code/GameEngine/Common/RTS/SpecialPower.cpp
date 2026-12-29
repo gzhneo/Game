@@ -351,6 +351,7 @@ Bool SpecialPowerStore::canUseSpecialPower( Object *obj, const SpecialPowerTempl
 //-------------------------------------------------------------------------------------------------
 void SpecialPowerStore::reset( void )
 {
+	UnsignedInt highestID = 0;
 	for (SpecialPowerTemplatePtrVector::iterator it = m_specialPowerTemplates.begin(); it != m_specialPowerTemplates.end(); /*++it*/)
 	{
 		SpecialPowerTemplate* si = it->get();
@@ -363,7 +364,13 @@ void SpecialPowerStore::reset( void )
 		}
 		else
 		{
+			if (si->getID() > highestID)
+				highestID = si->getID();
 			++it;
 		}
 	}
+
+	// Commands carry these IDs, so the powers of the next map must get the same ones on every machine,
+	// whatever was played there before.
+	m_nextSpecialPowerID = highestID;
 }  // end reset

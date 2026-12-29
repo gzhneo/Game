@@ -28,7 +28,7 @@ constexpr float HEIGHT_STEP = CELL / 16.0f;
 // (GrassMediumType8, SnowLargeType1, CliffMediumType12, AsphaltType1, ...).
 QColor classColor(const std::string &rawName)
 {
-	QString name = QString::fromStdString(rawName).toLower();
+	QString name = latin(rawName).toLower();
 	struct Rule
 	{
 		const char *word;

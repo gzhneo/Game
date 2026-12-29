@@ -61,6 +61,8 @@ public:
 	// English text for the menu ("Undo: <name>"); the editor translates it.
 	virtual std::string name() const = 0;
 	virtual Changes changes() const = 0;
+	// Memory of the stored cells, 0 for small commands (History drops the oldest steps above its limit).
+	virtual std::size_t bytes() const { return 0; }
 	// Folds a following command of the same kind into this one (one undo step); false keeps both.
 	virtual bool mergeWith(const Command &) { return false; }
 };
@@ -76,6 +78,13 @@ public:
 	virtual void revert(MapModel::Map &map) override;
 	virtual std::string name() const override { return m_name; }
 	virtual Changes changes() const override;
+	virtual std::size_t bytes() const override
+	{
+		std::size_t sum = 0;
+		for (const std::unique_ptr<Command> &part : m_parts)
+			sum += part->bytes();
+		return sum;
+	}
 
 private:
 	std::string m_name;
@@ -118,14 +127,18 @@ public:
 	// The map differs from its file although nothing was done yet (a recovered autosave).
 	void markUnsaved() { m_savedPosition = SIZE_MAX; }
 	void clear();
+	// Above this the oldest steps go; the newest always stays.
+	void setMemoryLimit(std::size_t bytes) { m_memoryLimit = bytes; }
 
 private:
 	void push(std::unique_ptr<Command> command);
+	void dropOldest();
 
 	std::vector<std::unique_ptr<Command>> m_commands;
 	std::size_t m_position = 0;
 	// Position of the saved state; SIZE_MAX when that state can no longer be reached.
 	std::size_t m_savedPosition = 0;
+	std::size_t m_memoryLimit = std::size_t{1} << 30;
 };
 
 } // namespace MapEditorCore

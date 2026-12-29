@@ -501,7 +501,7 @@ void ScriptEngine::init( void )
 	curTemplate->m_uiName = "Skirmish Only_/ Build a building.";
 	curTemplate->m_numParameters = 1;
 	curTemplate->m_parameters[0] = Parameter::OBJECT_TYPE;
-	curTemplate->m_numUiStrings = 1;
+	curTemplate->m_numUiStrings = 2;
 	curTemplate->m_uiStrings[0] = "Build a building of type ";
 	curTemplate->m_uiStrings[1] = ".";
 
@@ -2179,7 +2179,7 @@ void ScriptEngine::init( void )
 	curTemplate->m_internalName = "CAMERA_MOTION_BLUR_FOLLOW";
 	curTemplate->m_uiName = "Camera_/Fade Effects/Start motion blur as the camera moves.";
 	curTemplate->m_numParameters = 1;
-	curTemplate->m_parameters[1] = Parameter::INT;
+	curTemplate->m_parameters[0] = Parameter::INT;
 	curTemplate->m_numUiStrings = 2;
 	curTemplate->m_uiStrings[0] = "Start motion blur as the camera moves, amount= ";
 	curTemplate->m_uiStrings[1] = " (start with 30 and adjust up or down). ";
@@ -2455,7 +2455,7 @@ void ScriptEngine::init( void )
 	curTemplate->m_numParameters = 2;
 	curTemplate->m_parameters[0] = Parameter::SIDE;
 	curTemplate->m_parameters[1] = Parameter::SPECIAL_POWER;
-	curTemplate->m_numUiStrings = 2;
+	curTemplate->m_numUiStrings = 3;
 	curTemplate->m_uiStrings[0] = " ";
 	curTemplate->m_uiStrings[1] = " fire ";
 	curTemplate->m_uiStrings[2] = " at enemy's most costly area.";
@@ -3199,7 +3199,7 @@ void ScriptEngine::init( void )
  	curTemplate = &m_actionTemplates[ScriptAction::TEAM_ALL_USE_COMMANDBUTTON_ON_NAMED];
 	curTemplate->m_internalName = "TEAM_ALL_USE_COMMANDBUTTON_ON_NAMED";
 	curTemplate->m_uiName = "Team_/ Use command ability -- all -- named enemy";
-	curTemplate->m_numParameters = 2;
+	curTemplate->m_numParameters = 3;
 	curTemplate->m_parameters[0] = Parameter::TEAM;
 	curTemplate->m_parameters[1] = Parameter::COMMANDBUTTON_ALL_ABILITIES;
 	curTemplate->m_parameters[2] = Parameter::UNIT;
@@ -3241,7 +3241,7 @@ void ScriptEngine::init( void )
 	curTemplate->m_uiStrings[0] = " ";
 	curTemplate->m_uiStrings[1] = " use ";
 	curTemplate->m_uiStrings[2] = "  on nearest enemy with ";
-	curTemplate->m_uiStrings[4] = ".";
+	curTemplate->m_uiStrings[3] = ".";
 
  	curTemplate = &m_actionTemplates[ScriptAction::TEAM_ALL_USE_COMMANDBUTTON_ON_NEAREST_ENEMY_BUILDING];
 	curTemplate->m_internalName = "TEAM_ALL_USE_COMMANDBUTTON_ON_NEAREST_ENEMY_BUILDING";

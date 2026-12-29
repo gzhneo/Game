@@ -3,29 +3,30 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Quelllisten der Engine-Bibliotheken aus ihren CMakeLists lesen (tools/linuxtests/run.sh).
+"""Read the source lists of the engine libraries from their CMakeLists (tools/linuxtests/run.sh).
 
-Damit gibt es fuer den Linux-Testlauf keine zweite Liste, die hinter der CMake-Fassung
-zurueckbleiben koennte. Beruecksichtigt auch nachtraegliche target_sources()-Zeilen.
+So there is no second list for the Linux test run that could fall behind
+the CMake version. Also takes later target_sources() lines into account.
 
-Seit Phase 7 der Angleichung stehen diese CMakeLists unter Code/
-statt doppelt in beiden Baeumen. Der Spiegel legt beide Quellen uebereinander, die Pfade
-unterhalb von tree/ bleiben deshalb dieselben -- gelesen wird weiter aus dem Spiegel.
+These CMakeLists are under Code/
+instead of duplicated in both trees. The mirror lays both sources on top of each other, so the paths
+below tree/ stay the same -- reading continues from the mirror.
 """
 import os, re, sys
 
 LIBS = ("Core/WWMath",
+        "Core/LogicMath",
         "Core/WWLib",
         "Core/WWDebug",
         "Core/WWSaveLoad",
-        # WWDownload ist entfernt
+        # WWDownload is removed
         "Core/Compression")
 
 
 def sources(cmake_text):
     out = []
-    # Die schliessende Klammer darf eingerueckt sein (frueher bei WWDownload, das add_library
-    # stand dort eine Ebene tiefer). Ohne \s* fand die Suche das Ende der Liste nicht.
+    # The closing parenthesis may be indented (formerly for WWDownload, whose add_library
+    # sat one level deeper). Without \s* the search did not find the end of the list.
     m = re.search(r"add_library\([^\n]*\n(.*?)\n\s*\)", cmake_text, re.S)
     if m:
         out += m.group(1).split("\n")
@@ -39,7 +40,7 @@ def main():
     for sub in LIBS:
         p = os.path.join(tree, sub, "CMakeLists.txt")
         if not os.path.isfile(p):
-            sys.stderr.write("fehlt: %s\n" % p)
+            sys.stderr.write("missing: %s\n" % p)
             return 1
         with open(p, errors="replace") as fh:
             for f in sources(fh.read()):

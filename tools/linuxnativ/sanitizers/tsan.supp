@@ -1,0 +1,13 @@
+# Copyright (C) 2026 GZH Neo
+# Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
+# (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
+# Suppressions of the ThreadSanitizer for the native game. Only for third-party libraries and for findings that are
+# recorded and not yet fixed, each with its reason.
+
+# Mesa's software Vulkan driver and LLVM are not instrumented: the sanitizer sees their memory accesses through
+# intercepted functions, but not the atomics that order their threads. (called_from_lib is not usable: the Vulkan
+# loader unloads the driver once, which the sanitizer does not allow for such a library.)
+race:libvulkan_lvp.so
+race:libLLVM
+deadlock:libvulkan_lvp.so
+thread:libvulkan_lvp.so

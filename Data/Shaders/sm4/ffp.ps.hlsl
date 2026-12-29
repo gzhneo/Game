@@ -27,6 +27,10 @@
 // sampler of stage 0. B = gloss: scales the highlight (byte 128 = as without the map).
 Texture2D    ffp_normal : register(SLOT_T_MODEL_NORMAL);
 #endif
+#ifdef SNOW_COVER
+// Lying snow on the model (o_matPower.y > 0), only together with PIXEL_LIGHT.
+#include "snowcover.hlsli"
+#endif
 
 Texture2D    ffp_tex0 : register(t0);
 Texture2D    ffp_tex1 : register(t1);
@@ -106,30 +110,8 @@ bool Alpha_Test_Passes(int func, float alpha, float reference)
 	return true;	// ALWAYS
 }
 
-// Team colour of a ZHCA texture (o_teamColor, RenderCore::Fill_Object_Constants): a texel that is not fully opaque
-// takes the side's hue, its saturation is scaled by the side's, its value stays; every texel becomes opaque. The
-// same rule as W3DAssetManager's CPU recolouring (RGB_To_HSV / HSV_To_RGB of colorspace.h), applied after filtering.
-float4 Team_Color(float4 tex)
-{
-	if (tex.a < 1.0) {
-		const float v = max(tex.r, max(tex.g, tex.b));
-		const float s = ((v != 0.0) ? (v - min(tex.r, min(tex.g, tex.b))) / v : 0.0) * o_teamColor.y;
-		if (s == 0.0 || o_teamColor.x < 0.0) {
-			tex.rgb = v;
-		} else {
-			const float h = ((o_teamColor.x >= 360.0) ? 0.0 : o_teamColor.x) / 60.0;
-			const float k = floor(h);
-			const float f = h - k;
-			const float p = v * (1.0 - s);
-			const float q = v * (1.0 - s * f);
-			const float t = v * (1.0 - s * (1.0 - f));
-			tex.rgb = (k < 1.0) ? float3(v, t, p) : (k < 2.0) ? float3(q, v, p) : (k < 3.0) ? float3(p, v, t)
-					: (k < 4.0) ? float3(p, q, v) : (k < 5.0) ? float3(t, p, v) : float3(v, p, q);
-		}
-	}
-	tex.a = 1.0;
-	return tex;
-}
+// Team colour of the stages in o_teamColor.z (RenderCore::Fill_Object_Constants).
+#include "teamcolor.hlsli"
 
 #ifdef ALPHA_COVERAGE
 // Alpha test as coverage with multisampling. A separate permutation the backend selects only for alpha-tested
@@ -163,6 +145,9 @@ float4 main(VS_OUT i) : SV_Target
 	const float2 nm_uv = (o_stages[0].texgen.w != 0) ? (i.uv0.xy / max(i.uv0.w, 1e-6)) : i.uv0.xy;
 	const float3 nm_dpx = ddx(i.fog.yzw), nm_dpy = ddy(i.fog.yzw);
 	const float2 nm_dux = ddx(nm_uv), nm_duy = ddy(nm_uv);
+#ifdef SNOW_COVER
+	float3 snow_light = o_globalAmbient.rgb;
+#endif
 	if (o_lightFlags.y != 0) {
 		const float len = length(i.normal.xyz);
 		float3 n = (len > 1e-6) ? i.normal.xyz * (i.normal.w / len) : float3(0, 0, 0);
@@ -175,6 +160,9 @@ float4 main(VS_OUT i) : SV_Target
 		float3 diffuse, specular;
 		Ffp_Direct_Light(n, i.fog.yzw, diffuse, specular);
 		specular *= gloss;
+#ifdef SNOW_COVER
+		snow_light = saturate(snow_light + diffuse);
+#endif
 		i.color0.rgb = saturate(i.color0.rgb + diffuse * i.diffuse.rgb);
 		i.color1 = float4(saturate(specular * i.color1.rgb), 0.0);
 	}
@@ -184,7 +172,10 @@ float4 main(VS_OUT i) : SV_Target
 	FFPStage s0 = o_stages[0];
 	float2 uv0 = (s0.texgen.w != 0) ? (i.uv0.xy / max(i.uv0.w, 1e-6)) : i.uv0.xy;
 	float4 tex0 = ffp_tex0.Sample(ffp_samp0, uv0);
-	if (team_stages & 1u) tex0 = Team_Color(tex0);
+#ifdef SNOW_COVER
+	const float team_share = (team_stages & 1u) ? 1.0 - tex0.a : 0.0;
+#endif
+	if (team_stages & 1u) tex0 = Team_Color(tex0, o_teamColor.x, o_teamColor.y);
 
 	// BUMPENVMAP: stage 0 offsets the coordinates of stage 1.
 	float2 uv1 = (o_stages[1].texgen.w != 0) ? (i.uv1.xy / max(i.uv1.w, 1e-6)) : i.uv1.xy;
@@ -196,7 +187,7 @@ float4 main(VS_OUT i) : SV_Target
 			bump_luminance = saturate(tex0.b * s0.bump_scale.x + s0.bump_scale.y);
 	}
 	float4 tex1 = ffp_tex1.Sample(ffp_samp1, uv1);
-	if (team_stages & 2u) tex1 = Team_Color(tex1);
+	if (team_stages & 2u) tex1 = Team_Color(tex1, o_teamColor.x, o_teamColor.y);
 
 	// A stage without a bound texture follows fixed-function rules: D3DTA_TEXTURE yields the vertex
 	// color (D3DTA_DIFFUSE), and with COLORARG1 = TEXTURE the chain ends at that stage. Otherwise
@@ -252,6 +243,21 @@ float4 main(VS_OUT i) : SV_Target
 	// --- Specular, fog, alpha test ---------------------------------------------------------------
 	float4 result = current;
 	if (o_lightFlags.z != 0) result.rgb += i.color1.rgb;		// SPECULARENABLE: after the stages
+
+#ifdef SNOW_COVER
+	[branch] if (o_matPower.y > 0.0) {
+		// Smooth normals run over the edges of plain boxes, the faces alone show every facet of a dome: the mean of both.
+		const float3 soft = i.normal.xyz / max(length(i.normal.xyz), 1e-6);
+		float3 face = cross(nm_dpx, nm_dpy);
+		face /= max(length(face), 1e-9);
+		if (dot(face, soft) < 0.0) face = -face;
+		float grain;
+		const float lies = Ls_Share(i.fog.yzw, 0.5 * (soft.z + face.z), grain);
+		// The side's color stays readable.
+		const float share = saturate(lies * o_matPower.y) * (1.0 - 0.6 * team_share);
+		result.rgb = lerp(result.rgb, ls_color.rgb * (0.92 + 0.1 * grain) * snow_light, share);
+	}
+#endif
 
 	if (f_fogParams.z != 0.0) result.rgb = lerp(f_fogColor.rgb, result.rgb, saturate(i.fog.x));
 

@@ -2,20 +2,20 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Vergleichsseite fuer das Wasser aus den Aufnahmen von wasser_aufnahmen.py.
+"""Comparison page for the water from the captures of wasser_aufnahmen.py.
 
   python tools/render/wasser_vergleich.py [--raw render-out/wasser2/raw] [--out render-out/wasser2] [--alt alt] [--neu neu]
       [--extra stufe1=Mittel ...]
 
-Schreibt:
-  <out>/einzelbilder/<szene>_<frame>_alt.png und _neu.png (zum Nebeneinanderhalten),
-  <out>/bewegung_alt.gif, bewegung_neu.gif (aus der Szene g-bewegung, Ausschnitt am Ufer),
-  <out>/helligkeit.csv und <out>/index.html: je Bild Umschalten alt/neu (Leertaste), Lupe 2x/4x (Taste L),
-  nebeneinander (Taste N), Helligkeitstabelle.
+Writes:
+  <out>/einzelbilder/<scene>_<frame>_alt.png and _neu.png (to hold side by side),
+  <out>/bewegung_alt.gif, bewegung_neu.gif (from the scene g-bewegung, section at the shore),
+  <out>/helligkeit.csv and <out>/index.html: per image switch alt/neu (space bar), magnifier 2x/4x (key L),
+  side by side (key N), brightness table.
 
-Helligkeit: mittlere Luminanz (Rec. 709, 0..255) des ganzen Bildes, der geaenderten Flaeche (Pixel mit einer
-Abweichung ueber 8 in einem Kanal, um 6 Pixel erweitert -- praktisch das Wasser) und des Rests. Aendert sich der Rest,
-wirkt die Aenderung ueber das Wasser hinaus (auch schwache, flaechige Verschiebungen unter der Schwelle fallen dort auf).
+Brightness: mean luminance (Rec. 709, 0..255) of the whole image, of the changed area (pixels with a
+deviation above 8 in a channel, extended by 6 pixels -- practically the water) and of the rest. If the rest changes,
+the change acts beyond the water (weak, area-wide shifts below the threshold are noticed there too).
 """
 import argparse
 import csv
@@ -36,7 +36,7 @@ TITEL = {
     "z-nacht": "Zero Hour, Silent River bei Nacht",
     "g-fluss": "Generals, Heartland Shield (Fluss)",
     "g-shell": "Generals, Shell-Map",
-    "z-shell": "Zero Hour, Shell-Map (Meer)",
+    "z-shell": "Zero Hour, shell map (sea)",
 }
 
 
@@ -78,11 +78,11 @@ def main():
     ap.add_argument("--out", default=os.path.join(WURZEL, "render-out", "wasser2"))
     ap.add_argument("--alt", default="alt")
     ap.add_argument("--neu", default="neu")
-    ap.add_argument("--varianten", nargs="*", default=[], help="weitere Stufen label=Beschriftung (z. B. stufe1=Mittel)")
-    ap.add_argument("--referenz", help="Ordner mit Referenzfotos (CC0/gemeinfrei) samt QUELLEN.md; Auswahl --referenz-bilder")
+    ap.add_argument("--varianten", nargs="*", default=[], help="further levels label=caption (e.g. stufe1=Medium)")
+    ap.add_argument("--referenz", help="folder with reference photos (CC0/public domain) with QUELLEN.md; selection --referenz-bilder")
     ap.add_argument("--referenz-bilder", nargs="*", default=[])
-    ap.add_argument("--beschriftung", default="alt=alt,neu=neu", help="Knopftexte der beiden Hauptfassungen")
-    ap.add_argument("--gif", default="1100,40,1900,680", help="Ausschnitt x0,y0,x1,y1 der Bewegungsbilder")
+    ap.add_argument("--beschriftung", default="alt=alt,neu=neu", help="button texts of the two main versions")
+    ap.add_argument("--gif", default="1100,40,1900,680", help="section x0,y0,x1,y1 of the motion images")
     a = ap.parse_args()
     einzel = os.path.join(a.out, "einzelbilder")
     os.makedirs(einzel, exist_ok=True)
@@ -127,7 +127,7 @@ def main():
         for z in zeilen:
             wr.writerow({k: (round(z[k], 3) if isinstance(z[k], float) else z[k]) for k in feld})
 
-    # Bewegung
+    # motion
     gifs = []
     x0, y0, x1, y1 = (int(v) for v in a.gif.split(","))
     for label in [a.alt, a.neu] + [l for l, _ in varianten]:
@@ -139,8 +139,8 @@ def main():
 
     # Seite
     teile = []
-    tabelle = ["<table><tr><th>Szene</th><th>Bilder</th><th>ganzes Bild</th><th>geaenderte Flaeche (Wasser)</th>"
-               "<th>Rest</th><th>Anteil geaendert</th></tr>"]
+    tabelle = ["<table><tr><th>Scene</th><th>Images</th><th>whole image</th><th>changed area (water)</th>"
+               "<th>Rest</th><th>Share changed</th></tr>"]
     for szene, karten in abschnitte:
         ws = [k[2] for k in karten]
         mittel = lambda key: float(np.nanmean([w[key] for w in ws]))
@@ -152,13 +152,13 @@ def main():
                            prozent(mittel("rest_alt"), mittel("rest_neu")), mittel("anteil_geaendert") * 100))
         karten_html = []
         for name, frame, w, extra in karten:
-            knoepfe = "".join('<button data-v="%s">%s</button>' % (lab, html.escape(txt)) for lab, txt in extra)
+            buttons = "".join('<button data-v="%s">%s</button>' % (lab, html.escape(txt)) for lab, txt in extra)
             karten_html.append(
-                ('<figure class="karte" data-name="%s"><div class="knoepfe"><button data-v="alt">' + TEXT_ALT + '</button>'
+                ('<figure class="karte" data-name="%s"><div class="buttons"><button data-v="alt">' + TEXT_ALT + '</button>'
                 '<button data-v="neu" class="an">' + TEXT_NEU + '</button>%s<span class="info">Frame %d &middot; Wasser %+.1f %% &middot; Rest %+.2f %%</span></div>'
                 '<div class="bild"><img class="haupt" src="einzelbilder/%s_neu.png" loading="lazy">'
                 '<img class="neben" src="einzelbilder/%s_alt.png" loading="lazy"></div></figure>') % (
-                    name, knoepfe, frame, prozent(w["wasser_alt"], w["wasser_neu"]),
+                    name, buttons, frame, prozent(w["wasser_alt"], w["wasser_neu"]),
                     prozent(w["rest_alt"], w["rest_neu"]), name, name))
         teile.append('<section><h2>%s</h2>%s</section>' % (html.escape(TITEL[szene]), "".join(karten_html)))
     tabelle.append("</table>")
@@ -176,7 +176,7 @@ def main():
             m = re.search(r"\| `" + re.escape(name) + r"` \| <([^>]+)> \| ([^|]*) \| ([^|]*) \|", quellen)
             quelle = ('<a href="%s">%s</a>, %s' % (m.group(1), html.escape(m.group(2).strip()), html.escape(m.group(3).strip()))) if m else ""
             teile_r.append('<figure><img src="referenz/%s" loading="lazy"><figcaption>%s<br>%s</figcaption></figure>' % (name, html.escape(name), quelle))
-        ref_html = '<h2>Referenzfotos (CC0 / gemeinfrei, Wikimedia Commons)</h2><div class="gifs">' + "".join(teile_r) + "</div>"
+        ref_html = '<h2>Reference photos (CC0 / public domain, Wikimedia Commons)</h2><div class="gifs">' + "".join(teile_r) + "</div>"
     seite = SEITE.replace("%REFERENZ%", ref_html).replace("%TABELLE%", "".join(tabelle)).replace("%GIFS%", gif_html).replace("%TEILE%", "".join(teile))
     with open(os.path.join(a.out, "index.html"), "w", encoding="utf-8") as f:
         f.write(seite)
@@ -184,7 +184,7 @@ def main():
 
 
 SEITE = """<!doctype html>
-<html lang="de"><head><meta charset="utf-8"><title>Wasser 2: alt und neu</title>
+<html lang="en"><head><meta charset="utf-8"><title>Water 2: old and new</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root { --bg:#f4f4f1; --fg:#1d1d1b; --mut:#6b6b66; --line:#d8d8d2; --acc:#1f6f8b; }
@@ -194,63 +194,63 @@ h1 { font-size:22px; margin:8px 0 4px; } h2 { font-size:18px; margin:28px 0 8px;
 p, li { color:var(--mut); max-width:95ch; }
 table { border-collapse:collapse; margin:8px 0 16px; font-variant-numeric:tabular-nums; }
 td, th { border-bottom:1px solid var(--line); padding:4px 10px; text-align:left; }
-.karte { margin:0 0 18px; } .knoepfe { display:flex; gap:6px; align-items:center; margin:4px 0; flex-wrap:wrap; }
+.karte { margin:0 0 18px; } .buttons { display:flex; gap:6px; align-items:center; margin:4px 0; flex-wrap:wrap; }
 button { background:transparent; color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:3px 10px; cursor:pointer; }
 button.an { border-color:var(--acc); color:var(--acc); font-weight:600; }
 .info { color:var(--mut); font-size:13px; margin-left:8px; }
 .bild { position:relative; display:flex; gap:6px; overflow:hidden; }
 .bild img { width:100%; height:auto; display:block; }
 .neben { display:none; }
-body.nebeneinander .neben { display:block; } body.nebeneinander .bild img { width:50%; }
+body.sidebyside .neben { display:block; } body.sidebyside .bild img { width:50%; }
 .lupe { position:fixed; width:360px; height:360px; border:2px solid var(--acc); border-radius:6px; pointer-events:none;
   background-repeat:no-repeat; display:none; z-index:9; box-shadow:0 2px 12px rgba(0,0,0,.4); }
 .gifs { display:flex; gap:10px; flex-wrap:wrap; } .gifs img { max-width:100%; } .gifs figure { margin:0; max-width:460px; } .gifs figcaption { font-size:12px; color:var(--mut); }
 .hilfe { position:sticky; top:0; background:var(--bg); padding:6px 0; border-bottom:1px solid var(--line); z-index:5; font-size:13px; }
 </style></head><body>
-<h1>Wasser: EA, Fassung 1, Fassung 2, Runde 3</h1>
-<div class="hilfe"><b>Leertaste</b>: alle Bilder alt/neu umschalten &middot; <b>L</b>: Lupe aus/2x/4x (Maus ueber dem Bild)
-&middot; <b>N</b>: nebeneinander (links neu, rechts alt) &middot; Knoepfe je Bild</div>
-<p>Aufnahmen 1920x1080, Debug x64, Direct3D 11, <code>-fixedTimeStep</code>, Texturstufe SD, Detailstufe Hoch
-(<code>-waterQuality 2</code>, D3D11-Effekte wie Hoch). EA = <code>-waterQuality 0</code>; Fassung 1 = origin/main vor dem Branch; Fassung 2 = zweite Runde; Runde 3 = nach
-den Referenzfotos (Branch <code>wasser2</code>). Leertaste wechselt zwischen Fassung 1 und Runde 3. Einzelbilder als PNG unter <code>einzelbilder/</code>.</p>
-<h2>Helligkeit</h2>
-<p>Mittlere Luminanz (0..255). &bdquo;Geaenderte Flaeche&ldquo;: Pixel mit einer Abweichung ueber 8 in einem Kanal, um 6 Pixel
-erweitert -- praktisch das Wasser. &bdquo;Rest&ldquo;: alles andere; dort zeigte sich jede flaechige Wirkung ueber das
-Wasser hinaus.</p>
+<h1>Water: EA, version 1, version 2, round 3</h1>
+<div class="hilfe"><b>Space bar</b>: switch all images alt/neu &middot; <b>L</b>: magnifier off/2x/4x (mouse over the image)
+&middot; <b>N</b>: side by side (left neu, right alt) &middot; buttons per image</div>
+<p>Captures 1920x1080, Debug x64, Direct3D 11, <code>-fixedTimeStep</code>, texture level SD, detail level High
+(<code>-waterQuality 2</code>, D3D11 effects as High). EA = <code>-waterQuality 0</code>; version 1 = origin/main before the branch; version 2 = second round; round 3 = after
+the reference photos (branch <code>wasser2</code>). Space bar switches between version 1 and round 3. Single images as PNG under <code>einzelbilder/</code>.</p>
+<h2>Brightness</h2>
+<p>Mean luminance (0..255). &bdquo;Changed area&ldquo;: pixels with a deviation above 8 in a channel, extended by 6 pixels
+-- practically the water. &bdquo;Rest&ldquo;: everything else; there any area-wide effect beyond the
+water showed up.</p>
 %TABELLE%
 %REFERENZ%
-<h2>Bewegung (feste Pose am Kratersee, 3 s)</h2>
+<h2>Motion (fixed pose at the crater lake, 3 s)</h2>
 <div class="gifs">%GIFS%</div>
 %TEILE%
 <div class="lupe" id="lupe"></div>
 <script>
 (function () {
   var stufe = 0, lupe = document.getElementById('lupe');
-  function setze(karte, v) {
+  function setView(karte, v) {
     var img = karte.querySelector('.haupt');
     img.src = 'einzelbilder/' + karte.dataset.name + '_' + v + '.png';
     karte.dataset.v = v;
-    karte.querySelectorAll('.knoepfe button').forEach(function (b) { b.classList.toggle('an', b.dataset.v === v); });
+    karte.querySelectorAll('.buttons button').forEach(function (b) { b.classList.toggle('an', b.dataset.v === v); });
   }
   document.querySelectorAll('.karte').forEach(function (k) {
     k.dataset.v = 'neu';
-    k.querySelectorAll('.knoepfe button').forEach(function (b) { b.addEventListener('click', function () { setze(k, b.dataset.v); }); });
+    k.querySelectorAll('.buttons button').forEach(function (b) { b.addEventListener('click', function () { setView(k, b.dataset.v); }); });
   });
   document.addEventListener('keydown', function (e) {
     if (e.target.tagName === 'INPUT') return;
     if (e.code === 'Space') {
       e.preventDefault();
-      document.querySelectorAll('.karte').forEach(function (k) { setze(k, k.dataset.v === 'alt' ? 'neu' : 'alt'); });
+      document.querySelectorAll('.karte').forEach(function (k) { setView(k, k.dataset.v === 'alt' ? 'neu' : 'alt'); });
     } else if (e.key === 'l' || e.key === 'L') {
       stufe = (stufe + 1) % 3; if (!stufe) lupe.style.display = 'none';
     } else if (e.key === 'n' || e.key === 'N') {
-      document.body.classList.toggle('nebeneinander');
+      document.body.classList.toggle('sidebyside');
     }
   });
   document.addEventListener('mousemove', function (e) {
     var img = e.target;
     if (!stufe || !img.matches || !img.matches('.bild img')) { lupe.style.display = 'none'; return; }
-    var r = img.getBoundingClientRect(), f = stufe === 1 ? 2 : 4;   // 2x bzw. 4x der Originalpixel
+    var r = img.getBoundingClientRect(), f = stufe === 1 ? 2 : 4;   // 2x or 4x of the original pixels
     var x = (e.clientX - r.left) / r.width * img.naturalWidth, y = (e.clientY - r.top) / r.height * img.naturalHeight;
     lupe.style.display = 'block';
     lupe.style.left = Math.min(window.innerWidth - 370, e.clientX + 20) + 'px';

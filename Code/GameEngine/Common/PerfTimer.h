@@ -37,6 +37,9 @@
 // Profiling uses Tracy; USE_PERF_TIMER sites become Tracy zones. The precision timer under
 // DUMP_PERF_STATS is for debug statistics.
 #include "wwtracy.h"
+#if !defined(_WIN32)
+#include <x86intrin.h>	// __rdtsc
+#endif
 
 
 // Forward Declarations

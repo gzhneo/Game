@@ -41,6 +41,7 @@
 #include "Core/TextureCommands.h"
 #include "Core/WaterLook.h"
 #include "Core/WaypointCommands.h"
+#include "Engine/EngineApi.h"
 #include "Model/ByteIO.h"
 #include "Model/Chunk.h"
 #include "Model/MapDump.h"
@@ -631,6 +632,36 @@ static void testDamagedFiles()
 			pos += 10 + size;
 		}
 		const std::size_t field = pos + 10 + 4 + cells * 8 + rowBytes + 4;
+		// numBitmapTiles sizes a table of the preview.
+		for (std::uint32_t v : {0x7FFFFFFFu, 0xFFFFFFFFu})
+		{
+			bytes = good;
+			for (int i = 0; i < 4; ++i)
+				bytes[field - 4 + static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(v >> (8 * i));
+			CHECK(!readMap(bytes).ok());
+		}
+		// The border shifts every cell the checks look at; it follows width and height.
+		{
+			std::size_t map = good.size();
+			ByteReader start(good);
+			NameTable chunkNames;
+			CHECK(chunkNames.read(start));
+			for (std::size_t p = start.position(); p + 10 <= good.size();)
+			{
+				ByteReader h(std::span<const std::uint8_t>(good).subspan(p, 10));
+				const std::uint32_t id = h.u32();
+				h.u16();
+				const std::uint32_t size = h.u32();
+				if (chunkNames.name(id) != nullptr && *chunkNames.name(id) == "HeightMapData")
+					map = p;
+				p += 10 + size;
+			}
+			CHECK(map < good.size());
+			bytes = good;
+			for (std::size_t i = 0; i < 4; ++i)
+				bytes[map + 10 + 8 + i] = 0xFF;
+			CHECK(!readMap(bytes).ok());
+		}
 		for (std::uint32_t v : {0x80000000u, 0xFFFFFFFFu, 0u, 0x7FFFFFFFu})
 		{
 			bytes = good;
@@ -915,6 +946,33 @@ static void testHistory()
 
 	h.clear();
 	CHECK(!h.canUndo() && !h.isModified());
+}
+
+// A step with a stated size, for the memory limit of the history.
+struct SizedCommand : AddCommand
+{
+	explicit SizedCommand(std::size_t size) : AddCommand(1), m_size(size) {}
+	virtual std::size_t bytes() const override { return m_size; }
+	virtual bool mergeWith(const MapEditorCore::Command &) override { return false; }
+	std::size_t m_size;
+};
+
+static void testHistoryLimit()
+{
+	Map map;
+	MapEditorCore::History h;
+	h.setMemoryLimit(100);
+	h.execute(std::make_unique<SizedCommand>(60), map);
+	h.markSaved();
+	h.execute(std::make_unique<SizedCommand>(30), map);
+	CHECK(h.names().size() == 2 && h.savedPosition() == 1);
+	h.execute(std::make_unique<SizedCommand>(40), map);
+	CHECK(h.names().size() == 2 && h.savedPosition() == 0 && h.isModified());
+	// Larger than the limit alone: this step stays, and the saved state is out of reach.
+	h.execute(std::make_unique<SizedCommand>(500), map);
+	CHECK(h.names().size() == 1 && h.savedPosition() == SIZE_MAX && h.canUndo());
+	h.undo(map);
+	CHECK(h.isModified() && !h.canUndo());
 }
 
 static void testMoveObjects()
@@ -3276,8 +3334,8 @@ static void testSlope()
 	// One step of 16 over a cell (10 units up over 10 across) is 45 degrees.
 	hm.heights[1 * 4 + 2] = 32;
 	CHECK(std::abs(cellSlope(hm, 1, 1) - 45.0f) < 0.01f && std::abs(cellSlope(hm, 2, 1) - 45.0f) < 0.01f);
-	// Outside the map the height is 0, as in the game: the last row and column rise at the edge.
-	CHECK(cellSlope(hm, 3, 0) > 44.0f && slopeMap(hm).size() == 16);
+	// The edge of the map is no slope.
+	CHECK(cellSlope(hm, 3, 0) < 0.001f && cellSlope(hm, 3, 3) < 0.001f && slopeMap(hm).size() == 16);
 	const SlopeColor flat = slopeColor(0.0f, 45.0f);
 	const SlopeColor half = slopeColor(22.5f, 45.0f);
 	const SlopeColor over = slopeColor(50.0f, 45.0f);
@@ -3317,6 +3375,9 @@ static void testGraphicsLevels()
 		const std::vector<std::string> top = project.size() == 4 ? effectNames(project[3].effects) : std::vector<std::string>();
 		CHECK(project.size() == 4 && effectsWithout(project[3].effects, {}) == project[3].effects
 			&& std::count(top.begin(), top.end(), std::string("shadowmap")) == 1);
+		// The engine takes the list in a field of fixed size, longer ones would lose their last effects.
+		for (const GraphicsLevel &level : project)
+			CHECK(level.effects.size() < sizeof(MeDisplayOptions::effects));
 	}
 }
 
@@ -3444,6 +3505,7 @@ int main(int argc, char **argv)
 	testLegacyScriptCalls();
 	testEmptyTableCounts();
 	testHistory();
+	testHistoryLimit();
 	testMoveObjects();
 	testEditObjects();
 	testDeleteObjects();

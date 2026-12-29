@@ -189,7 +189,7 @@ public:
 	void setPristineMapName( AsciiString name ) { m_gameInfo.pristineMapName = name; }
 	AsciiString getPristineMapName( void ) { return m_gameInfo.pristineMapName; }
 
-	AsciiString getSaveDirectory() const;
+	static AsciiString getSaveDirectory();
 	AsciiString getFilePathInSaveDirectory(const AsciiString& leaf) const;
 	Bool isInSaveDirectory(const AsciiString& path) const;
 

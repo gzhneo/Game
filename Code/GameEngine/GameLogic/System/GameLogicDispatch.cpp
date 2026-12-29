@@ -91,6 +91,9 @@
 #include "GameNetwork/NetworkInterface.h"
 
 #include <cmath>
+#include <vector>
+
+#include "Engine/Utf16.h"
 
 
 
@@ -427,6 +430,41 @@ static Bool hasNonFiniteArgument( GameMessage *msg )
 	return FALSE;
 }
 
+// The numbers the handlers below read as real or location: with another type in that place their bits would go
+// unchecked by hasNonFiniteArgument.
+static Bool hasWrongNumberArgument( GameMessage *msg )
+{
+	const GameMessageArgumentDataType LOCATION = ARGUMENTDATATYPE_LOCATION;
+	const GameMessageArgumentDataType REAL = ARGUMENTDATATYPE_REAL;
+	switch (msg->getType())
+	{
+		case GameMessage::MSG_COMBATDROP_AT_LOCATION:
+		case GameMessage::MSG_DO_ATTACKMOVETO:
+		case GameMessage::MSG_DO_FORCEMOVETO:
+		case GameMessage::MSG_DO_MOVETO:
+		case GameMessage::MSG_ADD_WAYPOINT:
+		case GameMessage::MSG_DO_GUARD_POSITION:
+		case GameMessage::MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION:
+		case GameMessage::MSG_DO_FORCE_ATTACK_GROUND:
+		case GameMessage::MSG_PLACE_BEACON:
+			return msg->getArgumentDataType(0) != LOCATION;
+		case GameMessage::MSG_SET_RALLY_POINT:
+		case GameMessage::MSG_DO_WEAPON_AT_LOCATION:
+			return msg->getArgumentDataType(1) != LOCATION;
+		case GameMessage::MSG_DO_SPECIAL_POWER_AT_LOCATION:
+		case GameMessage::MSG_DOZER_CONSTRUCT:
+			return msg->getArgumentDataType(1) != LOCATION || msg->getArgumentDataType(2) != REAL;
+		case GameMessage::MSG_DOZER_CONSTRUCT_LINE:
+			return msg->getArgumentDataType(1) != LOCATION || msg->getArgumentDataType(2) != REAL
+				|| msg->getArgumentDataType(3) != LOCATION;
+		case GameMessage::MSG_SET_REPLAY_CAMERA:
+			return msg->getArgumentDataType(0) != LOCATION || msg->getArgumentDataType(1) != REAL
+				|| msg->getArgumentDataType(2) != REAL || msg->getArgumentDataType(3) != REAL;
+		default:
+			return FALSE;
+	}
+}
+
 void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 {
 #ifdef _DEBUG
@@ -444,9 +482,9 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		return;
 	}
 	if (msg->getType() > GameMessage::MSG_BEGIN_NETWORK_MESSAGES && msg->getType() < GameMessage::MSG_END_NETWORK_MESSAGES
-		&& hasNonFiniteArgument(msg))
+		&& (hasWrongNumberArgument(msg) || hasNonFiniteArgument(msg)))
 	{
-		DEBUG_LOG(("logicMessageDispatcher: command %d with a non-finite number dropped\n", static_cast<Int>(msg->getType())));
+		DEBUG_LOG(("logicMessageDispatcher: command %d with an unusable number dropped\n", static_cast<Int>(msg->getType())));
 		return;
 	}
 	
@@ -1393,7 +1431,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		//---------------------------------------------------------------------------------------------
 		case GameMessage::MSG_QUEUE_UPGRADE:
 		{
-			const UpgradeTemplate *upgradeT = TheUpgradeCenter->findUpgradeByKey( static_cast<NameKeyType>(msg->getArgument( 1 )->integer) );
+			const UpgradeTemplate *upgradeT = TheUpgradeCenter->findUpgradeByCommandID( msg->getArgument( 1 )->integer );
 			if (!upgradeT)	// sanity
 				break;
 
@@ -1408,7 +1446,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		case GameMessage::MSG_CANCEL_UPGRADE:
 		{
 			Object *producer = getSingleObjectFromSelection(currentlySelectedGroup);
-			const UpgradeTemplate *upgradeT = TheUpgradeCenter->findUpgradeByKey( static_cast<NameKeyType>(msg->getArgument( 0 )->integer) );
+			const UpgradeTemplate *upgradeT = TheUpgradeCenter->findUpgradeByCommandID( msg->getArgument( 0 )->integer );
 
 			// sanity
 			if( producer == nullptr || upgradeT == nullptr )
@@ -1796,11 +1834,15 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 						Drawable *beaconDrawable = beacon->getDrawable();
 						if (beaconDrawable)
 						{
-							UnicodeString s;
+							// the arguments are UTF-16 code units
+							std::vector<UnsignedShort> units;
 							for( int i=0; i<msg->getArgumentCount(); i++ )
 							{
-								s.concat( msg->getArgument(i)->wChar );
+								units.push_back( static_cast<UnsignedShort>( msg->getArgument(i)->wChar ) );
 							}
+							std::vector<WideChar> characters( units.size() + 1 );
+							characters[ Engine::Utf16::decode( units.data(), units.size(), characters.data() ) ] = 0;
+							UnicodeString s( characters.data() );
 
 							if (s.isEmpty())
 								beaconDrawable->clearCaptionText();
@@ -1816,6 +1858,11 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		// --------------------------------------------------------------------------------------------
 		case GameMessage::MSG_SELF_DESTRUCT:
 		{
+			{
+				char line[128];
+				snprintf(line, sizeof(line), "AIDEFEAT %u player %d side %s reason self_destruct", getFrame(), thisPlayer->getPlayerIndex(), thisPlayer->getSide().str());
+				GameEngine_RunnerLog(line);
+			}
 			if (msg->getArgument(0)->boolean)
 			{
 				// transfer control to any living ally
@@ -2026,7 +2073,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		//---------------------------------------------------------------------------------------------
 		case GameMessage::MSG_PURCHASE_SCIENCE:
 		{
-			ScienceType science = static_cast<ScienceType>(msg->getArgument( 0 )->integer);
+			ScienceType science = TheScienceStore->getScienceFromCommandID(msg->getArgument( 0 )->integer);
 
 			// sanity
 			if( science == SCIENCE_INVALID || thisPlayer == nullptr )

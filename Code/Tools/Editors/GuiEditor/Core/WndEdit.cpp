@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
+#include <map>
 #include <set>
 
 namespace WndModel
@@ -292,15 +294,82 @@ const Window *windowAt(const Layout &layout, const WindowPath &path)
 	return w;
 }
 
-std::optional<WindowPath> findWindow(const Layout &layout, std::string_view fullName)
+std::vector<std::string> windowKeys(const Layout &layout)
 {
+	std::vector<std::string> keys;
+	std::map<std::string, int> seen;
+	forEachWindow(layout, [&](const Window &w, int) {
+		std::string key = w.fullName();
+		const int number = ++seen[key];
+		if (number > 1 || key.empty())
+			key += KEY_MARK + std::to_string(number);
+		keys.push_back(std::move(key));
+	});
+	return keys;
+}
+
+std::string keyAt(const Layout &layout, const WindowPath &path)
+{
+	const Window *wanted = windowAt(layout, path);
+	if (!wanted)
+		return {};
+	const std::vector<std::string> keys = windowKeys(layout);
+	std::string found;
+	std::size_t i = 0;
+	forEachWindow(layout, [&](const Window &w, int) {
+		if (&w == wanted)
+			found = keys[i];
+		++i;
+	});
+	return found;
+}
+
+std::vector<std::string> sharedKeys(const Layout &layout)
+{
+	std::map<std::string, int> count;
+	for (const std::string &name : fullNames(layout))
+		++count[name];
+	std::vector<std::string> out;
+	for (std::string &key : windowKeys(layout))
+		if (const auto it = count.find(key.substr(0, key.find(KEY_MARK))); it != count.end() && it->second > 1)
+			out.push_back(std::move(key));
+	return out;
+}
+
+void setKeysAsNames(Layout &layout)
+{
+	const std::vector<std::string> keys = windowKeys(layout);
+	std::size_t i = 0;
+	const auto name = [&](const auto &self, Window &w) -> void {
+		if (const std::string &key = keys[i++]; key != w.fullName())
+			w.setValue("NAME", '"' + key + '"');
+		for (Window *c : w.children())
+			self(self, *c);
+	};
+	for (Window *w : layout.windows())
+		name(name, *w);
+}
+
+std::optional<WindowPath> findWindow(const Layout &layout, std::string_view key)
+{
+	const std::size_t mark = key.find(KEY_MARK);
+	const std::string_view fullName = key.substr(0, mark);
+	int skip = 0;
+	if (mark != std::string_view::npos)
+	{
+		const std::string_view digits = key.substr(mark + 1);
+		const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), skip);
+		if (error != std::errc() || end != digits.data() + digits.size() || skip < 1)
+			return std::nullopt;
+		--skip;
+	}
 	WindowPath path;
 	std::optional<WindowPath> found;
 	const auto search = [&](const auto &self, const std::vector<const Window *> &level) -> void {
 		for (std::size_t i = 0; i < level.size() && !found; ++i)
 		{
 			path.push_back(i);
-			if (level[i]->fullName() == fullName)
+			if (level[i]->fullName() == fullName && skip-- == 0)
 				found = path;
 			else
 				self(self, level[i]->children());
@@ -326,6 +395,30 @@ std::string layoutFile(const Layout &layout)
 			return full.substr(0, colon);
 	}
 	return {};
+}
+
+std::string safeFileName(std::string_view file)
+{
+	if (const std::size_t slash = file.find_last_of("/\\:"); slash != std::string_view::npos)
+		file.remove_prefix(slash + 1);
+	std::string out;
+	for (const char c : file)
+		out += static_cast<unsigned char>(c) < ' ' || std::string_view("<>\"|?*").find(c) != std::string_view::npos ? '_' : c;
+	while (!out.empty() && out.front() == '.')
+		out.erase(out.begin());
+	constexpr std::string_view EXTENSION = ".wnd";
+	constexpr std::size_t MAX_LENGTH = 100;
+	const auto endsWithExtension = [&] {
+		return out.size() > EXTENSION.size()
+			&& std::equal(EXTENSION.begin(), EXTENSION.end(), out.end() - EXTENSION.size(),
+				[](char a, char b) { return a == std::tolower(static_cast<unsigned char>(b)); });
+	};
+	if (endsWithExtension())
+		out.resize(out.size() - EXTENSION.size());
+	if (out.empty())
+		return "Layout.wnd";
+	out.resize(std::min(out.size(), MAX_LENGTH));
+	return out + std::string(EXTENSION);
 }
 
 void setLayoutFile(Layout &layout, std::string_view file)
@@ -573,6 +666,32 @@ std::optional<WindowPath> moveWindow(Layout &layout, const WindowPath &from, con
 	if (!window)
 		return std::nullopt;
 	return insertWindow(layout, target, index, std::move(*window));
+}
+
+void followMove(std::vector<WindowPath> &paths, const WindowPath &from, const WindowPath &moved)
+{
+	// One level of a path shifts when a window in front of it, under the same parent, goes or comes.
+	const auto shift = [](WindowPath &path, const WindowPath &place, bool comes) {
+		const std::size_t level = place.size() - 1;
+		if (path.size() < place.size() || !std::equal(place.begin(), place.end() - 1, path.begin()))
+			return;
+		if (comes && path[level] >= place[level])
+			++path[level];
+		else if (!comes && path[level] > place[level])
+			--path[level];
+	};
+	for (WindowPath &path : paths)
+	{
+		if (contains(from, path))
+		{
+			WindowPath to = moved;
+			to.insert(to.end(), path.begin() + static_cast<std::ptrdiff_t>(from.size()), path.end());
+			path = std::move(to);
+			continue;
+		}
+		shift(path, from, false);
+		shift(path, moved, true);
+	}
 }
 
 void offsetWindow(Window &window, int dx, int dy)

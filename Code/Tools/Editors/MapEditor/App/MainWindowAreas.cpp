@@ -12,6 +12,7 @@
 // name, water, river and water height. And the self test of all that.
 
 #include "App/MainWindow.h"
+#include "App/Common.h"
 
 #include "App/EngineClient.h"
 #include "App/Language.h"
@@ -285,10 +286,10 @@ void MainWindow::addAreaEditors(QVBoxLayout *box)
 	const MapModel::PolygonArea &area = (*map.polygons)[static_cast<std::size_t>(m_area)];
 	const int index = m_area;
 	box->addWidget(label(area.isWater ? T("WATER AREA") : T("AREA"), "Section"));
-	auto *name = new QLineEdit(utf8(area.name));
+	auto *name = new QLineEdit(latin(area.name));
 	name->setObjectName(QStringLiteral("AreaName"));
 	connect(name, &QLineEdit::editingFinished, this, [this, name, index] {
-		const std::string text = name->text().trimmed().toUtf8().toStdString();
+		const std::string text = ascii(name->text().trimmed());
 		const MapModel::Map &m = m_state.map->map();
 		if (text.empty() || !m.polygons || static_cast<std::size_t>(index) >= m.polygons->size())
 			return;

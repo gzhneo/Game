@@ -1,17 +1,17 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Testarchiv für den KI-3D-Humvee: Modelle AvHummer und AvHummer_D mit ihren Texturen in ein .big.
+# Test archive for the AI 3D Humvee: models AvHummer and AvHummer_D with their textures in one .big.
 #
 #   python humvee_packen.py <arbeitsordner> <ziel.big> [--groesse 512] [--textur ZHCA_AvHummerKI] [--dxt]
 #
-# Liest <arbeitsordner>\export\AVHUMMER.w3d (und AVHUMMER_D.w3d, falls vorhanden) sowie
-# <arbeitsordner>\textur\<textur>.png (und <textur>D.png). Texturen mit ZHCA-Präfix werden als TGA 32 Bit
-# unkomprimiert geschrieben wie die EA-Dateien zhca_*.tga (Kopf-Byte 17 = 8: Ursprung unten links, 8 Bit Alpha):
-# die Engine färbt Pixel mit Alpha < 255 beim Laden in der Teamfarbe um (W3DAssetManager::Recolor_Texture,
-# nur 16/32-Bit-Flächen) und darf sie deshalb nicht komprimieren. Andere Namen oder --dxt: DDS DXT1 mit Mips.
-# Das Archiv ersetzt im Spiel Art\W3D\AvHummer.W3D und AvHummer_D.W3D (laden mit -mod <ordner des .big>;
-# -mod lädt einen Ordner rekursiv -- nur ein Archiv je Ordner).
+# Reads <work folder>\export\AVHUMMER.w3d (and AVHUMMER_D.w3d, if present) as well as
+# <work folder>\textur\<texture>.png (and <texture>D.png). Textures with a ZHCA prefix are written as uncompressed 32-bit TGA
+# like the EA files zhca_*.tga (header byte 17 = 8: origin bottom left, 8-bit alpha):
+# on load the engine recolours pixels with alpha < 255 to the team colour (W3DAssetManager::Recolor_Texture,
+# 16/32-bit surfaces only), so they must not be compressed. Other names or --dxt: DDS DXT1 with mips.
+# In the game the archive replaces Art\W3D\AvHummer.W3D and AvHummer_D.W3D (load with -mod <folder of the .big>;
+# -mod loads a folder recursively -- only one archive per folder).
 import argparse
 import os
 import struct
@@ -25,7 +25,7 @@ from build_texture_tiers import build_mips, encode_dds, write_big  # noqa: E402
 
 
 def tga32(rgba):
-    """TGA 32 Bit unkomprimiert, Zeilen von unten nach oben, BGRA -- wie EA zhca_*.tga."""
+    """Uncompressed 32-bit TGA, rows bottom to top, BGRA -- like EA zhca_*.tga."""
     h, w = rgba.shape[:2]
     kopf = struct.pack('<BBBHHBHHHHBB', 0, 0, 2, 0, 0, 0, 0, 0, w, h, 32, 8)
     daten = rgba[::-1, :, [2, 1, 0, 3]].tobytes()
@@ -35,7 +35,7 @@ def tga32(rgba):
 def textur_eintrag(pfad, name, groesse, dxt):
     bild = Image.open(pfad).convert('RGBA')
     if bild.size[0] != groesse:
-        # Teamfarbe (Alpha) nicht verwischen: Farbe gefiltert, Alpha als Schwelle
+        # do not smear the team colour (alpha): filter the colour, threshold the alpha
         rgb = bild.convert('RGB').resize((groesse, groesse), Image.LANCZOS)
         a = bild.getchannel('A').resize((groesse, groesse), Image.BILINEAR).point(lambda v: 255 if v >= 128 else 0)
         bild = Image.merge('RGBA', (*rgb.split(), a))

@@ -64,10 +64,13 @@ void PowerPlantUpgrade::onDelete( void )
 	if( isAlreadyUpgraded() == FALSE )
 		return;
 
-	// remove the power bonus from the player
-	Player *player = getObject()->getControllingPlayer();
-	if( player )
-		player->removePowerBonus( getObject() );
+	// onDisabledEdge already removed the power bonus while the plant is disabled
+	if( !getObject()->isDisabled() )
+	{
+		Player *player = getObject()->getControllingPlayer();
+		if( player )
+			player->removePowerBonus( getObject() );
+	}
 
 	// this upgrade module is now "not upgraded"
 	setUpgradeExecuted(FALSE);
@@ -108,13 +111,35 @@ void PowerPlantUpgrade::onCapture( Player *oldOwner, Player *newOwner )
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+Bool PowerPlantUpgrade::resetUpgrade( UpgradeMaskType keyMask )
+{
+	if( !UpgradeModule::resetUpgrade( keyMask ) )
+		return FALSE;
+
+	// onDisabledEdge already removed the power bonus while the plant is disabled
+	Player *player = getObject()->getControllingPlayer();
+	if( player && !getObject()->isDisabled() )
+		player->removePowerBonus( getObject() );
+
+	for( BehaviorModule **module = getObject()->getBehaviorModules(); *module; ++module )
+	{
+		PowerPlantUpdateInterface *ppui = (*module)->getPowerPlantUpdateInterface();
+		if( ppui )
+			ppui->extendRods( FALSE );
+	}
+
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
 void PowerPlantUpgrade::upgradeImplementation( void )
 {
 
 	Player *player = getObject()->getControllingPlayer();
 	
-	// add the new power production to the object
-	if( player )
+	// add the new power production unless disabled (onDisabledEdge adds it on recovery)
+	if( player && !getObject()->isDisabled() )
 		player->addPowerBonus(getObject());
 
 
@@ -168,7 +193,7 @@ void PowerPlantUpgrade::loadPostProcess( void )
 	
 	// Most upgrade modules have state change effects that are themselves saved.  This one is a fire and forget.
 	// So we need to re-fire on load if we are turned on.
-	if( isAlreadyUpgraded() )
+	if( isAlreadyUpgraded() && !getObject()->isDisabled() )
 	{
 		Player *player = getObject()->getControllingPlayer();
 		

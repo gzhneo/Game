@@ -49,7 +49,7 @@ QStringList treeTemplates()
 	for (const MeTemplateInfo &info : EngineClient::instance().catalog())
 	{
 		if (info.sorting == 4)
-			names << QString::fromUtf8(info.name);
+			names << latin(info.name);
 	}
 	names.sort(Qt::CaseInsensitive);
 	return names;
@@ -127,7 +127,7 @@ std::vector<float> MainWindow::placementLines() const
 	{
 		lines = {d.x1, d.y1, d.x2, d.y2};
 		// A short cross line at every piece.
-		const std::string name = m_placeTemplate.mid(static_cast<qsizetype>(std::strlen(FENCE_TOOL_PREFIX))).toStdString();
+		const std::string name = ascii(m_placeTemplate.mid(static_cast<qsizetype>(std::strlen(FENCE_TOOL_PREFIX))));
 		for (const MapModel::MapObject &piece : MapEditorCore::fencePieces(name, "team", d.x1, d.y1, d.x2, d.y2, m_fenceSpacing, m_fenceOffset, d.fenceCount))
 		{
 			const float nx = -std::sin(piece.angle) * 4.0f;
@@ -218,8 +218,8 @@ void MainWindow::placementToolEvent(const ToolEvent &e)
 		}
 		if (fenceTool())
 		{
-			const std::string name = m_placeTemplate.mid(static_cast<qsizetype>(std::strlen(FENCE_TOOL_PREFIX))).toUtf8().toStdString();
-			insertObjects(MapEditorCore::fencePieces(name, m_placeTeam.toUtf8().toStdString(), d.x1, d.y1, e.x, e.y, m_fenceSpacing, m_fenceOffset,
+			const std::string name = ascii(m_placeTemplate.mid(static_cast<qsizetype>(std::strlen(FENCE_TOOL_PREFIX))));
+			insertObjects(MapEditorCore::fencePieces(name, ascii(m_placeTeam), d.x1, d.y1, e.x, e.y, m_fenceSpacing, m_fenceOffset,
 				e.shift ? d.fenceCount : 0), "Place fence");
 		}
 		return;
@@ -301,7 +301,7 @@ void MainWindow::addPlacementEditors(QVBoxLayout *box)
 	box->addWidget(label(T("GROVE"), "Section"));
 	const QStringList trees = treeTemplates();
 	if (m_grove.types.empty() && !trees.isEmpty())
-		m_grove.types.push_back({trees.front().toStdString(), 100});
+		m_grove.types.push_back({ascii(trees.front()), 100});
 	auto *grid = new QGridLayout;
 	grid->setHorizontalSpacing(6);
 	for (int row = 0; row < GROVE_TYPES; ++row)
@@ -317,7 +317,7 @@ void MainWindow::addPlacementEditors(QVBoxLayout *box)
 		weight->setSuffix(QStringLiteral(" %"));
 		if (row < static_cast<int>(m_grove.types.size()))
 		{
-			type->setCurrentIndex(std::max(0, type->findData(QString::fromStdString(m_grove.types[static_cast<std::size_t>(row)].first))));
+			type->setCurrentIndex(std::max(0, type->findData(latin(m_grove.types[static_cast<std::size_t>(row)].first))));
 			weight->setValue(m_grove.types[static_cast<std::size_t>(row)].second);
 		}
 		// The rows are read back into the options on every change; empty rows drop out.
@@ -329,7 +329,7 @@ void MainWindow::addPlacementEditors(QVBoxLayout *box)
 				auto *w = qobject_cast<QSpinBox *>(grid->itemAtPosition(r, 1)->widget());
 				const QString name = t ? t->currentData().toString() : QString();
 				if (!name.isEmpty() && w && w->value() > 0)
-					types.push_back({name.toStdString(), w->value()});
+					types.push_back({ascii(name), w->value()});
 			}
 			m_grove.types = std::move(types);
 		};

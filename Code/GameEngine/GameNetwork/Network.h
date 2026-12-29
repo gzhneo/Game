@@ -105,6 +105,7 @@ public:
 	Int getSlotAverageFPS(Int slot) override;
 
 	void attachTransport(Transport *transport) override;
+	Transport *getTransport() override;
 	void setLockstepEvents(LockstepEvents &events) override;
 	void initTransport() override;
 

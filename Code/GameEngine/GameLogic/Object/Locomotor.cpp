@@ -48,6 +48,7 @@
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/AIUpdate.h"
+#include "LogicMath/LogicMath.h"
 
 static const Real DONUT_TIME_DELAY_SECONDS=2.5f;
 static const Real DONUT_DISTANCE=4.0*PATHFIND_CELL_SIZE_F;
@@ -1147,6 +1148,24 @@ void Locomotor::locoUpdate_moveTowardsPosition(Object* obj, const Coord3D& goalP
 
 }
 
+// Helpers for the tread and wheel movers: a braking value or turn speed of zero must not produce
+// infinity or NaN. A locomotor that cannot brake needs an unbounded stopping time (a large finite
+// value), and a goal at distance zero brakes as hard as allowed.
+static Real timeToStop(Real speed, Real braking)
+{
+	const Real LARGE_STOP_TIME = 1.0e6f;
+	if (speed <= 0.0f)
+		return 0.0f;
+	return (braking > 0.0f) ? speed / braking : LARGE_STOP_TIME;
+}
+
+static Real brakingFactorFor(Real slowDownDist, Real onPathDistToGoal)
+{
+	if (onPathDistToGoal > 0.0f)
+		return slowDownDist / onPathDistToGoal;
+	return (slowDownDist > 0.0f) ? MAX_BRAKING_FACTOR : 1.0f;
+}
+
 //-------------------------------------------------------------------------------------------------
 void Locomotor::moveTowardsPositionTreads(Object* obj, PhysicsBehavior *physics, const Coord3D& goalPos, Real onPathDistToGoal, Real desiredSpeed)
 {
@@ -1191,7 +1210,7 @@ void Locomotor::moveTowardsPositionTreads(Object* obj, PhysicsBehavior *physics,
 //		speed = m_minTurnSpeed;
 
 	Real actualSpeed = physics->getForwardSpeed2D();
-	Real slowDownTime = actualSpeed / getBraking();
+	Real slowDownTime = timeToStop(actualSpeed, getBraking());
 	Real slowDownDist = (actualSpeed/1.50f) * slowDownTime;	
 
 	if (sqr(dx)+sqr(dy)<sqr(2*PATHFIND_CELL_SIZE_F) && angleCoeff > 0.05) {
@@ -1211,7 +1230,7 @@ void Locomotor::moveTowardsPositionTreads(Object* obj, PhysicsBehavior *physics,
 
 	if (getFlag(IS_BRAKING)) 
 	{
-		m_brakingFactor = slowDownDist/onPathDistToGoal;
+		m_brakingFactor = brakingFactorFor(slowDownDist, onPathDistToGoal);
 		m_brakingFactor *= m_brakingFactor;
 		if (m_brakingFactor>MAX_BRAKING_FACTOR) {
 			m_brakingFactor = MAX_BRAKING_FACTOR;
@@ -1281,7 +1300,7 @@ void Locomotor::moveTowardsPositionWheels(Object* obj, PhysicsBehavior *physics,
 	Real angle = obj->getOrientation();
 //	Real relAngle = ThePartitionManager->getRelativeAngle2D( obj, &goalPos );
 //	Real desiredAngle = angle + relAngle;
-	Real desiredAngle = atan2(goalPos.y - obj->getPosition()->y, goalPos.x - obj->getPosition()->x);
+	Real desiredAngle = LogicMath::atan2f(goalPos.y - obj->getPosition()->y, goalPos.x - obj->getPosition()->x);
 	Real relAngle = stdAngleDiff(desiredAngle, angle);
 
 	Bool moveBackwards = false;
@@ -1336,7 +1355,7 @@ void Locomotor::moveTowardsPositionWheels(Object* obj, PhysicsBehavior *physics,
 
 
 
-	Real slowDownTime = actualSpeed / getBraking() + 1.0f;
+	Real slowDownTime = timeToStop(actualSpeed, getBraking()) + 1.0f;
 	Real slowDownDist = (actualSpeed/1.5f) * slowDownTime + actualSpeed;	
 	Real effectiveSlowDownDist = slowDownDist;
 	if (effectiveSlowDownDist < 1*PATHFIND_CELL_SIZE) {
@@ -1351,7 +1370,7 @@ void Locomotor::moveTowardsPositionWheels(Object* obj, PhysicsBehavior *physics,
 		// If we're turning more than 10 degrees, check & see if we're moving into "impassable territory"
 		Real distance = PROJECT_FRAMES * (goalSpeed+actualSpeed)/2.0f;
 		Real targetAngle = obj->getOrientation();
-		Real turnFactor = ((goalSpeed+actualSpeed)/2.0f)/turnSpeed;
+		Real turnFactor = (turnSpeed > 0.0f) ? ((goalSpeed+actualSpeed)/2.0f)/turnSpeed : 0.0f;
 		if (turnFactor > 1.0f) 
 			turnFactor = 1.0f;
 		Real turnAmount = PROJECT_FRAMES*turnFactor*maxTurnRate/4.0f;
@@ -1419,7 +1438,7 @@ void Locomotor::moveTowardsPositionWheels(Object* obj, PhysicsBehavior *physics,
 
 	if (getFlag(IS_BRAKING)) 
 	{
-		m_brakingFactor = slowDownDist/onPathDistToGoal;
+		m_brakingFactor = brakingFactorFor(slowDownDist, onPathDistToGoal);
 		m_brakingFactor *= m_brakingFactor;
 		if (m_brakingFactor>MAX_BRAKING_FACTOR) {
 			m_brakingFactor = MAX_BRAKING_FACTOR;
@@ -1620,7 +1639,7 @@ void Locomotor::moveTowardsPositionLegs(Object* obj, PhysicsBehavior *physics, c
 	Real angle = obj->getOrientation();
 //	Real relAngle = ThePartitionManager->getRelativeAngle2D( obj, &goalPos );
 //	Real desiredAngle = angle + relAngle;
-	Real desiredAngle = atan2(goalPos.y - obj->getPosition()->y, goalPos.x - obj->getPosition()->x);
+	Real desiredAngle = LogicMath::atan2f(goalPos.y - obj->getPosition()->y, goalPos.x - obj->getPosition()->x);
 
 	if (m_template->m_wanderWidthFactor != 0.0f) {
 		Real angleLimit = PI/8 * m_template->m_wanderWidthFactor;
@@ -1753,7 +1772,7 @@ void Locomotor::moveTowardsPositionClimb(Object* obj, PhysicsBehavior *physics, 
 	Real angle = obj->getOrientation();
 //	Real relAngle = ThePartitionManager->getRelativeAngle2D( obj, &goalPos );
 //	Real desiredAngle = angle + relAngle;
-	Real desiredAngle = atan2(goalPos.y - obj->getPosition()->y, goalPos.x - obj->getPosition()->x);
+	Real desiredAngle = LogicMath::atan2f(goalPos.y - obj->getPosition()->y, goalPos.x - obj->getPosition()->x);
 	Real relAngle = stdAngleDiff(desiredAngle, angle);
 
 	if (moveBackwards) {
@@ -2106,7 +2125,7 @@ PhysicsTurningType Locomotor::rotateObjAroundLocoPivot(Object* obj, const Coord3
 		Real dy = goalPos.y - turnPos.y;
 		// If we are very close to the goal, we twitch due to rounding error.  So just return. jba.
 		if (fabs(dx)<0.1f && fabs(dy)<0.1f) return TURN_NONE; 
-		Real desiredAngle = atan2(dy, dx);
+		Real desiredAngle = LogicMath::atan2f(dy, dx);
 		Real amount = stdAngleDiff(desiredAngle, angle);
 		if (relAngle) *relAngle = amount;
 		if (amount>maxTurnRate) {
@@ -2132,7 +2151,7 @@ PhysicsTurningType Locomotor::rotateObjAroundLocoPivot(Object* obj, const Coord3
 	}
 	else
 	{
-		Real desiredAngle = atan2(goalPos.y - obj->getPosition()->y, goalPos.x - obj->getPosition()->x);
+		Real desiredAngle = LogicMath::atan2f(goalPos.y - obj->getPosition()->y, goalPos.x - obj->getPosition()->x);
 		Real amount = stdAngleDiff(desiredAngle, angle);
 		if (relAngle) *relAngle = amount;
 		if (amount>maxTurnRate) {
@@ -2466,7 +2485,7 @@ void Locomotor::maintainCurrentPositionWings(Object* obj, PhysicsBehavior *physi
 		Real angleTowardMaintainPos = 
 				(isNearlyZero(dx) && isNearlyZero(dy)) ?
 				obj->getOrientation() :
-				atan2(dy, dx);
+				LogicMath::atan2f(dy, dx);
 
 		Real aimDir = (PI - PI/8);
 		if (turnRadius < 0)

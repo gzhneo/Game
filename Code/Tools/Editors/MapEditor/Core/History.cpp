@@ -72,6 +72,26 @@ void History::push(std::unique_ptr<Command> command)
 		return;
 	m_commands.push_back(std::move(command));
 	m_position = m_commands.size();
+	dropOldest();
+}
+
+void History::dropOldest()
+{
+	std::size_t sum = 0;
+	std::size_t keep = m_commands.size();	// first step that stays
+	while (keep > 0)
+	{
+		sum += m_commands[keep - 1]->bytes();
+		if (sum > m_memoryLimit && keep < m_commands.size())
+			break;
+		--keep;
+	}
+	if (keep == 0)
+		return;
+	m_commands.erase(m_commands.begin(), m_commands.begin() + static_cast<std::ptrdiff_t>(keep));
+	m_position -= keep;
+	if (m_savedPosition != SIZE_MAX)
+		m_savedPosition = m_savedPosition >= keep ? m_savedPosition - keep : SIZE_MAX;
 }
 
 Changes History::undo(MapModel::Map &map)

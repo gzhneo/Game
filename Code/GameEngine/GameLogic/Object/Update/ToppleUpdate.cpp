@@ -49,6 +49,7 @@
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/Damage.h"
+#include "LogicMath/LogicMath.h"
 
 //-------------------------------------------------------------------------------------------------
 // this is our "bounce" limit -- slightly less that 90 degrees, to account for slop.
@@ -163,6 +164,9 @@ void ToppleUpdate::applyTopplingForce( const Coord3D* toppleDirection, Real topp
 	m_toppleDirection.normalize();
 	TheScriptEngine->adjustToppleDirection(getObject(), &m_toppleDirection);
 
+	// A standing crusher has no speed; without any the object would stay in TOPPLE_FALLING for good.
+	const Real MIN_TOPPLE_SPEED = 0.05f;
+	toppleSpeed = MAX(toppleSpeed, MIN_TOPPLE_SPEED);
 	m_angularVelocity = toppleSpeed * d->m_initialVelocityPercent;
 	m_angularAcceleration = toppleSpeed * d->m_initialAccelPercent;
 	m_toppleState = TOPPLE_FALLING;
@@ -190,7 +194,7 @@ void ToppleUpdate::applyTopplingForce( const Coord3D* toppleDirection, Real topp
 	// yeah, it assumes the models are constructed appropriately, but is a cheap way
 	// of minimizing the problem. (srj)
 	Real curAngleX = normalizeAngle(getObject()->getOrientation());
-	Real toppleAngle = normalizeAngle(atan2(m_toppleDirection.y, m_toppleDirection.x));
+	Real toppleAngle = normalizeAngle(LogicMath::atan2f(m_toppleDirection.y, m_toppleDirection.x));
 	if (d->m_toppleLeftOrRightOnly)
 	{
 		// it's a fence or such, and can only topple left or right, so pick the closest
@@ -209,9 +213,10 @@ void ToppleUpdate::applyTopplingForce( const Coord3D* toppleDirection, Real topp
 	m_numAngleDeltaX = REAL_TO_INT_FLOOR(ANGULAR_LIMIT / (m_angularVelocity * 2));
 	if (m_numAngleDeltaX < 1)
 		m_numAngleDeltaX = 1;
-	m_angleDeltaX = (desiredAngleX - curAngleX) / m_numAngleDeltaX;
+	m_angleDeltaX = stdAngleDiff(desiredAngleX, curAngleX) / m_numAngleDeltaX;
 
-	getObject()->getDrawable()->setModelConditionState(MODELCONDITION_TOPPLED);
+	if( getObject()->getDrawable() )
+		getObject()->getDrawable()->setModelConditionState(MODELCONDITION_TOPPLED);
 	FXList::doFXObj(d->m_toppleFX, getObject());
 
 	// if this is a tree, create a stump

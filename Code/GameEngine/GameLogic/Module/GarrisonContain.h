@@ -149,6 +149,7 @@ public:
 
 protected:
 
+	virtual ModelConditionFlags getLogicalConditionFlags( const Drawable *draw ) const override;
 	virtual void redeployOccupants( void ) override;				///< redeploy the occupants of us at all available garrison points
 	virtual void onObjectCreated() override;
 

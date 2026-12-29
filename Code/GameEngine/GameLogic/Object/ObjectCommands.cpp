@@ -234,6 +234,10 @@ void Object::doCommandButton( const CommandButton *commandButton, CommandSourceT
 			case GUI_COMMAND_SPECIAL_POWER:
 				if( commandButton->getSpecialPowerTemplate() )
 				{
+					// scripts leave the battle plan alone where the computer player chooses it: every change paralyzes its troops
+					if( cmdSource == CMD_FROM_SCRIPT && commandButton->getSpecialPowerTemplate()->getSpecialPowerType() == SPECIAL_CHANGE_BATTLE_PLANS
+						&& getControllingPlayer() && getControllingPlayer()->leadsSpecialPower( commandButton->getSpecialPowerTemplate() ) )
+						return;
 					CommandOption commandOptions = static_cast<CommandOption>(commandButton->getOptions() | COMMAND_FIRED_BY_SCRIPT);
 					doSpecialPower( commandButton->getSpecialPowerTemplate(), commandOptions, cmdSource == CMD_FROM_SCRIPT );
 					return;
@@ -268,7 +272,7 @@ void Object::doCommandButton( const CommandButton *commandButton, CommandSourceT
 					{
 						setWeaponLock( commandButton->getWeaponSlot(), LOCKED_TEMPORARILY );
 						//LOCATION BASED FIRE WEAPON
-						ai->aiAttackPosition( nullptr, commandButton->getMaxShotsToFire(), cmdSource );
+						ai->aiAttackPosition( getPosition(), commandButton->getMaxShotsToFire(), cmdSource );
 					}
 					else
 					{
@@ -291,9 +295,9 @@ void Object::doCommandButton( const CommandButton *commandButton, CommandSourceT
 						if( hasUpgrade( upgradeT )  || !affectedByUpgrade( upgradeT ) )
 							break;
 					}
-					// producer must have a production update
+					// producer must have a production update with room in its queue
 					ProductionUpdateInterface *pu = getProductionUpdateInterface();
-					if( pu == nullptr )
+					if( pu == nullptr || pu->canQueueUpgrade( upgradeT ) != CanMakeType::CANMAKE_OK )
 						break;
 					// queue the upgrade "research"
 					pu->queueUpgrade( upgradeT );

@@ -29,6 +29,7 @@ enum Page
 	PAGE_EFFECTS,
 	PAGE_MODS,		///< no tab of its own: reached from the game tab
 	PAGE_ABOUT,		///< no tab of its own: version, source, licence, trademarks; reached from the game tab
+	PAGE_WEAPONS,	///< no tab of its own: lasers, explosions and their ray traced shadows; reached from the effects tab
 
 	PAGE_COUNT,
 	PAGE_TAB_COUNT = PAGE_MODS
@@ -56,6 +57,8 @@ void showPage( Int page );
 /// TRUE if the control is a tab button (the page has been switched).
 Bool handleButton( GameWindow *control );
 
+/// A value of the added controls changed: entries that depend on another one follow (ray traced shadows on the shadow map or the lights).
+void selectionChanged();
 /// Hands the settings changed in the added controls to stage.
 void stageChanges( StageFunc stage );
 /// Sets the fonts of a page again after its texts changed (the mods page fills its rows when shown).

@@ -26,16 +26,30 @@ CMake auch (cmake/GzhPfade.cmake).
 import glob
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 _ASSETS = {"generals": "GZH_ASSETS_GENERALS", "zh": "GZH_ASSETS_ZH"}
 _EA = {"generals": "GZH_EA_GENERALS", "zh": "GZH_EA_ZH"}
 NAMEN = list(_ASSETS.values()) + list(_EA.values()) + ["GZH_WERKZEUGE"]
-# Unterordner der Build-Ordner je Asset-Variable
+# subfolders of the build folders per asset variable
 _BUILD_UNTER = {"GZH_ASSETS_GENERALS": "Generals", "GZH_ASSETS_ZH": "GeneralsMD"}
+
+
+def leeren(ordner):
+    """Empties a work folder given by the user. Refuses one that holds the current folder, the repository, the home
+    or the temp folder: a slip such as "." or "/tmp" would delete foreign files."""
+    ziel = os.path.normcase(os.path.realpath(ordner))
+    for behalten in (os.getcwd(), REPO, os.path.expanduser("~"), tempfile.gettempdir()):
+        b = os.path.normcase(os.path.realpath(behalten))
+        if b == ziel or b.startswith(ziel.rstrip(os.sep) + os.sep):
+            sys.exit(f"{ordner} contains {behalten} and is not emptied")
+    shutil.rmtree(ordner, ignore_errors=True)
+    os.makedirs(ordner, exist_ok=True)
 
 
 def _spiel(spiel):
@@ -44,11 +58,11 @@ def _spiel(spiel):
         return "generals"
     if s in ("zh", "zerohour", "zero hour", "generalsmd", "md"):
         return "zh"
-    raise ValueError(f"unbekanntes Spiel: {spiel}")
+    raise ValueError(f"unknown game: {spiel}")
 
 
 def rechnerdatei():
-    """Pfad der Rechnerdatei (muss nicht existieren)."""
+    """Path of the machine file (does not have to exist)."""
     if os.name == "nt":
         basis = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
         return os.path.join(basis, "GZHNeo", "pfade.json")
@@ -67,7 +81,7 @@ def _datei_lesen():
 
 
 def _haupt_repo():
-    """Hauptverzeichnis des Repositorys (bei einem Worktree das des Hauptklons), sonst None."""
+    """Root directory of the repository (for a worktree that of the main clone), otherwise None."""
     try:
         gemeinsam = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=REPO,
                                    capture_output=True, text=True, timeout=20).stdout.strip()
@@ -79,7 +93,7 @@ def _haupt_repo():
 
 
 def _erkennen(name):
-    """Asset-Kopie aus der Data-Junction eines vorhandenen Build-Ordners ableiten, sonst None."""
+    """Derive the asset copy from the Data junction of an existing build folder, otherwise None."""
     unter = _BUILD_UNTER.get(name)
     if not unter:
         return None
@@ -96,16 +110,16 @@ def _erkennen(name):
 
 
 def finde(name):
-    """(Wert, Herkunft) einer Variablen; (None, None), wenn nirgends zu finden."""
+    """(value, origin) of a variable; (None, None) if it is found nowhere."""
     wert = os.environ.get(name, "").strip()
     if wert:
-        return wert, "Umgebungsvariable"
+        return wert, "environment variable"
     wert = _datei_lesen().get(name)
     if wert:
-        return wert, "Rechnerdatei"
+        return wert, "machine file"
     wert = _erkennen(name)
     if wert:
-        return wert, "aus dem Build-Ordner erkannt"
+        return wert, "detected from the build folder"
     return None, None
 
 
@@ -114,37 +128,37 @@ def _lies(name, pflicht, hinweis):
     if wert:
         return wert
     if pflicht:
-        sys.exit(f"{name} nicht gesetzt ({hinweis}); einrichten mit: python tools/pfade.py --setzen {name} <Pfad>"
+        sys.exit(f"{name} not set ({hinweis}); set up with: python tools/pfade.py --setzen {name} <path>"
                  if hinweis else
-                 f"{name} nicht gesetzt; einrichten mit: python tools/pfade.py --setzen {name} <Pfad>")
+                 f"{name} not set; set up with: python tools/pfade.py --setzen {name} <path>")
     return None
 
 
 def assets(spiel, pflicht=True, hinweis=""):
-    """Asset-Kopie eines Spiels ('generals' oder 'zh') oder None, wenn nicht gesetzt und nicht Pflicht."""
+    """Asset copy of a game ('generals' or 'zh') or None if not set and not mandatory."""
     return _lies(_ASSETS[_spiel(spiel)], pflicht, hinweis)
 
 
 def ea_installation(spiel, pflicht=True, hinweis=""):
-    """EA-Installation eines Spiels, nur zum Lesen."""
+    """EA installation of a game, read only."""
     return _lies(_EA[_spiel(spiel)], pflicht, hinweis)
 
 
 def werkzeuge(*teile, pflicht=True, hinweis=""):
-    """Pfad unterhalb von GZH_WERKZEUGE, etwa werkzeuge('cc0', 'download')."""
+    """Path below GZH_WERKZEUGE, for example `werkzeuge`('cc0', 'download')."""
     wurzel = _lies("GZH_WERKZEUGE", pflicht, hinweis)
     return os.path.join(wurzel, *teile) if wurzel else None
 
 
 def unter_werkzeuge(pfad):
-    """Absoluter Pfad bleibt, ein relativer gilt unterhalb von GZH_WERKZEUGE (Pfade in den Auftragsdateien)."""
+    """An absolute path stays, a relative one applies below GZH_WERKZEUGE (paths in the job files)."""
     if os.path.isabs(pfad) or (len(pfad) > 1 and pfad[1] == ":"):
         return pfad
-    return werkzeuge(*pfad.replace("\\", "/").split("/"), hinweis=f"fuer {pfad}")
+    return werkzeuge(*pfad.replace("\\", "/").split("/"), hinweis=f"for {pfad}")
 
 
 def alle_assets():
-    """Die gesetzten Asset-Kopien beider Spiele (fuer Werkzeuge, die beide pruefen)."""
+    """The asset copies of both games that are set (for tools that check both)."""
     return [p for p in (assets("generals", False), assets("zh", False)) if p]
 
 
@@ -157,14 +171,14 @@ def _datei_schreiben(daten):
 
 
 def _zeigen():
-    print(f"Rechnerdatei: {rechnerdatei()}" + ("" if os.path.isfile(rechnerdatei()) else " (fehlt)"))
+    print(f"Machine file: {rechnerdatei()}" + ("" if os.path.isfile(rechnerdatei()) else " (missing)"))
     for name in NAMEN:
         wert, herkunft = finde(name)
-        print(f"{name:20} {wert or '(nicht gesetzt)'}" + (f"   [{herkunft}]" if herkunft else ""))
+        print(f"{name:20} {wert or '(not set)'}" + (f"   [{herkunft}]" if herkunft else ""))
 
 
 def _einrichten():
-    """Rechnerdatei aus dem anlegen, was sich finden laesst; vorhandene Eintraege bleiben."""
+    """Create the machine file from what can be found; existing entries stay."""
     daten = _datei_lesen()
     for name in NAMEN:
         if name not in daten:
@@ -175,11 +189,11 @@ def _einrichten():
     _zeigen()
     fehlt = [n for n in NAMEN if n not in daten]
     if fehlt:
-        print("\nNicht erkennbar, bei Bedarf setzen mit 'python tools/pfade.py --setzen NAME PFAD': " + ", ".join(fehlt))
+        print("\nNot detectable, set if needed with 'python tools/pfade.py --setzen NAME PATH': " + ", ".join(fehlt))
 
 
 def _umgebung():
-    """Alle gefundenen Werte als NAME=Wert, eine je Zeile (fuer Skripte)."""
+    """All found values as NAME=value, one per line (for scripts)."""
     for name in NAMEN:
         wert, _ = finde(name)
         if wert:
@@ -200,4 +214,4 @@ if __name__ == "__main__":
         _datei_schreiben(daten)
         _zeigen()
     else:
-        sys.exit("Aufruf: pfade.py [--einrichten | --umgebung | --setzen NAME PFAD]\nNamen: " + ", ".join(NAMEN))
+        sys.exit("Usage: pfade.py [--einrichten | --umgebung | --setzen NAME PATH]\nNames: " + ", ".join(NAMEN))

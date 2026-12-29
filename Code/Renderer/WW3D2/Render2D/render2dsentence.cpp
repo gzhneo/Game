@@ -41,6 +41,9 @@
 #include "wwprofile.h"
 #include "WW3D2/Common/renderdevice.h"
 #include "wwmath.h"
+#if !defined(_WIN32)
+#include "fontraster.h"
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////////
 //	Local constants
@@ -612,16 +615,19 @@ Render2DSentenceClass::Record_Sentence_Chunk (void)
 		//	Build a structure that contains enough information
 		// to hold this portion of the sentence
 		//
+		// The last glyph may write past its advance (the narrow game font does at small sizes), so the piece shows
+		// those columns too; the next piece starts behind them in the texture.
+		const int shown = width + Font->Get_Char_Spill ();
 		SentenceDataStruct sentence_data;
 		sentence_data.Surface = CurSurface;
 		sentence_data.Surface->Add_Ref ();
 		sentence_data.ScreenRect.Left		= Cursor.X;
-		sentence_data.ScreenRect.Right	= Cursor.X + width;
+		sentence_data.ScreenRect.Right	= Cursor.X + shown;
 		sentence_data.ScreenRect.Top		= Cursor.Y;
 		sentence_data.ScreenRect.Bottom	= Cursor.Y + char_height;
 		sentence_data.UVRect.Left			= static_cast<float>(TextureStartX);
 		sentence_data.UVRect.Top			= static_cast<float>(TextureOffset.J);
-		sentence_data.UVRect.Right			= static_cast<float>(TextureOffset.I);
+		sentence_data.UVRect.Right			= static_cast<float>(TextureStartX + shown);
 		sentence_data.UVRect.Bottom		= TextureOffset.J + char_height;		
 
 		//
@@ -898,7 +904,7 @@ void	Render2DSentenceClass::Build_Sentence_Centered (const WCHAR *text, int *hkX
 			}
 			float char_spacing = static_cast<float>(Font->Get_Char_Spacing (ch));
 			
-			bool exceeded_texture_width	= ((TextureOffset.I + Font->Get_Char_Width (ch)) >= CurrTextureSize);
+			bool exceeded_texture_width	= ((TextureOffset.I + Font->Get_Char_Width (ch) + Font->Get_Char_Spill ()) >= CurrTextureSize);
 			bool encountered_break_char	= (ch == L' ' || ch == L'\n' || ch == 0);
 			
 			//
@@ -911,6 +917,7 @@ void	Render2DSentenceClass::Build_Sentence_Centered (const WCHAR *text, int *hkX
 				//	Adjust the positions
 				//
 				Cursor.X			+= (TextureOffset.I - TextureStartX);
+				TextureOffset.I += Font->Get_Char_Spill ();
 				TextureStartX	= TextureOffset.I;
 				
 				//
@@ -918,9 +925,6 @@ void	Render2DSentenceClass::Build_Sentence_Centered (const WCHAR *text, int *hkX
 				//
 				if (ch == L' ') {
 					Cursor.X += char_spacing;
-					// the space is not blitted: start the next word past the spill of the previous glyph
-					TextureOffset.I += Font->Get_Char_Spill ();
-					TextureStartX = TextureOffset.I;
 				} else if ((ch == 0 )|| (ch == L'\n')) {
 					break;
 				}
@@ -989,7 +993,7 @@ void	Render2DSentenceClass::Build_Sentence_Centered (const WCHAR *text, int *hkX
 		
 		if(hkX)						
 			*hkX = hotKeyPosX;
-		if(hkX)
+		if(hkY)
 			*hkY = hotKeyPosY;
 	return ;
 }
@@ -1055,7 +1059,7 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 		}
 		float char_spacing = static_cast<float>(Font->Get_Char_Spacing (ch));
 
-		bool exceeded_texture_width	= ((TextureOffset.I + Font->Get_Char_Width (ch)) >= CurrTextureSize);
+		bool exceeded_texture_width	= ((TextureOffset.I + Font->Get_Char_Width (ch) + Font->Get_Char_Spill ()) >= CurrTextureSize);
 		bool encountered_break_char	= (ch == L' ' || ch == L'\n' || ch == 0);
 		bool wordBiggerThenLine = ((useHardWordWrap) && ( WrapWidth != 0 ) &&((Cursor.X + TextureOffset.I -TextureStartX + char_spacing) >= WrapWidth));
 		//
@@ -1072,6 +1076,7 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 			//
 			Cursor.X			+= (TextureOffset.I - TextureStartX);
 			maxX = max(maxX, Cursor.X);
+			TextureOffset.I += Font->Get_Char_Spill ();
 			TextureStartX	= TextureOffset.I;
 
 			//
@@ -1105,16 +1110,12 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 						Cursor.Y += char_height;
 						calcHotKeyX = true;
 						wrappedAtSpace = true;
-						TextureOffset.I += Font->Get_Char_Spill ();
-						TextureStartX = TextureOffset.I;
 					}
 				}
 
 			} else if (ch == L'\n') {
 				Cursor.X = 0;
 				Cursor.Y += char_height;
-				TextureOffset.I += Font->Get_Char_Spill ();
-				TextureStartX = TextureOffset.I;
 			} else if (ch == 0) {
 				break;
 			} else if (wordBiggerThenLine){ // we've entered this loop because we're greater then the wordwrap so we need to force a wordwrap
@@ -1180,7 +1181,7 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 	
 	if(hkX)						
 		*hkX = hotKeyPosX;
-	if(hkX)
+	if(hkY)
 		*hkY = hotKeyPosY;
 
 	return extent;
@@ -1216,12 +1217,14 @@ Render2DSentenceClass::Build_Sentence (const WCHAR *text, int *hkX, int *hkY)
 //
 ////////////////////////////////////////////////////////////////////////////////////
 FontCharsClass::FontCharsClass (void) :
+#if defined(_WIN32)
 	OldGDIFont(	nullptr ),
 	OldGDIBitmap( nullptr ),
 	GDIFont( nullptr ),
 	GDIBitmap( nullptr ),
 	GDIBitmapBits ( nullptr ),
 	MemDC( nullptr ),
+#endif
 	CurrPixelOffset( 0 ),
 	PointSize( 0 ),
 	CharHeight( 0 ),
@@ -1264,6 +1267,12 @@ FontCharsClass::Get_Char_Data (WCHAR ch)
 {
 	const FontCharsClassCharDataStruct *retval = nullptr;
 
+#if !defined(_WIN32)
+	// WCHAR has 32 bits here, the table of the characters beyond ASCII 16
+	if ( ch > 0xFFFF ) {
+		ch = L'?';
+	}
+#endif
 	if ( ch < 256 ) 
 	{
 		retval = ASCIICharArray[ch];
@@ -1375,6 +1384,7 @@ FontCharsClass::Store_GDI_Char (WCHAR ch)
 	int width	= PointSize * 2;
 	int height	= PointSize * 2;
 
+#if defined(_WIN32)
 	//
 	//	Draw the character into the memory DC
 	//
@@ -1391,6 +1401,16 @@ FontCharsClass::Store_GDI_Char (WCHAR ch)
 	SIZE char_size = { 0 };
 	::GetTextExtentPoint32W( MemDC, &ch, 1, &char_size );	
 	char_size.cx += PixelOverlap + xOrigin;
+#else
+	const int xOrigin = (ch == 'W') ? 1 : 0;
+	int advance = 0;
+	if (Raster && !Raster->Draw( ch, GDIBitmapBits, ((width * 3) + 3) & ~3, width, height, xOrigin, &advance )) {
+		advance = 0;
+	}
+	SIZE char_size = { 0, 0 };
+	char_size.cx = advance + PixelOverlap + xOrigin;
+	char_size.cy = CharHeight;
+#endif
 	//
 	//	Get a pointer to the surface that this character should use
 	//
@@ -1544,7 +1564,9 @@ FontCharsClass::Update_Current_Buffer (int char_width)
 void
 FontCharsClass::Create_GDI_Font (const char *font_name)
 {
+#if defined(_WIN32)
 	HDC screen_dc = ::GetDC (static_cast<HWND>(WW3D::Get_Window()));
+#endif
 
 	const char *fontToUseForGenerals = "Arial";
 	bool doingGenerals = false;
@@ -1569,6 +1591,7 @@ FontCharsClass::Create_GDI_Font (const char *font_name)
 	// Sanity check in case of perversion. :)
 	if (PixelOverlap<0) PixelOverlap = 0;
 	if (PixelOverlap>4) PixelOverlap = 4;
+#if defined(_WIN32)
 	//
 	//	Create the Windows font
 	//
@@ -1635,6 +1658,20 @@ FontCharsClass::Create_GDI_Font (const char *font_name)
 	if (doingGenerals) {
 		CharOverhang = 0;
 	}
+#else
+	Raster = FontRaster::Create( font_name, font_height, fontWidth, IsBold );
+	if (Raster == nullptr) {
+		WWRELEASE_SAY(("Font: no font for \"%s\", its text stays empty\n", font_name));
+	}
+	CharHeight = Raster ? Raster->Metrics().height : -font_height;
+	CharAscent = Raster ? Raster->Metrics().ascent : -font_height;
+	CharOverhang = (Raster && !doingGenerals) ? Raster->Metrics().overhang : 0;
+	// One image for all characters, with room behind it for a glyph that is wider than the image
+	const int stride = (((PointSize * 2 * 3) + 3) & ~3);
+	const size_t image_bytes = static_cast<size_t>(stride * (PointSize * 2) + PointSize * 24);
+	GDIBitmapBits = W3DNEWARRAY uint8[image_bytes];
+	::memset( GDIBitmapBits, 0, image_bytes );
+#endif
 }
 
 
@@ -1646,6 +1683,7 @@ FontCharsClass::Create_GDI_Font (const char *font_name)
 void
 FontCharsClass::Free_GDI_Font (void)
 {
+#if defined(_WIN32)
 	//
 	//	Select the old font back into the DC and delete
 	// our font object
@@ -1673,6 +1711,12 @@ FontCharsClass::Free_GDI_Font (void)
 		::DeleteDC( MemDC );
 		MemDC = nullptr;
 	}
+#else
+	delete Raster;
+	Raster = nullptr;
+	delete [] GDIBitmapBits;
+	GDIBitmapBits = nullptr;
+#endif
 
 	return ;
 }

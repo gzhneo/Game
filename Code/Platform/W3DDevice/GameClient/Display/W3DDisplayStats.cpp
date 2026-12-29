@@ -20,8 +20,10 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include <stdlib.h>
+#if defined(_WIN32)
 #include <windows.h>
 #include <io.h>
+#endif
 #include <time.h>
 #include "Common/ThingFactory.h"
 #include "formatinto.h"
@@ -89,7 +91,9 @@
 #include "GameLogic/ScriptEngine.h"		// For TheScriptEngine - jkmcd
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/PartitionManager.h"	// shroud status of light positions (dynamic lights)
+#if defined(_WIN32)
 #include "Win32Device/Common/Win32AppWindow.h"
+#endif
 #include "GameClient/GameClient.h"	// isRenderOnlyFrame()
 #include "Engine/ThreadRole.h"
 #include "Lib/SafeString.h"

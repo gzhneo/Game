@@ -1,5 +1,5 @@
-# LAN-Partie (eigenes Spiel, Platz 2 mit leichter KI) und mitten in der Partie das Fenster schliessen (WM_CLOSE,
-# wie Alt+F4): Das Programm endet aus einer laufenden Netzwerkpartie heraus (LAN-Schnittstelle, Verbindungen).
+# LAN game (own game, slot 2 with an easy AI) and close the window in the middle of the game (WM_CLOSE,
+# like Alt+F4): the program ends from a running network game (LAN interface, connections).
 mainMenu
 clickIf MainMenu.wnd:ButtonMultiplayer
 click MainMenu.wnd:ButtonNetwork
@@ -14,6 +14,6 @@ game 2000000
 logic 300
 close
 logic 3000
-# kommt der Ablauf hier an, hat WM_CLOSE nicht gewirkt
-log WM_CLOSE ohne Wirkung
+# if the script gets here, WM_CLOSE had no effect
+log WM_CLOSE without effect
 quit

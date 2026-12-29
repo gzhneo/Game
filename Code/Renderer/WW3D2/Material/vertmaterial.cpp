@@ -49,6 +49,7 @@
 #include "XSTRAW.H"
 #include "WW3D2/Common/renderdevice.h"
 
+#include <memory>
 #include <stdio.h>
 #include <string.h>
 #include "formatinto.h"
@@ -461,22 +462,47 @@ void VertexMaterialClass::Init_From_Material3(const W3dMaterial3Struct & mat3)
 	Set_Opacity(mat3.Opacity);
 }
 
+/*
+** Text of the open chunk. The file need not terminate it, and its length is whatever the file says.
+*/
+static bool Read_Text(ChunkLoadClass & cload,char * buffer,unsigned int size)
+{
+	const unsigned int length = cload.Cur_Chunk_Length();
+	if (length >= size || cload.Read(buffer,length) != length) {
+		return false;
+	}
+	buffer[length] = 0;
+	return true;
+}
+
+static bool Read_Mapper_Args(ChunkLoadClass & cload,std::unique_ptr<char[]> & buffer)
+{
+	const unsigned int MAX_MAPPER_ARGS = 65536;		// a few lines of text
+	const unsigned int length = cload.Cur_Chunk_Length();
+	if (length >= MAX_MAPPER_ARGS) {
+		return false;
+	}
+	buffer.reset(MSGW3DNEWARRAY("VertexMaterialClassTemp") char[length + 1]);
+	return Read_Text(cload,buffer.get(),length + 1);
+}
+
 WW3DErrorType VertexMaterialClass::Load_W3D(ChunkLoadClass & cload)
 {
 	char name[256];
 
 	W3dVertexMaterialStruct vmat;
 	bool hasname = false;
+	bool hasinfo = false;
 
-	char *mapping0_arg_buffer = nullptr;
-	char *mapping1_arg_buffer = nullptr;
-	unsigned int mapping0_arg_len = 0U;
-	unsigned int mapping1_arg_len = 0U;
+	std::unique_ptr<char[]> mapping0_arg_buffer;
+	std::unique_ptr<char[]> mapping1_arg_buffer;
 
 	while (cload.Open_Chunk()) {
 		switch (cload.Cur_Chunk_ID()) {
 			case W3D_CHUNK_VERTEX_MATERIAL_NAME:
-				cload.Read(&name,cload.Cur_Chunk_Length());
+				if (!Read_Text(cload,name,sizeof(name))) {
+					return WW3D_ERROR_LOAD_FAILED;
+				}
 				hasname = true;
 				break;
 
@@ -484,20 +510,17 @@ WW3DErrorType VertexMaterialClass::Load_W3D(ChunkLoadClass & cload)
 				if (cload.Read(&vmat,sizeof(vmat)) != sizeof(vmat)) {
 					return WW3D_ERROR_LOAD_FAILED;
 				}
+				hasinfo = true;
 				break;
 
 			case W3D_CHUNK_VERTEX_MAPPER_ARGS0:
-				mapping0_arg_len = cload.Cur_Chunk_Length();
-				mapping0_arg_buffer = MSGW3DNEWARRAY("VertexMaterialClassTemp") char[mapping0_arg_len];
-				if (cload.Read(mapping0_arg_buffer, mapping0_arg_len) != mapping0_arg_len) {
+				if (!Read_Mapper_Args(cload,mapping0_arg_buffer)) {
 					return WW3D_ERROR_LOAD_FAILED;
 				}
 				break;
 
 			case W3D_CHUNK_VERTEX_MAPPER_ARGS1:
-				mapping1_arg_len = cload.Cur_Chunk_Length();
-				mapping1_arg_buffer = MSGW3DNEWARRAY("VertexMaterialClassTemp") char[mapping1_arg_len];
-				if (cload.Read(mapping1_arg_buffer, mapping1_arg_len) != mapping1_arg_len) {
+				if (!Read_Mapper_Args(cload,mapping1_arg_buffer)) {
 					return WW3D_ERROR_LOAD_FAILED;
 				}
 				break;
@@ -509,14 +532,11 @@ WW3DErrorType VertexMaterialClass::Load_W3D(ChunkLoadClass & cload)
 		Set_Name(name);
 	}
 
-	Parse_W3dVertexMaterialStruct(vmat);
-	Parse_Mapping_Args(vmat,mapping0_arg_buffer,mapping1_arg_buffer);
-
-	delete [] mapping0_arg_buffer;
-	mapping0_arg_buffer = nullptr;
-
-	delete [] mapping1_arg_buffer;
-	mapping1_arg_buffer = nullptr;
+	// without the info chunk the material keeps its defaults
+	if (hasinfo) {
+		Parse_W3dVertexMaterialStruct(vmat);
+		Parse_Mapping_Args(vmat,mapping0_arg_buffer.get(),mapping1_arg_buffer.get());
+	}
 
 	return WW3D_ERROR_OK;
 }

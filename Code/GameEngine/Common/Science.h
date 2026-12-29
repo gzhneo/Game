@@ -110,6 +110,11 @@ public:
 	ScienceType getScienceFromInternalName(const AsciiString& name) const;
 	AsciiString getInternalNameForScience(ScienceType science) const;
 
+	/// The number a command carries for a science: the science itself, but for one the map INI created its position among
+	/// those above NAMEKEY_MAX. Name keys of a map depend on what a machine loaded before and differ in a network game.
+	Int getCommandID(ScienceType science) const;
+	ScienceType getScienceFromCommandID(Int id) const;		///< SCIENCE_INVALID if there is none
+
 	/** return a list of the sciences the given player can purchase now, and a list he might be able to purchase in the future, 
 		but currently lacks prereqs or points for. (either might be an empty list) */
 	void getPurchasableSciences(const Player* player, ScienceVec& purchasable, ScienceVec& potentiallyPurchasable) const;
@@ -131,6 +136,8 @@ private:
 	const ScienceInfo* findScienceInfo(ScienceType st) const;
 
 	using ScienceInfoVec = std::vector<ScienceInfo*>;
+	Bool requiresItself(ScienceType st) const;	///< true if its prerequisites lead back to st
+
 	ScienceInfoVec m_sciences;
 };
 

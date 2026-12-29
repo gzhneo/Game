@@ -300,7 +300,8 @@ StateReturnType UnpackingState::onEnter()
 	Real variationFactor = ai->getPackUnpackVariationFactor();
 	Real variation = GameLogicRandomValueReal( 1.0f - variationFactor, 1.0f + variationFactor );
 	m_framesRemaining = static_cast<UnsignedInt>(ai->getUnpackTime() * variation); //In frames
-	owner->getDrawable()->setAnimationLoopDuration( m_framesRemaining );
+	if( owner->getDrawable() )
+		owner->getDrawable()->setAnimationLoopDuration( m_framesRemaining );
 
 	return STATE_CONTINUE;
 }
@@ -388,7 +389,8 @@ StateReturnType PackingState::onEnter()
 	Real variationFactor = ai->getPackUnpackVariationFactor();
 	Real variation = GameLogicRandomValueReal( 1.0f - variationFactor, 1.0f + variationFactor );
 	m_framesRemaining = static_cast<UnsignedInt>(ai->getPackTime() * variation); //In frames
-	owner->getDrawable()->setAnimationLoopDuration( m_framesRemaining );
+	if( owner->getDrawable() )
+		owner->getDrawable()->setAnimationLoopDuration( m_framesRemaining );
 	return STATE_CONTINUE;
 }
 

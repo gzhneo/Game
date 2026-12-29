@@ -33,7 +33,6 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 #include "Common/LogicToClient.h"
 #define DEFINE_SLOWDEATHPHASE_NAMES
-#include "Common/GameLOD.h"
 #include "Common/INI.h"
 #include "Common/RandomValue.h"
 #include "Common/Thing.h"
@@ -52,6 +51,7 @@
 #include "GameLogic/ObjectCreationList.h"
 #include "GameLogic/Weapon.h"
 #include "GameClient/Drawable.h"
+#include "LogicMath/LogicMath.h"
 
 const Real BEGIN_MIDPOINT_RATIO = 0.35f;
 const Real END_MIDPOINT_RATIO = 0.65f;
@@ -235,34 +235,22 @@ void SlowDeathBehavior::beginSlowDeath(const DamageInfo *damageInfo)
 		}
 
 		
-		// Ask game detail manager if we need to speedup all deaths to improve performance
-		Real timeScale = TheGameLODManager->getSlowDeathScale();
-		m_acceleratedTimeScale = 1.0f;	// assume normal death speed.
+		// The death speed must not follow the dynamic detail level: that depends on the frame rate of this
+		// computer, and the death creates objects and fires weapons in the logic.
+		m_acceleratedTimeScale = 1.0f;
 
-		if (timeScale == 0.0f && !d->hasNonLodEffects())
-		{	
-			// Deaths happen instantly so just delete the object and return
-			TheGameLogic->destroyObject(obj);
-			return;
+		if( getObject()->isKindOf( KINDOF_HULK ) && TheGameLogic->getHulkMaxLifetimeOverride() != -1 )
+		{
+			//Scripts don't want hulks around, so start sinking immediately!
+			m_sinkFrame = 1;
+			m_midpointFrame = (LOGICFRAMES_PER_SECOND/2) + 1;
+			m_destructionFrame = LOGICFRAMES_PER_SECOND + 1;
 		}
 		else
-		{	
-			// timescale is some non-zero value so we may need to speed up death
-			if( getObject()->isKindOf( KINDOF_HULK ) && TheGameLogic->getHulkMaxLifetimeOverride() != -1 )
-			{
-				//Scripts don't want hulks around, so start sinking immediately!
-				m_sinkFrame = 1;
-				m_midpointFrame = (LOGICFRAMES_PER_SECOND/2) + 1;
-				m_destructionFrame = LOGICFRAMES_PER_SECOND + 1;
-				m_acceleratedTimeScale = 1.0f;
-			}
-			else
-			{
-				m_sinkFrame = static_cast<UnsignedInt>(timeScale * (d->m_sinkDelay + GameLogicRandomValue(0, d->m_sinkDelayVariance)));
-				m_destructionFrame = static_cast<UnsignedInt>(timeScale * (d->m_destructionDelay + GameLogicRandomValue(0, d->m_destructionDelayVariance)));
-				m_midpointFrame = GameLogicRandomValue( static_cast<Int>(BEGIN_MIDPOINT_RATIO * m_destructionFrame), static_cast<Int>(END_MIDPOINT_RATIO * m_destructionFrame) );
-				m_acceleratedTimeScale = timeScale;
-			}
+		{
+			m_sinkFrame = static_cast<UnsignedInt>(d->m_sinkDelay + GameLogicRandomValue(0, d->m_sinkDelayVariance));
+			m_destructionFrame = static_cast<UnsignedInt>(d->m_destructionDelay + GameLogicRandomValue(0, d->m_destructionDelayVariance));
+			m_midpointFrame = GameLogicRandomValue( static_cast<Int>(BEGIN_MIDPOINT_RATIO * m_destructionFrame), static_cast<Int>(END_MIDPOINT_RATIO * m_destructionFrame) );
 		}
 
 		UnsignedInt now = TheGameLogic->getFrame();
@@ -304,9 +292,10 @@ void SlowDeathBehavior::beginSlowDeath(const DamageInfo *damageInfo)
 				physics->setExtraBounciness(-1.0);					// we don't want this guy to bounce at all
 				physics->setExtraFriction(-3 * SECONDS_PER_LOGICFRAME_REAL);							// reduce his ground friction a bit
 				physics->setAllowBouncing(true);
-				Real orientation = atan2(force.y, force.x);
+				Real orientation = LogicMath::atan2f(force.y, force.x);
 				physics->setAngles(orientation, 0, 0);
-				obj->getDrawable()->setModelConditionState(MODELCONDITION_EXPLODED_FLAILING);
+				if( obj->getDrawable() )
+					obj->getDrawable()->setModelConditionState(MODELCONDITION_EXPLODED_FLAILING);
 				m_flags |= (1<<FLUNG_INTO_AIR);
 			}
 			setWakeFrame(obj, UPDATE_SLEEP_NONE);
@@ -386,26 +375,6 @@ UpdateSleepTime SlowDeathBehavior::update()
 
 	const SlowDeathBehaviorModuleData* d = getSlowDeathBehaviorModuleData();
 	Object* obj = getObject();
-
-	Real timeScale = TheGameLODManager->getSlowDeathScale();
-
-	// Check if we have normal time scale but LODManager is requeseting acceleration
-	if (timeScale != 1.0f && m_acceleratedTimeScale == 1.0f && !d->hasNonLodEffects())
-	{	
-		// speed of deaths has been increased since beginning of death
-		// so adjust it to current levels.
-		if (timeScale == 0)
-		{	
-			// instant death
-			TheGameLogic->destroyObject(obj);
-			return UPDATE_SLEEP_NONE;
-		}
-
-		m_sinkFrame = static_cast<UnsignedInt>(static_cast<Real>(m_sinkFrame) * timeScale);
-		m_midpointFrame = static_cast<UnsignedInt>(static_cast<Real>(m_midpointFrame) * timeScale);
-		m_destructionFrame = static_cast<UnsignedInt>(static_cast<Real>(m_destructionFrame) * timeScale);
-		m_acceleratedTimeScale = timeScale;
-	};	
 
 	UnsignedInt now = TheGameLogic->getFrame();
 	

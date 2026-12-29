@@ -207,8 +207,16 @@ void GameLobby::lookupInvite( UnsignedInt now )
 			finishJoin(RET_NOT_FOUND);
 			return;
 		}
-		if (!m_servers.resolve(m_join.servers[static_cast<size_t>(m_join.serverIndex)], m_join.server, hasIPv6()))
-			++m_join.serverIndex;
+		switch (m_servers.resolve(m_join.servers[static_cast<size_t>(m_join.serverIndex)], m_join.server, hasIPv6()))
+		{
+			case RendezvousServers::Resolved::Pending:
+				return;
+			case RendezvousServers::Resolved::No:
+				++m_join.serverIndex;
+				break;
+			case RendezvousServers::Resolved::Yes:
+				break;
+		}
 	}
 	++m_join.lookups;
 	m_join.nextLookup = now + Timing::LOOKUP_RESEND;
@@ -228,7 +236,7 @@ void GameLobby::lookupInvite( UnsignedInt now )
 	if (m_join.lookupTag == 0)
 		m_join.lookupTag = randomTag();
 	lookup.tag = m_join.lookupTag;
-	lookup.protocol = LAN_PROTOCOL_VERSION;
+	lookup.protocol = ::Engine::treffLookupProof(m_join.expectedCode.str());
 	lookup.room = m_join.room;
 	for (Int i = 0; i < ::Engine::TREFF_MAX_ENDPOINTS; ++i)
 	{
@@ -301,6 +309,7 @@ void GameLobby::memberUpdate( UnsignedInt now )
 {
 	if (!m_currentGame || m_inLobby || AmIHost() || m_currentGame->isGameInProgress())
 		return;
+	joinWaitingRelay();
 	const UnsignedInt host = m_links.member(0).identity;
 	if (due(now, m_nextPing))
 	{
@@ -326,14 +335,7 @@ void GameLobby::memberUpdate( UnsignedInt now )
 		if (!s->isHuman() || s->getIP() != identity)
 			m_links.clearMember(slot);
 	}
-	m_links.probe(now, [this]( Int slot ) {
-		const Int s = slotOf(m_links.member(slot).identity);
-		if (s < 0)
-			return;
-		UnicodeString text;
-		text.formatUnchecked(TheGameText->fetch("GZH:LanRelayUsed").str(), m_currentGame->getConstLANSlot(s)->getName().str());
-		systemChat(text);
-	});
+	m_links.probe(now, [this]( Int slot ) { tellRelayUsed(slot); });
 	m_links.bindRelay(now);
 }
 
@@ -424,8 +426,10 @@ void GameLobby::handleChallenge( const ::Engine::SessionMessage &m, const Transp
 	memcpy(join.nonce, m_join.nonce, sizeof(join.nonce));
 	memcpy(join.cookie, m_join.cookie, sizeof(join.cookie));
 	Encoded wire;
-	if (plainSize == 0 || !::Engine::SessionHandshake::sealJoin(m_keyPair, m_join.hostKey, m_join.nonce, plain, plainSize, join.sealed)
-		|| !encode(join, wire))
+	const Bool sealed = !m_join.sealed.empty()
+		|| (plainSize != 0 && ::Engine::SessionHandshake::sealJoin(m_keyPair, m_join.hostKey, m_join.nonce, plain, plainSize, m_join.sealed));
+	join.sealed = m_join.sealed;
+	if (!sealed || !encode(join, wire))
 	{
 		finishJoin(RET_UNKNOWN);
 		return;
@@ -588,9 +592,22 @@ void GameLobby::handleMember( const ::Engine::SessionMessage &m )
 // The relay session of the game and our token for it, from the host.
 void GameLobby::handleRelay( const ::Engine::SessionMessage &m )
 {
+	m_waitingRelay = m;
+	joinWaitingRelay();
+}
+
+// The server's name may still be looked up; memberUpdate() comes back until it is known.
+void GameLobby::joinWaitingRelay( void )
+{
+	if (m_waitingRelay.relayId == 0)
+		return;
 	::Engine::NetAddress server;
-	if (m.relayId != 0 && m_servers.resolve(m.relayServer, server, hasIPv6()))
-		m_links.joinRelay(server, m.relayServer, m.relayId, m.relayToken, timeGetTime());
+	const RendezvousServers::Resolved resolved = m_servers.resolve(m_waitingRelay.relayServer, server, hasIPv6());
+	if (resolved == RendezvousServers::Resolved::Pending)
+		return;
+	if (resolved == RendezvousServers::Resolved::Yes)
+		m_links.joinRelay(server, m_waitingRelay.relayServer, m_waitingRelay.relayId, m_waitingRelay.relayToken, timeGetTime());
+	m_waitingRelay = ::Engine::SessionMessage();
 }
 
 // A sealed message of the host of the game we joined.
@@ -662,7 +679,7 @@ void GameLobby::joinAnswer( const ::Engine::TreffMessage &m, const Transport::Ra
 			m_join.candidateCount = 0;
 			for (const ::Engine::WireEndpoint &e : m.lobby)
 			{
-				if (e.isSet() && m_join.candidateCount < ::Engine::TREFF_MAX_ENDPOINTS)
+				if (::Engine::isReachableEndpoint(e, m_join.server.isLoopback()) && m_join.candidateCount < ::Engine::TREFF_MAX_ENDPOINTS)
 					m_join.candidates[m_join.candidateCount++] = netAddress(e);
 			}
 			for (Int i = 0; i < ::Engine::TREFF_MAX_ENDPOINTS; ++i)

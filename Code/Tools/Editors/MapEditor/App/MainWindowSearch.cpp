@@ -9,6 +9,7 @@
 // the selected object.
 
 #include "App/MainWindow.h"
+#include "App/Common.h"
 
 #include "App/Language.h"
 #include "App/Widgets.h"
@@ -79,7 +80,7 @@ int MainWindow::replaceInScripts(const QString &text, const QString &with, bool 
 	options.matchCase = matchCase;
 	int count = 0;
 	editScripts("Replace in scripts", [&](MapModel::Sides &sides) {
-		count = MapEditorCore::replaceInScripts(sides, text.toStdString(), with.toStdString(), options);
+		count = MapEditorCore::replaceInScripts(sides, ascii(text), ascii(with), options);
 		return count > 0;
 	});
 	toast(count > 0 ? T("%1 values replaced in the scripts.").arg(count) : T("The scripts do not contain the text."));
@@ -101,9 +102,9 @@ QString MainWindow::selectionName() const
 	{
 		const std::optional<std::string> name = o.properties.getAscii(key);
 		if (name && !name->empty())
-			return utf8(*name);
+			return latin(*name);
 	}
-	return utf8(o.templateName);
+	return latin(o.templateName);
 }
 
 void MainWindow::whereUsed()

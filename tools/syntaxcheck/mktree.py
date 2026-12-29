@@ -2,20 +2,20 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Baut einen Symlink-Spiegel eines Quellbaums fuer die Syntaxpruefung:
-jede Datei als Symlink unter Original- und Kleinschreibnamen; Verzeichnisse
-zusaetzlich unter Kleinschreibnamen. Bereits gepatchte echte Dateien im Spiegel
-(kein Symlink) bleiben erhalten.
+"""Builds a symlink mirror of a source tree for the syntax check:
+every file as a symlink under its original name and its lower-case name; directories
+additionally under lower-case names. Real files already patched in the mirror
+(not a symlink) are kept.
 
-Seit Phase 7 der Angleichung liegen die in beiden Spielen
-bytegleichen Bibliotheken unter Code/, der Rest unter <Baum>/Code. Deshalb wird das
-Skript zweimal in denselben Spiegel aufgerufen (siehe setup.sh): erst Code/, dann
-<Baum>/Code. Ein schon vorhandener Eintrag wird nie ueberschrieben -- der erste
-Aufruf gewinnt. Die beiden Quellen sind ueberschneidungsfrei (was unter Code/ liegt, gibt es
-in keinem Baum mehr; tools/mdsync/treediff.py --overlap prueft das), die Reihenfolge
-entscheidet also nichts; sie ist nur festgelegt, damit der Spiegel reproduzierbar bleibt.
-Seit Phase 7 Teil 3 fuellt Code/ auch Teile von GameEngine und GameEngineDevice: im Spiegel
-stehen unter tree/GameEngine die gemeinsamen und die baumeigenen Ordner wieder nebeneinander.
+Since phase 7 of the alignment the libraries that are byte-identical in both games
+live under Code/, the rest under <tree>/Code. So the
+script is called twice for the same mirror (see setup.sh): first Code/, then
+<tree>/Code. An existing entry is never overwritten -- the first
+call wins. The two sources do not overlap (what is under Code/ is in
+no tree any more; tools/mdsync/treediff.py --overlap checks that), so the order
+decides nothing; it is only fixed so that the mirror stays reproducible.
+Since phase 7 part 3 Code/ also fills parts of GameEngine and GameEngineDevice: in the mirror
+under tree/GameEngine the common and the tree-specific folders stand side by side again.
 Code/Tools faellt wie <Baum>/Code/Tools unter SKIP."""
 import os, sys
 SRC = os.path.abspath(sys.argv[1])

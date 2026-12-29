@@ -103,7 +103,10 @@ Entry makeField(std::string trivia, std::string text)
 	return e;
 }
 
-Window readWindow(Reader &r, std::string openWord);
+// Windows deeper than this are kept as text: reading, copying and freeing them is recursive.
+constexpr int MAX_DEPTH = 200;
+
+Window readWindow(Reader &r, std::string openWord, int depth);
 
 Entry makeWindowEntry(std::string trivia, Window window)
 {
@@ -115,7 +118,28 @@ Entry makeWindowEntry(std::string trivia, Window window)
 	return e;
 }
 
-Window readWindow(Reader &r, std::string openWord)
+// The text of a window that is nested too deeply, up to its END, as it stands in the file.
+std::string skipWindow(Reader &r, std::string openWord)
+{
+	std::string out = std::move(openWord);
+	for (int open = 1; open > 0;)
+	{
+		out += r.trivia();
+		if (r.atEnd())
+			break;
+		const std::string_view next = r.peekWord();
+		if (next == "WINDOW" || next == "END" || next == "CHILD" || next == "ENDALLCHILDREN")
+		{
+			open += next == "WINDOW" ? 1 : next == "END" ? -1 : 0;
+			out += r.word();
+		}
+		else
+			out += r.statement();
+	}
+	return out;
+}
+
+Window readWindow(Reader &r, std::string openWord, int depth)
 {
 	Window w;
 	w.opening = std::move(openWord);
@@ -139,7 +163,10 @@ Window readWindow(Reader &r, std::string openWord)
 		if (next == "WINDOW")
 		{
 			std::string open = r.word();
-			w.entries.push_back(makeWindowEntry(std::move(trivia), readWindow(r, std::move(open))));
+			if (depth >= MAX_DEPTH)
+				w.entries.push_back(makeField(std::move(trivia), skipWindow(r, std::move(open))));
+			else
+				w.entries.push_back(makeWindowEntry(std::move(trivia), readWindow(r, std::move(open), depth + 1)));
 		}
 		else if (next == "CHILD" || next == "ENDALLCHILDREN")
 			w.entries.push_back(makeWord(std::move(trivia), r.word()));
@@ -558,7 +585,7 @@ Layout read(std::string_view text)
 		if (next == "WINDOW")
 		{
 			std::string open = r.word();
-			layout.entries.push_back(makeWindowEntry(std::move(trivia), readWindow(r, std::move(open))));
+			layout.entries.push_back(makeWindowEntry(std::move(trivia), readWindow(r, std::move(open), 1)));
 		}
 		else if (next == "END" || next == "STARTLAYOUTBLOCK" || next == "ENDLAYOUTBLOCK" || next == "CHILD" || next == "ENDALLCHILDREN")
 			layout.entries.push_back(makeWord(std::move(trivia), r.word()));

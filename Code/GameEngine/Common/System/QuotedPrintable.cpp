@@ -31,136 +31,31 @@
 
 #include "Common/QuotedPrintable.h"
 
-#define MAGIC_CHAR '_'
+#include "Engine/QuotedText.h"
 
-// takes an integer and returns an ASCII representation
-static char intToHexDigit(int num)
-{
-	if (num<0 || num >15) return '\0';
-	if (num<10)
-	{
-		return static_cast<char>('0' + num);
-	}
-	return static_cast<char>('A' + (num-10));
-}
-
-// convert an ASCII representation of a hex digit into the digit itself
-static int hexDigitToInt(char c)
-{
-	if (c <= '9' && c >= '0') return (c - '0');
-	if (c <= 'f' && c >= 'a') return (c - 'a' + 10);
-	if (c <= 'F' && c >= 'A') return (c - 'A' + 10);
-	return 0;
-}
-
-// The texts come from files and the network (map names, player names). Output is cut at the same
-// lengths as before (1023 characters, 1023 wide characters); bytes are handled as unsigned so that
-// characters from 0x80 on get two hex digits.
-namespace
-{
-const int QP_MAX_OUT = 1023;
-
-// Appends one byte, encoded unless it is an ASCII letter or digit.
-void appendEncoded(char *dest, int &i, unsigned char ch)
-{
-	if ((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z'))
-	{
-		dest[i++] = static_cast<char>(ch);
-	}
-	else
-	{
-		dest[i++] = MAGIC_CHAR;
-		dest[i++] = intToHexDigit(ch >> 4);
-		dest[i++] = intToHexDigit(ch & 0xf);
-	}
-}
-
-// Decodes into dest (at most maxBytes bytes); returns the number of bytes written.
-int decode(unsigned char *dest, int maxBytes, const unsigned char *src)
-{
-	int n = 0;
-	while (*src && n < maxBytes)
-	{
-		unsigned char value;
-		if (*src == MAGIC_CHAR)
-		{
-			if (src[1] == '\0')
-			{
-				// string ends with MAGIC_CHAR
-				break;
-			}
-			value = static_cast<unsigned char>(hexDigitToInt(src[1]));
-			src++;
-			if (src[1] != '\0')
-			{
-				value = static_cast<unsigned char>((value << 4) | hexDigitToInt(src[1]));
-				src++;
-			}
-		}
-		else
-		{
-			value = *src;
-		}
-		dest[n++] = value;
-		src++;
-	}
-	return n;
-}
-}	// namespace
+// The texts come from files and the network (map names, player names). The conversion lives in
+// Engine/QuotedText.h; output is cut at 1023 characters.
 
 // Convert unicode strings into ascii quoted-printable strings (each byte of the UTF-16 text)
 AsciiString UnicodeStringToQuotedPrintable(UnicodeString original)
 {
-	char dest[QP_MAX_OUT + 1];
-	const unsigned char *src = reinterpret_cast<const unsigned char *>(original.str());
-	int i = 0;
-	// a character takes up to six output characters
-	while (!(src[0] == '\0' && src[1] == '\0') && i + 6 <= QP_MAX_OUT)
-	{
-		appendEncoded(dest, i, src[0]);
-		appendEncoded(dest, i, src[1]);
-		src += 2;
-	}
-	dest[i] = '\0';
-
-	return dest;
+	return AsciiString(Engine::Quoted::fromWide(original.str(), static_cast<size_t>(original.getLength())).c_str());
 }
 
 // Convert ascii strings into ascii quoted-printable strings
 AsciiString AsciiStringToQuotedPrintable(AsciiString original)
 {
-	char dest[QP_MAX_OUT + 1];
-	const unsigned char *src = reinterpret_cast<const unsigned char *>(original.str());
-	int i = 0;
-	while (src[0] != '\0' && i + 3 <= QP_MAX_OUT)
-	{
-		appendEncoded(dest, i, src[0]);
-		src++;
-	}
-	dest[i] = '\0';
-
-	return dest;
+	return AsciiString(Engine::Quoted::fromNarrow(original.str()).c_str());
 }
 
 // Convert ascii quoted-printable strings into unicode strings
 UnicodeString QuotedPrintableToUnicodeString(AsciiString original)
 {
-	WideChar dest[QP_MAX_OUT + 1];
-	unsigned char *bytes = reinterpret_cast<unsigned char *>(dest);
-	const int n = decode(bytes, QP_MAX_OUT * static_cast<int>(sizeof(WideChar)), reinterpret_cast<const unsigned char *>(original.str()));
-	// an odd byte count leaves a half character; complete it and terminate
-	std::memset(bytes + n, 0, sizeof(dest) - n);
-
-	UnicodeString out(dest);
-	return out;
+	return UnicodeString(Engine::Quoted::toWide(original.str()).c_str());
 }
 
 // Convert ascii quoted-printable strings into ascii strings
 AsciiString QuotedPrintableToAsciiString(AsciiString original)
 {
-	unsigned char dest[QP_MAX_OUT + 1];
-	const int n = decode(dest, QP_MAX_OUT, reinterpret_cast<const unsigned char *>(original.str()));
-	dest[n] = 0;
-
-	return AsciiString(reinterpret_cast<const char *>(dest));
+	return AsciiString(Engine::Quoted::toNarrow(original.str()).c_str());
 }

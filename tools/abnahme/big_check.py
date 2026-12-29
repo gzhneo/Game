@@ -113,9 +113,10 @@ def main():
     targets = sys.argv[1:] or sorted({os.path.dirname(p) for p in map_props.ARCHIVES.values() if p})
     if not targets:
         sys.exit("no asset folders: give them as arguments or set GZH_ASSETS_GENERALS/GZH_ASSETS_ZH")
-    count = rejected = entries = 0
+    count = rejected = entries = missing = 0
     for z in targets:
         if not os.path.exists(z):
+            missing += 1
             print("MISSING %s" % z)
     for path in archives_in([z for z in targets if os.path.exists(z)]):
         count += 1
@@ -133,7 +134,7 @@ def main():
             tga_rejected += 1
             print("TGA REJECTED %s: %s: %s" % (path, name, error))
     print("%d archives, %d entries, %d rejected; %d TGA, %d rejected" % (count, entries, rejected, len(TGAS), tga_rejected))
-    return 1 if rejected or tga_rejected else 0
+    return 1 if rejected or tga_rejected or missing or not count else 0
 
 
 if __name__ == "__main__":

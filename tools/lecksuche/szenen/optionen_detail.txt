@@ -1,7 +1,7 @@
-# Im Fenster mit Zeichnen: Optionsmenue, Detailstufe Niedrig (Eintrag 3) uebernehmen -- die
-# D3D11-Nachbearbeitung schaltet ab --, Skirmish-Partie, dann Ultra (Eintrag 0) uebernehmen, Partie, Hoch
-# (Eintrag 1); dazu ein Aufloesungswechsel hin (Eintrag 1) und zurueck (Eintrag 0) mit Bestaetigung. Die
-# Einstellungen des Nutzers stellt tools/lecksuche nach dem Lauf wieder her.
+# In a window with drawing: options menu, apply detail level Low (entry 3) -- the
+# D3D11 post-processing switches off --, skirmish game, then apply Ultra (entry 0), game, High
+# (entry 1); plus a resolution change there (entry 1) and back (entry 0) with confirmation. The
+# user's settings are restored by tools/lecksuche after the run.
 mainMenu
 click MainMenu.wnd:ButtonOptions
 window OptionsMenu.wnd:ButtonAccept
@@ -11,7 +11,7 @@ wait 10
 click OptionsMenu.wnd:ButtonAccept
 mainMenu
 wait 300
-# Partie auf Niedrig
+# Game at Low
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonSkirmish
 window SkirmishGameOptionsMenu.wnd:ButtonStart
@@ -48,7 +48,7 @@ noGame
 click ScoreScreen.wnd:ButtonOk
 click SkirmishGameOptionsMenu.wnd:ButtonBack
 mainMenu
-# Aufloesung wechseln und bestaetigen, dann zurueck
+# change resolution and confirm, then back
 clickIf MainMenu.wnd:ButtonSingleBack
 mainMenu
 click MainMenu.wnd:ButtonOptions

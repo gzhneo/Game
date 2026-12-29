@@ -1,8 +1,8 @@
-# Shell-Map im Fenster mit Zeichnen und Ton lange laufen lassen (6000 Durchlaeufe), dann ueber den Knopf
-# "Beenden" des Hauptmenues schliessen.
+# Let the shell map run for a long time in a window with drawing and sound (6000 iterations), then through the
+# quit button of the main menu.
 mainMenu
 wait 6000
 click MainMenu.wnd:ButtonExit
 wait 600
-log Beenden-Knopf ohne Wirkung
+log quit button without effect
 quit

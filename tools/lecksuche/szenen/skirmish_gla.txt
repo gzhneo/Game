@@ -1,5 +1,5 @@
-# Skirmish ueber das Menue: GLA gegen eine KI (leicht), alle Gegner vernichten (Sieg ueber die
-# Siegbedingungen statt Strg+W; mehrmals, weil Bauauftraege nachkommen), Punkteanzeige, zurueck ueber das Skirmish-Menue ins Hauptmenue, beenden.
+# Skirmish through the menu: GLA against an AI (easy), destroy all opponents (victory through the
+# victory conditions instead of Ctrl+W; several times because build orders follow), score screen, back through the skirmish menu to the main menu, quit.
 mainMenu
 click MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonSkirmish

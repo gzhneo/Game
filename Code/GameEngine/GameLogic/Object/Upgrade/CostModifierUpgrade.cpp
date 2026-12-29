@@ -164,6 +164,20 @@ void CostModifierUpgrade::onCapture( Player *oldOwner, Player *newOwner )
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+Bool CostModifierUpgrade::resetUpgrade( UpgradeMaskType keyMask )
+{
+	if( !UpgradeModule::resetUpgrade( keyMask ) )
+		return FALSE;
+
+	Player *player = getObject()->getControllingPlayer();
+	if( player )
+		player->removeKindOfProductionCostChange( getCostModifierUpgradeModuleData()->m_kindOf, getCostModifierUpgradeModuleData()->m_percentage );
+
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
 void CostModifierUpgrade::upgradeImplementation( void )
 {
 	Player *player = getObject()->getControllingPlayer();

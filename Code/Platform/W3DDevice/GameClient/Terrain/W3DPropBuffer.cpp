@@ -195,7 +195,7 @@ Int W3DPropBuffer::addPropType(const AsciiString &modelName)
 /** Adds a prop.  Name is the W3D model name, supported models are
 ALPINE, DECIDUOUS and SHRUB. */
 //=============================================================================
-void W3DPropBuffer::addProp(Int id, Coord3D location, Real angle,Real scale, const AsciiString &modelName)
+void W3DPropBuffer::addProp(Int id, Coord3D location, Real angle,Real scale, const AsciiString &modelName, Bool takesSnow)
 {
 	if (m_numProps >= MAX_PROPS) {
 		return;  
@@ -229,6 +229,7 @@ void W3DPropBuffer::addProp(Int id, Coord3D location, Real angle,Real scale, con
 	m_props[m_numProps].m_robj = m_propTypes[propType].m_robj->Clone();
 	m_props[m_numProps].m_robj->Set_Transform(mtx);
 	m_props[m_numProps].m_robj->Set_ObjectScale(scale);
+	m_props[m_numProps].m_robj->Set_Takes_Snow(takesSnow);
 	m_props[m_numProps].propType = propType;
 	// Translate the bounding sphere of the model.
 	m_props[m_numProps].bounds = m_propTypes[propType].m_bounds;
@@ -392,6 +393,7 @@ void W3DPropBuffer::drawProps(RenderInfoClass &rinfo)
 		if (m_props[i].ss <= OBJECTSHROUD_INVALID) {
 			continue;
 		}
+		lightEnv.Set_Snow_Cover(m_props[i].m_robj->Takes_Snow());
 		if (TheTerrainRenderObject->getShroud() && m_props[i].ss != static_cast<Int>(CellShroudStatus::CELLSHROUD_CLEAR)) {	// compares an ObjectShroudStatus against a CellShroudStatus value, kept as in the original
 			rinfo.Push_Material_Pass(m_propShroudMaterialPass);
 			m_props[i].m_robj->Render(rinfo);

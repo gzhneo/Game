@@ -58,6 +58,7 @@
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Module/StealthUpdate.h"
 #include "AIStatesInternal.h"
+#include "LogicMath/LogicMath.h"
 
 // Movement states: move to, follow paths and waypoints, wander, panic
 
@@ -75,7 +76,8 @@ void AIInternalMoveToState::crc( Xfer *xfer )
 void AIInternalMoveToState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  // 2: whether one more path search follows the running one
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
  
@@ -87,6 +89,9 @@ void AIInternalMoveToState::xfer( Xfer *xfer )
 	xfer->xferUnsignedInt(&m_pathTimestamp);
 	xfer->xferUnsignedInt(&m_blockedRepathTimestamp);
 	xfer->xferBool(&m_adjustDestinations);
+
+	if (version >= 2)
+		xfer->xferBool(&m_tryOneMoreRepath);
 }  // end xfer
 
 // ------------------------------------------------------------------------------------------------
@@ -841,7 +846,8 @@ void AIFollowPathState::crc( Xfer *xfer )
 void AIFollowPathState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  // 2: the retries left and what derived states add
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -850,6 +856,12 @@ void AIFollowPathState::xfer( Xfer *xfer )
 	xfer->xferInt(&m_index);
 	xfer->xferBool(&m_adjustFinal);
 	xfer->xferBool(&m_adjustFinalOverride);
+
+	if (version >= 2)
+	{
+		xfer->xferInt(&m_retryCount);
+		xferDerived(xfer);
+	}
 }  // end xfer
 
 // ------------------------------------------------------------------------------------------------
@@ -1320,16 +1332,16 @@ void AIFollowWaypointPathState::computeGoal(Bool useGroupOffsets)
 	if (m_priorWaypoint) {
 		dx = dest.x - m_priorWaypoint->getLocation()->x;
 		dy = dest.y - m_priorWaypoint->getLocation()->y;
-		angle = atan2(dy, dx);
+		angle = LogicMath::atan2f(dy, dx);
 		Real deltaAngle = angle - m_angle;
-		Real s = sin(deltaAngle);
-		Real c = cos(deltaAngle);
+		Real s = LogicMath::sinf(deltaAngle);
+		Real c = LogicMath::cosf(deltaAngle);
 		Real x = m_groupOffset.x * c - m_groupOffset.y * s;
 		Real y = m_groupOffset.y * c + m_groupOffset.x * s;
 		m_groupOffset.x = x;
 		m_groupOffset.y = y;
 	}	else {
-		angle = atan2(dy, dx);
+		angle = LogicMath::atan2f(dy, dx);
 	}
 	m_angle = angle;
 #endif
@@ -1436,7 +1448,9 @@ StateReturnType AIFollowWaypointPathState::onEnter()
 	m_currentWaypoint = (static_cast<AIStateMachine *>(getMachine()))->getGoalWaypoint();
 	AIUpdateInterface *ai = getMachineOwner()->getAI();
 
-	if (m_currentWaypoint == nullptr && !m_moveAsGroup)		return STATE_FAILURE;
+	// Without a goal waypoint there is no location to move to (a group member joining a team
+	// can arrive here with none).
+	if (m_currentWaypoint == nullptr)		return STATE_FAILURE;
 
 	getMachine()->setGoalPosition(m_currentWaypoint->getLocation());
 
@@ -1588,19 +1602,32 @@ StateReturnType AIFollowWaypointPathState::update()
 	// If it is, then we compute the group centroid, and see if it is within some distance of the 
 	if (m_moveAsGroup) {
 		if (obj->getControllingPlayer()->isSkirmishAIPlayer()) {
-			Team *team = obj->getTeam();
-			AIGroup *group = TheAI->createGroup();
-			team->getTeamAsAIGroup(group);
-
+			// Center of the team members that move themselves. No AIGroup here: it would pull every member out
+			// of its group, for each unit in each frame.
 			Coord3D pos;
-			group->getCenter(&pos);
+			pos.zero();
+			Int numInGroup = 0;
+			Int numInCenter = 0;
+			for (DLINK_ITERATOR<Object> iter = obj->getTeam()->iterate_TeamMemberList(); !iter.done(); iter.advance()) {
+				Object *member = iter.cur();
+				if (!member || !member->getAIUpdateInterface()) {
+					continue;
+				}
+				++numInGroup;
+				if (!member->isDisabledByType(DISABLED_HELD)) {
+					pos.add(member->getPosition());
+					++numInCenter;
+				}
+			}
+			if (numInCenter > 0) {
+				pos.scale(1.0f / numInCenter);
+			}
 
 			pos.x -= m_goalPosition.x;
 			pos.y -= m_goalPosition.y;
 			pos.z = 0;
 
-			Int numInGroup = group->getCount();
-			if (pos.length() <= (numInGroup * TheAI->getAiData()->m_skirmishGroupFudgeValue)) {
+			if (numInCenter > 0 && pos.length() <= (numInGroup * TheAI->getAiData()->m_skirmishGroupFudgeValue)) {
 				// Consider ourselves close enough.
 				status = STATE_SUCCESS;
 			}

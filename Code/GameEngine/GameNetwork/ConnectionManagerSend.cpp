@@ -275,14 +275,18 @@ void ConnectionManager::notifyOthersOfNewFrame(UnsignedInt frame) {
 
 void ConnectionManager::sendFrameDataToPlayer(UnsignedInt playerID, UnsignedInt startingFrame) {
 	DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("ConnectionManager::sendFrameDataToPlayer - sending frame data to player %d starting with frame %d\n", playerID, startingFrame));
-	for (UnsignedInt frame = startingFrame; frame < TheGameLogic->getFrame(); ++frame) {
+	// older frames are not kept
+	const UnsignedInt currentFrame = TheGameLogic->getFrame();
+	const UnsignedInt kept = static_cast<UnsignedInt>(FRAMES_TO_KEEP);
+	const UnsignedInt oldest = currentFrame > kept ? currentFrame - kept : 0;
+	for (UnsignedInt frame = max(startingFrame, oldest); frame < currentFrame; ++frame) {
 		sendSingleFrameToPlayer(playerID, frame);
 	}
 	DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("ConnectionManager::sendFrameDataToPlayer - done sending commands to player %d\n", playerID));
 }
 
 void ConnectionManager::sendSingleFrameToPlayer(UnsignedInt playerID, UnsignedInt frame) {
-	if ((TheGameLogic->getFrame() - FRAMES_TO_KEEP) > frame) {
+	if (TheGameLogic->getFrame() > frame + static_cast<UnsignedInt>(FRAMES_TO_KEEP)) {
 		DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("ConnectionManager::sendSingleFrameToPlayer - player %d requested frame %d when we are on frame %d, this is too far in the past.\n", playerID, frame, TheGameLogic->getFrame()));
 		return;
 	}

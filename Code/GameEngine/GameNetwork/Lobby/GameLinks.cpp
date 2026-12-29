@@ -33,6 +33,7 @@ void GameLinks::reset( void )
 	m_relayBound = FALSE;
 	m_nextRelayBind = 0;
 	m_relayBindTag = 0;
+	m_hasRelayCookie = FALSE;
 }
 
 Int GameLinks::slotOf( UnsignedInt identity ) const
@@ -90,7 +91,7 @@ void GameLinks::applyKeys( LANGameInfo &game ) const
 	}
 }
 
-void GameLinks::probe( UnsignedInt now, const std::function<void( Int slot )> &relayUsed )
+void GameLinks::probe( UnsignedInt now, const std::function<void( Int slot )> &relayUsed, const std::function<Bool( Int slot )> &wanted )
 {
 	Transport *socket = m_context.gameSocket;
 	if (socket == nullptr)
@@ -98,7 +99,7 @@ void GameLinks::probe( UnsignedInt now, const std::function<void( Int slot )> &r
 	for (Int slot = 0; slot < MAX_SLOTS; ++slot)
 	{
 		Member &m = m_members[slot];
-		if (m.identity == 0 || m.identity == m_context.ownIdentity)
+		if (m.identity == 0 || m.identity == m_context.ownIdentity || (wanted && !wanted(slot)))
 			continue;
 		if (m.link.update(now, m_relayBound, m_context.forceRelay) == ::Engine::PeerLink::Change::UseRelay)
 		{
@@ -174,7 +175,9 @@ void GameLinks::joinRelay( const ::Engine::NetAddress &server, const std::string
 	m_relayId = relayId;
 	std::memcpy(m_relayToken, token, sizeof(m_relayToken));
 	m_relayBound = FALSE;
+	m_relayBindTag = 0;
 	m_nextRelayBind = now;
+	m_hasRelayCookie = FALSE;
 }
 
 void GameLinks::bindRelay( UnsignedInt now )
@@ -182,8 +185,11 @@ void GameLinks::bindRelay( UnsignedInt now )
 	if (m_context.gameSocket == nullptr || m_relayId == 0 || !due(now, m_nextRelayBind))
 		return;
 	::Engine::TreffMessage bind;
-	bind.type = ::Engine::TreffType::RELAY_BIND;
-	m_relayBindTag = randomTag();
+	bind.type = m_hasRelayCookie ? ::Engine::TreffType::RELAY_BIND_PROVEN : ::Engine::TreffType::RELAY_BIND;
+	std::memcpy(bind.cookie, m_relayCookie, sizeof(bind.cookie));
+	// A repeat keeps the tag: with more than one retry interval on the way, no answer would ever match.
+	if (m_relayBindTag == 0 || m_relayBound)
+		m_relayBindTag = randomTag();
 	bind.tag = m_relayBindTag;
 	bind.relayId = m_relayId;
 	bind.identity = m_context.ownIdentity;
@@ -191,6 +197,19 @@ void GameLinks::bindRelay( UnsignedInt now )
 	bind.socket = ::Engine::TreffSocket::GAME;
 	sendTreff(m_context.gameSocket, bind, m_relayServer);
 	m_nextRelayBind = now + (m_relayBound ? Timing::RELAY_BIND_REFRESH : Timing::RELAY_BIND_RETRY);
+}
+
+void GameLinks::relayChallenged( const ::Engine::TreffMessage &challenge, const ::Engine::NetAddress &from, UnsignedInt now )
+{
+	if (m_context.gameSocket == nullptr || m_relayId == 0 || challenge.tag != m_relayBindTag || from != m_relayServer
+		|| (m_hasRelayCookie && !due(now, m_nextRelayChallenge)))
+	{
+		return;
+	}
+	m_hasRelayCookie = TRUE;
+	std::memcpy(m_relayCookie, challenge.cookie, sizeof(m_relayCookie));
+	m_nextRelayChallenge = now + Timing::RELAY_BIND_RETRY;
+	m_nextRelayBind = now;
 }
 
 ::Engine::WireEndpoint GameLinks::relayBoundAnswer( const ::Engine::TreffMessage &answer, const ::Engine::NetAddress &from, UnsignedInt now )

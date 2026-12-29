@@ -123,8 +123,19 @@ void ScriptEngine::removeAllSequentialScripts(Object *obj)
 
 void ScriptEngine::removeAllSequentialScripts(Team *team)
 {
-	// this function will remove all pending scripts for this team, so just call it.
-	notifyOfTeamDestruction(team);
+	if (!team) {
+		return;		
+	}
+
+	VecSequentialScriptPtrIt it;
+	for (it = m_sequentialScripts.begin(); it != m_sequentialScripts.end(); /* empty */) {
+		SequentialScript *seqScript = (*it);
+		if (seqScript && seqScript->m_teamToExecOn == team) {
+			it = cleanupSequentialScript(it, TRUE);
+			continue;
+		}
+		++it;
+	}
 }
 
 void ScriptEngine::notifyOfTeamDestruction(Team *teamDestroyed)
@@ -133,19 +144,7 @@ void ScriptEngine::notifyOfTeamDestruction(Team *teamDestroyed)
 		return;		
 	}
 
-	VecSequentialScriptPtrIt it;
-	for (it = m_sequentialScripts.begin(); it != m_sequentialScripts.end(); /* empty */) {
-		SequentialScript *seqScript = (*it);
-		if (!seqScript) {
-			continue;
-		}
-		
-		if (seqScript->m_teamToExecOn == teamDestroyed) {
-			it = cleanupSequentialScript(it, TRUE);
-			continue;
-		}
-		++it;
-	}
+	removeAllSequentialScripts(teamDestroyed);
 
 	if (m_callingTeam == teamDestroyed)
 		m_callingTeam = nullptr;
@@ -206,6 +205,7 @@ void ScriptEngine::evaluateAndProgressAllSequentialScripts( void )
 	size_t lastIndex = static_cast<size_t>(-1);
 
 	Int spinCount = 0;
+	Int removedByThemselves = 0;
 	for (i = 0; i < m_sequentialScripts.size(); /* empty */) {
 		if (i == lastIndex) {
 			++spinCount;
@@ -313,7 +313,23 @@ void ScriptEngine::evaluateAndProgressAllSequentialScripts( void )
 							seqScript->m_dontAdvanceInstruction = TRUE;
 						}
 					} else {
+						// The action may stop this very script, and others in front of it in the list.
+						m_runningSequentialScript = seqScript;
+						m_runningSequentialIndex = i;
 						executeActions(action);
+						const Bool removed = m_runningSequentialScript == nullptr;
+						m_runningSequentialScript = nullptr;
+						i = m_runningSequentialIndex;
+						lastIndex = i;
+						if (removed) {
+							action->setNextAction(nextAction);
+							lastIndex = static_cast<size_t>(-1);
+							// A script that stops and starts itself would go on forever within this frame.
+							if (++removedByThemselves > MAX_SPIN_COUNT) {
+								break;
+							}
+							continue;
+						}
 					}
 
 					if (displayMessage) {
@@ -395,6 +411,9 @@ ScriptEngine::VecSequentialScriptPtrIt ScriptEngine::cleanupSequentialScript(Vec
 		while (seqScript) {
 			scriptToDelete = seqScript;
 			seqScript = seqScript->m_nextScriptInSequence;
+			if (scriptToDelete == m_runningSequentialScript) {
+				m_runningSequentialScript = nullptr;
+			}
 			deleteInstanceOf(scriptToDelete);
 			scriptToDelete = nullptr;
 		}
@@ -408,6 +427,9 @@ ScriptEngine::VecSequentialScriptPtrIt ScriptEngine::cleanupSequentialScript(Vec
 
 
 	if ((*it) == nullptr) {
+		if (static_cast<size_t>(it - m_sequentialScripts.begin()) < m_runningSequentialIndex) {
+			--m_runningSequentialIndex;
+		}
 		return m_sequentialScripts.erase(it);
 	}
 

@@ -34,9 +34,19 @@ enum
 	SPIRV_BINDING_CB		= 0,	///< b0..b15
 	SPIRV_BINDING_SRV		= 16,	///< t0..t15
 	SPIRV_BINDING_SAMPLER	= 32,	///< s0..s15
-	SPIRV_BINDING_END		= 48,
+	SPIRV_BINDING_END		= 48,	///< end of the b, t and s ranges
+	SPIRV_BINDING_ACCEL		= 48,	///< the acceleration structure of ray queries (vertex and pixel stage)
+	SPIRV_BINDING_SRV_HIGH	= 49,	///< t16 (BIND_T16 in slots.hlsli); t0..t15 leave no room for it
+	SPIRV_SRV_BLOCK			= 16,	///< texture slots in the block at SPIRV_BINDING_SRV
+	SPIRV_SRV_COUNT			= 17,
 	SPIRV_MAX_IO			= 32,
 };
+
+/// Binding of the texture slot t<n> inside a stage's descriptor set.
+inline unsigned Spirv_Srv_Binding(unsigned slot)
+{
+	return slot < SPIRV_SRV_BLOCK ? SPIRV_BINDING_SRV + slot : SPIRV_BINDING_SRV_HIGH + (slot - SPIRV_SRV_BLOCK);
+}
 
 /// One stage input or output.
 struct SpirvIo
@@ -52,6 +62,7 @@ struct SpirvReflection
 	unsigned	cb_mask;			///< bit n: b<n> used
 	unsigned	srv_mask;			///< bit n: t<n> used
 	unsigned	sampler_mask;		///< bit n: s<n> used
+	bool		accel;				///< the acceleration structure at SPIRV_BINDING_ACCEL is used
 	unsigned	input_count;
 	SpirvIo		inputs[SPIRV_MAX_IO];
 	unsigned	output_count;

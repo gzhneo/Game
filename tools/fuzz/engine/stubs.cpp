@@ -39,7 +39,7 @@
 
 unsigned int DebugLevelMask = 0;
 const char *TheDebugLevels[DEBUG_LEVEL_MAX] = {};
-char *TheCurrentIgnoreCrashPtr = nullptr;
+thread_local char *TheCurrentIgnoreCrashPtr = nullptr;
 static int s_debugFlags = 0;
 
 void DebugInit(int flags) { s_debugFlags = flags; }
@@ -61,6 +61,10 @@ void DebugLog(const char *format, ...)
 // An assertion is a finding of the INI data, not of the harness: count it, show it in verbose mode.
 void DebugCrash(const char *format, ...)
 {
+	// Pool names are compared by pointer; MinGW keeps one literal per translation unit, so the
+	// instantiations of a class template (one pool name for all) differ here.
+	if (std::strncmp(format, "hmm, ptrs should probably match", 31) == 0)
+		return;
 	++Harness::assertions;
 	if (!Harness::verbose)
 		return;
@@ -133,6 +137,7 @@ void CpuTopology::describe(char *buffer, unsigned bufferSize) const
 	if (bufferSize > 0)
 		buffer[0] = 0;
 }
+int CpuTopology::usableProcessors() const { return logicalProcessors; }
 bool logCpuTopologyAtStartup(bool) { return false; }
 
 void setThreadRole(ThreadRole, const char *) {}

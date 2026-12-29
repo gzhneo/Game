@@ -385,7 +385,7 @@ GameMessageDisposition GUICommandTranslator::translateGameMessage(const GameMess
 		case GameMessage::MSG_MOUSE_LEFT_CLICK:
 		{
 			CommandStatus commandStatus = CommandStatus::COMMAND_COMPLETE;
-			ICoord2D mouse = msg->getArgument(0)->pixelRegion.hi;
+			ICoord2D mouse = msg->getArgument(2)->pixel;	// where the button was released, as the cursor showed it
 
 			// do the command action
 			if( command && !command->isContextCommand() )

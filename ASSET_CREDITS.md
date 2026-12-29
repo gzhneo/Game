@@ -50,9 +50,9 @@ assets in `Data/Natur/Quellen/` (metadata only, no models or textures; licence l
 
 | Poly Haven asset | Address | Author | Used for | Changes |
 |---|---|---|---|---|
-| Rock Moss Set 01 (`rock_moss_set_01`) | <https://polyhaven.com/a/rock_moss_set_01> | Kless Gyzen | Rocks1 (6 stones), Rocks3 (7 stones) | stones scaled evenly and arranged into a group by the project's own rule (`natur_anordnen.py`), reduced to about 1,000 triangles per model, colour, occlusion and relief baked into a 256² colour texture and matched channel by channel to a palette of the project |
+| Rock Moss Set 01 (`rock_moss_set_01`) | <https://polyhaven.com/a/rock_moss_set_01> | Kless Gyzen | Rocks1 (6 stones), Rocks3 (7 stones) | stones scaled evenly and arranged into a group by the project's own rule (`natur_anordnen.py`), reduced to about 1,000 triangles per model, colour, occlusion and relief baked into a 256² colour texture and matched channel by channel to a palette of the project; the tangent-space normal map (`<texture>_nrm.dds`, read with per-pixel model light) is baked from the same scan |
 | Rock Moss Set 02 (`rock_moss_set_02`) | <https://polyhaven.com/a/rock_moss_set_02> | Kless Gyzen | RockClusterMedium01 (3 blocks) | as above, 900 triangles |
-| Barrel 03 (`barrel_03`) | <https://polyhaven.com/a/barrel_03> | Serhii Khromov | 55GallonDrum and its damaged version | real size at game scale (6.5 units per metre), reduced to 300 triangles, colour changed from blue to an olive green palette, damaged version darkened |
+| Barrel 03 (`barrel_03`) | <https://polyhaven.com/a/barrel_03> | Serhii Khromov | 55GallonDrum and its damaged version | real size at game scale (6.5 units per metre), reduced to 300 triangles, colour changed from blue to an olive green palette, damaged version darkened; tangent-space normal map baked from the scan |
 | Fir Tree 01 (`fir_tree_01`) | <https://polyhaven.com/a/fir_tree_01> | Rob Tuytel (photography), Rico Cilliers (model) | TreePine/TreePine2 and the burnt version | side and layer images rendered from the model (alpha-tested cards), crown compressed into a cone, bark from the bark texture, colour matched to a palette; own card mesh (60 vertices, 28 triangles) |
 
 ## Free trees (`Data/BaeumeFrei`) and plants made by the tools

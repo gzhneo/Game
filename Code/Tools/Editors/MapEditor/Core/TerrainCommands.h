@@ -70,6 +70,7 @@ public:
 	virtual void revert(MapModel::Map &map) override { copy(map, m_before, m_cliffsBefore); }
 	virtual std::string name() const override { return m_name; }
 	virtual Changes changes() const override;
+	virtual std::size_t bytes() const override { return m_before.size() + m_after.size() + m_cliffsBefore.size() + m_cliffsAfter.size(); }
 
 private:
 	void copy(MapModel::Map &map, const std::vector<std::uint8_t> &source, const std::vector<std::uint8_t> &cliffs) const;
@@ -103,6 +104,7 @@ public:
 	virtual void revert(MapModel::Map &map) override;
 	virtual std::string name() const override { return m_name; }
 	virtual Changes changes() const override;
+	virtual std::size_t bytes() const override { return m_before.size() + m_after.size(); }
 
 private:
 	std::string m_name;

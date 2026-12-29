@@ -315,12 +315,11 @@ void EditorWindow::newLayout()
 
 void EditorWindow::startDocument(WndModel::Document doc, const LayoutSource &source, const QString &fileName)
 {
+	removeAutosave();
 	m_doc = std::move(doc);
 	m_source = source;
 	m_fileName = fileName;
 	setTestMode(false);
-	if (m_doc.modified())
-		removeAutosave();
 	m_editorHidden.clear();
 	m_locked.clear();
 	m_selection.clear();
@@ -352,7 +351,7 @@ bool EditorWindow::save()
 	QString folder = m_saveFolder;
 	if (folder.isEmpty())
 		folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-	const QString path = QFileDialog::getSaveFileName(this, T("Save layout"), QDir(folder).filePath(m_fileName),
+	const QString path = QFileDialog::getSaveFileName(this, T("Save layout"), QDir(folder).filePath(latin1(WndModel::safeFileName(toLatin1(m_fileName)))),
 		T("Window layouts (*.wnd)"));
 	return !path.isEmpty() && saveAs(path);
 }
@@ -389,6 +388,7 @@ bool EditorWindow::saveAs(const QString &path)
 		return false;
 	}
 	m_doc.markSaved();
+	removeAutosave();
 	m_source = {LayoutSource::Kind::File, QFileInfo(path).absoluteFilePath()};
 	m_fileName = base;
 	m_saveFolder = QFileInfo(path).absolutePath();
@@ -434,7 +434,7 @@ void EditorWindow::reloadEngine()
 		return;
 	}
 	// The engine reads files: the text of the document under the layout's own file name.
-	const QString path = m_temp.filePath(m_fileName.isEmpty() ? QStringLiteral("Layout.wnd") : m_fileName);
+	const QString path = m_temp.filePath(latin1(WndModel::safeFileName(toLatin1(m_fileName))));
 	QFile file(path);
 	const std::string text = engineText();
 	if (!file.open(QIODevice::WriteOnly) || file.write(text.data(), static_cast<qint64>(text.size())) != static_cast<qint64>(text.size()))
@@ -565,7 +565,7 @@ void EditorWindow::buildMenus()
 		QString folder = m_source.kind == LayoutSource::Kind::File ? QFileInfo(m_source.path).absolutePath() : m_saveFolder;
 		if (folder.isEmpty())
 			folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-		const QString path = QFileDialog::getSaveFileName(this, T("Save layout"), QDir(folder).filePath(m_fileName),
+		const QString path = QFileDialog::getSaveFileName(this, T("Save layout"), QDir(folder).filePath(latin1(WndModel::safeFileName(toLatin1(m_fileName)))),
 			T("Window layouts (*.wnd)"));
 		if (!path.isEmpty())
 			saveAs(path);
@@ -922,10 +922,12 @@ void EditorWindow::fillTree()
 	m_items.clear();
 	const Tokens t = tokens(m_theme, m_game);
 	std::vector<QTreeWidgetItem *> parents;
+	const std::vector<std::string> keys = WndModel::windowKeys(m_doc.layout());
+	std::size_t next = 0;
 	WndModel::forEachWindow(m_doc.layout(), [&](const WndModel::Window &window, int depth) {
 		parents.resize(static_cast<std::size_t>(depth));
 		auto *item = depth == 0 ? new QTreeWidgetItem(m_tree) : new QTreeWidgetItem(parents.back());
-		const QString full = latin1(window.fullName());
+		const QString full = latin1(keys[next++]);
 		const QString name = latin1(window.name());
 		item->setText(0, name.isEmpty() ? T("(no name)") : name);
 		item->setText(1, latin1(window.type()));
@@ -947,8 +949,7 @@ void EditorWindow::fillTree()
 		}
 		if (m_locked.contains(full))
 			item->setText(0, item->text(0) + QStringLiteral("  ") + T("(locked)"));
-		if (!full.isEmpty() && !m_items.contains(full))
-			m_items.insert(full, item);
+		m_items.insert(full, item);
 		parents.push_back(item);
 	});
 	m_tree->expandAll();
@@ -1093,7 +1094,7 @@ void EditorWindow::updateStatus()
 	else
 		left = T("New layout, not saved yet");
 	if (!m_selection.isEmpty())
-		left += QStringLiteral("  \u00b7  ") + (m_selection.size() == 1 ? m_selection.back() : T("%1 windows selected").arg(m_selection.size()));
+		left += QStringLiteral("  \u00b7  ") + (m_selection.size() == 1 ? shownKey(m_selection.back()) : T("%1 windows selected").arg(m_selection.size()));
 	m_statusLeft->setText(left);
 	const Resolution r = resolution();
 	QString right = QStringLiteral("%1 \u00d7 %2").arg(r.width).arg(r.height);
@@ -1146,6 +1147,7 @@ void EditorWindow::closeEvent(QCloseEvent *event)
 		event->ignore();
 		return;
 	}
+	removeAutosave();
 	if (m_interactive)
 	{
 		QSettings s;

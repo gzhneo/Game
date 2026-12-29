@@ -328,7 +328,7 @@ void MapOverview::paintEvent(QPaintEvent *)
 					continue;
 				const QPointF c = worldToWidget(o.x, o.y);
 				if (rect().contains(c.toPoint()))
-					text(c + QPointF(6.0, -4.0), QString::fromUtf8(name->c_str()));
+					text(c + QPointF(6.0, -4.0), latin(name->c_str()));
 			}
 			if (m_map.polygons)
 			{
@@ -340,7 +340,7 @@ void MapOverview::paintEvent(QPaintEvent *)
 					for (const auto &pt : area.points)
 						centre += worldToWidget(static_cast<float>(pt[0]), static_cast<float>(pt[1]));
 					centre /= static_cast<double>(area.points.size());
-					text(centre, QString::fromUtf8(area.name.c_str()));
+					text(centre, latin(area.name));
 				}
 			}
 		}
@@ -400,8 +400,8 @@ void MapOverview::wheelEvent(QWheelEvent *event)
 
 void MapOverview::setToolMode(bool on)
 {
+	finishTool();
 	m_toolMode = on;
-	m_toolDown = false;
 	if (on || m_placing)
 		setCursor(Qt::CrossCursor);
 	else
@@ -574,10 +574,19 @@ void MapOverview::setToolLines(std::vector<float> lines)
 	update();
 }
 
+void MapOverview::finishTool()
+{
+	if (!m_toolDown)
+		return;
+	m_toolDown = false;
+	emitTool(ToolEvent::Kind::Release, m_toolPos, Qt::NoModifier);
+}
+
 void MapOverview::emitTool(ToolEvent::Kind kind, const QPointF &pos, Qt::KeyboardModifiers mods)
 {
 	if (!onTool || !m_map.heightMap)
 		return;
+	m_toolPos = pos;
 	ToolEvent e;
 	e.kind = kind;
 	const QPointF world = widgetToWorld(pos);

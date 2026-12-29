@@ -64,7 +64,7 @@ using StateTransFuncPtr = Bool (*)( State *state, void* userData );
 /**
  * State return codes
  */
-enum StateReturnType 
+enum StateReturnType : Int	// sleeping states return any positive number of frames
 { 
 	// note that all positive values are reserved for STATE_SLEEP!
 

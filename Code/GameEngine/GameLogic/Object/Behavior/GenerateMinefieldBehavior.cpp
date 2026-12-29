@@ -343,6 +343,8 @@ void GenerateMinefieldBehavior::placeMinesInFootprint(const GeometryInfo& geom, 
 		numMines = 1;
 
 	const Coord3D* target = getMinefieldTarget();
+	const Real c = static_cast<Real>(Cos(obj->getOrientation()));
+	const Real s = static_cast<Real>(Sin(obj->getOrientation()));
 	std::vector<Object*> minesCreatedSoFar;
 	Real minDistSqr = sqr(mineTemplate->getTemplateGeometryInfo().getBoundingCircleRadius() * 2.0f);
 	for (int i = 0; i < numMines; ++i)
@@ -352,14 +354,16 @@ void GenerateMinefieldBehavior::placeMinesInFootprint(const GeometryInfo& geom, 
 		do 
 		{
 			geom.makeRandomOffsetWithinFootprint(pt);
-			pt.x += target->x;
-			pt.y += target->y;
+			// the footprint is turned with the building
+			const Coord3D offset = pt;
+			pt.x = target->x + offset.x*c - offset.y*s;
+			pt.y = target->y + offset.x*s + offset.y*c;
 			pt.z += target->z;
 			--maxRetry;
 		} while (isAnythingTooClose2D(minesCreatedSoFar, pt, minDistSqr) && maxRetry > 0);
 		DEBUG_ASSERTCRASH(maxRetry>0,("ran out of retries %f",minDistSqr));
 
-		if (getObject()->getGeometryInfo().isPointInFootprint(*target, pt))
+		if (getObject()->getGeometryInfo().isPointInFootprint(*target, pt, getObject()->getOrientation()))
 			continue;
 
 		Object* mine = placeMineAt(pt, mineTemplate, team, obj);	// can return null.
@@ -503,7 +507,7 @@ void GenerateMinefieldBehavior::crc( Xfer *xfer )
 {
 
 	// extend base class
-	BehaviorModule::crc( xfer );
+	UpdateModule::crc( xfer );
 
 	// extend base class
 	UpgradeMux::upgradeMuxCRC( xfer );
@@ -519,12 +523,15 @@ void GenerateMinefieldBehavior::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
 	// base class
-	BehaviorModule::xfer( xfer );
+	if( version >= 2 )
+		UpdateModule::xfer( xfer );	// with the next call frame
+	else
+		BehaviorModule::xfer( xfer );
 
 	// mux "base class"
 	UpgradeMux::upgradeMuxXfer( xfer );
@@ -576,7 +583,7 @@ void GenerateMinefieldBehavior::loadPostProcess( void )
 {
 
 	// extend base class
-	BehaviorModule::loadPostProcess();
+	UpdateModule::loadPostProcess();
 
 	// extend base class
 	UpgradeMux::upgradeMuxLoadPostProcess();

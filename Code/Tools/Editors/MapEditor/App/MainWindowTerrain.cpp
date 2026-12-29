@@ -75,6 +75,7 @@ QWidget *MainWindow::buildTerrainPanel(const Tokens &t)
 		const TerrainTool tool = static_cast<TerrainTool>(i);
 		if (tool == m_terrainTool)
 			return;
+		finishToolDrag();
 		m_terrainTool = tool;
 		QTimer::singleShot(0, this, [this] { rebuild(); });
 	}, panel, {true, true, true, true});

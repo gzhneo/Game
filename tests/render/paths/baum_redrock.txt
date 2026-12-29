@@ -1,6 +1,6 @@
-# Bäume frei: Red Rock, Skirmish. Die Karte mit den meisten Pflanzen (2.913): Tannen, Fichten,
-# Ahorn, Palmen; Hartriegel nur als TreeDogwood2 im Nordosten. Orte aus tools/render/map_objekte.py.
-# frame   x      y      zoom       drehung   neigung
+# Trees free: Red Rock, skirmish. The map with the most plants (2,913): firs, spruces,
+# maple, palms; dogwood only as TreeDogwood2 in the northeast. Places from tools/render/map_objekte.py.
+# frame   x      y      zoom       rotation   pitch
 60        0.846  0.778  standard   0         standard
 119       0.846  0.778  standard   0         standard
 120       0.846  0.778  0.30       0         standard

@@ -66,7 +66,7 @@
 #include "Common/PerfTimer.h"
 #include "Engine/Clock.h"
 
-#include <algorithm>	// std::sort in PathfindOpenList::releaseAll
+#include <algorithm>
 
 #include "AIPathfindInternal.h"
 
@@ -243,7 +243,8 @@ void Path::crc( Xfer *xfer )
 void Path::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+	// 2: the cached closest point; without it a unit that hardly moves heads for another point after loading
+  XferVersion currentVersion = (xfer->getXferMode() == XFER_CRC) ? 1 : 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -277,6 +278,10 @@ void Path::xfer( Xfer *xfer )
 		DEBUG_ASSERTCRASH(count==0, ("Wrong data count"));
 	} else {
 		m_cpopValid = FALSE;
+		if (count < 0) {
+			DEBUG_CRASH(("Path::xfer - bad node count %d", count));
+			throw SaveCode::SC_INVALID_DATA;
+		}
 		while (count) {
 			Int nodeId;
 			xfer->xferInt(&nodeId);
@@ -319,6 +324,24 @@ void Path::xfer( Xfer *xfer )
 	xfer->xferUnsignedInt(&obsolete2);
 	xfer->xferBool(&m_blockedByAlly);
 
+	if (version >= 2)
+	{
+		xfer->xferBool(&m_cpopValid);
+		xfer->xferInt(&m_cpopCountdown);
+		xfer->xferCoord3D(&m_cpopIn);
+		xfer->xferReal(&m_cpopOut.distAlongPath);
+		xfer->xferCoord3D(&m_cpopOut.posOnPath);
+		xfer->xferUser(&m_cpopOut.layer, sizeof(m_cpopOut.layer));
+		Int recentStart = m_cpopRecentStart ? m_cpopRecentStart->m_id : -1;	// numbered above
+		xfer->xferInt(&recentStart);
+		if (xfer->getXferMode() == XFER_LOAD)
+		{
+			const PathNode *start = m_path;
+			while (start && start->m_id != recentStart)
+				start = start->getNext();
+			m_cpopRecentStart = start;
+		}
+	}
 
 #if defined _DEBUG
 	if (TheGlobalData->m_debugAI == AI_DEBUG_PATHS)
@@ -1063,409 +1086,114 @@ Real Path::computeFlightDistToGoal( const Coord3D *pos, Coord3D& goalPos )
 }
 //-----------------------------------------------------------------------------------
 
-enum {CELL_INFOS_TO_ALLOCATE = 30000};
-PathfindCellInfo *PathfindCellInfo::s_infoArray = nullptr;
-PathfindCellInfo *PathfindCellInfo::s_firstFree = nullptr;						
-/**
- * Allocates a pool of pathfind cell infos.
- */
-void PathfindCellInfo::allocateCellInfos(void) 
-{
-	releaseCellInfos();
-	s_infoArray = MSGNEW("PathfindCellInfo") PathfindCellInfo[CELL_INFOS_TO_ALLOCATE];	// pool[]ify
-	s_infoArray[CELL_INFOS_TO_ALLOCATE-1].m_pathParent = nullptr;
-	s_infoArray[CELL_INFOS_TO_ALLOCATE-1].m_isFree = true;
-	s_firstFree = s_infoArray;
-	s_statInfoFree = CELL_INFOS_TO_ALLOCATE;
-	for (Int i=0; i<CELL_INFOS_TO_ALLOCATE-1; i++) {
-		s_infoArray[i].m_pathParent = &s_infoArray[i+1];
-		s_infoArray[i].m_isFree = true; 
-	}
-}
-
-/**
- * Releases a pool of pathfind cell infos.
- */
-void PathfindCellInfo::releaseCellInfos(void) 
-{
-	if (s_infoArray==nullptr) {
-		return; // haven't allocated any yet.
-	}
-	Int count=0;
-	while (s_firstFree) {
-		count++;
-		DEBUG_ASSERTCRASH(s_firstFree->m_isFree, ("Should be freed."));
-		s_firstFree = s_firstFree->m_pathParent;
-	}
-	DEBUG_ASSERTCRASH(count==CELL_INFOS_TO_ALLOCATE, ("Error - Allocated cellinfos."));
-	delete[] s_infoArray;
-	s_infoArray = nullptr;
-	s_firstFree = nullptr;
-	s_statInfoFree = 0;
-}
-
-/**
- * Gets a pathfindcellinfo.
- */
-UnsignedInt s_statInfoExhausted = 0;
-UnsignedInt s_statInfoFree = 0;
-
-PathfindCellInfo *PathfindCellInfo::getACellInfo(PathfindCell *cell,const ICoord2D &pos) 
-{
-	PathfindCellInfo *info = s_firstFree;
-	if (!info)
-		++s_statInfoExhausted;
-	if (s_firstFree) {
-		DEBUG_ASSERTCRASH(s_firstFree->m_isFree, ("Should be freed."));
-		s_firstFree = s_firstFree->m_pathParent;
-		--s_statInfoFree;
-		info->m_isFree = false;  // Just allocated it.
-		info->m_cell = cell;
-		info->m_pos = pos;
-
-		info->m_nextOpen = nullptr;
-		info->m_prevOpen = nullptr;
-		info->m_pathParent = nullptr;
-		info->m_costSoFar = 0;		
-		info->m_totalCost = 0;
-		info->m_open = 0;
-		info->m_closed = 0;
-		info->m_heapIndex = 0;
-		info->m_lineMemo = 0;
-		info->m_obstacleID = INVALID_ID;
-		info->m_goalUnitID = INVALID_ID;
-		info->m_posUnitID = INVALID_ID;
-		info->m_goalAircraftID = INVALID_ID;
-		info->m_obstacleIsFence = false;
-		info->m_obstacleIsTransparent = false;
-		info->m_blockedByAlly = false;
-	}
-	return info;
-}
-
-/**
- * Returns a pathfindcellinfo.
- */
-void PathfindCellInfo::releaseACellInfo(PathfindCellInfo *theInfo) 
-{
-	DEBUG_ASSERTCRASH(!theInfo->m_isFree, ("Shouldn't be free."));
-	//@ todo -fix this assert on usa04.  jba.
-	//DEBUG_ASSERTCRASH(theInfo->m_obstacleID==0, ("Shouldn't be obstacle."));
-	theInfo->m_pathParent = s_firstFree;
-	s_firstFree = theInfo;
-	s_firstFree->m_isFree = true;
-	++s_statInfoFree;
-}
-
-//-----------------------------------------------------------------------------------
-
 /**
  * Constructor
  */
-PathfindCell::PathfindCell( void ) :m_info(nullptr)
-{ 
+PathfindCell::PathfindCell( void ) : m_index(0)
+{
 	reset();
-}
-
-/**
- * Destructor
- */
-PathfindCell::~PathfindCell( void ) 
-{ 	
-	if (m_info) PathfindCellInfo::releaseACellInfo(m_info);
-	m_info = nullptr;
-	static Bool warn = true;
-	if (warn) {
-		warn = false;
-		DEBUG_LOG( ("PathfindCell::~PathfindCell m_info Allocated."));
-	}
 }
 
 /**
  * Reset the cell to default values
  */
-void PathfindCell::reset( ) 
-{ 
-	m_type = PathfindCell::CELL_CLEAR; 
+void PathfindCell::reset( )
+{
+	m_type = PathfindCell::CELL_CLEAR;
 	m_flags = PathfindCell::NO_UNITS;
 	m_zone = 0;
 	m_aircraftGoal = false;
 	m_pinched = false;
-	if (m_info) {
-		m_info->m_obstacleID = INVALID_ID;
-		PathfindCellInfo::releaseACellInfo(m_info);
-		m_info = nullptr;
-	}
+	m_goalUnitID = INVALID_ID;
+	m_posUnitID = INVALID_ID;
+	m_goalAircraftID = INVALID_ID;
+	clearObstacle();
 	m_connectsToLayer = LAYER_INVALID;
 	m_layer = LAYER_GROUND;
-	
 }
 
 /**
- * Reset the pathfinding values in the cell.
+ * Sets the unit that heads for this cell.
  */
-Bool PathfindCell::startPathfind( PathfindCell *goalCell  ) 
-{ 
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	m_info->m_nextOpen = nullptr;
-	m_info->m_prevOpen = nullptr;
-	m_info->m_pathParent = nullptr;
-	m_info->m_costSoFar = 0;		// start node, no cost to get here
-	m_info->m_totalCost = 0;
-	if (goalCell) {
-		m_info->m_totalCost = static_cast<UnsignedShort>(costToGoal( goalCell ));
-	}
-	m_info->m_open = TRUE;
-	m_info->m_closed = FALSE;
-	return true;
+void PathfindCell::setGoalUnit( ObjectID unitID )
+{
+	m_goalUnitID = unitID;
+	if (unitID == INVALID_ID)
+		m_flags = m_posUnitID == INVALID_ID ? NO_UNITS : UNIT_PRESENT_MOVING;
+	else if (unitID == m_posUnitID)
+		m_flags = UNIT_PRESENT_FIXED;
+	else
+		m_flags = m_posUnitID == INVALID_ID ? UNIT_GOAL : UNIT_GOAL_OTHER_MOVING;
 }
-/**
- * Set the parent pointer.
- */
-void PathfindCell::setParentCell( PathfindCell* parent  ) 
-{ 
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	m_info->m_pathParent = parent->m_info;
-	Int dx = m_info->m_pos.x - parent->m_info->m_pos.x;
-	Int dy = m_info->m_pos.y - parent->m_info->m_pos.y;
-	if (dx<-1 || dx>1 || dy<-1 || dy>1) {
-		DEBUG_CRASH(("Invalid parent index."));
-	}
-}
-
-/**
- * Set the parent pointer.
- */
-void PathfindCell::setParentCellHierarchical( PathfindCell* parent  ) 
-{ 
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	m_info->m_pathParent = parent->m_info;
-}
-
-/**
- * Reset the parent cell.
- */
-void PathfindCell::clearParentCell( void  ) 
-{ 
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	m_info->m_pathParent = nullptr;
-}
-
-
-/**
- * Allocates an info record for a cell.
- */
-Bool PathfindCell::allocateInfo( const ICoord2D &pos ) 
-{ 
-	if (!m_info) {
-		m_info = PathfindCellInfo::getACellInfo(this, pos);
-		return (m_info != nullptr);
-	} 
-	return true;
-}
-
-/**
- * Releases an info record for a cell.
- */
-void PathfindCell::releaseInfo( void ) 
-{ 
-	if (m_type==PathfindCell::CELL_OBSTACLE) {
-		return;
-	}
-	if (m_flags!=NO_UNITS) {
-		return;
-	}
-	if (m_aircraftGoal) {
-		return;
-	}
-
-	if (m_info) {
-		DEBUG_ASSERTCRASH(m_info->m_prevOpen==nullptr && m_info->m_nextOpen==nullptr, ("Shouldn't be linked."));
-		DEBUG_ASSERTCRASH(m_info->m_open==NULL && m_info->m_closed==NULL, ("Shouldn't be linked."));
-		DEBUG_ASSERTCRASH(m_info->m_goalUnitID==INVALID_ID && m_info->m_posUnitID==INVALID_ID, ("Shouldn't be occupied."));
-		DEBUG_ASSERTCRASH(m_info->m_goalAircraftID==INVALID_ID , ("Shouldn't be occupied by aircraft."));
-		if (m_info->m_prevOpen || m_info->m_nextOpen || m_info->m_open || m_info->m_closed) {
-			// Bad release.  Skip for now, better leak than crash.  jba.
-			return;
-		}
-		PathfindCellInfo::releaseACellInfo(m_info);
-		m_info = nullptr;
-	}
-}
-
-/**
- * Sets the goal unit into the info record for a cell.
- */
-void PathfindCell::setGoalUnit(ObjectID unitID, const ICoord2D &pos ) 
-{ 
-	if (unitID==INVALID_ID) {
-		// removing goal.
-		if (m_info) {
-			m_info->m_goalUnitID = INVALID_ID;
-			if (m_info->m_posUnitID == INVALID_ID) {
-				// No units here.
-				DEBUG_ASSERTCRASH(m_flags==UNIT_GOAL, ("Bad flags."));
-				m_flags = NO_UNITS;
-				releaseInfo();
-			} else{
-				m_flags = UNIT_PRESENT_MOVING;
-			}
-		}	else {
-			DEBUG_ASSERTCRASH(m_flags == NO_UNITS, ("Bad flags."));
-		}
-	} else {
-		// adding goal.
-		if (!m_info) {
-			DEBUG_ASSERTCRASH(m_flags == NO_UNITS, ("Bad flags."));
-			allocateInfo(pos);
-		}
-		if (!m_info) {
-			DEBUG_CRASH(("Ran out of pathfind cells - fatal error!!!!! jba. "));
-			return;
-		}
-		m_info->m_goalUnitID = unitID;
-		if (unitID==m_info->m_posUnitID) {
-			m_flags = UNIT_PRESENT_FIXED;
-		} else if (m_info->m_posUnitID==INVALID_ID) {
-			m_flags = UNIT_GOAL;
-		}	else {
-			m_flags = UNIT_GOAL_OTHER_MOVING;
-		}
-	}
-}
-
 
 //-----------------------------------------------------------------------------
-void PathfindCell::friend_setUnitMarks(ObjectID goalUnit, ObjectID posUnit, ObjectID goalAircraft, Int flags, const ICoord2D &pos)
+void PathfindCell::friend_setUnitMarks( ObjectID goalUnit, ObjectID posUnit, ObjectID goalAircraft, Int flags )
 {
-	const Bool marked = goalUnit != INVALID_ID || posUnit != INVALID_ID || goalAircraft != INVALID_ID || flags != NO_UNITS;
-	if (marked && !allocateInfo(pos)) {
-		DEBUG_CRASH(("Ran out of pathfind cells while loading."));
-		return;
-	}
-	if (m_info) {
-		m_info->m_goalUnitID = goalUnit;
-		m_info->m_posUnitID = posUnit;
-		m_info->m_goalAircraftID = goalAircraft;
-	}
+	m_goalUnitID = goalUnit;
+	m_posUnitID = posUnit;
+	m_goalAircraftID = goalAircraft;
 	m_flags = flags;
 	m_aircraftGoal = goalAircraft != INVALID_ID;
-	if (!marked)
-		releaseInfo();
 }
 
 /**
- * Sets the goal aircraft into the info record for a cell.
+ * Sets the aircraft that heads for this cell.
  */
-void PathfindCell::setGoalAircraft(ObjectID unitID, const ICoord2D &pos ) 
-{ 
-	if (unitID==INVALID_ID) {
-		// removing goal.
-		if (m_info) {
-			m_info->m_goalAircraftID = INVALID_ID;
-			m_aircraftGoal = false;
-			releaseInfo();
-		}	else {
-			DEBUG_ASSERTCRASH(m_aircraftGoal==false, ("Bad flags."));
-		}
-	} else {
-		// adding goal.
-		if (!m_info) {
-			DEBUG_ASSERTCRASH(m_aircraftGoal==false, ("Bad flags."));
-			allocateInfo(pos);
-		}
-		if (!m_info) {
-			DEBUG_CRASH(("Ran out of pathfind cells - fatal error!!!!! jba. "));
-			return;
-		}
-		m_info->m_goalAircraftID = unitID;
-		m_aircraftGoal = true;
-	}
+void PathfindCell::setGoalAircraft( ObjectID unitID )
+{
+	m_goalAircraftID = unitID;
+	m_aircraftGoal = unitID != INVALID_ID;
 }
-
 
 /**
- * Sets the position unit into the info record for a cell.
+ * Sets the unit that stands on this cell.
  */
-void PathfindCell::setPosUnit(ObjectID unitID, const ICoord2D &pos ) 
-{ 
-	if (unitID==INVALID_ID) {
-		// removing position.
-		if (m_info) {
-			m_info->m_posUnitID = INVALID_ID;
-			if (m_info->m_goalUnitID == INVALID_ID) {
-				// No units here.
-				DEBUG_ASSERTCRASH(m_flags==UNIT_PRESENT_MOVING, ("Bad flags."));
-				m_flags = NO_UNITS;
-				releaseInfo();
-			}	else {
-				m_flags = UNIT_GOAL;
-			}
-		}	else {
-			DEBUG_ASSERTCRASH(m_flags == NO_UNITS, ("Bad flags."));
-		}
-	} else {
-		// adding goal.
-		if (!m_info) {
-			DEBUG_ASSERTCRASH(m_flags == NO_UNITS, ("Bad flags."));
-			allocateInfo(pos);
-		}
-		if (!m_info) {
-			DEBUG_CRASH(("Ran out of pathfind cells - fatal error!!!!! jba. "));
-			return;
-		}
-		if (m_info->m_goalUnitID!=INVALID_ID && (m_info->m_goalUnitID==m_info->m_posUnitID)) {
-			// A unit is already occupying this cell.
-			return;
-		}
-		m_info->m_posUnitID = unitID;
-		if (unitID==m_info->m_goalUnitID) {
-			m_flags = UNIT_PRESENT_FIXED;
-		} else if (m_info->m_goalUnitID==INVALID_ID) {
-			m_flags = UNIT_PRESENT_MOVING;
-		}	else {
-			m_flags = UNIT_GOAL_OTHER_MOVING;
-		}
+void PathfindCell::setPosUnit( ObjectID unitID )
+{
+	if (unitID == INVALID_ID) {
+		m_posUnitID = INVALID_ID;
+		m_flags = m_goalUnitID == INVALID_ID ? NO_UNITS : UNIT_GOAL;
+		return;
 	}
+	if (m_goalUnitID != INVALID_ID && m_goalUnitID == m_posUnitID) {
+		// A unit is already occupying this cell.
+		return;
+	}
+	m_posUnitID = unitID;
+	if (unitID == m_goalUnitID)
+		m_flags = UNIT_PRESENT_FIXED;
+	else
+		m_flags = m_goalUnitID == INVALID_ID ? UNIT_PRESENT_MOVING : UNIT_GOAL_OTHER_MOVING;
 }
 
+void PathfindCell::clearObstacle( void )
+{
+	m_obstacleID = INVALID_ID;
+	m_obstacleIsFence = false;
+	m_obstacleIsTransparent = false;
+}
 
 /**
  * Flag this cell as an obstacle, from the given one.
  * Return true if cell was flagged.
  */
-Bool PathfindCell::setTypeAsObstacle( Object *obstacle, Bool isFence, const ICoord2D &pos )
+Bool PathfindCell::setTypeAsObstacle( Object *obstacle, Bool isFence )
 {
 	if (m_type!=PathfindCell::CELL_CLEAR && m_type != PathfindCell::CELL_IMPASSABLE) {
 		return false;
 	}
 
-	Bool isRubble = false;
 	if (obstacle->getBodyModule() && obstacle->getBodyModule()->getDamageState() == BODY_RUBBLE) 
 	{
-		isRubble = true;
-	}
-
-	if (isRubble) {
 		m_type = PathfindCell::CELL_RUBBLE;
-		if (m_info) {
-			m_info->m_obstacleID = INVALID_ID;
-			releaseInfo();
-		}
+		clearObstacle();
 		return true;
 	}
 
 	m_type = PathfindCell::CELL_OBSTACLE ;
-	if (!m_info) {
-		m_info = PathfindCellInfo::getACellInfo(this, pos);
-		if (!m_info) {
-			DEBUG_CRASH(("Not enough PathFindCellInfos in pool."));
-			return false;
-		}
-	}
-	m_info->m_obstacleID = obstacle->getID();
-	m_info->m_obstacleIsFence = isFence;
-	m_info->m_obstacleIsTransparent = obstacle->isKindOf(KINDOF_CAN_SEE_THROUGH_STRUCTURE);
+	m_obstacleID = obstacle->getID();
+	m_obstacleIsFence = isFence;
+	m_obstacleIsTransparent = obstacle->isKindOf(KINDOF_CAN_SEE_THROUGH_STRUCTURE);
 	return true;
 }
 
@@ -1474,7 +1202,7 @@ Bool PathfindCell::setTypeAsObstacle( Object *obstacle, Bool isFence, const ICoo
  */
 void PathfindCell::setType( CellType type )
 {
-	if (m_info && (m_info->m_obstacleID != INVALID_ID)) {
+	if (m_obstacleID != INVALID_ID) {
 		DEBUG_ASSERTCRASH(type==PathfindCell::CELL_OBSTACLE, ("Wrong type."));
 		m_type = PathfindCell::CELL_OBSTACLE;
 		return;
@@ -1491,362 +1219,11 @@ Bool PathfindCell::removeObstacle( Object *obstacle )
 	if (m_type == PathfindCell::CELL_RUBBLE) {
 		m_type = PathfindCell::CELL_CLEAR;
 	}
-	if (!m_info) return false;
-	if (m_info->m_obstacleID != obstacle->getID()) return false;
+	if (m_obstacleID != obstacle->getID()) return false;
 	m_type = PathfindCell::CELL_CLEAR;
-	m_info->m_obstacleID = INVALID_ID;
-	releaseInfo();
+	clearObstacle();
 	return true;
 }
-
-//-----------------------------------------------------------------------------------
-// Open list as an indexed binary heap.
-//
-// Cells come out in the order of a list sorted by m_totalCost in which a new cell goes behind
-// all cells of equal cost (FIFO on ties). Path results, and with them the game state, depend on
-// this order. A cell's cost never changes while it is in the list; re-rating a cell removes and
-// re-inserts it.
-//
-// The heap key encodes exactly this order: cost (UnsignedShort, 16 bit) at the top, a running
-// insertion number (32 bit) below it, and the cell info index (16 bit) at the bottom, used only to
-// find the cell. The number is unique per list, so the index never decides. The cost is copied
-// into the key on insertion, so callers may change m_totalCost before removing a cell.
-//
-// releaseAll frees in key order because releaseInfo() pushes onto the free list of cell infos,
-// whose order must stay stable. debugShowSearch walks the heap order, which is fine for display.
-//-----------------------------------------------------------------------------------
-
-enum
-{
-	OPEN_KEY_INDEX_BITS = 16,
-	OPEN_KEY_SEQ_SHIFT = 16,
-	OPEN_KEY_COST_SHIFT = 48
-};
-static_assert(CELL_INFOS_TO_ALLOCATE <= (1 << OPEN_KEY_INDEX_BITS), "cell info index does not fit the heap key");
-static_assert(CELL_INFOS_TO_ALLOCATE <= (1 << 16), "m_heapIndex hat 16 Bit");
-
-PathfindOpenList::PathfindOpenList( void ) : m_heap(nullptr), m_count(0), m_nextSeq(0)
-{
-	// The open list cannot hold more entries than there are cell infos.
-	m_heap = MSGNEW("PathfindOpenList") UnsignedInt64[CELL_INFOS_TO_ALLOCATE];
-}
-
-PathfindOpenList::~PathfindOpenList( void )
-{
-	delete [] m_heap;
-	m_heap = nullptr;
-}
-
-inline PathfindCellInfo *PathfindOpenList::infoOfKey( UnsignedInt64 key )
-{
-	return &PathfindCellInfo::s_infoArray[static_cast<Int>(key & ((1 << OPEN_KEY_INDEX_BITS) - 1))];
-}
-
-PathfindCell *PathfindOpenList::getHead( void ) const
-{
-	return m_count ? infoOfKey(m_heap[0])->m_cell : nullptr;
-}
-
-PathfindCell *PathfindOpenList::getCellAt( Int ndx ) const
-{
-	return infoOfKey(m_heap[ndx])->m_cell;
-}
-
-void PathfindOpenList::siftUp( Int ndx )
-{
-	UnsignedInt64 key = m_heap[ndx];
-	while (ndx > 0)
-	{
-		Int parent = (ndx - 1) >> 1;
-		UnsignedInt64 parentKey = m_heap[parent];
-		if (parentKey < key)
-			break;
-		m_heap[ndx] = parentKey;
-		infoOfKey(parentKey)->m_heapIndex = ndx;
-		ndx = parent;
-	}
-	m_heap[ndx] = key;
-	infoOfKey(key)->m_heapIndex = ndx;
-}
-
-void PathfindOpenList::siftDown( Int ndx )
-{
-	UnsignedInt64 key = m_heap[ndx];
-	for (;;)
-	{
-		Int child = 2*ndx + 1;
-		if (child >= m_count)
-			break;
-		if (child + 1 < m_count && m_heap[child + 1] < m_heap[child])
-			child++;
-		UnsignedInt64 childKey = m_heap[child];
-		if (key < childKey)
-			break;
-		m_heap[ndx] = childKey;
-		infoOfKey(childKey)->m_heapIndex = ndx;
-		ndx = child;
-	}
-	m_heap[ndx] = key;
-	infoOfKey(key)->m_heapIndex = ndx;
-}
-
-void PathfindOpenList::push( PathfindCellInfo *info )
-{
-	if (m_count >= CELL_INFOS_TO_ALLOCATE)
-	{
-		// Only possible if a cell was inserted twice.
-		DEBUG_CRASH(("Pathfind open list overflow."));
-		return;
-	}
-	UnsignedInt64 key = (static_cast<UnsignedInt64>(info->m_totalCost) << OPEN_KEY_COST_SHIFT)
-		| (static_cast<UnsignedInt64>(m_nextSeq) << OPEN_KEY_SEQ_SHIFT)
-		| static_cast<UnsignedInt64>(info - PathfindCellInfo::s_infoArray);
-	m_nextSeq++;
-	m_heap[m_count] = key;
-	m_count++;
-	siftUp(m_count - 1);
-}
-
-/// start the list with startCell, right after startCell->startPathfind()
-void PathfindOpenList::initWithStartCell( PathfindCell *startCell )
-{
-	DEBUG_ASSERTCRASH(startCell->m_info, ("Has to have info."));
-	DEBUG_ASSERTCRASH(startCell->m_info->m_open==TRUE && startCell->m_info->m_closed==FALSE, ("Serious error - Invalid flags. jba"));
-	// A stale list is dropped, not released.
-	m_count = 0;
-	m_nextSeq = 0;
-	push(startCell->m_info);
-}
-
-/// put cell on "open" list in ascending cost order
-void PathfindOpenList::insert( PathfindCell *cell )
-{
-	PathfindCellInfo *info = cell->m_info;
-	DEBUG_ASSERTCRASH(info, ("Has to have info."));
-	DEBUG_ASSERTCRASH(info->m_closed==FALSE && info->m_open==FALSE, ("Serious error - Invalid flags. jba"));
-	push(info);
-	// The open list does not use the links; they belong to the closed list only.
-	info->m_prevOpen = nullptr;
-	info->m_nextOpen = nullptr;
-	// mark newCell as being on open list
-	info->m_open = true;
-	info->m_closed = false;
-}
-
-/// remove cell from "open" list
-void PathfindOpenList::remove( PathfindCell *cell )
-{
-	PathfindCellInfo *info = cell->m_info;
-	DEBUG_ASSERTCRASH(info, ("Has to have info."));
-	DEBUG_ASSERTCRASH(info->m_closed==FALSE && info->m_open==TRUE, ("Serious error - Invalid flags. jba"));
-	Int ndx = info->m_heapIndex;
-	if (ndx < m_count && infoOfKey(m_heap[ndx]) == info)
-	{
-		m_count--;
-		if (ndx < m_count)
-		{
-			UnsignedInt64 last = m_heap[m_count];
-			m_heap[ndx] = last;
-			if (ndx > 0 && last < m_heap[(ndx - 1) >> 1])
-				siftUp(ndx);
-			else
-				siftDown(ndx);
-		}
-	}
-	else
-	{
-		// The cell has m_open set but is not in the list: the start cell of a search that stopped after
-		// startPathfind() before the list was set up (findAttackPath). EA's linked list lost all entries
-		// in this case; clearing keeps that behaviour. The dropped cells keep m_open.
-		m_count = 0;
-	}
-	info->m_open = false;
-	info->m_nextOpen = nullptr;
-	info->m_prevOpen = nullptr;
-}
-
-/// remove all cells from "open" list
-Int PathfindOpenList::releaseAll( void )
-{
-	// Free in ascending key order: releaseInfo() pushes each cell info onto the front of the free
-	// list, and that order affects later searches, so it must stay stable.
-	std::sort(m_heap, m_heap + m_count);
-	Int count = m_count;
-	for (Int i = 0; i < count; i++)
-	{
-		PathfindCellInfo *curInfo = infoOfKey(m_heap[i]);
-		PathfindCell *cur = curInfo->m_cell;
-		DEBUG_ASSERTCRASH(cur->m_info == curInfo, ("Bad backpointer in PathfindCellInfo"));
-		DEBUG_ASSERTCRASH(curInfo->m_closed==FALSE && curInfo->m_open==TRUE, ("Serious error - Invalid flags. jba"));
-		curInfo->m_nextOpen = nullptr;
-		curInfo->m_prevOpen = nullptr;
-		curInfo->m_open = FALSE;
-		cur->releaseInfo();
-	}
-	m_count = 0;
-	m_nextSeq = 0;
-	return count;
-}
-
-/// remove all cells from "closed" list
-Int PathfindCell::releaseClosedList( PathfindCell *list )
-{
-	Int count = 0;
-	while (list) {
-		count++;
-		DEBUG_ASSERTCRASH(list->m_info, ("Has to have info."));
-		DEBUG_ASSERTCRASH(list->m_info->m_closed==TRUE && list->m_info->m_open==FALSE, ("Serious error - Invalid flags. jba"));
-		PathfindCell *cur = list;
-		PathfindCellInfo *curInfo = list->m_info;
-		if (curInfo->m_nextOpen) {
-			list = curInfo->m_nextOpen->m_cell;
-		}	else {
-			list = nullptr;
-		}
-		DEBUG_ASSERTCRASH(cur == curInfo->m_cell, ("Bad backpointer in PathfindCellInfo"));
-		curInfo->m_nextOpen = nullptr;
-		curInfo->m_prevOpen = nullptr;
-		curInfo->m_closed = FALSE;
-		cur->releaseInfo();
-	}
-	return count;
-}
-
-/// put self on "closed" list, return new list
-PathfindCell *PathfindCell::putOnClosedList( PathfindCell *list )
-{
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	DEBUG_ASSERTCRASH(m_info->m_closed==FALSE && m_info->m_open==FALSE, ("Serious error - Invalid flags. jba"));
-	// only put on list if not already on it
-	if (m_info->m_closed == FALSE)
-	{
-		m_info->m_closed = FALSE;
-		m_info->m_closed = TRUE;
-
-		m_info->m_prevOpen = nullptr;
-		m_info->m_nextOpen = list?list->m_info:nullptr;
-		if (list)
-			list->m_info->m_prevOpen = this->m_info;
-		
-		list = this;
-	}
-
-	return list;
-}
-
-/// remove self from "closed" list
-PathfindCell *PathfindCell::removeFromClosedList( PathfindCell *list )
-{
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	DEBUG_ASSERTCRASH(m_info->m_closed==TRUE && m_info->m_open==FALSE, ("Serious error - Invalid flags. jba"));
-	if (m_info->m_nextOpen)
-		m_info->m_nextOpen->m_prevOpen = m_info->m_prevOpen;
-	
-	if (m_info->m_prevOpen)
-		m_info->m_prevOpen->m_nextOpen = m_info->m_nextOpen;
-	else
-		list = getNextOpen();
-
-	m_info->m_closed = false;
-	m_info->m_nextOpen = nullptr;
-	m_info->m_prevOpen = nullptr;
-
-	return list;
-}
-
-UnsignedInt PathfindCell::costToGoal( PathfindCell *goal )
-{
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	Int dx = m_info->m_pos.x - goal->getXIndex();
-	Int dy = m_info->m_pos.y - goal->getYIndex();
-#define NO_REAL_DIST
-#ifdef REAL_DIST
-	Int cost = COST_ORTHOGONAL*sqrt(dx*dx + dy*dy);
-#else
-	if (dx<0) dx = -dx;
-	if (dy<0) dy = -dy;
-	Int cost;
-	if (dx>dy) {
-		cost= COST_ORTHOGONAL*dx + (COST_ORTHOGONAL*dy)/2;
-	}	else {
-		cost= COST_ORTHOGONAL*dy + (COST_ORTHOGONAL*dx)/2;
-	}
-
-#endif
-
-
-	return cost;
-}
-
-UnsignedInt PathfindCell::costToHierGoal( PathfindCell *goal )
-{
-	if( !m_info )
-	{
-		DEBUG_CRASH( ("Has to have info.") );
-		return 100000; //...patch hack 1.01
-	}
-	Int dx = m_info->m_pos.x - goal->getXIndex();
-	Int dy = m_info->m_pos.y - goal->getYIndex();
-	Int cost = REAL_TO_INT_FLOOR(static_cast<Real>(COST_ORTHOGONAL*sqrt(dx*dx + dy*dy) + 0.5f));
-	return cost;
-}
-
-UnsignedInt PathfindCell::costSoFar( PathfindCell *parent )
-{
-	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
-	// very first node in path - no turns, no cost
-	if (parent == nullptr)
-		return 0;
-
-	// add in number of turns in path so far
-	ICoord2D prevDir;
-	Int cost;
-
-	prevDir.x = parent->getXIndex() - m_info->m_pos.x;
-	prevDir.y = parent->getYIndex() - m_info->m_pos.y;
-
-	// diagonal moves cost a bit more than orthogonal ones
-	if (prevDir.x == 0 || prevDir.y == 0)
-		cost = parent->getCostSoFar() + COST_ORTHOGONAL;
-	else
-		cost = parent->getCostSoFar() + COST_DIAGONAL;
-	if (getPinched()) {
-		cost += 1*COST_DIAGONAL;
-	}
-
-#if 1
-	// Increase cost of turns.
-	Int numTurns = 0;
-	PathfindCell *prevCell = parent->getParentCell();
-	if (prevCell) {
-		ICoord2D dir;
-		dir.x = prevCell->getXIndex() - parent->getXIndex();
-		dir.y = prevCell->getYIndex() - parent->getYIndex();
-		
-		// count number of direction changes
-		if (dir.x != prevDir.x || dir.y != prevDir.y)
-		{
-			Int dot = dir.x * prevDir.x + dir.y * prevDir.y;
-			if (dot > 0)
-				numTurns=4;				// 45 degree turn
-			else if (dot == 0)
-				numTurns = 8;		// 90 degree turn
-			else
-				numTurns = 16;		// 135 degree turn
-		}
-	}
-
-	return cost + numTurns;
-#else
-	return cost;
-#endif
-
-}
-
-
-
-
-
 
 /**
  * Calculate zones.  A zone is an area of the same terrain - clear, water or cliff.
@@ -1862,53 +1239,6 @@ UnsignedInt PathfindCell::costSoFar( PathfindCell *parent )
 Bool s_stopForceCalling = FALSE;
 #endif
 
-
-
-
-
-
-
-
-
-
-
-
-
-//
-// Clear the passable flags.
-//
-void PathfindZoneManager::clearPassableFlags( ) 
-{	Int blockX;
-	Int blockY;
-	for (blockX = 0; blockX<m_zoneBlockExtent.x; blockX++) {
-		for (blockY = 0; blockY<m_zoneBlockExtent.y; blockY++) {
-			m_zoneBlocks[blockX][blockY].setPassable(false);
-		}
-	}
-}
-
-//
-// Set the passable flags.
-//
-void PathfindZoneManager::setAllPassable( ) 
-{	Int blockX;
-	Int blockY;
-	for (blockX = 0; blockX<m_zoneBlockExtent.x; blockX++) {
-		for (blockY = 0; blockY<m_zoneBlockExtent.y; blockY++) {
-			m_zoneBlocks[blockX][blockY].setPassable(true);
-		}
-	}
-}
-
-
-
-
-
-
-
-
-
-
 //----------------------- Pathfinder ---------------------------------------
 
 Pathfinder::Pathfinder( void ) :m_map(nullptr)
@@ -1917,26 +1247,19 @@ Pathfinder::Pathfinder( void ) :m_map(nullptr)
 	m_statMaxMs = 0.0;
 	m_statCells = 0.0;
 	m_statQueueLength = 0.0;
-	m_statRequestMaxMs = 0.0;
+	m_statBatchMaxMs = 0.0;
 	m_statQueueMax = 0;
 	m_statLeftOver = 0;
 	for (Int i = 0; i < 4; ++i) m_statPerTick[i] = 0;
 	m_statTicks = 0;
 	m_statRequests = 0;
 	debugPath = nullptr;
-	PathfindCellInfo::allocateCellInfos();
 	reset();
-}
-
-Pathfinder::~Pathfinder( void )
-{
-	PathfindCellInfo::releaseCellInfos();
 }
 
 void Pathfinder::reset( void )
 {
 	frameToShowObstacles = 0;
-	DEBUG_LOG(("Pathfind cell is %d bytes, PathfindCellInfo is %d bytes\n", static_cast<Int>(sizeof(PathfindCell)), static_cast<Int>(sizeof(PathfindCellInfo))));
 
 	if (m_blockOfMapCells) {
 		delete []m_blockOfMapCells;
@@ -1955,11 +1278,10 @@ void Pathfinder::reset( void )
 	// reset the pathfind grid
 	m_extent.lo.x=m_extent.lo.y=m_extent.hi.x=m_extent.hi.y=0;
 	m_logicalExtent.lo.x=m_logicalExtent.lo.y=m_logicalExtent.hi.x=m_logicalExtent.hi.y=0;
-	m_openList.clearWithoutRelease();
-	m_closedList = nullptr;
-
-	m_ignoreObstacleID = INVALID_ID;
-	m_isTunneling = false;
+	m_batch.clear();
+	m_context.clear();
+	m_context.setSearchedInVain(false);
+	m_wayOpenedFrame = 0;
 
 	m_moveAlliesDepth = 0;
 
@@ -2138,19 +1460,16 @@ void Pathfinder::classifyFence( Object *obj, Bool insert )
  		{
  			Int cx = REAL_TO_INT_FLOOR((x + 0.5f)/PATHFIND_CELL_SIZE_F);
  			Int cy = REAL_TO_INT_FLOOR((y + 0.5f)/PATHFIND_CELL_SIZE_F);
- 			if (cx >= 0 && cy >= 0 && cx < m_extent.hi.x && cy < m_extent.hi.y)
+ 			if (cx >= 0 && cy >= 0 && cx <= m_extent.hi.x && cy <= m_extent.hi.y)
  			{
  				if (insert) {
- 					ICoord2D pos5;
- 					pos5.x = cx;
- 					pos5.y = cy;
-					if (m_map[cx][cy].setTypeAsObstacle( obj, true, pos5 )) {
+					if (m_map[cx][cy].setTypeAsObstacle( obj, true )) {
 						didAnything = true;
  						m_map[cx][cy].setZone(PathfindZoneManager::UNINITIALIZED_ZONE);
 					}
  				}
 				else {
-					if (m_map[cx][cy].removeObstacle(obj)) {
+					if (m_map[cx][cy].removeObstacle( obj )) {
 						didAnything = true;
  						m_map[cx][cy].setZone(PathfindZoneManager::UNINITIALIZED_ZONE);
 					}
@@ -2163,7 +1482,7 @@ void Pathfinder::classifyFence( Object *obj, Bool insert )
  		}
  	}
 	if (didAnything) {
-		m_zoneManager.markZonesDirty( insert );
+		markZonesDirty( insert );
 		m_zoneManager.updateZonesForModify(m_map, m_layers, cellBounds, m_extent);
 	}
 
@@ -2268,7 +1587,7 @@ void Pathfinder::internal_classifyObjectFootprint( Object *obj, Bool insert )
 	{
 		case GEOMETRY_BOX:
 		{
-			m_zoneManager.markZonesDirty( insert );
+			markZonesDirty( insert );
       
 			Real angle = obj->getOrientation();
 
@@ -2299,18 +1618,15 @@ void Pathfinder::internal_classifyObjectFootprint( Object *obj, Bool insert )
 					Int cx = REAL_TO_INT_FLOOR((x + 0.5f)/PATHFIND_CELL_SIZE_F);
 					Int cy = REAL_TO_INT_FLOOR((y + 0.5f)/PATHFIND_CELL_SIZE_F);
 
-					if (cx >= 0 && cy >= 0 && cx < m_extent.hi.x && cy < m_extent.hi.y)
+					if (cx >= 0 && cy >= 0 && cx <= m_extent.hi.x && cy <= m_extent.hi.y)
 					{
 						if (insert) {
-							ICoord2D pos4;
-							pos4.x = cx;
-							pos4.y = cy;
-							if (m_map[cx][cy].setTypeAsObstacle( obj, false, pos4 )) {
+							if (m_map[cx][cy].setTypeAsObstacle( obj, false )) {
  								m_map[cx][cy].setZone(PathfindZoneManager::UNINITIALIZED_ZONE);
 							}
 						}
 						else {
-							if (m_map[cx][cy].removeObstacle(obj)) {
+							if (m_map[cx][cy].removeObstacle( obj )) {
  								m_map[cx][cy].setZone(PathfindZoneManager::UNINITIALIZED_ZONE);
 							}
 						}
@@ -2327,7 +1643,7 @@ void Pathfinder::internal_classifyObjectFootprint( Object *obj, Bool insert )
 		case GEOMETRY_SPHERE:	// not quite right, but close enough
 		case GEOMETRY_CYLINDER:
 		{
-			m_zoneManager.markZonesDirty( insert );
+			markZonesDirty( insert );
 			// fill in all cells that overlap as obstacle cells
 			/// @todo This is a very inefficient circle-rasterizer
 			ICoord2D topLeft, bottomRight;
@@ -2356,18 +1672,15 @@ void Pathfinder::internal_classifyObjectFootprint( Object *obj, Bool insert )
 
 					if (delta.x*delta.x + delta.y*delta.y <= r2)
 					{
-						if (i >= 0 && j >= 0 && i < m_extent.hi.x && j < m_extent.hi.y)
+						if (i >= 0 && j >= 0 && i <= m_extent.hi.x && j <= m_extent.hi.y)
 						{
 							if (insert) {
-								ICoord2D pos3;
-								pos3.x = i;
-								pos3.y = j;
-								if (m_map[i][j].setTypeAsObstacle( obj, false, pos3 )) {
+								if (m_map[i][j].setTypeAsObstacle( obj, false )) {
  									m_map[i][j].setZone(PathfindZoneManager::UNINITIALIZED_ZONE);
 								}
 							}
 							else {
-								if (m_map[i][j].removeObstacle(obj)) {
+								if (m_map[i][j].removeObstacle( obj )) {
  									m_map[i][j].setZone(PathfindZoneManager::UNINITIALIZED_ZONE);
 								}
 							}
@@ -2459,7 +1772,7 @@ void Pathfinder::internal_classifyObjectFootprint( Object *obj, Bool insert )
 					ICoord2D pos;
 					pos.x = i;
 					pos.y = j;
-					m_map[i][j].setTypeAsObstacle( obj, false, pos );
+					m_map[i][j].setTypeAsObstacle( obj, false );
 					//m_map[i][j].setType(PathfindCell::CELL_CLIFF);
 					m_map[i][j].setPinched(false);
 				}
@@ -2599,7 +1912,6 @@ void Pathfinder::classifyMapCell( Int i, Int j , PathfindCell *cell)
 		type =  PathfindCell::CELL_OBSTACLE;
 	}
 	cell->setType( type );
-	cell->releaseInfo();
 }
 
 /**
@@ -2645,6 +1957,14 @@ void Pathfinder::newMap( void )
 			m_layers[LAYER_WALL].init(nullptr, LAYER_WALL);
 			m_layers[LAYER_WALL].allocateCellsForWallLayer(&m_extent, m_wallPieces, m_numWallPieces);
 		}
+		m_context.clear();
+		ICoord2D blockExtent;
+		m_zoneManager.getExtent(blockExtent);
+		m_context.setBlockExtent(blockExtent);
+		m_context.addCells(m_blockOfMapCells, (bounds.hi.x+1)*(bounds.hi.y+1));
+		for (PathfindLayer &layer : m_layers)
+			layer.addCellsTo(m_context);
+		createBatchSlots();
 	}
 	classifyMap();
 	// Add existing objects.
@@ -2767,22 +2087,22 @@ void Pathfinder::debugShowSearch(  Bool pathFound  )
 		addIcon(nullptr, 0, 0, color);	 // erase.
 	}
 
-	for( Int openNdx = 0; openNdx < m_openList.getCount(); openNdx++ )	// heap order is fine here
+	for( Int openNdx = 0; openNdx < m_context.getOpenCount(); openNdx++ )	// heap order is fine here
 	{
-		s = m_openList.getCellAt(openNdx);
+		s = m_context.getOpenAt(openNdx);
 		// create objects to show path - they decay
 		RGBColor color3;
 		color3.red = color3.green = 0;
 		color3.blue = 1;
 
 		Coord3D pos;
-		pos.x = (static_cast<Real>(s->getXIndex()) + 0.5f) * PATHFIND_CELL_SIZE_F;
-		pos.y = (static_cast<Real>(s->getYIndex()) + 0.5f) * PATHFIND_CELL_SIZE_F;
+		pos.x = (static_cast<Real>(m_context.getX(s)) + 0.5f) * PATHFIND_CELL_SIZE_F;
+		pos.y = (static_cast<Real>(m_context.getY(s)) + 0.5f) * PATHFIND_CELL_SIZE_F;
 		pos.z = TheTerrainLogic->getLayerHeight( pos.x, pos.y, s->getLayer() ) + 0.5f;
 		addIcon(&pos, PATHFIND_CELL_SIZE_F*.6f, 200, color3);
 	}
 
-	for( s = m_closedList; s; s=s->getNextOpen() )
+	for( s = m_context.getFirstClosed(); s; s = m_context.getNextClosed(s) )
 	{
 		// create objects to show path - they decay
 		// create objects to show path - they decay
@@ -2796,8 +2116,8 @@ void Pathfinder::debugShowSearch(  Bool pathFound  )
 			length *= 2;
 
 		Coord3D pos;
-		pos.x = (static_cast<Real>(s->getXIndex()) + 0.5f) * PATHFIND_CELL_SIZE_F;
-		pos.y = (static_cast<Real>(s->getYIndex()) + 0.5f) * PATHFIND_CELL_SIZE_F;
+		pos.x = (static_cast<Real>(m_context.getX(s)) + 0.5f) * PATHFIND_CELL_SIZE_F;
+		pos.y = (static_cast<Real>(m_context.getY(s)) + 0.5f) * PATHFIND_CELL_SIZE_F;
 		pos.z = TheTerrainLogic->getLayerHeight( pos.x, pos.y, s->getLayer()) + 0.5f;
 		addIcon(&pos, PATHFIND_CELL_SIZE_F*.6f, length, color2);
 	}
@@ -2808,17 +2128,13 @@ void Pathfinder::debugShowSearch(  Bool pathFound  )
 // Releases the cells on the open & closed lists.
 //
 void Pathfinder::cleanOpenAndClosedLists(void) {
-	Int count = 0;
-	if (!m_openList.isEmpty()) {
-		count += m_openList.releaseAll();
-	}		 
-	if (m_closedList) {
-		count += PathfindCell::releaseClosedList(m_closedList);
-		m_closedList = nullptr;
-	}		 
-	m_cumulativeCellsAllocated += count;
-	m_statCellsReleased += count;
-	nextLineMemoGeneration();
+	PathfindContext &context = currentContext();
+	const Int count = context.releaseLists();
+	context.counters().cells += count;
+	// The searches of a batch are added when their results are taken over.
+	if (&context == &m_context)
+		m_cumulativeCellsAllocated += count;
+	context.nextLineMemoGeneration();
 //#ifdef _DEBUG
 //#endif
 
@@ -2907,13 +2223,15 @@ void Pathfinder::crc( Xfer *xfer )
 
 	xfer->xferBool( &m_isMapReady );
 	CRCDEBUG_LOG(("m_isMapReady: %8.8X\n", ((XferCRC *)xfer)->getCRC()));
-	xfer->xferBool( &m_isTunneling );
+	Bool isTunneling = m_context.isTunneling();
+	xfer->xferBool( &isTunneling );
 	CRCDEBUG_LOG(("m_isTunneling: %8.8X\n", ((XferCRC *)xfer)->getCRC()));
 
 	Int obsolete1 = 0;
 	xfer->xferInt( &obsolete1 );
 
-	xfer->xferUser(&m_ignoreObstacleID, sizeof(ObjectID));
+	ObjectID ignoreObstacleID = m_context.getIgnoreObstacleID();
+	xfer->xferUser(&ignoreObstacleID, sizeof(ObjectID));
 	CRCDEBUG_LOG(("m_ignoreObstacleID: %8.8X\n", ((XferCRC *)xfer)->getCRC()));
 
 	xfer->xferUser(m_queuedPathfindRequests, sizeof(ObjectID)*PATHFIND_QUEUE_LEN);
@@ -2947,19 +2265,33 @@ void Pathfinder::xfer( Xfer *xfer )
 	//    computed in the same frames and order as without saving
 	// 3: the zones of all cells and the zone tables (see PathfindZoneManager::xferZones)
 	// 4: the unit markings of all cells
-	XferVersion currentVersion = 4;
+	// 5: when a way opened last
+	XferVersion currentVersion = 5;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
 	if( version >= 2 )
 	{
-		xfer->xferBool( &m_isTunneling );
-		xfer->xferObjectID( &m_ignoreObstacleID );
+		Bool isTunneling = m_context.isTunneling();
+		xfer->xferBool( &isTunneling );
+		m_context.setTunneling( isTunneling );
+		ObjectID ignoreObstacleID = m_context.getIgnoreObstacleID();
+		xfer->xferObjectID( &ignoreObstacleID );
+		m_context.setIgnoreObstacleID( ignoreObstacleID );
 		for( Int i = 0; i < PATHFIND_QUEUE_LEN; ++i )
 			xfer->xferObjectID( &m_queuedPathfindRequests[ i ] );
+		if( xfer->getXferMode() == XFER_LOAD )
+			std::fill( std::begin( m_statQueuedAt ), std::end( m_statQueuedAt ), STAT_WAIT_UNKNOWN );
 		xfer->xferInt( &m_queuePRHead );
 		xfer->xferInt( &m_queuePRTail );
 		xfer->xferInt( &m_cumulativeCellsAllocated );
+		if( xfer->getXferMode() == XFER_LOAD &&
+			( m_queuePRHead < 0 || m_queuePRHead >= PATHFIND_QUEUE_LEN || m_queuePRTail < 0 || m_queuePRTail >= PATHFIND_QUEUE_LEN ) )
+		{
+			m_queuePRHead = m_queuePRTail = 0;
+			DEBUG_CRASH(( "Pathfinder::xfer - bad path request queue" ));
+			throw SaveCode::SC_INVALID_DATA;
+		}
 	}
 
 	if( version >= 3 )
@@ -2990,13 +2322,36 @@ void Pathfinder::xfer( Xfer *xfer )
 				m_layers[ i ].applyZone();
 			}
 		}
-		m_zoneManager.xferZones( xfer );
+		m_zoneManager.xferZones( xfer, m_context );
+		if( xfer->getXferMode() == XFER_LOAD )
+			checkLoadedZones();
 	}
 
 	if( version >= 4 )
 		xferUnitMarks( xfer );
 
+	if( version >= 5 )
+		xfer->xferUnsignedInt( &m_wayOpenedFrame );
+
 }  // end xfer
+
+//-----------------------------------------------------------------------------
+/** The zone of a cell is an index into the zone tables without a further check. */
+void Pathfinder::checkLoadedZones( void )
+{
+	const Int tableSize = m_zoneManager.friend_getZonesAllocated();
+	Bool valid = TRUE;
+	for( Int x = m_extent.lo.x; m_map != nullptr && x <= m_extent.hi.x; ++x )
+		for( Int y = m_extent.lo.y; y <= m_extent.hi.y; ++y )
+			valid = valid && m_map[ x ][ y ].getZone() < tableSize;
+	for( Int i = LAYER_GROUND + 1; m_map != nullptr && i <= LAYER_LAST; ++i )
+		valid = valid && m_layers[ i ].getZone() >= 0 && m_layers[ i ].getZone() < tableSize;
+	if( !valid )
+	{
+		DEBUG_CRASH(( "Pathfinder::xfer - cell zone outside the zone tables" ));
+		throw SaveCode::SC_INVALID_DATA;
+	}
+}
 
 //-----------------------------------------------------------------------------
 PathfindCell *Pathfinder::cellForSave( Int layer, Int i, Int j )
@@ -3090,15 +2445,10 @@ void Pathfinder::friend_applyLoadedUnitMarks( void )
 		return;
 
 	// the units marked their cells again while loading; replace that by the saved markings
-	ICoord2D pos;
 	for( Int i = m_extent.lo.x; i <= m_extent.hi.x; ++i )
 	{
 		for( Int j = m_extent.lo.y; j <= m_extent.hi.y; ++j )
-		{
-			pos.x = i;
-			pos.y = j;
-			m_map[ i ][ j ].friend_setUnitMarks( INVALID_ID, INVALID_ID, INVALID_ID, PathfindCell::NO_UNITS, pos );
-		}
+			m_map[ i ][ j ].friend_setUnitMarks( INVALID_ID, INVALID_ID, INVALID_ID, PathfindCell::NO_UNITS );
 	}
 	for( Int layer = LAYER_GROUND + 1; layer <= LAYER_LAST; ++layer )
 	{
@@ -3107,10 +2457,8 @@ void Pathfinder::friend_applyLoadedUnitMarks( void )
 			for( Int j = 0; j < m_layers[ layer ].friend_getHeight(); ++j )
 			{
 				PathfindCell *cell = m_layers[ layer ].friend_getCellAtIndex( i, j );
-				pos.x = m_layers[ layer ].friend_getOrigin().x + i;
-				pos.y = m_layers[ layer ].friend_getOrigin().y + j;
 				if( cell )
-					cell->friend_setUnitMarks( INVALID_ID, INVALID_ID, INVALID_ID, PathfindCell::NO_UNITS, pos );
+					cell->friend_setUnitMarks( INVALID_ID, INVALID_ID, INVALID_ID, PathfindCell::NO_UNITS );
 			}
 		}
 	}
@@ -3118,16 +2466,8 @@ void Pathfinder::friend_applyLoadedUnitMarks( void )
 	for( const SavedUnitMark &m : m_loadedUnitMarks )
 	{
 		PathfindCell *cell = cellForSave( m.layer, m.i, m.j );
-		if( cell == nullptr )
-			continue;
-		pos.x = m.i;
-		pos.y = m.j;
-		if( m.layer != LAYER_GROUND )
-		{
-			pos.x += m_layers[ m.layer ].friend_getOrigin().x;
-			pos.y += m_layers[ m.layer ].friend_getOrigin().y;
-		}
-		cell->friend_setUnitMarks( m.goalUnit, m.posUnit, m.goalAircraft, m.flags, pos );
+		if( cell != nullptr )
+			cell->friend_setUnitMarks( m.goalUnit, m.posUnit, m.goalAircraft, m.flags );
 	}
 	m_loadedUnitMarks.clear();
 }

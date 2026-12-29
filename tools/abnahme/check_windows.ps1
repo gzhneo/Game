@@ -3,67 +3,67 @@
   Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
   (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
 
-  Pruefung unter Windows in einem Durchgang, Ergebnis in EINER Berichtsdatei (Markdown), die man
-  weitergeben kann (etwa an eine Cloud-Sitzung, die kein Windows hat).
+  Check under Windows in one pass, result in ONE report file (Markdown) that can be
+  passed on (e.g. to a cloud session that has no Windows).
 
-  Ablauf (jeder Schritt laeuft weiter, auch wenn ein frueherer fehlschlaegt; Ausnahme: ohne
-  erfolgreichen Bau werden keine Spiele gestartet, damit nicht mit alten Exes getestet wird):
-    1. Stand: Branch, Commit, ungesicherte Aenderungen
+  Procedure (every step continues even if an earlier one fails; exception: without a
+  successful build no games are started, so that old exes are not tested):
+    1. State: branch, commit, uncommitted changes
        Static checks: the checks of tools/gate.sh that need no build and no game data (texts in the code,
        numbers in published files, layers, tables, interface names, logic ID, tool self tests); the word lists
        of texte_im_code.py come once per machine from "python tools\refactor\texte_im_code.py --setup"
-    2. Bau: build-x64 Debug/Release, build-x64-tools Debug/Release (fehlende Ordner per Preset)
-    3. ctest: ohne Assets (-LE assets) Debug/Release; mit -CtestAssets zusaetzlich die vier Replay-Tests
-       (-L assets, ctest -j4); sonst deckt der Replay-Pool (4.) sie ab, nur die langen Debug-Replays brauchen -Voll
-       Nebenbei als Hintergrundprozesse ab Skriptbeginn: alle EA-Karten gegen die Grenzen der Kartenleser
-       (map_limits.py) und alle .big-Archive gegen die Regeln des Archivlesers (big_check.py),
-       dazu alle Fensterlayouts (.wnd) der Archive gegen die Regeln des Layout-Lesers (wnd_check.py),
-       alles ohne Spielstart. Der Bau von build-x64 und build-x64-tools laeuft je Konfiguration gleichzeitig.
-    4. Replays: alle Referenzsaetze (runner.py check), beide Spiele, Debug und Release;
-       einzeln verteilt, standardmaessig sieben gleichzeitig (-ReplayParallel), die laengsten zuerst
-       (lange Replays -- Referenz-.crc ueber -DebugReplayMaxZeilen Zeilen -- nur in Release, mit -Voll auch in Debug)
-       (Dauern des letzten Laufs in render-out\pruefung\replay_dauer.json). Sie laufen weiter, waehrend
-       die Schritte 5 und 6 und die optionalen Tests laufen -- das Skript startet in jeder Wartepause die
-       naechsten (Runner-Laeufe zaehlen fuer die Warteschlange nicht, Starttests schreiben mit -multiInstance
-       ein eigenes Protokoll).
-    5. Starttests: Generals und Zero Hour (Debug) gleichzeitig je 60 Frames im Fenster, Protokoll ausgewertet
-       (Assertions, Lecks, lebende D3D11-Objekte, D3D11-Pruefschicht, nicht geladene DDS, Absturzberichte)
-    6. entfallen (WorldBuilder-Starttest; der alte WorldBuilder ist entfernt, Tag WorldBuilder_Alt_Letzter_Stand)
+    2. Build: build-x64 debug/release, build-x64-tools debug/release (missing folders through the preset)
+    3. ctest: without assets (-LE assets) debug/release; with -CtestAssets additionally the four replay tests
+          (-L assets, ctest -j4); otherwise the replay pool (4.) covers them, only the long debug replays need -Voll
+          On the side as background processes from the start of the script: all EA maps against the limits of the map readers
+          (map_limits.py) and all .big archives against the rules of the archive reader (big_check.py),
+          plus all window layouts (.wnd) of the archives against the rules of the layout reader (wnd_check.py),
+          everything without starting the game. The build of build-x64 and build-x64-tools runs concurrently per configuration.
+    4. Replays: all reference sets (runner.py check), both games, debug and release;
+          distributed individually, by default seven at once (-ReplayParallel), the longest first
+          (long replays -- reference .crc over -DebugReplayMaxZeilen lines -- only in release, with -Voll also in debug)
+          (durations of the last run in render-out\pruefung\replay_dauer.json). They keep running while
+          steps 5 and 6 and the optional tests run -- the script starts the
+          next ones in every pause (runner runs do not count for the queue, start tests write with -multiInstance
+          their own log).
+    5. Start tests: Generals and Zero Hour (debug) at the same time, 60 frames each in a window, log evaluated
+          (assertions, leaks, live D3D11 objects, D3D11 validation layer, DDS not loaded, crash reports)
+    6. dropped (WorldBuilder start test; the old WorldBuilder is removed, tag WorldBuilder_Alt_Letzter_Stand)
     optional: -Bildvergleich <Praefix>, -Lecksuche, -Tastatur
-    7. Karteneditor (Qt 6): Preset x64-editor bauen und Selbsttest (tools/mapeditor/bauen_windows.ps1); im Standardlauf, mit
-       -OhneEditor ausgelassen (der erste Lauf baut Qt und kann bis zu einer Stunde dauern)
-  Der Bericht nennt am Anfang die Zeitverteilung je Abschnitt samt Wartezeit auf die Warteschlange.
+    7. Map editor (Qt 6): build preset x64-editor and self-test (tools/mapeditor/bauen_windows.ps1); in the standard run, left out with
+          -OhneEditor (the first run builds Qt and can take up to an hour)
+  The report starts with the time distribution per section including the wait for the queue.
 
-  Aufruf (im Repo-Ordner, PowerShell):
+  Call (in the repo folder, PowerShell):
     powershell -ExecutionPolicy Bypass -File tools\abnahme\check_windows.ps1
     powershell -ExecutionPolicy Bypass -File tools\abnahme\check_windows.ps1 -Schnell
     powershell -ExecutionPolicy Bypass -File tools\abnahme\check_windows.ps1 -Bildvergleich x64ref -Lecksuche
 
-  Regeln: Spiele nur im Fenster (-win), vor jedem Start die Warteschlange
-  (tools/abnahme/slot.py, wait_free), die Options.ini des Nutzers bleibt unberuehrt, keine fremden
-  Prozesse beenden. Die EA-Installation wird nicht angefasst.
+  Rules: games only in a window (-win), before every start the queue
+  (tools/abnahme/slot.py, wait_free), the user's Options.ini stays untouched, no foreign
+  processes are terminated. The EA installation is not touched.
 #>
 param(
-	[switch]$Schnell,                 # nur Stand, Bau und ctest ohne Assets
-	[switch]$OhneBau,                 # vorhandene Exes nehmen (Bericht vermerkt das)
-	[switch]$Neubau,                  # --clean-first: alles neu uebersetzen, dann zeigt der Bericht alle Warnungen
-	[switch]$WorldBuilder,            # ohne Wirkung (der alte WorldBuilder ist entfernt), bleibt fuer alte Aufrufe
-	[switch]$OhneWorldBuilder,        # ohne Wirkung, bleibt fuer alte Aufrufe
+	[switch]$Schnell,                 # only state, build and ctest without assets
+	[switch]$OhneBau,                 # take existing exes (the report notes that)
+	[switch]$Neubau,                  # --clean-first: recompile everything, then the report shows all warnings
+	[switch]$WorldBuilder,            # no effect (the old WorldBuilder is removed), stays for old calls
+	[switch]$OhneWorldBuilder,        # no effect, stays for old calls
 	[switch]$CtestAssets,             # zusaetzlich ctest -L assets (die vier Replay-Tests, ctest -j4)
-	[string]$Bildvergleich = "",      # Referenzpraefix unter render-out, etwa x64ref
-	[switch]$Lecksuche,               # tools/lecksuche/lecksuche.py --auswahl abnahme (braucht build-leak)
-	[switch]$Tastatur,                # tools/abnahme/tastatur_test.py (Menue und Partie)
-	[switch]$Editor,                  # Karteneditor (Preset x64-editor, Qt 6) bauen und Selbsttest (tools/mapeditor/bauen_windows.ps1); laeuft im Standardlauf mit
-	[switch]$OhneEditor,              # Karteneditor auslassen (der erste Lauf baut Qt und braucht bis zu einer Stunde)
+	[string]$Bildvergleich = "",      # reference prefix under render-out, e.g. x64ref
+	[switch]$Lecksuche,               # tools/lecksuche/lecksuche.py --auswahl abnahme (needs build-leak)
+	[switch]$Tastatur,                # tools/abnahme/tastatur_test.py (menu and game)
+	[switch]$Editor,                  # build the map editor (preset x64-editor, Qt 6) and self-test (tools/mapeditor/bauen_windows.ps1); runs in the standard run
+	[switch]$OhneEditor,              # leave out the map editor (the first run builds Qt and takes up to an hour)
 	[string]$CMake = "",
 	[string]$Python = "python",
 	[int]$ReplayTimeout = 5400,
-	[int]$ReplayParallel = 7,         # gleichzeitige Replays (-runner, je ein Kern); 1 fuer Zeitmessungen
-	[switch]$Voll,                    # auch die langen Replays im Debug-Build (sonst nur in Release)
-	[int]$DebugReplayMaxZeilen = 1000, # laengere Referenz-.crc gelten als lang und laufen nur in Release
-	[int]$StartTimeout = 600,         # Sekunden je Starttest, danach wird das eigene Spiel beendet
+	[int]$ReplayParallel = 7,         # simultaneous replays (-runner, one core each); 1 for timing measurements
+	[switch]$Voll,                    # also the long replays in the debug build (otherwise release only)
+	[int]$DebugReplayMaxZeilen = 1000, # longer reference .crc count as long and only run in release
+	[int]$StartTimeout = 600,         # seconds per start test, then the game itself is terminated
 	[string]$Bericht = "",
-	[string]$Benutzerdaten = ""       # eigener Benutzerordner der Testlaeufe (Unterordner Generals und ZeroHour), etwa fuer eine andere Sprache
+	[string]$Benutzerdaten = ""       # own user folder of the test runs (subfolders Generals and ZeroHour), e.g. for another language
 )
 
 $ErrorActionPreference = "Continue"
@@ -96,7 +96,7 @@ function Block([string]$titel, $inhalt, [int]$max = 80) {
 	$liste = @($inhalt)
 	if ($liste.Count -gt $max) {
 		foreach ($z in $liste[0..($max - 1)]) { Schreibe ([string]$z) }
-		Schreibe "... ($($liste.Count - $max) weitere Zeilen, vollstaendig in $Out)"
+		Schreibe "... ($($liste.Count - $max) more lines, complete in $Out)"
 	} else {
 		foreach ($z in $liste) { Schreibe ([string]$z) }
 	}
@@ -105,7 +105,7 @@ function Block([string]$titel, $inhalt, [int]$max = 80) {
 }
 function Dauer([datetime]$t0) { "{0:N0} s" -f ((Get-Date) - $t0).TotalSeconds }
 
-# Befehl ausfuehren, Ausgabe in Datei, Exit-Code zurueck
+# Run a command, output to a file, exit code back
 function Lauf([string]$name, [string]$exe, [string[]]$argumente, [string]$ordner = $Root) {
 	$log = Join-Path $Out "$name.log"
 	$alt = Get-Location
@@ -146,12 +146,12 @@ function ReplayPump() {
 		$j.p = Start-Process -FilePath $Python -ArgumentList $argumente -WorkingDirectory $Root -NoNewWindow -PassThru `
 			-RedirectStandardOutput $j.log -RedirectStandardError ($j.log + ".err")
 		if ($null -eq $j.p) { $j.rc = -1; continue }   # could not start
-		$null = $j.p.Handle   # keeps ExitCode available under PowerShell 5.1
+		$null = $j.p.Handle   # keeps the exit code available under PowerShell 5.1
 		$laufend++
 	}
 }
-# -userData <Ordner>\<Spiel> fuer jeden Spielstart, wenn -userData gesetzt ist (ohne Leerzeichen im
-# Unterordner, weil Start-Process unter PowerShell 5.1 Argumente nicht in Anfuehrungszeichen setzt)
+# -userData <folder>\<game> for every game start if -userData is set (without spaces in the
+# subfolder, because Start-Process under PowerShell 5.1 does not put arguments in quotes)
 function BenutzerArgs([string]$exe) {
 	if (-not $Benutzerdaten) { return @() }
 	$spiel = if ((Split-Path $exe -Leaf) -match "ZH\.exe$") { "ZeroHour" } else { "Generals" }
@@ -201,7 +201,7 @@ function KartenBigErgebnis() {
 		Schreibe ""
 		Schreibe "## Kartengrenzen"
 		$summe = (Get-Content $r.log | Select-Object -Last 1)
-		Ergebnis "Kartengrenzen (alle EA-Karten)" ($r.rc -eq 0) ("{0}, {1:N0} s (nebenbei)" -f $summe, $r.sek)
+		Ergebnis "Map limits (all EA maps)" ($r.rc -eq 0) ("{0}, {1:N0} s (on the side)" -f $summe, $r.sek)
 		Block "Kartengrenzen" (Get-Content $r.log) 80
 		$script:BgKarten = $null
 	}
@@ -210,7 +210,7 @@ function KartenBigErgebnis() {
 		Schreibe ""
 		Schreibe "## BIG-Archive"
 		$summe = (Get-Content $r.log | Select-Object -Last 1)
-		Ergebnis "BIG-Archive (Asset-Ordner)" ($r.rc -eq 0) ("{0}, {1:N0} s (nebenbei)" -f $summe, $r.sek)
+		Ergebnis "BIG archives (asset folder)" ($r.rc -eq 0) ("{0}, {1:N0} s (on the side)" -f $summe, $r.sek)
 		Block "BIG-Archive" (Get-Content $r.log) 80
 		$script:BgBig = $null
 	}
@@ -219,7 +219,7 @@ function KartenBigErgebnis() {
 		Schreibe ""
 		Schreibe "## Fensterlayouts (.wnd)"
 		$summe = (Get-Content $r.log | Select-Object -Last 1)
-		Ergebnis "Fensterlayouts (alle .wnd der Archive)" ($r.rc -eq 0) ("{0}, {1:N0} s (nebenbei)" -f $summe, $r.sek)
+		Ergebnis "Window layouts (all .wnd of the archives)" ($r.rc -eq 0) ("{0}, {1:N0} s (on the side)" -f $summe, $r.sek)
 		Block "Fensterlayouts" (Get-Content $r.log) 80
 		$script:BgWnd = $null
 	}
@@ -238,7 +238,7 @@ function Phase([string]$name) {
 }
 
 # ----------------------------------------------------------------------------------------------
-# Werkzeuge finden
+# find the tools
 if ($CMake -eq "") {
 	$c = Get-Command cmake -ErrorAction SilentlyContinue
 	if ($c) { $CMake = $c.Source }
@@ -258,14 +258,14 @@ Schreibe "## Stand"
 Schreibe ""
 Schreibe "- Branch: ``$branch``"
 Schreibe "- Commit: ``$commit``"
-Schreibe "- Ungesicherte Aenderungen: $($offen.Count)"
-Schreibe "- Rechner: $env:COMPUTERNAME, $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name)"
+Schreibe "- Uncommitted changes: $($offen.Count)"
+Schreibe "- Machine: $env:COMPUTERNAME, $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name)"
 Schreibe "- GPU: $((Get-CimInstance Win32_VideoController | Select-Object -First 1).Name)"
 Schreibe "- CMake: $CMake"
-Schreibe "- Asset-Kopien: GZH_ASSETS_GENERALS=``$env:GZH_ASSETS_GENERALS``, GZH_ASSETS_ZH=``$env:GZH_ASSETS_ZH``"
+Schreibe "- Asset copies: GZH_ASSETS_GENERALS=``$env:GZH_ASSETS_GENERALS``, GZH_ASSETS_ZH=``$env:GZH_ASSETS_ZH``"
 # Map, archive and layout checks and new build folders take the asset folders from these variables
 if (-not ($env:GZH_ASSETS_GENERALS -and $env:GZH_ASSETS_ZH)) {
-	Ergebnis "Asset-Kopien (GZH_ASSETS_GENERALS, GZH_ASSETS_ZH)" $false "nicht gesetzt; Karten-, BIG- und Layoutpruefung laufen ohne Daten"
+	Ergebnis "Asset copies (GZH_ASSETS_GENERALS, GZH_ASSETS_ZH)" $false "not set; map, BIG and layout checks run without data"
 }
 if ($offen.Count -gt 0) { Block "git status" $offen 40 }
 
@@ -289,12 +289,14 @@ $replayDateien = @(Get-ChildItem (Join-Path $Root "tests\replays") -Recurse -Fil
 $statisch = @(
 	@{ n = "Code texts English, no markers"; a = @("tools\refactor\texte_im_code.py") },
 	@{ n = "No TODO, finding or plan numbers in published files"; a = @("tools\refactor\nummern_im_text.py") },
+	@{ n = "Published tools, tests and data in English"; a = @("tools\refactor\englisch_im_werkzeug.py") },
 	@{ n = "Replay command tool reads the reference replays"; a = @("tools\fuzz\replaycmd\replaycmd.py", "selftest") + $replayDateien },
 	@{ n = "INI tables with end entry"; a = @("tools\refactor\tabellenende.py") },
 	@{ n = "Shader slot table"; a = @("tools\render\plaetze_pruefen.py") },
 	@{ n = "Renderer layers"; a = @("tools\refactor\renderer_schichten.py") },
 	@{ n = "Project texts (Data/Text)"; a = @("tools\refactor\projekttexte.py") },
 	@{ n = "Interface names: inventory matches the code"; a = @("tools\inhalt\schnittstellen.py", "--pruefen") },
+	@{ n = "The game logic calls its own math functions"; a = @("tools\determinism\mathcheck.py") },
 	@{ n = "Logic ID matches the reference replays"; a = @("tools\determinism\logikkennung.py", "--pruefen") },
 	@{ n = "Editors and Babylon: every text translated"; a = @("tools\mapeditor\lang_check.py") },
 	@{ n = "Layers under Code/"; a = @("tools\schichten\pruefen.py") },
@@ -324,7 +326,7 @@ Schreibe "## Bau"
 $bauOk = $true
 if ($OhneBau) {
 	Schreibe ""
-	Schreibe "Bau uebersprungen (-OhneBau): getestet werden die vorhandenen Exes."
+	Schreibe "Build skipped (-OhneBau): the existing exes are tested."
 } else {
 	$ziele = @(
 		@{ ordner = "build-x64"; preset = "x64-debug"; konfig = @("Debug", "Release") },
@@ -334,7 +336,7 @@ if ($OhneBau) {
 		$z.ok = $true
 		if (-not (Test-Path (Join-Path $Root $z.ordner))) {
 			$r = Lauf "configure_$($z.ordner)" $CMake @("--preset", $z.preset)
-			Ergebnis "Konfigurieren $($z.ordner)" ($r.rc -eq 0) "Preset $($z.preset), Exit $($r.rc)"
+			Ergebnis "Configure $($z.ordner)" ($r.rc -eq 0) "Preset $($z.preset), exit $($r.rc)"
 			if ($r.rc -ne 0) { $bauOk = $false; $z.ok = $false; Block "configure $($z.ordner)" (Get-Content $r.log -Tail 40) }
 		}
 	}
@@ -358,19 +360,19 @@ if ($OhneBau) {
 			} | Sort-Object -Unique)
 			$ok = ($r.rc -eq 0)
 			if (-not $ok) { $bauOk = $false }
-			$warnHinweis = if ($Neubau) { "" } else { " (nur neu uebersetzte Dateien; alle mit -Neubau)" }
-			Ergebnis "Bau $($z.ordner) $k" $ok ("Exit $($r.rc), $($fehlerZeilen.Count) Fehler, $($warnungen.Count) Warnungen$warnHinweis, {0:N0} s" -f $r.sek)
-			if ($fehlerZeilen.Count -gt 0) { Block "Fehler $($z.ordner) $k" $fehlerZeilen 60 }
+			$warnHinweis = if ($Neubau) { "" } else { " (only recompiled files; all with -Neubau)" }
+			Ergebnis "Build $($z.ordner) $k" $ok ("Exit $($r.rc), $($fehlerZeilen.Count) errors, $($warnungen.Count) warnings$warnHinweis, {0:N0} s" -f $r.sek)
+			if ($fehlerZeilen.Count -gt 0) { Block "Errors $($z.ordner) $k" $fehlerZeilen 60 }
 			if ($warnungen.Count -gt 0) {
 				$warnungen | Set-Content (Join-Path $Out "warnungen_$($z.ordner)_$k.txt")
 				$nachNummer = @($warnungen | ForEach-Object { if ($_ -match 'warning (\w+\d+)') { $Matches[1] } else { "?" } } |
 					Group-Object | Sort-Object Count -Descending | ForEach-Object { "{0,6}  {1}" -f $_.Count, $_.Name })
 				$nachDatei = @($warnungen | ForEach-Object { if ($_ -match '^(.+?)\(\d+') { $Matches[1] } else { "?" } } |
 					Group-Object | Sort-Object Count -Descending | ForEach-Object { "{0,6}  {1}" -f $_.Count, $_.Name })
-				Block "Warnungen $($z.ordner) $k nach Nummer" $nachNummer 200
-				Block "Warnungen $($z.ordner) $k nach Datei" $nachDatei 150
+				Block "Warnings $($z.ordner) $k by number" $nachNummer 200
+				Block "Warnings $($z.ordner) $k by file" $nachDatei 150
 				# Full list once (Debug), so warnings can be worked off without the log files
-				if ($k -eq "Debug") { Block "Warnungen $($z.ordner) $k (alle)" $warnungen 4000 }
+				if ($k -eq "Debug") { Block "Warnings $($z.ordner) $k (all)" $warnungen 4000 }
 			}
 		}
 	}
@@ -391,14 +393,14 @@ foreach ($c in $ctestLaeufe) {
 	$r = Lauf $name $CTest (@("--test-dir", "build-x64", "-C", $c.k, "--output-on-failure") + $c.l)
 	$summe = (Select-String -Path $r.log -Pattern "tests passed" | Select-Object -Last 1).Line
 	Ergebnis "ctest $($c.k) $($c.l -join ' ')" ($r.rc -eq 0) "$summe, $(Dauer $t)"
-	if ($r.rc -ne 0) { Block "ctest $($c.k) $($c.l -join ' ') (Ausgabe)" (Get-Content $r.log -Tail 120) 120 }
+	if ($r.rc -ne 0) { Block "ctest $($c.k) $($c.l -join ' ') (output)" (Get-Content $r.log -Tail 120) 120 }
 }
 
 if ($Schnell -or -not $bauOk) {
 	KartenBigErgebnis
 	if (-not $bauOk) {
 		Schreibe ""
-		Schreibe "**Abbruch vor den Spieltests: der Bau ist fehlgeschlagen.**"
+		Schreibe "**Aborted before the game tests: the build failed.**"
 	}
 } else {
 	$ExeG = "build-x64\Generals\Code\Main\Debug\GZHNeo.exe"
@@ -406,7 +408,7 @@ if ($Schnell -or -not $bauOk) {
 	$ExeGR = "build-x64\Generals\Code\Main\Release\GZHNeo.exe"
 	$ExeZR = "build-x64\GeneralsMD\Code\Main\Release\GZHNeoZH.exe"
 
-	# Neue Absturzberichte gelten als Fehler; Stand vorher merken
+	# New crash reports count as errors; remember the state beforehand
 	$crashOrdner = @((Split-Path $ExeG), (Split-Path $ExeZ), (Split-Path $ExeGR), (Split-Path $ExeZR)) | ForEach-Object { Join-Path $Root "$_\Crashes" }
 	$crashVorher = @{}
 	foreach ($d in $crashOrdner) { $crashVorher[$d] = @(if (Test-Path $d) { Get-ChildItem $d -Directory | ForEach-Object Name }) }
@@ -425,7 +427,7 @@ if ($Schnell -or -not $bauOk) {
 
 	# ------------------------------------------------------------------------------------------
 	# 4. Replays: started in the background, reported after the other tests
-	Phase "Replays starten"
+	Phase "Start replays"
 	$saetze = @(
 		@($ExeG, "tests\replays\x64"), @($ExeZ, "tests\replays\zh\x64"),
 		@($ExeGR, "tests\replays\x64"), @($ExeZR, "tests\replays\zh\x64"),
@@ -471,17 +473,17 @@ if ($Schnell -or -not $bauOk) {
 	# 5. Starttests mit Protokollauswertung
 	Phase "Starttests"
 	Schreibe ""
-	Schreibe "## Starttests (Debug, 60 Frames, Fenster)"
+	Schreibe "## Start tests (debug, 60 frames, window)"
 	$muster = [ordered]@{
 		"Assertions"               = "ASSERTION FAILURE"
-		"Lecks (Bloecke)"          = "^Leaked a block"
-		"Lecksumme"                = "There were \d+ memory leaks|Leaked a total of"
-		"lebende D3D11-Objekte"    = "D3D11-LIVE "
-		"D3D11-Pruefschicht"       = "D3D11-Debug-Layer \["
-		"DDS nicht geladen"        = "not loaded"
-		"Absturz"                  = "EXCEPTION DUMP|^ABORT:|crash report in"
+		"Leaks (blocks)"           = "^Leaked a block"
+		"Leak total"               = "There were \d+ memory leaks|Leaked a total of"
+		"Live D3D11 objects"       = "D3D11-LIVE "
+		"D3D11 validation layer"   = "D3D11-Debug-Layer \["
+		"DDS not loaded"           = "not loaded"
+		"Crash"                    = "EXCEPTION DUMP|^ABORT:|crash report in"
 		"Watchdog"                 = "hung for"
-		"Testablauf/Kamera-Fehler" = "TESTSCRIPT ERROR|CAMERAPATH ERROR"
+		"Test script/camera errors" = "TESTSCRIPT ERROR|CAMERAPATH ERROR"
 	}
 	# Both games start together: one pass through the queue for two windows; each instance has its own
 	# folder and writes its own log (-multiInstance).
@@ -492,7 +494,7 @@ if ($Schnell -or -not $bauOk) {
 		$datei = Split-Path $exe -Leaf
 		$p = Start-Process -FilePath (Join-Path $ordner $datei) -WorkingDirectory $ordner -PassThru `
 			-ArgumentList (@("-win", "-xres", "800", "-yres", "600", "-nologo", "-noaudio", "-fixedTimeStep", "-quitAfter", "60", "-ignoreAsserts", "-multiInstance") + (BenutzerArgs $exe))
-		$null = $p.Handle   # sonst liefert ExitCode unter PowerShell 5.1 nichts
+		$null = $p.Handle   # otherwise the exit code returns nothing under PowerShell 5.1
 		$starts += , @{ ordner = $ordner; datei = $datei; p = $p; t = (Get-Date) }
 	}
 	$startEnde = (Get-Date).AddSeconds($StartTimeout)
@@ -504,7 +506,7 @@ if ($Schnell -or -not $bauOk) {
 		$p = $s.p; $ordner = $s.ordner; $datei = $s.datei; $t = $s.t
 		if (-not $p.HasExited) {
 			$p.Kill(); $p.WaitForExit()
-			$kurz = @("Zeitlimit $StartTimeout s, beendet")
+			$kurz = @("Time limit $StartTimeout s, terminated")
 			$ok = $false
 		} else {
 			$kurz = @("Exit $($p.ExitCode)")
@@ -519,12 +521,12 @@ if ($Schnell -or -not $bauOk) {
 				$treffer = @(Select-String -Path $logDatei -Pattern $muster[$k] | ForEach-Object { $_.Line.Trim() })
 				if ($treffer.Count -gt 0) {
 					$kurz += "$k $($treffer.Count)"
-					if ($k -ne "Lecksumme") { $ok = $false }
+					if ($k -ne "Leak total") { $ok = $false }
 					Block "$datei - $k" ($treffer | Select-Object -Unique) 40
 				}
 			}
 		} else {
-			$kurz += "kein m$($p.Id)_DebugLogFileD.txt"
+			$kurz += "no m$($p.Id)_DebugLogFileD.txt"
 			$ok = $false
 		}
 		# further per-instance files (EngineLog) into the report folder, so none pile up next to the exe
@@ -533,11 +535,12 @@ if ($Schnell -or -not $bauOk) {
 	}
 
 	# ------------------------------------------------------------------------------------------
-	# optional: Bildvergleich, Lecksuche, Tastatur
-	Phase "Optionale Tests"
+	# optional: image comparison, leak search, keyboard
+	Phase "Optional tests"
 	if ($Bildvergleich -ne "") {
 		Schreibe ""
-		Schreibe "## Bildvergleich gegen render-out/$Bildvergleich-*"
+		Schreibe "## Image comparison against render-out/$Bildvergleich-*"
+		# The replays still run beside these runs; -multiInstance lets the picture runs start anyway.
 		$faelle = @(
 			@("g-shell-d3d11", $ExeG, @("--scene", "shellmap", "--frames", "300,900")),
 			@("zh-shell-d3d11", $ExeZ, @("--scene", "shellmap", "--frames", "300,900")),
@@ -548,10 +551,10 @@ if ($Schnell -or -not $bauOk) {
 			WarteAufSlot
 			$ziel = "render-out\pruefung\$Stempel\bild_$($f[0])"
 			$r = LaufNebenbei "bild_$($f[0])" $Python (@("tools\render\run_render_test.py", "run", "--exe", $f[1], "--out", $ziel,
-				"--reference", "render-out\$Bildvergleich-$($f[0])") + $f[2] + @("--extra", "-ignoreAsserts"))
+				"--reference", "render-out\$Bildvergleich-$($f[0])", "--multiInstance") + $f[2] + @("--extra", "-ignoreAsserts"))
 			$ab = @(Select-String -Path $r.log -Pattern "^DIFFERS|^ERROR" | ForEach-Object Line)
-			Ergebnis "Bild $($f[0])" (($r.rc -eq 0) -and ($ab.Count -eq 0)) "$($ab.Count) abweichend, Exit $($r.rc), $(Dauer $t)"
-			if ($ab.Count -gt 0) { Block "Bild $($f[0])" $ab 30 }
+			Ergebnis "Image $($f[0])" (($r.rc -eq 0) -and ($ab.Count -eq 0)) "$($ab.Count) deviating, exit $($r.rc), $(Dauer $t)"
+			if ($ab.Count -gt 0) { Block "Image $($f[0])" $ab 30 }
 		}
 	}
 	if ($Editor -or -not $OhneEditor) {
@@ -561,30 +564,34 @@ if ($Schnell -or -not $bauOk) {
 		# own build folder (build-x64-editor); the replays keep running while it builds and tests
 		$r = LaufNebenbei "karteneditor" "powershell.exe" @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "$Root\tools\mapeditor\bauen_windows.ps1", "-Config", "Release")
 		$fehl = @(Select-String -Path $r.log -Pattern "^\[ERROR\]" | ForEach-Object Line)
-		Ergebnis "Karteneditor bauen und Selbsttest (Release)" (($r.rc -eq 0) -and ($fehl.Count -eq 0)) "Exit $($r.rc), $($fehl.Count) Fehler, $(Dauer $t)"
-		if ($fehl.Count -gt 0) { Block "Karteneditor Fehler" $fehl 30 }
-		Block "Karteneditor (Ausgabe)" (Get-Content $r.log -Tail 60) 60
+		Ergebnis "Build map editor and self-test (release)" (($r.rc -eq 0) -and ($fehl.Count -eq 0)) "Exit $($r.rc), $($fehl.Count) errors, $(Dauer $t)"
+		if ($fehl.Count -gt 0) { Block "Map editor errors" $fehl 30 }
+		Block "Map editor (output)" (Get-Content $r.log -Tail 60) 60
 	}
 	if ($Lecksuche) {
 		Schreibe ""
 		Schreibe "## Lecksuche"
 		# build-leak (call stacks) is a separate folder; an old exe there would not understand the current test scripts
 		$t = Get-Date
-		$leakOk = Test-Path (Join-Path $Root "build-leak\CMakeCache.txt")
+		$leakOk = $true
+		if (-not (Test-Path (Join-Path $Root "build-leak\CMakeCache.txt"))) {
+			$r = Lauf "configure_leak" $CMake @("--preset", "x64-debug", "-B", "build-leak", "-DENABLE_MEMORYPOOL_STACKTRACE=ON")
+			$leakOk = ($r.rc -eq 0)
+			Ergebnis "Configure build-leak" $leakOk "Exit $($r.rc)"
+			if (-not $leakOk) { Block "Configure build-leak" (Get-Content $r.log -Tail 40) 40 }
+		}
 		if ($leakOk) {
 			$r = LaufNebenbei "build_leak" $CMake @("--build", "build-leak", "--config", "Debug", "--target", "GZHNeo", "GZHNeoZH", "--", "-m")
 			$leakOk = ($r.rc -eq 0)
-			Ergebnis "Bau build-leak Debug" $leakOk "Exit $($r.rc), $(Dauer $t)"
-			if (-not $leakOk) { Block "Bau build-leak" (Get-Content $r.log -Tail 40) 40 }
-		} else {
-			Ergebnis "Bau build-leak Debug" $false "build-leak missing (cmake --preset x64-debug -B build-leak -DENABLE_MEMORYPOOL_STACKTRACE=ON)"
+			Ergebnis "Build build-leak debug" $leakOk "Exit $($r.rc), $(Dauer $t)"
+			if (-not $leakOk) { Block "Build build-leak" (Get-Content $r.log -Tail 40) 40 }
 		}
 	}
 	if ($Lecksuche -and $leakOk) {
 		$t = Get-Date
 		$r = LaufNebenbei "lecksuche" $Python (@("tools\lecksuche\lecksuche.py", "--auswahl", "abnahme", "--out", "render-out\pruefung\$Stempel\lecksuche",
 			"--warteschlange", "$Root\tools\abnahme\slot.py") + $(if ($Benutzerdaten) { @("--userData", $Benutzerdaten) } else { @() }))
-		Ergebnis "Lecksuche" ($r.rc -eq 0) "Exit $($r.rc), $(Dauer $t)"
+		Ergebnis "Leak search" ($r.rc -eq 0) "Exit $($r.rc), $(Dauer $t)"
 		Block "Lecksuche" (Get-Content $r.log -Tail 60) 60
 	}
 	if ($Tastatur) {
@@ -593,16 +600,16 @@ if ($Schnell -or -not $bauOk) {
 		foreach ($exe in @($ExeG, $ExeZ)) {
 			$t = Get-Date
 			$r = LaufNebenbei "tastatur_$(Split-Path $exe -Leaf)" $Python @("tools\abnahme\tastatur_test.py", "--exe", $exe, "--out", "render-out\pruefung\$Stempel\tastatur_$(Split-Path $exe -Leaf)")
-			Ergebnis "Tastatur $(Split-Path $exe -Leaf)" ($r.rc -eq 0) "Exit $($r.rc), $(Dauer $t)"
-			Block "Tastatur $(Split-Path $exe -Leaf)" (Get-Content $r.log -Tail 40) 40
+			Ergebnis "Keyboard $(Split-Path $exe -Leaf)" ($r.rc -eq 0) "Exit $($r.rc), $(Dauer $t)"
+			Block "Keyboard $(Split-Path $exe -Leaf)" (Get-Content $r.log -Tail 40) 40
 		}
 	}
 
 	# ------------------------------------------------------------------------------------------
-	# Replays abwarten und berichten
-	Phase "Karten- und Archivpruefung einsammeln"
+	# Wait for the replays and report
+	Phase "Collect the map and archive checks"
 	KartenBigErgebnis
-	Phase "Replays abwarten (Rest)"
+	Phase "Wait for the replays (rest)"
 	# Wait visibly: every 30 s the state; runs beyond the replay time limit plus 10 min are given up
 	# (runner.py ends its own game after the time limit).
 	$warteBis = $replayStart.AddSeconds($ReplayTimeout + 600)
@@ -610,18 +617,18 @@ if ($Schnell -or -not $bauOk) {
 	while ((ReplaysOffen) -gt 0) {
 		ReplayPump
 		if ((Get-Date) -ge $naechsteMeldung) {
-			Write-Host ("  Replays: {0} von {1} fertig, {2} laufen, {3}" -f ($jobs.Count - (ReplaysOffen)), $jobs.Count,
+			Write-Host ("  Replays: {0} of {1} done, {2} running, {3}" -f ($jobs.Count - (ReplaysOffen)), $jobs.Count,
 				($script:ReplayNext - ($jobs.Count - (ReplaysOffen))), (Dauer $replayStart))
 			$naechsteMeldung = (Get-Date).AddSeconds(30)
 		}
 		if ((Get-Date) -gt $warteBis) {
-			Write-Host "  Replays: Zeitlimit ueberschritten, offene Laeufe gelten als fehlgeschlagen"
+			Write-Host "  Replays: time limit exceeded, open runs count as failed"
 			break
 		}
 		Start-Sleep -Seconds 2
 	}
 	foreach ($j in $jobs) { if ($null -eq $j.rc) { $j.rc = -1 } }
-	Write-Host ("Replays: {0} Laeufe, {1} gleichzeitig, {2}" -f $jobs.Count, $ReplayParallel, (Dauer $replayStart))
+	Write-Host ("Replays: {0} runs, {1} at the same time, {2}" -f $jobs.Count, $ReplayParallel, (Dauer $replayStart))
 	Schreibe ""
 	Schreibe "## Replays"
 	foreach ($s in $saetze) {
@@ -630,25 +637,25 @@ if ($Schnell -or -not $bauOk) {
 		$zeilen = @()
 		foreach ($j in $meine) {
 			$inhalt = @(Get-Content $j.log -ErrorAction SilentlyContinue) + @(Get-Content ($j.log + ".err") -ErrorAction SilentlyContinue)
-			$treffer = @($inhalt | Where-Object { $_ -match "OK|ERROR|ABWEICHUNG|Absturzbericht|Traceback|Error" })
-			if ($treffer.Count -eq 0) { $treffer = @("$($j.name): keine Ausgabe, Exit $($j.rc)") }
+			$treffer = @($inhalt | Where-Object { $_ -match "OK|ERROR|DEVIATION|Absturzbericht|Traceback|Error" })
+			if ($treffer.Count -eq 0) { $treffer = @("$($j.name): no output, exit $($j.rc)") }
 			$zeilen += $treffer
 		}
 		$fehl = @($meine | Where-Object { $_.rc -ne 0 })
 		$okN = $meine.Count - $fehl.Count
-		Ergebnis "Replays $($s[1]) mit $(Split-Path $s[0] -Leaf) ($($meine[0].konfig))" ($fehl.Count -eq 0) "$okN von $($meine.Count) OK"
+		Ergebnis "Replays $($s[1]) with $(Split-Path $s[0] -Leaf) ($($meine[0].konfig))" ($fehl.Count -eq 0) "$okN of $($meine.Count) OK"
 		Block "Replays $($s[1]) $($s[0])" $zeilen 60
 	}
 	Schreibe ""
-	Schreibe "Replays gesamt: $($jobs.Count) Laeufe, $ReplayParallel gleichzeitig, $(Dauer $replayStart) (parallel zu den Starttests)."
+	Schreibe "Replays total: $($jobs.Count) runs, $ReplayParallel at the same time, $(Dauer $replayStart) (in parallel with the start tests)."
 	if ($uebersprungen.Count -gt 0) {
 		Schreibe ""
-		Schreibe "Nur in Release geprueft (lang, im Debug-Build ohne -Voll ausgelassen): $($uebersprungen -join ', ')."
+		Schreibe "Checked in release only (long, left out in the debug build without -Voll): $($uebersprungen -join ', ')."
 	}
 	foreach ($j in $jobs) { if ($j.rc -eq 0 -and $j.sek -gt 0) { $alteDauer[$j.key] = [Math]::Round($j.sek, 1) } }
 	try { $alteDauer | ConvertTo-Json | Set-Content -Path $dauerDatei -Encoding UTF8 } catch { }
 
-	# Absturzberichte, die waehrend der Pruefung entstanden sind
+	# Crash reports that arose during the check
 	Phase "Abschluss"
 	$neu = @()
 	foreach ($d in $crashOrdner) {
@@ -666,28 +673,28 @@ if ($Schnell -or -not $bauOk) {
 }
 
 # ----------------------------------------------------------------------------------------------
-# Bericht schreiben
+# write the report
 $kopf = New-Object System.Collections.Generic.List[string]
 $kopf.Add("# Pruefbericht Windows $Stempel")
 $kopf.Add("")
-$gesamt = if ($script:Fehler -eq 0) { "**bestanden**" } else { "**$($script:Fehler) Schritt(e) fehlgeschlagen**" }
-$kopf.Add("Stand: Branch ``$branch``, Commit ``$commitVoll``, $($offen.Count) ungesicherte Aenderungen")
+$gesamt = if ($script:Fehler -eq 0) { "**passed**" } else { "**$($script:Fehler) step(s) failed**" }
+$kopf.Add("State: branch ``$branch``, commit ``$commitVoll``, $($offen.Count) uncommitted changes")
 $kopf.Add("")
-$kopf.Add("Ergebnis: $gesamt, Dauer $(Dauer $Start). Einzelprotokolle: ``$Out``")
+$kopf.Add("Result: $gesamt, duration $(Dauer $Start). Individual logs: ``$Out``")
 $kopf.Add("")
-$kopf.Add("| Schritt | Ergebnis | Kurz |")
+$kopf.Add("| Step | Result | Short |")
 $kopf.Add("|---|---|---|")
 foreach ($z in $script:Uebersicht) { $kopf.Add($z) }
 Phase ""
 $kopf.Add("")
 $kopf.Add("## Zeitverteilung")
 $kopf.Add("")
-$kopf.Add("| Abschnitt | Dauer |")
+$kopf.Add("| Section | Duration |")
 $kopf.Add("|---|---|")
 foreach ($ph in $script:Phasen) { $kopf.Add(("| {0} | {1:N0} s |" -f $ph[0], $ph[1])) }
-$kopf.Add(("| davon Warten auf die Warteschlange (slot.py) | {0:N0} s |" -f $script:SlotWarten))
+$kopf.Add(("| of that waiting for the queue (slot.py) | {0:N0} s |" -f $script:SlotWarten))
 $alles = @($kopf) + @($script:BerichtZeilen)
 [System.IO.File]::WriteAllLines($Bericht, [string[]]$alles, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host ""
-Write-Host "Bericht: $Bericht"
+Write-Host "Report: $Bericht"
 if ($script:Fehler -eq 0) { exit 0 } else { exit 1 }

@@ -82,6 +82,7 @@ struct ImportResult
 	int updated = 0;		// changed translations (including new ones)
 	int missing = 0;		// rows without translation
 	int unmatched = 0;		// string ID unknown or row made for an older revision
+	int stale = 0;			// outdated translation that came back unchanged: stays outdated
 	int errors = 0;			// row made for a newer revision than the database knows
 	int matched = 0;		// "sent" mode: rows whose English still matches
 	bool badIds = false;

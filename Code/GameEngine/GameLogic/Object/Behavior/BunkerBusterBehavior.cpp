@@ -135,12 +135,11 @@ UpdateSleepTime BunkerBusterBehavior::update( void )
   {
     if ( m_victimID == INVALID_ID )
     {
+      // Ground-targeted bombs or bombs whose target died before update have no victim; bustTheBunker handles INVALID_ID.
       Object *victim = ai->getCurrentVictim();
       if ( victim )
         m_victimID = victim->getID();
-      DEBUG_ASSERTCRASH( victim, ("BunkerBusterBehavior::update... AIUpdateInterface reports no victim." ) );
     }
-    DEBUG_ASSERTCRASH( ai, ("BunkerBusterBehavior::update could not find an AIUpdateInterface." ) );
 
 
     if ( TheGameLogic->getFrame()%modData->m_crashThroughBunkerFXFrequency == 1 )// not too much
@@ -199,7 +198,8 @@ void BunkerBusterBehavior::bustTheBunker( void )
     objectForFX = target;
 
     ContainModuleInterface *contain = target->getContain();
-    if ( contain && contain->isBustable() ) // Was that object something that bunkerbusters bust?
+    // Start protection: killing or driving out enemy occupants waits as well.
+    if ( contain && contain->isBustable() && !TheGameLogic->isGraceProtected( target, getObject(), 0 ) ) // Was that object something that bunkerbusters bust?
     {
 
       if ( modData->m_occupantDamageWeaponTemplate )

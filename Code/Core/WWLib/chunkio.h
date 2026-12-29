@@ -272,7 +272,8 @@ private:
 **
 */
 #define READ_WWSTRING_CHUNK(cload,id,var)		\
-	case (id):	cload.Read(var.Get_Buffer(cload.Cur_Chunk_Length()),cload.Cur_Chunk_Length()); break;	\
+	case (id):	{ const uint32 _length = cload.Cur_Chunk_Length(); char * _text = var.Get_Buffer(_length + 1); \
+		_text[cload.Read(_text,_length)] = 0; break; }	/* the text in the file need not be terminated */	\
 
 #define READ_WIDESTRING_CHUNK(cload,id,var)		\
 	case (id):	cload.Read(var.Get_Buffer((cload.Cur_Chunk_Length()+1)/2),cload.Cur_Chunk_Length()); break;	\
@@ -345,7 +346,8 @@ private:
 	}
 
 #define READ_MICRO_CHUNK_STRING(cload,id,var,size)		\
-	case (id):	WWASSERT(cload.Cur_Micro_Chunk_Length() <= size); cload.Read(var,cload.Cur_Micro_Chunk_Length()); break;	\
+	case (id):	{ const uint32 _length = cload.Cur_Micro_Chunk_Length(); const uint32 _limit = static_cast<uint32>(size) - 1; \
+		(var)[cload.Read(var,_length < _limit ? _length : _limit)] = 0; break; }	/* the text in the file need not be terminated */	\
 
 #define READ_MICRO_CHUNK_WWSTRING(cload,id,var)		\
 	case (id):	cload.Read(var.Get_Buffer(cload.Cur_Micro_Chunk_Length()),cload.Cur_Micro_Chunk_Length()); break;	\

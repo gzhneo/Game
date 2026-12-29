@@ -175,6 +175,11 @@ public:
 	{
 		m_renderAlpha = alpha; m_renderOnlyFrame = FALSE; m_renderInterpolated = TRUE; m_drawPhase = DrawPhase::DRAW_PHASE_RENDER;
 	}
+	/// Around an interpolated frame: put the drawables of this tick between the last two ticks, then back.
+	void beginInterpolatedDrawables( void );
+	void endInterpolatedDrawables( void );
+	/// Running number of the frame between begin- and endInterpolatedDrawables, 0 outside.
+	UnsignedInt getInterpolatedImage( void ) const { return m_drawablesInterpolated ? m_interpolatedImage : 0; }
 	void setDeferTickDraw( Bool defer ) { m_deferTickDraw = defer; }	///< draw the tick frame after the logic
 	Bool takeDeferredTickDraw( void ) { Bool pending = m_deferredTickDrawPending; m_deferredTickDrawPending = FALSE; return pending; }
 
@@ -211,6 +216,11 @@ protected:
 	DrawPhase m_drawPhase;																			///< role of the running TheDisplay->draw()
 	Bool m_deferTickDraw;																				///< tick draw of this tick only advances state
 	Bool m_deferredTickDrawPending;															///< tick has advanced state, its frame is pending
+
+	std::vector<Drawable *> m_interpolatedDrawables;						///< drawn in tick m_interpolatedSerial; what rides on another one comes last
+	UnsignedInt m_interpolatedSerial;														///< engine tick the list was built for
+	Bool m_drawablesInterpolated;																///< between begin- and endInterpolatedDrawables
+	UnsignedInt m_interpolatedImage;														///< see getInterpolatedImage
 
 	Drawable *m_drawableList;																		///< All of the drawables in the world
 //	DrawablePtrHash m_drawableHash;															///< Used for DrawableID lookups

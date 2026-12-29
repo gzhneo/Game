@@ -44,9 +44,13 @@ struct CpuTopology
 	/// at least 1. On the 4C/8T target hardware that is 6.
 	int recommendedWorkerCount() const
 	{
-		const int workers = logicalProcessors - 2;
+		const int workers = usableProcessors() - 2;
 		return (workers < 1) ? 1 : workers;
 	}
+
+	/// Logical processors this process may run on: fewer than logicalProcessors under an affinity mask
+	/// (-affinity, "start /affinity"). Read on every call, as the mask can change.
+	int usableProcessors() const;
 
 	/// Meets the recommended minimum (quad core with 8 threads)?
 	bool meetsRecommendedMinimum() const { return physicalCores >= 4 && logicalProcessors >= 8; }

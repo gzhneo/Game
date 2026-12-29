@@ -165,6 +165,10 @@ UnsignedInt FrameDataManager::getFrameCommandCount(UnsignedInt frame) {
 	return m_frameData[frameindex].getFrameCommandCount();
 }
 
+Bool FrameDataManager::isFrameComplete(UnsignedInt frame) {
+	return frame < m_joinFrame || getFrameCommandCount(frame) == getCommandCount(frame);
+}
+
 /**
  * Set both the command count and the frame command count to 0 for the given frames.
  */

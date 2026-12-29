@@ -2,15 +2,15 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Prueft, dass INI-Tabellen mit ihrem Endeintrag schliessen (Pruefgang, tools/gate.sh).
+"""Checks that INI tables end with their terminating entry (gate, tools/gate.sh).
 
-Der INI-Leser sucht in FieldParse-Tabellen und Namenslisten bis zum Eintrag mit nullptr; fehlt
-er, liest ein unbekanntes Feld oder ein unbekannter Name aus einer INI-Datei (auch aus einer
-map.ini fremder Karten) hinter dem Array weiter. Geprueft werden
-  - jede Tabelle "FieldParse name[] = { ... }": letzter Eintrag { nullptr, ... },
-  - jede Namensliste bzw. LookupListRec-Tabelle, die in einer FieldParse-Tabelle als userData
-    eines Listen-Parsers (parseIndexList, parseBitString*, parseLookupList, ...) steht.
-Rueckgabewert 1, wenn eine Tabelle ohne Endeintrag gefunden wurde."""
+The INI reader searches FieldParse tables and name lists up to the entry with nullptr; if
+it is missing, an unknown field or an unknown name from an INI file (also from the
+map.ini of third-party maps) keeps reading behind the array. Checked are
+  - every table "FieldParse name[] = { ... }": last entry { nullptr, ... },
+  - every name list or LookupListRec table that stands in a FieldParse table as userData
+    of a list parser (parseIndexList, parseBitString*, parseLookupList, ...).
+Exit code 1 if a table without a terminating entry was found."""
 import os, re, sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Code')
@@ -43,7 +43,7 @@ def main():
             tables += 1
             entries = re.findall(r'\{([^{}]*)\}', body_of(s, m.end()))
             if not entries or not re.match(r'\s*(nullptr|NULL|0)\s*,', entries[-1]):
-                bad.append('%s:%d FieldParse-Tabelle ohne { nullptr, ... }' % (p, s[:m.start()].count('\n') + 1))
+                bad.append('%s:%d FieldParse table without { nullptr, ... }' % (p, s[:m.start()].count('\n') + 1))
 
     used = set()
     lister = r'parse(?:IndexList|BitString8|BitString32|LookupList|ByteSizedIndexList)\w*'
@@ -63,11 +63,11 @@ def main():
             else:
                 ok = body.split(',')[-1].strip() in ('nullptr', 'NULL', '0')
             if not ok:
-                bad.append('%s:%d Namensliste %s ohne nullptr am Ende' % (p, s[:m.start()].count('\n') + 1, m.group(1)))
+                bad.append('%s:%d name list %s without nullptr at the end' % (p, s[:m.start()].count('\n') + 1, m.group(1)))
 
     for b in bad:
         print(b)
-    print('%d FieldParse-Tabellen, %d Namenslisten geprueft, %d ohne Endeintrag' % (tables, lists, len(bad)))
+    print('%d FieldParse tables, %d name lists checked, %d without terminating entry' % (tables, lists, len(bad)))
     return 1 if bad else 0
 
 

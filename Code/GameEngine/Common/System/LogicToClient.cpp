@@ -27,6 +27,7 @@ static UnicodeString formatMessage( const UnicodeString& format, va_list args )
 	WideChar buf[ UnicodeString::MAX_FORMAT_BUF_LEN ];
 	if( _vsnwprintf( buf, sizeof( buf )/sizeof( WideChar ) - 1, format.str(), args ) < 0 )
 		throw ERROR_OUT_OF_MEMORY;
+	buf[ UnicodeString::MAX_FORMAT_BUF_LEN - 1 ] = 0;	// not terminated at exactly the maximum length
 	UnicodeString text;
 	text.set( buf );
 	return text;
@@ -57,8 +58,14 @@ void LogicToClient::uiMessage( UnicodeString format, ... )
 {
 	va_list args;
 	// the format is passed by value on purpose, as in InGameUI::message
-#pragma warning(suppress : 4840)
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4840)
+#endif
 	va_start( args, format );
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 	UnicodeString text = formatMessage( format, args );
 	va_end( args );
 	UnsignedInt frame = TheGameLogic ? TheGameLogic->getFrame() : 0;
@@ -69,8 +76,14 @@ void LogicToClient::uiMessage( AsciiString stringManagerLabel, ... )
 {
 	UnicodeString format = TheGameText->fetch( stringManagerLabel.str() );
 	va_list args;
-#pragma warning(suppress : 4840)
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4840)
+#endif
 	va_start( args, stringManagerLabel );
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 	UnicodeString text = formatMessage( format, args );
 	va_end( args );
 	UnsignedInt frame = TheGameLogic ? TheGameLogic->getFrame() : 0;

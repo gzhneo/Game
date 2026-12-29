@@ -58,7 +58,8 @@ class StaticSortListClass
 		virtual ~StaticSortListClass(void) {}
 
 		virtual void 	Add_To_List(RenderObjClass * robj, unsigned int sort_level) = 0;
-		virtual void 	Render_And_Clear(RenderInfoClass & rinfo) = 0;
+		/// levels highest..lowest, the higher ones first
+		virtual void 	Render_And_Clear(RenderInfoClass & rinfo, unsigned int highest, unsigned int lowest) = 0;
 
 }; // end StaticSortListClass
 
@@ -72,7 +73,7 @@ class DefaultStaticSortListClass : public StaticSortListClass
 		~DefaultStaticSortListClass(void) override;
 
 		void 	Add_To_List(RenderObjClass * robj, unsigned int sort_level) override;
-		void 	Render_And_Clear(RenderInfoClass & rinfo) override;
+		void 	Render_And_Clear(RenderInfoClass & rinfo, unsigned int highest, unsigned int lowest) override;
 
 
 		unsigned int 	Get_Min_Sort(void) const 			{return MinSort;};

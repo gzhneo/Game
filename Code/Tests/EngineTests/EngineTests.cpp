@@ -13,32 +13,53 @@
 
 #include "Engine/BigArchive.h"
 #include "Engine/Clock.h"
+#include "Engine/CrashHandler.h"
 #include "Engine/CpuTopology.h"
 #include "Engine/EngineLog.h"
 #include "Engine/FormatInto.h"
 #include "Engine/WideFormatCheck.h"
 #include "Engine/GenerationTable.h"
+#include "Engine/GridLine.h"
 #include "Engine/JobSystem.h"
+#include "Engine/Cp1252.h"
+#include "Engine/LocalFiles.h"
+#include "Engine/QuotedText.h"
+#include "Engine/Utf16.h"
+#include "Engine/WinSystemTime.h"
 #include "GameLogic/AICombatModel.h"
 #include "GameLogic/AIEconomy.h"
+#include "GameLogic/AIAirMission.h"
+#include "GameLogic/AICombined.h"
+#include "GameLogic/AIMarch.h"
+#include "GameLogic/AIOutlook.h"
+#include "GameLogic/AIPowers.h"
+#include "GameLogic/AITier.h"
 #include "GameLogic/AIRoles.h"
 #include "GameLogic/AIPosts.h"
+#include "Common/AIPartSwitches.h"
 #include "GameLogic/AISquad.h"
 #include "Engine/LogicAccessGuard.h"
 #include "Engine/NetAddress.h"
 #include "Engine/NetAddressBook.h"
 #include "Engine/NetEmulator.h"
 #include "Engine/PacketSeal.h"
+#include "Engine/AddressBudget.h"
 #include "Engine/RateLimiter.h"
+#include "Engine/RenderEffectList.h"
 #include "Engine/PortMapping.h"
 #include "Engine/PreferenceFile.h"
 #include "Engine/Settings.h"
 #include "Engine/WheelSteps.h"
 #include "Engine/ReplayCrcQueue.h"
+#include "Engine/RockGround.h"
+#include "Engine/RockMantle.h"
 #include "Engine/ScrollTiming.h"
 #include "Engine/KeyLayout.h"
 #include "Engine/InputQueue.h"
 #include "Engine/RunAhead.h"
+#include "Engine/ShoreField.h"
+#include "Engine/WaveField.h"
+#include "Engine/RippleField.h"
 #include "Engine/WatchStream.h"
 #include "Engine/Wire.h"
 #include "Engine/SessionMessage.h"
@@ -70,6 +91,7 @@
 #include "Engine/RendezvousServerList.h"
 #include "GameClient/KeyDefs.h"		// key codes without dinput.h
 #include "GameClient/KeyScanCode.h"
+#include "LogicMath/LogicMath.h"
 #include "Monocypher/monocypher.h"
 #include <version>
 #ifdef __cpp_lib_format
@@ -77,13 +99,16 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <barrier>
+#include <bit>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <map>
 #include <memory>
 #include <random>
@@ -92,9 +117,21 @@
 #include <string>
 #include <chrono>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
+#if defined(_WIN32)
+#include <share.h>
+#endif
+
 #include <zlib.h>
+
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 static int s_failures = 0;
 static int s_checks = 0;
@@ -806,17 +843,26 @@ static void testJobSystemBasics()
 		jobs.start(4);
 	}
 
-	// An exception in a block must not hang the caller: it is caught and counted, and the block
-	// counts as done. (Otherwise parallelFor would wait forever on the pending counter -- in the
+	// An exception in a block must not hang the caller: it is counted, the block counts as done and the
+	// caller gets the exception. (Otherwise parallelFor would wait forever on the pending counter -- in the
 	// game a hang instead of an error message.)
 	{
 		const unsigned long long exceptionsBefore = jobs.jobExceptionCount();
 		std::atomic<int> done(0);
-		Engine::parallelFor(400, 10, [&](std::size_t begin, std::size_t end) {
-			if (begin == 100)
-				throw std::runtime_error("test exception from a job");
-			done.fetch_add(static_cast<int>(end - begin));
-		});
+		bool thrown = false;
+		try
+		{
+			Engine::parallelFor(400, 10, [&](std::size_t begin, std::size_t end) {
+				if (begin == 100)
+					throw std::runtime_error("test exception from a job");
+				done.fetch_add(static_cast<int>(end - begin));
+			});
+		}
+		catch (const std::runtime_error &)
+		{
+			thrown = true;
+		}
+		CHECK(thrown);					// the caller learns of it, as without workers
 		CHECK(done.load() == 390);		// all blocks except the throwing one
 		CHECK(jobs.jobExceptionCount() == exceptionsBefore + 1);
 	}
@@ -1151,6 +1197,19 @@ static void testWatchdog()
 	dog.start(150, 20);
 	CHECK(dog.isRunning());
 
+	// A subject that never reported stays unmonitored, also after a suspension (loading a map)
+	{
+		{
+			Engine::WatchdogSuspension loading;
+		}
+		for (int i = 0; i < 40; ++i)
+		{
+			dog.heartbeat(Engine::WATCHDOG_MAIN);
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		}
+		CHECK(stalls.load() == 0);
+	}
+
 	// Regular heartbeats: no hang
 	for (int i = 0; i < 20; ++i)
 	{
@@ -1220,6 +1279,31 @@ static void testWatchdog()
 	}
 	dog.resume(Engine::WATCHDOG_SIM);	// a resume without suspend only resets the clock
 	CHECK(dog.millisecondsSinceHeartbeat(Engine::WATCHDOG_SIM) < 100);
+
+	// Grace after loading: the first 400 ms after the outermost resume() use the 600 ms limit instead of 150 ms.
+	dog.setResumeGrace(400, 600);
+	{
+		{
+			Engine::WatchdogSuspension loading;
+		}
+		const int beforeGrace = stalls.load();
+		// 250 ms by the clock: past the normal limit, inside the grace limit. Counting sleeps would overshoot the 400 ms
+		// grace where the system timer ticks every 15.6 ms.
+		const auto graceStart = std::chrono::steady_clock::now();
+		while (std::chrono::steady_clock::now() - graceStart < std::chrono::milliseconds(250))
+		{
+			dog.heartbeat(Engine::WATCHDOG_MAIN);
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		}
+		CHECK(stalls.load() == beforeGrace);
+		for (int i = 0; i < 150 && stalls.load() == beforeGrace; ++i)	// a real hang is still reported
+		{
+			dog.heartbeat(Engine::WATCHDOG_MAIN);
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		}
+		CHECK(stalls.load() > beforeGrace);
+	}
+	dog.setResumeGrace(0, 0);
 
 	dog.stop();
 	CHECK(!dog.isRunning());
@@ -1606,6 +1690,33 @@ static void testPosts()
 	CHECK( assigned[0] == -1 );
 }
 
+static void testPartSwitches()
+{
+	const char *list = nullptr;
+	CHECK( AIPartSwitches::slotOf( "air,skills", &list ) == AIPartSwitches::ALL_SLOTS && std::string( list ) == "air,skills" );
+	CHECK( AIPartSwitches::slotOf( "2:air", &list ) == 2 && std::string( list ) == "air" );
+	CHECK( AIPartSwitches::slotOf( "8:air", &list ) == AIPartSwitches::BAD_SLOT );
+	CHECK( AIPartSwitches::slotOf( "12:air", &list ) == AIPartSwitches::BAD_SLOT );
+	CHECK( AIPartSwitches::slotOf( ":air", &list ) == AIPartSwitches::BAD_SLOT );
+	AIPartSwitches s;
+	s.all = 1;
+	s.set( 2, 6, true );
+	CHECK( s.offFor( 1 ) == 1 && s.offFor( 2 ) == 7 && s.offFor( -1 ) == 1 );
+	// A slot wins over all, in either order; for one slot the later switch wins.
+	s.set( 1, 1, false );
+	s.set( AIPartSwitches::ALL_SLOTS, 9, true );
+	CHECK( s.offFor( 1 ) == 8 && s.offFor( 2 ) == 15 && s.offFor( 3 ) == 9 );
+	s.set( 2, 2, false );
+	CHECK( s.offFor( 2 ) == 13 );
+	s.set( 2, 2, true );
+	CHECK( s.offFor( 2 ) == 15 );
+	const uint64_t high = uint64_t( 1 ) << 48;
+	s.set( 3, high, true );
+	CHECK( s.offFor( 3 ) == (high | 9) );
+	s.set( AIPartSwitches::BAD_SLOT, 64, true );		// nobody
+	CHECK( s.offFor( 0 ) == 9 && s.offFor( 1 ) == 8 );
+}
+
 static void testSquad()
 {
 	using AIRoles::ROLE_FRONT; using AIRoles::ROLE_ANTI_AIR; using AIRoles::ROLE_SIEGE; using AIRoles::ROLE_ANTI_VEHICLE;
@@ -1669,6 +1780,20 @@ static void testSquad()
 	req = AISquad::Request(); req.maxUnits = 2; req.goalRatio = 100.0f; req.minRatio = 0.0f;
 	r = AISquad::composeSquad( units, req, ratio );
 	CHECK( r.picked.size() == 2 );
+	// The forecast alone would be content with one unit: the squad still gets as big as an attack must be.
+	both.minValue = 250.0f;
+	CHECK( AISquad::composeSquad( plain, both, enough ).picked.size() == 3 );
+	both.minValue = 0.0f; both.minUnits = 2;
+	CHECK( AISquad::composeSquad( plain, both, enough ).picked.size() == 2 );
+	both.minUnits = 50;		// more than there are: all, and the caller decides
+	CHECK( AISquad::composeSquad( plain, both, enough ).picked.size() == 4 );
+	// Enemies that come to help make it bigger, but do not keep it at home.
+	std::function<float( const std::vector<int> & )> goal = []( const std::vector<int> &picked ) { return 0.5f * static_cast<float>( picked.size() ); };
+	both.minUnits = 0;
+	r = AISquad::composeSquad( plain, both, goal, enough );
+	CHECK( r.ok && r.picked.size() == 3 );
+	r = AISquad::composeSquad( plain, both, weak, enough );
+	CHECK( r.ok && r.picked.size() == 4 );
 }
 
 static void testMemoryWeight()
@@ -1709,6 +1834,364 @@ static void testEnergyRules()
 	CHECK(AIEconomy::energyAllows(-20, 5));							// a producer: always
 }
 
+// The consumer waits until the balance covers it, every ordered plant stands at once. Returns the plants ordered, -1 if the
+// consumer is never built.
+static int plantsUntilBuilt( int startBalance, int plant, int consumer )
+{
+	int balance = startBalance;
+	for (int ordered = 0; ordered < 100; ++ordered)
+	{
+		if (AIEconomy::energyAllows( balance, consumer ))
+			return ordered;
+		if (AIEconomy::powerPlantsNeeded( balance, AIEconomy::targetBalance( plant / 2, consumer ), plant ) == 0)
+			return -1;
+		balance += plant;
+	}
+	return -1;
+}
+
+static void testEnergyForBigConsumers()
+{
+	std::printf("EngineTests: AIEconomy, consumers beyond the margin\n");
+	CHECK(AIEconomy::targetBalance(2, 0) == 2);
+	CHECK(AIEconomy::targetBalance(2, -1) == 2);
+	CHECK(AIEconomy::targetBalance(2, -10) == 10);
+	CHECK(plantsUntilBuilt(4, 5, -10) == 2);
+	CHECK(plantsUntilBuilt(10, 5, -10) == 0);
+	// no start balance leaves a consumer waiting for ever, and no plant more than needed is ordered
+	for (int plant = 1; plant <= 15; ++plant)
+	{
+		for (int use = 0; use <= 30; ++use)
+		{
+			for (int start = -20; start <= 40; ++start)
+			{
+				const int missing = (use > 0 && use > start) ? use - start : 0;
+				CHECK_SILENT(plantsUntilBuilt(start, plant, -use) == (missing + plant - 1) / plant);
+			}
+		}
+	}
+}
+
+static void testOutlook()
+{
+	std::printf("EngineTests: AIOutlook, probable strength of the enemy\n");
+	CHECK(AIOutlook::lookWorth(1.0f, 0.0f) == 1.0f);
+	CHECK(AIOutlook::lookWorth(0.2f, 0.0f) == 0.2f);													// a glimpse is not the whole base
+	CHECK(AIOutlook::lookWorth(1.0f, 90.0f) == 0.5f);
+	CHECK(AIOutlook::lookWorth(1.0f, 1000.0f) == 0.0f);
+	CHECK(AIOutlook::unknownArmy(0.5f, 6000.0f, 0.0f) == 3000.0f);										// never seen is not nothing
+	CHECK(AIOutlook::unknownArmy(0.8f, 80000.0f, 60.0f) == AIOutlook::UNKNOWN_ARMY);		// a great own army makes no great enemy
+	CHECK(AIOutlook::unknownArmy(0.8f, 80000.0f, 900.0f) == 0.25f * AIOutlook::UNKNOWN_ARMY);	// he showed no force for long
+	CHECK(AIOutlook::unseenValue(3000.0f, 9000.0f, 0.0f, 0.0f, 1.0f) == 9000.0f);			// what was seen of him counts
+	CHECK(AIOutlook::unseenValue(3000.0f, 9000.0f, 0.0f, 0.0f, 0.0f) == 0.0f);					// in sight: what is seen is all
+	CHECK(AIOutlook::unseenValue(3000.0f, 5000.0f, 9000.0f, 0.0f, 1.0f) == 0.0f);			// more known than estimated
+	CHECK(AIOutlook::unseenValue(3000.0f, 5000.0f, 2000.0f, 1000.0f, 1.0f) == 2000.0f);	// losses count against the estimate
+	CHECK(AIOutlook::peakWorth(8000.0f, 0.0f) == 8000.0f && AIOutlook::peakWorth(8000.0f, 300.0f) == 4000.0f);
+	CHECK(AIOutlook::peakWorth(8000.0f, 5000.0f) == 0.0f);
+	CHECK(AIOutlook::killWeight(0.0f) == 1.0f);
+	CHECK(AIOutlook::killWeight(500.0f) == 0.0f);
+	CHECK(AIOutlook::helpShare(500.0f) == 1.0f);
+	CHECK(AIOutlook::helpShare(9000.0f) == 0.25f);
+	CHECK(AIOutlook::helpShare(2000.0f) < 1.0f && AIOutlook::helpShare(2000.0f) > AIOutlook::helpShare(2500.0f));
+	CHECK(AIOutlook::neededRatio(0.8f, 50.0f) == 0.8f);
+	CHECK(AIOutlook::neededRatio(0.8f, 150.0f) < 0.8f);
+	CHECK(AIOutlook::neededRatio(0.8f, 5000.0f) == 0.4f);
+	CHECK(!AIOutlook::finishes(false, 15000.0f, 10000.0f, 5000.0f));
+	CHECK(AIOutlook::finishes(true, 15000.0f, 10000.0f, 5000.0f));						// once on it stays through small losses
+	CHECK(AIOutlook::finishes(false, 20000.0f, 10000.0f, 5000.0f));
+	CHECK(!AIOutlook::finishes(false, 3000.0f, 0.0f, 5000.0f));
+	{
+		// 40000 against two enemies nobody looks at: superior; an even start with the enemy half known: not
+		const float unknown = AIOutlook::unknownArmy(0.8f, 40000.0f, 0.0f);
+		CHECK(AIOutlook::finishes(false, 40000.0f, 2.0f * AIOutlook::unseenValue(unknown, 0.0f, 0.0f, 0.0f, 1.0f), 5000.0f));
+		const float even = AIOutlook::unknownArmy(0.8f, 13000.0f, 0.0f);
+		CHECK(!AIOutlook::finishes(false, 13000.0f, 4000.0f + AIOutlook::unseenValue(even, 4000.0f, 4000.0f, 0.0f, 1.0f), 5000.0f));
+	}
+	CHECK(AIOutlook::waveBeaten(3000.0f, 0.0f, 1500.0f, 1500.0f));
+	CHECK(!AIOutlook::waveBeaten(3000.0f, 0.0f, 1000.0f, 1500.0f));						// it left, it was not beaten
+	CHECK(!AIOutlook::waveBeaten(3000.0f, 100.0f, 3000.0f, 1500.0f));
+	CHECK(!AIOutlook::waveBeaten(1000.0f, 0.0f, 1000.0f, 1500.0f));
+}
+
+static void testMarchShape()
+{
+	std::printf("EngineTests: AIMarch\n");
+	CHECK(AIMarch::shapeOf({}, 0.0f, 0.0f, 300.0f).value == 0.0f);
+	const AIMarch::Shape one = AIMarch::shapeOf({ { 400.0f, 0.0f, 900.0f } }, 0.0f, 0.0f, 300.0f);
+	CHECK(one.nearShare == 1.0f && one.spread == 0.0f && one.frontDistance == 400.0f);
+	// closed up: everything around the front unit
+	const AIMarch::Shape closed = AIMarch::shapeOf({ { 500, 0, 100 }, { 520, 30, 100 }, { 540, -30, 100 }, { 560, 0, 100 } }, 0, 0, 300);
+	CHECK(closed.nearShare == 1.0f && closed.frontDistance == 500.0f && closed.spread < 100.0f);
+	// strung out: the two fast units are there, the heavy ones far behind
+	const AIMarch::Shape strung = AIMarch::shapeOf({ { 1500, 0, 900 }, { 500, 0, 100 }, { 2000, 0, 900 }, { 550, 0, 100 } }, 0, 0, 300);
+	CHECK(strung.nearShare == 0.1f && strung.frontDistance == 500.0f && strung.spread > 1000.0f);
+}
+
+static void testBattlePlans()
+{
+	std::printf("EngineTests: AIPowers, choice and change of the battle plan\n");
+	AIPowers::BattlePlan fire, shield, scout;
+	fire.damage = 1.2f;
+	shield.damageTaken = 0.9f;
+	scout.range = 1.2f;
+	scout.detects = true;
+	CHECK(AIPowers::planWorth( fire, false, false ) > AIPowers::planWorth( shield, false, false ));
+	CHECK(AIPowers::planWorth( fire, false, false ) > AIPowers::planWorth( scout, false, false ));
+	CHECK(AIPowers::planWorth( scout, true, false ) > AIPowers::planWorth( fire, true, false ));
+	CHECK(AIPowers::planWorth( scout, false, true ) > AIPowers::planWorth( scout, false, false ));
+	CHECK(AIPowers::changePlan( 1.1f, 1.3f, 400.0f, true ));
+	CHECK(!AIPowers::changePlan( 1.1f, 1.3f, 400.0f, false ));		// never in a fight, it paralyzes the own troops
+	CHECK(!AIPowers::changePlan( 1.1f, 1.3f, 100.0f, true ) && !AIPowers::changePlan( 1.2f, 1.22f, 400.0f, true ));
+}
+
+static void testCombinedAttack()
+{
+	std::printf("EngineTests: AICombined, moment of the assault, choice of the science list\n");
+	using AIPowers::Use;
+	AICombined::Moment m;
+	m.level = 1;
+	CHECK(AICombined::assaultNow( m ));								// nothing to wait for
+	m.armsReady = true;
+	CHECK(!AICombined::assaultNow( m ));							// a ready power gets its chance, then the force goes
+	m.waited = 5.0f;
+	CHECK(AICombined::assaultNow( m ));
+	m.impactIn = 8.0f;
+	m.travel = 3.0f;
+	CHECK(!AICombined::assaultNow( m ));							// not into the own blast
+	m.waited = 40.0f;
+	CHECK(!AICombined::assaultNow( m ));
+	m.waited = 45.0f;
+	CHECK(AICombined::assaultNow( m ));								// strikes that keep coming do not hold it forever
+	m.waited = 40.0f;
+	m.travel = 9.0f;
+	CHECK(AICombined::assaultNow( m ));								// arrives after it
+	m = AICombined::Moment();
+	m.supportIn = 8.0f;
+	m.level = 1;
+	CHECK(AICombined::assaultNow( m ));								// medium does not wait for others
+	m.level = 2;
+	CHECK(!AICombined::assaultNow( m ));
+	m.waited = 13.0f;
+	CHECK(AICombined::assaultNow( m ));								// it would come too late
+	m.supportIn = 5.0f;
+	CHECK(!AICombined::assaultNow( m ));
+	m.waited = 20.0f;
+	CHECK(AICombined::assaultNow( m ));								// the limit
+	AICombined::Situation tanks, forts;
+	tanks.enemyVehicles = 0.8f;
+	forts.enemyBuildings = 0.9f;
+	forts.enemyDefences = 0.5f;
+	CHECK(AICombined::powerWorth( Use::DISABLE, tanks ) > AICombined::powerWorth( Use::AREA, tanks ));
+	CHECK(AICombined::powerWorth( Use::AREA, forts ) > AICombined::powerWorth( Use::DISABLE, forts ));
+	CHECK(AICombined::powerWorth( Use::LANDING, forts ) < AICombined::powerWorth( Use::LANDING, tanks ));
+	CHECK(AICombined::listWorth( {} ) == 0.0f && AICombined::listWorth( { 1.0f, 0.2f } ) > AICombined::listWorth( { 0.2f, 1.0f } ));
+	CHECK(AICombined::chooseList( { 0.5f, 0.9f, 0.0f }, -1 ) == 1 && AICombined::chooseList( { 0.5f, 0.5f }, -1 ) == -1);
+	CHECK(AICombined::chooseList( { 0.5f, 0.55f }, 0 ) == 0 && AICombined::chooseList( { 0.5f, 0.9f }, 0 ) == 1);
+	CHECK(AICombined::chooseList( { 0.0f, 0.1f }, 0 ) == 1 && AICombined::chooseList( { 0.0f, 0.0f }, 0 ) == 0);
+}
+
+static void testAirMissions()
+{
+	std::printf("EngineTests: AIAirMission, flight past anti-air, targets, share of the income\n");
+	using AIAir::Point;
+	const Point home = { 0.0f, 0.0f }, far = { 1000.0f, 0.0f };
+	// the way through the circle: across the middle, beside it, from inside, ending inside
+	CHECK(std::fabs( AIAir::chord( home, far, { 500.0f, 0.0f }, 100.0f ) - 200.0f ) < 0.1f);
+	CHECK(AIAir::chord( home, far, { 500.0f, 150.0f }, 100.0f ) == 0.0f && AIAir::chord( home, far, { 1200.0f, 0.0f }, 100.0f ) == 0.0f);
+	CHECK(std::fabs( AIAir::chord( home, far, home, 100.0f ) - 100.0f ) < 0.1f && std::fabs( AIAir::chord( home, far, far, 100.0f ) - 100.0f ) < 0.1f);
+	CHECK(AIAir::chord( home, home, home, 100.0f ) == 0.0f);
+	AIAir::Squadron s;
+	s.base = home;
+	s.ready = 4;
+	s.health = 200.0f;
+	s.cost = 1000.0f;
+	s.speed = 100.0f;
+	std::vector<AIAir::Target> targets( 2 );
+	targets[0].id = 1;
+	targets[0].pos = far;
+	targets[0].worth = 1500.0f;
+	targets[0].health = 600.0f;
+	targets[0].damage = 300.0f;
+	targets[1] = targets[0];
+	targets[1].id = 2;
+	targets[1].pos = { 0.0f, 1000.0f };
+	targets[1].worth = 1200.0f;
+	std::vector<AIAir::Flak> flak;
+	AIAir::Choice c = AIAir::choose( targets, flak, s );
+	CHECK(c.index == 0 && c.aircraft == 2 && c.lost == 0.0f);
+	// anti-air at the better target: the other one
+	AIAir::Flak f;
+	f.pos = far;
+	f.reach = 200.0f;
+	f.dps = 50.0f;
+	flak.push_back( f );
+	CHECK(AIAir::choose( targets, flak, s ).index == 1);
+	// after losses only a better target pays, until the record recovers
+	s.deficit = 3000.0f;
+	CHECK(AIAir::choose( targets, {}, s ).index == 0);
+	s.deficit = 4000.0f;
+	CHECK(AIAir::choose( targets, {}, s ).index == -1);
+	s.deficit = -4000.0f;
+	CHECK(AIAir::choose( targets, {}, s ).index == 0);
+	s.deficit = 0.0f;
+	// both guarded: none; a target beyond the load of all jets: none
+	f.pos = targets[1].pos;
+	flak.push_back( f );
+	CHECK(AIAir::choose( targets, flak, s ).index == -1);
+	targets[0].health = targets[1].health = 1300.0f;
+	CHECK(AIAir::choose( targets, {}, s ).index == -1);
+	s.ready = 0;
+	CHECK(AIAir::choose( targets, {}, s ).index == -1);
+	// share of the income: little anti-air much, dense none, half after a bad record
+	CHECK(AIAir::incomeShare( 0.0f, 0.0f, 0.0f, 0.0f ) == 15 && AIAir::incomeShare( 10000.0f, 500.0f, 0.0f, 0.0f ) == 35);
+	CHECK(AIAir::incomeShare( 10000.0f, 5000.0f, 0.0f, 0.0f ) == 0 && AIAir::incomeShare( 10000.0f, 500.0f, 5000.0f, 1000.0f ) == 17);
+	CHECK(AIAir::incomeShare( 10000.0f, 500.0f, 5000.0f, 9000.0f ) == 35);
+}
+
+static void testPowerRules()
+{
+	std::printf("EngineTests: AIPowers, wanted value, places hit, own superweapons\n");
+	using AIPowers::Use;
+	CHECK(AIPowers::useOf( SPECIAL_SCUD_STORM ) == Use::SUPERWEAPON && AIPowers::useOf( SPECIAL_ARTILLERY_BARRAGE ) == Use::AREA);
+	CHECK(AIPowers::useOf( SPECIAL_CASH_HACK ) == Use::CASH && AIPowers::useOf( SPECIAL_CIA_INTELLIGENCE ) == Use::INTELLIGENCE);
+	CHECK(AIPowers::useOf( SPECIAL_SNEAK_ATTACK ) == Use::SCRIPT && AIPowers::useOf( SPECIAL_CLUSTER_MINES ) == Use::SCRIPT);
+	// rarer and wider shots want more, the attack of the own force less
+	const float fresh = AIPowers::wantedValue( Use::AREA, 240.0f, 150.0f, 0.0f, false );
+	CHECK(AIPowers::wantedValue( Use::AREA, 360.0f, 150.0f, 0.0f, false ) > fresh);
+	CHECK(AIPowers::wantedValue( Use::SUPERWEAPON, 240.0f, 150.0f, 0.0f, false ) > fresh);
+	CHECK(AIPowers::wantedValue( Use::AREA, 240.0f, 210.0f, 0.0f, false ) > fresh);
+	CHECK(AIPowers::wantedValue( Use::AREA, 240.0f, 150.0f, 0.0f, true ) < fresh);
+	// falls while it waits, never below the floor
+	float last = fresh;
+	for (int s = 10; s <= 400; s += 10)
+	{
+		const float v = AIPowers::wantedValue( Use::AREA, 240.0f, 150.0f, static_cast<float>(s), false );
+		CHECK(v <= last && v >= AIPowers::FLOOR_VALUE);
+		last = v;
+	}
+	CHECK(last == AIPowers::FLOOR_VALUE);
+	// a place hit just now counts a quarter
+	std::vector<AIPowers::Hit> hits( 1 );
+	hits[0].x = 100.0f;
+	hits[0].y = 100.0f;
+	hits[0].radius = 50.0f;
+	CHECK(AIPowers::shareLeft( hits, 120.0f, 120.0f ) == AIPowers::HIT_FACTOR);
+	CHECK(AIPowers::shareLeft( hits, 160.0f, 100.0f ) == 1.0f && AIPowers::shareLeft( {}, 100.0f, 100.0f ) == 1.0f);
+	// none on easy, one on medium, further ones on brutal only from surplus
+	CHECK(AIPowers::superweaponsWanted( 0, 100000, 5000 ) == 0 && AIPowers::superweaponsWanted( 1, 100000, 5000 ) == 1);
+	CHECK(AIPowers::superweaponsWanted( 2, 9999, 5000 ) == 1 && AIPowers::superweaponsWanted( 2, 10000, 5000 ) == 2);
+	CHECK(AIPowers::superweaponsWanted( 2, 1000000, 5000 ) == 3);
+	// saving starts late, half as late with the price three times over
+	CHECK(!AIPowers::mayWantSuperweapon( 0, 3600, 100000, 5000 ) && AIPowers::mayWantSuperweapon( 1, 660, 0, 5000 ));
+	CHECK(!AIPowers::mayWantSuperweapon( 2, 300, 14999, 5000 ) && AIPowers::mayWantSuperweapon( 2, 300, 15000, 5000 ));
+	CHECK(!AIPowers::mayWantSuperweapon( 2, 200, 100000, 5000 ));
+}
+
+static void testMarchLegs()
+{
+	std::printf("EngineTests: AIMarch, legs and departures\n");
+	auto open = []( const AIMarch::Point & ) { return true; };
+	// around a corner: halts on the way, not on the straight line, at most a leg apart, the last one short of the target
+	const std::vector<AIMarch::Point> corner = { { 0, 0 }, { 1000, 0 }, { 1000, 2000 } };
+	const std::vector<AIMarch::Point> legs = AIMarch::legsOf( corner, 500.0f, 450.0f, open );
+	CHECK(legs.size() == 6);
+	bool onWay = true, close = true;
+	AIMarch::Point last = corner[0];
+	for (const AIMarch::Point &p : legs)
+	{
+		onWay = onWay && (std::fabs( p.y ) < 0.1f || std::fabs( p.x - 1000.0f ) < 0.1f);
+		close = close && AIMarch::distance( p.x, p.y, last.x, last.y ) <= 500.1f;
+		last = p;
+	}
+	CHECK(onWay && close);
+	CHECK(AIMarch::distance( last.x, last.y, 1000, 2000 ) >= 450.0f && AIMarch::distance( last.x, last.y, 1000, 2000 ) <= 501.0f);
+	// a defence reaches up to y = 900: nothing beyond, even where the way is safe again
+	const std::vector<AIMarch::Point> guarded = AIMarch::legsOf( corner, 500.0f, 450.0f, []( const AIMarch::Point &p ) { return p.y < 900.0f || p.y > 1200.0f; } );
+	CHECK(!guarded.empty() && guarded.back().y < 900.0f && guarded.back().y >= 850.0f);
+	// a way of many short pieces (path nodes) gives the same halts as a long one
+	std::vector<AIMarch::Point> fine;
+	for (int i = 0; i <= 300; ++i)
+		fine.push_back( AIMarch::Point{ static_cast<float>( i ) * 10.0f, 0.0f } );
+	const std::vector<AIMarch::Point> many = AIMarch::legsOf( fine, 500.0f, 450.0f, open );
+	const std::vector<AIMarch::Point> plain = AIMarch::legsOf( { { 0, 0 }, { 3000, 0 } }, 500.0f, 450.0f, open );
+	CHECK(many.size() == plain.size() && std::fabs( many.back().x - plain.back().x ) < 1.0f);
+	// nothing to march: in reach already, too close, no way, a point twice
+	CHECK(AIMarch::legsOf( corner, 500.0f, 450.0f, []( const AIMarch::Point & ) { return false; } ).empty());
+	CHECK(AIMarch::legsOf( { { 0, 0 }, { 500, 0 } }, 500.0f, 450.0f, open ).empty());
+	CHECK(AIMarch::legsOf( { { 0, 0 } }, 500.0f, 450.0f, open ).empty());
+	CHECK(AIMarch::legsOf( { { 0, 0 }, { 0, 0 }, { 3000, 0 }, { 3000, 0 } }, 500.0f, 450.0f, open ).size() == plain.size());
+
+	// all arrive together: the fast unit leaves later by the difference of the travel times
+	std::vector<AIMarch::Mover> force( 3 );
+	force[0].value = 900; force[0].speed = 20;		// 25 s
+	force[1].value = 900; force[1].speed = 25;		// 20 s
+	force[2].value = 200; force[2].speed = 50;		// 10 s
+	std::vector<float> delay = AIMarch::departures( force, 500, 0, 60.0f, 0.0f );
+	CHECK(std::fabs( delay[0] ) < 0.01f && std::fabs( delay[1] - 5.0f ) < 0.01f && std::fabs( delay[2] - 15.0f ) < 0.01f);
+	CHECK(AIMarch::departures( force, 500, 0, 8.0f, 0.0f )[2] == 8.0f);
+	// one slow unit of little value does not hold up the others
+	AIMarch::Mover slow;
+	slow.value = 100; slow.speed = 5;
+	force.push_back( slow );
+	delay = AIMarch::departures( force, 500, 0, 60.0f, 0.0f );
+	CHECK(delay[3] == 0.0f && delay[2] <= 15.01f);
+	// siege goes behind the front, an unknown speed does not wait
+	force[0].rear = true;
+	force[1].speed = 0;
+	delay = AIMarch::departures( force, 500, 0, 60.0f, 3.0f );
+	CHECK(std::fabs( delay[0] - 3.0f ) < 0.01f && delay[1] == 0.0f);
+	CHECK(AIMarch::departures( {}, 0, 0, 60.0f, 3.0f ).empty());
+
+	// every halt ends
+	CHECK(AIMarch::haltDone( 0.8f, 0, 5, 20, 60 ) && !AIMarch::haltDone( 0.7f, 10, 30, 20, 60 ));
+	CHECK(AIMarch::haltDone( 0.3f, 20, 30, 20, 60 ) && AIMarch::haltDone( 0.0f, 0, 60, 20, 60 ));
+	// contact on the way
+	CHECK(AIMarch::onContact( 0, 100, 1000, 1.2f ) == AIMarch::Contact::NONE);
+	CHECK(AIMarch::onContact( 500, 300, 1000, 1.2f ) == AIMarch::Contact::FALL_BACK);
+	CHECK(AIMarch::onContact( 300, 300, 1000, 1.2f ) == AIMarch::Contact::CLOSE_UP);
+	CHECK(AIMarch::onContact( 5000, 700, 1000, 1.2f ) == AIMarch::Contact::CLOSE_UP);	// the force is there: the forecast decides
+}
+
+static void testTierRules()
+{
+	std::printf("EngineTests: AITier\n");
+	using namespace AITierRules;
+	const TierPace brutal = tierPace( 0 ), plus = tierPace( 1 ), plusPlus = tierPace( 2 );
+	// every tier reacts faster, keeps less at home, attacks smaller and more often than the one below
+	CHECK( plus.checkInterval < brutal.checkInterval && plusPlus.checkInterval < plus.checkInterval );
+	CHECK( plus.microInterval < brutal.microInterval && plusPlus.microInterval < plus.microInterval );
+	CHECK( plus.reserveDelta < brutal.reserveDelta && plusPlus.reserveDelta < plus.reserveDelta );
+	CHECK( plus.attackScale < brutal.attackScale && plusPlus.attackScale < plus.attackScale );
+	CHECK( plus.cooldownScale < brutal.cooldownScale && plusPlus.cooldownScale < plus.cooldownScale );
+	CHECK( plus.economyScale > brutal.economyScale && plusPlus.economyScale > plus.economyScale );
+	// map knowledge and income bonus only on the top tier
+	CHECK( !brutal.mapKnowledge && !plus.mapKnowledge && plusPlus.mapKnowledge );
+	CHECK( incomeBonusPerStep( 0 ) == 0 && incomeBonusPerStep( 1 ) == 0 && incomeBonusPerStep( 2 ) == 50 );
+	// out-of-range tiers count as the nearest one
+	CHECK( tierPace( -3 ).checkInterval == brutal.checkInterval && tierPace( 9 ).checkInterval == plusPlus.checkInterval );
+
+	// late pressure: nothing before minute 20
+	const Pressure early = latePressure( 19 * 60 + 59, 100000, 2000, 2, 3 );
+	CHECK( early.factoriesWanted == 3 && early.queueDepth == 1 && early.attackScale == 1.0f && early.cooldownScale == 1.0f );
+	// from minute 20: smaller and more frequent waves, even without floating money
+	const Pressure calm = latePressure( 20 * 60, 500, 2000, 0, 3 );
+	CHECK( calm.factoriesWanted == 3 && calm.queueDepth == 1 );
+	CHECK( calm.attackScale < 1.0f && calm.cooldownScale < 1.0f );
+	// money lying around: one more factory and deeper queues
+	const Pressure floating = latePressure( 25 * 60, 4000, 2000, 0, 3 );
+	CHECK( floating.factoriesWanted == 4 && floating.queueDepth == 2 );
+	CHECK( latePressure( 25 * 60, 8000, 2000, 0, 3 ).queueDepth == 3 );
+	// the tiers want one more factory, at most five
+	CHECK( latePressure( 25 * 60, 500, 2000, 1, 3 ).factoriesWanted == 4 );
+	CHECK( latePressure( 25 * 60, 9000, 2000, 2, 3 ).factoriesWanted == 5 );
+	CHECK( latePressure( 25 * 60, 9000, 2000, 2, 5 ).factoriesWanted == 5 );
+	// without a threshold nothing counts as floating
+	CHECK( latePressure( 25 * 60, 9000, 0, 0, 3 ).queueDepth == 1 );
+	// same input, same output
+	const Pressure again = latePressure( 25 * 60, 4000, 2000, 0, 3 );
+	CHECK( again.factoriesWanted == floating.factoriesWanted && again.queueDepth == floating.queueDepth );
+}
+
 static void testAttackPlan()
 {
 	std::printf("Attack planning of the new AI\n");
@@ -1727,14 +2210,17 @@ static void testAttackPlan()
 	CHECK(map.alongLine(50.0f, 550.0f, 1050.0f, 550.0f, 2000.0f) == 0.0f);
 
 	AICombat::Table t;
-	t.resize(3, 1);
-	const int TANK = 0, BUILDING = 1, TURRET = 2;
+	t.resize(4, 1);
+	const int TANK = 0, BUILDING = 1, TURRET = 2, JET = 3;
 	t.profiles[TANK].maxHealth = 400.0f;		t.profiles[TANK].cost = 900.0f;		t.profiles[TANK].armor = 0;		t.profiles[TANK].range = 150.0f;
 	t.profiles[BUILDING].maxHealth = 2000.0f;	t.profiles[BUILDING].cost = 1000.0f;	t.profiles[BUILDING].armor = 0;	t.profiles[BUILDING].structure = true;
 	t.profiles[TURRET].maxHealth = 1000.0f;	t.profiles[TURRET].cost = 800.0f;		t.profiles[TURRET].armor = 0;	t.profiles[TURRET].structure = true;
 	t.profiles[TURRET].range = 300.0f;
 	t.dpsRef(TANK, 0, false) = 40.0f;
 	t.dpsRef(TURRET, 0, false) = 80.0f;
+	t.profiles[JET].maxHealth = 200.0f;		t.profiles[JET].cost = 1200.0f;		t.profiles[JET].armor = 0;		t.profiles[JET].range = 200.0f;
+	t.profiles[JET].air = true;
+	t.dpsRef(JET, 0, false) = 60.0f;
 	CHECK(AICombat::groundThreat(t, TANK) == 40.0f && AICombat::groundThreat(t, BUILDING) == 0.0f);
 
 	std::vector<AICombat::Unit> units;
@@ -1774,6 +2260,40 @@ static void testAttackPlan()
 	CHECK(plan.siteWinner == 1);
 	CHECK(std::fabs(plan.siteRatio - 0.25f) < 0.01f);
 	CHECK(plan.siteEnemyHealth > 0.0f);
+
+	// Five more own tanks and five of an ally next to the force: (15/10)^2 with support, unchanged without. Far away they do not count.
+	{
+		std::vector<AICombat::Unit> more = units;
+		for (unsigned i = 0; i < 20; ++i)
+		{
+			AICombat::Unit u;
+			u.id = 500 + i; u.profile = TANK; u.health = 400.0f; u.x = (i < 10) ? 1000.0f + 10.0f * i : 5000.0f; u.y = 900.0f;
+			u.own = i % 2 == 0; u.ally = !u.own;
+			more.push_back(u);
+		}
+		AICombat::AttackParams sp;
+		CHECK(std::fabs(AICombat::planAttack(t, 6000.0f, 6000.0f, more, mission, sp).siteRatio - 0.25f) < 0.01f);
+		sp.siteSupport = true;
+		const AICombat::AttackPlan helped = AICombat::planAttack(t, 6000.0f, 6000.0f, more, mission, sp);
+		CHECK(helped.siteWinner == 0 && std::fabs(helped.siteRatio - 2.25f) < 0.01f);
+	}
+
+	// Aircraft on the ground do not fight: neither the enemy's against the force nor the own beside it.
+	{
+		std::vector<AICombat::Unit> more = units;
+		AICombat::Unit jet;
+		jet.id = 600; jet.profile = JET; jet.health = 200.0f; jet.x = 1050.0f; jet.y = 1000.0f; jet.enemy = true; jet.focus = true;
+		more.push_back(jet);
+		const float flying = AICombat::planAttack(t, 6000.0f, 6000.0f, more, mission).siteRatio;
+		CHECK(std::fabs(flying - plan.siteRatio) > 0.001f);
+		more.back().parked = true;
+		CHECK(std::fabs(AICombat::planAttack(t, 6000.0f, 6000.0f, more, mission).siteRatio - plan.siteRatio) < 0.0001f);
+		more.back().enemy = more.back().focus = false;
+		more.back().own = true;
+		AICombat::AttackParams sp;
+		sp.siteSupport = true;
+		CHECK(std::fabs(AICombat::planAttack(t, 6000.0f, 6000.0f, more, mission, sp).siteRatio - plan.siteRatio) < 0.0001f);
+	}
 
 	// A superweapon building of the focus enemy raises the value of its cell (priority target).
 	{
@@ -1922,6 +2442,17 @@ static void testFightControl()
 	CHECK(std::fabs(x - (1140.0f - 360.0f)) < 0.5f && std::fabs(y - 1000.0f) < 0.5f);
 	std::vector<AICombat::Fighter> distant(1, fighter(61, TANK, 400.0f, 1300.0f, 1000.0f));
 	CHECK(!AICombat::kiteStep(t, arty, distant, &x, &y));
+	// Close ranges (150 against 100): the goal lies outside the zone that sends the unit back.
+	AICombat::Table shortTable = t;
+	shortTable.profiles[ARTY].range = 100.0f;
+	AICombat::Fighter crusader = fighter(9, TANK, 400.0f, 1000.0f, 1000.0f);
+	std::vector<AICombat::Fighter> infantry(1, fighter(60, ARTY, 200.0f, 1110.0f, 1000.0f));
+	CHECK(AICombat::kiteStep(shortTable, crusader, infantry, &x, &y));
+	CHECK(std::fabs(x - (1110.0f - 135.0f)) < 0.5f && std::fabs(y - 1000.0f) < 0.5f);
+	crusader.x = x;
+	CHECK(!AICombat::kiteStep(shortTable, crusader, infantry, &x, &y));		// arrived: stay and fire
+	crusader.x = 1110.0f - 155.0f;
+	CHECK(!AICombat::kiteStep(shortTable, crusader, infantry, &x, &y));		// never sent closer to the enemy
 	// A tank does not run from a tank (same range).
 	CHECK(!AICombat::kiteStep(t, own[0], close, &x, &y));
 	// A unit that must stop to fire does not step back.
@@ -2090,7 +2621,14 @@ static void testUserDataFiles()
 
 	const fs::path unicodeName = pathFromNarrow("\xE6\x97\xA5\xE6\x9C\xAC_\xC3\xA4");
 	CHECK(pathFromNarrow(narrowFromPath(unicodeName)) == unicodeName);
+#if defined(_WIN32)
 	CHECK(narrowFromPath(pathFromNarrow("Save\\a.sav")) == "Save\\a.sav");
+#else
+	// the separator of the engine becomes the one of the system
+	CHECK(narrowFromPath(pathFromNarrow("Save\\a.sav")) == "Save/a.sav");
+	CHECK(narrowFromPath(pathFromNarrow("\\home\\u/mixed\\a.sav")) == "/home/u/mixed/a.sav");
+	CHECK(narrowFromPath(pathFromNarrow("")) == "");
+#endif
 
 	std::error_code ec;
 	const fs::path base = fs::temp_directory_path(ec) / ("enginetests_userdata_" + std::to_string(std::rand()));
@@ -2110,6 +2648,25 @@ static void testUserDataFiles()
 	fs::path temporary = save;
 	temporary += ".tmp";
 	CHECK(!UserDataFiles::exists(temporary));
+	// a missing file is not the same as one that cannot be read
+	using UserDataFiles::ReadResult;
+	CHECK(UserDataFiles::readExisting(save, bytes) == ReadResult::Ok && bytes == "second version");
+	CHECK(UserDataFiles::readExisting(root / "Save" / "none.sav", bytes) == ReadResult::Missing && bytes.empty());
+	CHECK(UserDataFiles::readExisting(root / "missing" / "a.sav", bytes) == ReadResult::Missing);
+	CHECK(UserDataFiles::readExisting(root / "Save", bytes) == ReadResult::Failed && bytes.empty());
+#if defined(_WIN32)
+	// locked by another program: for good, and only for a moment
+	std::FILE *lock = ::_wfsopen(save.c_str(), L"rb", _SH_DENYRW);
+	CHECK(lock != nullptr);
+	CHECK(UserDataFiles::readExisting(save, bytes) == ReadResult::Failed);
+	std::thread unlock([lock] {
+		std::this_thread::sleep_for(std::chrono::milliseconds(150));
+		if (lock)
+			std::fclose(lock);
+	});
+	CHECK(UserDataFiles::readExisting(save, bytes) == ReadResult::Ok && bytes == "second version");
+	unlock.join();
+#endif
 	// a failed write leaves the old file
 	CHECK(!UserDataFiles::writeAtomically(root / "missing" / "b.sav", "x", &error) && !error.empty());
 
@@ -2146,8 +2703,162 @@ static void testUserDataFiles()
 	CHECK(UserDataFiles::remove(root / "open.txt"));		// already gone
 	CHECK(!UserDataFiles::isDirectory(save) && UserDataFiles::isDirectory(root / "Save"));
 
+#if !defined(_WIN32)
+	// a descriptor by engine path, '\\' as separator
+	const std::string descriptorName = narrowFromPath(root) + "\\Save\\fd.bin";
+	const int descriptor = openFileDescriptor(descriptorName, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	CHECK(descriptor >= 0);
+	if (descriptor >= 0)
+	{
+		CHECK(::write(descriptor, "abc", 3) == 3);
+		::close(descriptor);
+	}
+	CHECK(UserDataFiles::readFile(root / "Save" / "fd.bin", bytes) && bytes == "abc");
+	CHECK(openFileDescriptor(narrowFromPath(root) + "\\Save\\nothing.bin", O_RDONLY, 0) < 0);
+	std::FILE *byEngineName = openNarrowFile(narrowFromPath(root) + "\\Save\\fd.bin", "rb");
+	CHECK(byEngineName != nullptr);
+	if (byEngineName)
+		std::fclose(byEngineName);
+#endif
+
 	UserDataFiles::clearRoot();
 	CHECK(UserDataFiles::root().empty());
+	fs::remove_all(base, ec);
+}
+
+// ------------------------------------------------------------------ LocalFiles
+// Loose files by engine path: both separators, folder listings with the Windows search rules, sizes,
+// times, folders made on the way.
+static void testLocalFiles()
+{
+	std::printf("LocalFiles\n");
+	using namespace Engine;
+	namespace fs = std::filesystem;
+
+	CHECK(matchesSearchPattern("Maps.BIG", "*.big"));
+	CHECK(matchesSearchPattern("noext", "*."));
+	CHECK(!matchesSearchPattern("with.ext", "*."));
+	CHECK(!matchesSearchPattern("mod.v2", "*."));
+	CHECK(matchesSearchPattern("abc", "a?c") && !matchesSearchPattern("abbc", "a?c"));
+	CHECK(matchesSearchPattern("x", "*") && matchesSearchPattern("", "*"));
+	CHECK(!matchesSearchPattern("a.ini", "*.big"));
+
+	std::error_code ec;
+	const fs::path base = fs::temp_directory_path(ec) / ("enginetests_localfiles_" + std::to_string(std::rand()));
+	fs::remove_all(base, ec);
+	const std::string root = narrowFromPath(base);
+	CHECK(!LocalFiles::exists(root));
+	CHECK(!LocalFiles::createFolders(""));
+	CHECK(LocalFiles::createFolders(root + "\\Data\\INI\\Object"));		// parents on the way, '\\' as separator
+	CHECK(fs::is_directory(base / "Data" / "INI" / "Object"));
+	CHECK(LocalFiles::createFolders(root + "\\Data\\INI\\Object"));		// exists already
+	CHECK(LocalFiles::exists(root + "\\Data\\INI"));
+	CHECK(LocalFiles::exists(root + "/Data/INI"));
+	CHECK(!LocalFiles::exists(root + "\\Data\\Nothing"));
+
+	CHECK(UserDataFiles::writeAtomically(base / "Data" / "INI" / "Object" / "Tank.ini", "0123456789"));
+	CHECK(UserDataFiles::writeAtomically(base / "Data" / "INI" / "Object" / "Plane.INI", "x"));
+	CHECK(UserDataFiles::writeAtomically(base / "Data" / "INI" / "Object" / "readme.txt", "x"));
+	CHECK(UserDataFiles::writeAtomically(base / "Data" / "INI" / "Object" / "noext", "x"));
+	CHECK(LocalFiles::createFolders(root + "\\Data\\Maps\\Skirmish"));
+	CHECK(LocalFiles::createFolders(root + "\\Data\\Maps.old"));
+	CHECK(UserDataFiles::writeAtomically(base / "Data" / "Maps" / "Skirmish" / "a.map", "x"));
+
+	std::vector<std::string> names = LocalFiles::listFiles(root + "\\Data\\INI\\Object\\", "*.ini");
+	std::sort(names.begin(), names.end());
+	CHECK(names.size() == 2 && names[0] == "Plane.INI" && names[1] == "Tank.ini");
+	CHECK(LocalFiles::listFiles(root + "\\Data\\INI\\Object", "*.ini").size() == 2);		// no trailing separator
+	CHECK(LocalFiles::listFiles(root + "\\Data\\INI\\Object\\", "*").size() == 4);
+	names = LocalFiles::listFiles(root + "\\Data\\INI\\Object\\", "*.");
+	CHECK(names.size() == 1 && names[0] == "noext");
+	CHECK(LocalFiles::listFiles(root + "\\Data\\INI\\", "*").empty());			// only folders there
+	CHECK(LocalFiles::listFiles(root + "\\Data\\Nothing\\", "*").empty());
+	CHECK(LocalFiles::listFiles(root + "\\Data\\INI\\Object\\Tank.ini\\", "*").empty());	// a file is no folder
+
+	names = LocalFiles::listFolders(root + "\\Data\\", false);
+	CHECK(names.size() == 2);	// INI, Maps; not Maps.old
+	std::sort(names.begin(), names.end());
+	CHECK(names.size() == 2 && names[0] == "INI" && names[1] == "Maps");
+	CHECK(LocalFiles::listFolders(root + "\\Data\\", true).size() == 3);
+	CHECK(LocalFiles::listFolders(root + "\\Data\\Nothing\\", false).empty());
+
+	// the working folder for an empty name
+	const fs::path before = fs::current_path(ec);
+	fs::current_path(base / "Data" / "INI" / "Object", ec);
+	CHECK(LocalFiles::listFiles("", "*.ini").size() == 2);
+	CHECK(LocalFiles::listFolders("", true).empty());
+	fs::current_path(before, ec);
+
+	LocalFileTimes times;
+	CHECK(LocalFiles::info(root + "\\Data\\INI\\Object\\Tank.ini", times));
+	CHECK(times.size == 10);
+	// 2020-01-01 to 2100-01-01 as FILETIME: the file was just written
+	CHECK(times.writeTime > 132223104000000000ULL && times.writeTime < 157766880000000000ULL);
+	CHECK(LocalFiles::info(root + "\\Data\\INI", times) && times.size == 0);
+	CHECK(!LocalFiles::info(root + "\\Data\\Nothing", times));
+	CHECK(!LocalFiles::info("", times));
+
+#if !defined(_WIN32)
+	// names in another case than the file system has
+	const std::string tank = root + "\\Data\\INI\\Object\\Tank.ini";
+	CHECK(LocalFiles::findSpelling(tank) == tank);
+	CHECK(LocalFiles::findSpelling(root + "\\DATA\\ini/OBJECT\\tank.INI") == root + "\\Data\\INI/Object\\Tank.ini");
+	CHECK(LocalFiles::findSpelling(root + "\\data\\maps\\") == root + "\\Data\\Maps\\");
+	CHECK(LocalFiles::findSpelling(root + "\\data\\maps\\..\\ini") == root + "\\Data\\Maps\\..\\INI");
+	CHECK(LocalFiles::findSpelling(root + "\\data\\ini\\object\\tank.ini\\").empty());	// a file is no folder
+	CHECK(LocalFiles::findSpelling(root + "\\data\\nothing\\tank.ini").empty());
+	CHECK(LocalFiles::findSpelling("").empty());
+
+	// writing goes to what exists under another case, new parts keep their name
+	CHECK(LocalFiles::spellingForWrite(root + "\\data\\ini\\object\\tank.ini") == tank);
+	CHECK(LocalFiles::spellingForWrite(root + "\\DATA\\maps\\New\\a.map") == root + "\\Data\\Maps\\New\\a.map");
+	CHECK(LocalFiles::spellingForWrite("").empty());
+	CHECK(openFileDescriptor(root + "\\Data", 0, 0) == -1);	// a folder is no file
+
+	// relative to the working folder, which changes under the same relative name
+	fs::current_path(base, ec);
+	CHECK(LocalFiles::findSpelling("data\\ini\\object\\TANK.ini") == "Data\\INI\\Object\\Tank.ini");
+	fs::current_path(base / "Data", ec);
+	CHECK(LocalFiles::findSpelling("ini\\object\\TANK.ini") == "INI\\Object\\Tank.ini");
+	CHECK(LocalFiles::findSpelling("data\\ini").empty());
+	fs::current_path(before, ec);
+
+	// two folders that differ only in case: the exact one first, but a file in the other one is found
+	CHECK(LocalFiles::createFolders(root + "\\data\\INI"));
+	CHECK(LocalFiles::findSpelling(root + "\\data\\ini\\object\\tank.ini") == tank);
+	const std::vector<std::string> spellings = LocalFiles::findSpellings(root + "\\data\\ini");
+	CHECK(spellings.size() == 2 && spellings[0] == root + "\\data\\INI" && spellings[1] == root + "\\Data\\INI");
+
+	// the remembered listing follows the folder: a new, a renamed and a deleted file, also when the folder
+	// was old enough to be remembered
+	const fs::path objects = base / "Data" / "INI" / "Object";
+	const std::string ship = root + "\\data\\ini\\object\\SHIP.ini";
+	fs::last_write_time(objects, fs::file_time_type::clock::now() - std::chrono::hours(1), ec);
+	CHECK(LocalFiles::findSpelling(ship).empty());
+	CHECK(LocalFiles::findSpelling(ship).empty());		// from the remembered listing
+	CHECK(UserDataFiles::writeAtomically(objects / "Ship.ini", "x"));
+	CHECK(LocalFiles::findSpelling(ship) == root + "\\Data\\INI\\Object\\Ship.ini");
+	fs::rename(objects / "Ship.ini", objects / "ship.INI", ec);
+	CHECK(LocalFiles::findSpelling(ship) == root + "\\Data\\INI\\Object\\ship.INI");
+	fs::remove(objects / "ship.INI", ec);
+	CHECK(LocalFiles::findSpelling(ship).empty());
+
+	// several threads at once
+	{
+		std::atomic<int> hits{0};
+		std::vector<std::thread> threads;
+		for (int t = 0; t < 4; ++t)
+			threads.emplace_back([&hits, &root]() {
+				for (int i = 0; i < 200; ++i)
+					if (!LocalFiles::findSpelling(root + "\\DATA\\INI\\OBJECT\\PLANE.ini").empty())
+						++hits;
+			});
+		for (std::thread &thread : threads)
+			thread.join();
+		CHECK(hits == 800);
+	}
+#endif
+
 	fs::remove_all(base, ec);
 }
 
@@ -2743,11 +3454,37 @@ static void testSettingsValues()
 		CHECK(definition.choices != nullptr && std::string_view(definition.choices).rfind("auto|off|", 0) == 0);
 		CHECK(definition.file == File::Settings && definition.commandLine == nullptr);
 	}
-	CHECK(effectKeys == 27);
+	CHECK(effectKeys == 36);
 	CHECK(normalizeValue(*findDefinition("Effects.Bloom"), "2", out) && out == "2");
 	CHECK(!normalizeValue(*findDefinition("Effects.Bloom"), "3", out));
 	CHECK(normalizeValue(*findDefinition("Effects.ShadowMap"), "4096", out) && out == "4096");
 	CHECK(normalizeValue(*findDefinition("Effects.Sharpen"), "0.25", out) && out == "0.25");
+	// ray traced shadows: rays per pixel 1..8, a change takes effect with the next start (the device asks for ray tracing then)
+	const Definition &rayTraced = *findDefinition("Effects.RayTracedShadows");
+	CHECK(normalizeValue(rayTraced, "1", out) && out == "1" && normalizeValue(rayTraced, "8", out) && out == "8");
+	CHECK(normalizeValue(rayTraced, "OFF", out) && out == "off" && normalizeValue(rayTraced, "Auto", out) && out == "auto");
+	CHECK(!normalizeValue(rayTraced, "0", out) && !normalizeValue(rayTraced, "9", out) && !normalizeValue(rayTraced, "on", out));
+	CHECK(rayTraced.apply == Apply::Restart && rayTraced.type == Type::Enum);
+	const Definition &reflections = *findDefinition("Effects.RayTracedReflections");
+	CHECK(normalizeValue(reflections, "on", out) && out == "on" && !normalizeValue(reflections, "2", out));
+	CHECK(reflections.apply == Apply::Restart);
+	// rock walls and their ray traced light: both take effect at once, the light has at most 4 rays
+	const Definition &rockMantle = *findDefinition("Effects.RockMantle");
+	CHECK(normalizeValue(rockMantle, "2", out) && out == "2" && !normalizeValue(rockMantle, "3", out) && rockMantle.apply == Apply::Immediate);
+	const Definition &rayTracedRock = *findDefinition("Effects.RayTracedRock");
+	CHECK(normalizeValue(rayTracedRock, "4", out) && out == "4" && normalizeValue(rayTracedRock, "Off", out) && out == "off");
+	CHECK(!normalizeValue(rayTracedRock, "0", out) && !normalizeValue(rayTracedRock, "5", out) && rayTracedRock.apply == Apply::Immediate);
+	// weapon effects: the ray traced ones take effect with the next start, the others at once
+	const Definition &rayTracedLights = *findDefinition("Effects.RayTracedLights");
+	CHECK(normalizeValue(rayTracedLights, "8", out) && out == "8" && normalizeValue(rayTracedLights, "32", out) && out == "32");
+	CHECK(!normalizeValue(rayTracedLights, "33", out) && !normalizeValue(rayTracedLights, "on", out));
+	CHECK(rayTracedLights.apply == Apply::Restart && findDefinition("Effects.RayTracedSmoke")->apply == Apply::Restart);
+	for (const char *id : { "Effects.BeamGlow", "Effects.ShockWaves", "Effects.Embers" })
+	{
+		const Definition &strength = *findDefinition(id);
+		CHECK(normalizeValue(strength, "0.5", out) && out == "0.5" && normalizeValue(strength, "2", out) && !normalizeValue(strength, "3", out));
+		CHECK(strength.apply == Apply::Immediate);
+	}
 	CHECK(findDefinition("Effects.TerrainTess")->apply == Apply::NextMatch && findDefinition("Effects.Bloom")->apply == Apply::Immediate);
 	const Definition &tier = *findDefinition("Detail.TextureQuality");
 	CHECK(normalizeValue(tier, "uhd", out) && out == "UHD");
@@ -3520,6 +4257,13 @@ static Engine::ZipArchiveError extractZip(const std::vector<unsigned char> &arch
 	std::vector<unsigned char> data;
 	const Engine::ZipArchiveError error = Engine::extractZipEntry(readAtMemory(bytes), bytes->size(), entry, data);
 	text.assign(data.begin(), data.end());
+	// The variant with the caller's memory gives the same; a forged size is refused before anything is written.
+	std::vector<unsigned char> direct(entry.size <= 1u << 20 ? static_cast<std::size_t>(entry.size) : 0);
+	if (direct.size() == entry.size || error == Engine::ZipArchiveError::EntryTooLarge)
+	{
+		CHECK(Engine::extractZipEntryTo(readAtMemory(bytes), bytes->size(), entry, direct.data()) == error);
+		CHECK(error != Engine::ZipArchiveError::None || direct == data);
+	}
 	return error;
 }
 
@@ -3612,6 +4356,20 @@ static void testZipArchive()
 	CHECK(findSkipped(skipped, "huge.dds") && findSkipped(skipped, "huge.dds")->reason == ZipArchiveError::EntryTooLarge);
 	CHECK(findSkipped(skipped, "ratio.dds") && findSkipped(skipped, "ratio.dds")->reason == ZipArchiveError::ImplausibleRatio);
 	CHECK(findSkipped(skipped, "stored.dds") && findSkipped(skipped, "stored.dds")->reason == ZipArchiveError::SizeMismatch);
+
+	// two entries on the same packed data: only the first one counts
+	archive = makeZip({ZipTestFile{"first.ini", "same"}, ZipTestFile{"other.ini", "same"}});
+	{
+		const std::string signature("PK\x01\x02", 4);
+		std::string bytes(archive.begin(), archive.end());
+		const std::size_t second = bytes.find(signature, bytes.find(signature) + 4);
+		CHECK(second != std::string::npos);
+		for (int i = 0; i < 4; ++i)
+			archive[second + 42 + i] = 0;
+	}
+	CHECK(readZip(archive, entries, &skipped) == ZipArchiveError::None);
+	CHECK(entries.size() == 1 && entries[0].path == "first.ini");
+	CHECK(skipped.size() == 1 && skipped[0].reason == ZipArchiveError::OverlappingEntry);
 
 	// zip bomb: the stream unpacks to far more than announced; unpacking stops at the announced size
 	ZipTestFile bomb{"bomb.dds", std::string(8 * 1024 * 1024, '\0')};
@@ -4002,6 +4760,8 @@ static void testModCatalog()
 	const std::vector<std::string> names = splitModList(" A ; b;;a ; C;");
 	CHECK(names.size() == 3 && names[0] == "A" && names[1] == "b" && names[2] == "C");
 	CHECK(joinModList(names) == "A;b;C");
+	const std::vector<std::string> odd = { " x;y ", "50% off", "a%3Bb" };
+	CHECK(joinModList(odd) == "%20x%3By%20;50% off;a%253Bb" && splitModList(joinModList(odd)) == odd);
 	CHECK(splitModList("").empty() && joinModList({}).empty());
 
 	// the mods folder: folders, .big and .zip, mod.txt from each
@@ -4082,9 +4842,21 @@ static void testModCatalog()
 		CHECK(back.size() == 3 && omitted == 0 && back[1].name == "My Mod;x=1" && back[2].name == "+5" && back[2].version == "a@b");
 		CHECK(Engine::sameModTags(tag, "base@1.2,My%20Mod%3Bx%3D1,%2B5@a%40b"));
 		CHECK(!Engine::sameModTags(tag, "Base@1.3,My%20Mod%3Bx%3D1,%2B5@a%40b"));
+		{
+			std::vector<Engine::ModTagEntry> one, two;
+			for (int i = 0; i < 12; ++i)
+			{
+				one.push_back({ "LongModName" + std::to_string(i), "1" });
+				two.push_back({ "LongModName" + std::to_string(i), i == 11 ? "2" : "1" });
+			}
+			const std::string a = Engine::encodeModTag(one, 96), b = Engine::encodeModTag(two, 96);
+			int left = 0;
+			CHECK(a.size() <= 96 && Engine::sameModTags(a, a) && !Engine::sameModTags(a, b));	// they differ in what is left out
+			CHECK(Engine::decodeModTag(a, &left).size() + static_cast<std::size_t>(left) == 12);
+		}
 		CHECK(!Engine::sameModTags("Base", "Base,Other") && Engine::sameModTags("", ""));
 		const std::string cut = Engine::encodeModTag(mods, 20);
-		CHECK(cut.size() <= 20 && cut == "Base@1.2,+2");
+		CHECK(cut.size() <= 20 && cut.starts_with("Base@1.2,+2."));
 		CHECK(Engine::decodeModTag(cut, &omitted).size() == 1 && omitted == 2);
 		CHECK(Engine::encodeModTag(mods, 2) == "+3");
 		CHECK(Engine::describeModTag(cut) == "Base 1.2, ... (+2)");
@@ -4467,6 +5239,79 @@ static void testEngineContext()
 	CHECK(Engine::context().gameLogic == fake);
 	Engine::context().gameLogic = nullptr;
 #pragma pop_macro("TheGameLogic")
+}
+
+// The outputs of a list that these tests look at; the others are null.
+struct EffectListResult
+{
+	bool ok = false;
+	unsigned int flags = 0xDEADu;
+	float sharpen = -1.0f, clouds = -1.0f, skyLight = -1.0f, rockMantle = -1.0f, heightFog = -1.0f, sunShafts = -1.0f;
+	int msaa = -1, shadowMapSize = -1, rtShadows = -1, rtLights = -1, rtReflections = -1, rtSmoke = -1, rtRock = -1;
+};
+
+static EffectListResult readEffectList( const char *list, unsigned int base )
+{
+	EffectListResult r;
+	r.ok = Engine::parseRenderEffects( list, &r.flags, &r.sharpen, &r.msaa, base, &r.shadowMapSize,
+		nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+		nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+		&r.heightFog, &r.sunShafts, nullptr, &r.rtShadows, &r.rtLights, &r.rtReflections, &r.rtSmoke,
+		nullptr, nullptr, nullptr,
+		&r.clouds, nullptr, nullptr, &r.skyLight, nullptr, nullptr, nullptr, &r.rockMantle, &r.rtRock );
+	return r;
+}
+
+static void testRenderEffectList()
+{
+	std::printf( "RenderEffectList\n" );
+	const unsigned int BASE = 0x0620FFFFu;	// the flags of a high detail level
+	const unsigned int TAA = 1u << 26;
+
+	// Entries without a bit leave the flags of the detail level alone, alone and beside a removed effect.
+	const char *const valueOnly[] = { "rtshadows", "rtshadows=2", "rtlights", "lightshadows=4", "rtreflections", "rtreflections=1",
+		"rtreflections=0", "-rtreflections", "rtsmoke", "rtrock", "skylight", "gpusmoke", "rockmantle", "beamglow", "shockwave",
+		"embers", "clouds", "groundmist", "snowfall", "smokeshadows", "snowcover", "snowtracks", "shadowterrain=0.5", "msaa=4" };
+	for ( const char *entry : valueOnly )
+	{
+		EffectListResult r = readEffectList( entry, BASE );
+		check( r.ok && r.flags == BASE, entry );
+		r = readEffectList( (std::string( "-taa," ) + entry).c_str(), BASE );
+		check( r.ok && r.flags == (BASE & ~TAA), entry );
+		// In a list that replaces the level they add nothing either.
+		r = readEffectList( (std::string( "fxaa," ) + entry).c_str(), BASE );
+		check( r.ok && r.flags == 1u, entry );
+	}
+
+	// Ray tracing values: default, limits, off.
+	EffectListResult r = readEffectList( "rtshadows,rtlights,rtreflections,rtsmoke,rtrock", BASE );
+	CHECK( r.rtShadows == 1 && r.rtLights == 8 && r.rtReflections == 1 && r.rtSmoke == 1 && r.rtRock == 2 );
+	r = readEffectList( "rtshadows=99,rtlights=99,rtreflections=99,rtsmoke=99,rtrock=99", BASE );
+	CHECK( r.rtShadows == 8 && r.rtLights == 32 && r.rtReflections == 1 && r.rtSmoke == 1 && r.rtRock == 4 );
+	r = readEffectList( "rtshadows=-3,rtlights=-3,rtreflections=0,rtsmoke=0,rtrock=-3", BASE );
+	CHECK( r.rtShadows == 0 && r.rtLights == 0 && r.rtReflections == 0 && r.rtSmoke == 0 && r.rtRock == 0 );
+	r = readEffectList( "-rtshadows,-rtlights,-rtreflections,-rtsmoke,-rtrock", BASE );
+	CHECK( r.rtShadows == 0 && r.rtLights == 0 && r.rtReflections == 0 && r.rtSmoke == 0 && r.rtRock == 0 );
+
+	// Entries with a bit: without "-" the list replaces the level, with "-" it takes away.
+	CHECK( readEffectList( "", BASE ).flags == BASE );
+	CHECK( readEffectList( "none", BASE ).flags == 0u );
+	CHECK( readEffectList( "all", BASE ).flags == 0x1Fu );
+	CHECK( readEffectList( "all,-ssao", BASE ).flags == 0x17u );
+	CHECK( readEffectList( "-fxaa+-ssao", BASE ).flags == (BASE & ~9u) );
+	CHECK( readEffectList( "-msaadepth", BASE ).flags == ((BASE & ~(1u << 21)) | (1u << 28)) );
+	r = readEffectList( "Sharpen=0.6, ShadowMap=100", BASE );
+	CHECK( r.flags == 0x22u && r.sharpen > 0.59f && r.sharpen < 0.61f && r.shadowMapSize == 512 );
+	r = readEffectList( "-heightfog,sunshafts=5", 0u );
+	CHECK( r.flags == (1u << 31) && r.heightFog == 0.0f && r.sunShafts == 2.0f );
+	CHECK( readEffectList( "fxaa", BASE ).rtReflections == -1 );	// not named: unchanged
+
+	// Unknown and overlong entries are reported and change nothing.
+	r = readEffectList( "nosucheffect,-taa", BASE );
+	CHECK( !r.ok && r.flags == (BASE & ~TAA) );
+	r = readEffectList( std::string( 500, 'x' ).c_str(), BASE );
+	CHECK( !r.ok && r.flags == BASE );
+	CHECK( !readEffectList( nullptr, BASE ).ok );
 }
 
 static void testWndFont()
@@ -5073,13 +5918,15 @@ static void testNetAddressBook()
 		return a;
 	};
 
-	// handles: IPv4 is itself, IPv6 lands in the reserved range, the same on every machine
+	// handles: IPv4 is itself, IPv6 lands in a range neither addresses nor key identities use
 	const NetAddress v6a = addr("2001:db8::1");
 	const NetAddress v6b = addr("2001:db8::2");
 	CHECK(NetAddressBook::handleOf(addr("192.168.0.7")) == 0xC0A80007u);
 	const std::uint32_t ha = NetAddressBook::handleOf(v6a);
 	const std::uint32_t hb = NetAddressBook::handleOf(v6b);
 	CHECK(NetAddressBook::isHandle(ha) && NetAddressBook::isHandle(hb) && ha != hb);
+	CHECK(ha == NetAddressBook::handleOf(v6a));
+	CHECK(!NetAddressBook::isHandle(0xF0000000u) && !NetAddressBook::isHandle(0xFEFFFFFFu));
 	CHECK(!NetAddressBook::isHandle(0xFFFFFFFFu) && !NetAddressBook::isHandle(0xC0A80007u));
 	CHECK(NetAddressBook::handleOf(addr("::ffff:10.0.0.1")) == 0x0A000001u);
 	CHECK(NetAddressBook::handleOf(NetAddress()) == 0);
@@ -5101,6 +5948,10 @@ static void testNetAddressBook()
 	CHECK(book.identityOf(addr("192.168.0.7:8088")) == 0xC0A80007u);
 	CHECK(book.route(0xC0A80007u, 8088, 8088, out) && out.toString() == "192.168.0.7:8088");
 	CHECK(book.route(0xFFFFFFFFu, 8086, 8086, out) && out.toString() == "255.255.255.255:8086");
+
+	// forged IPv4 sources in the ranges of handles and key identities have no identity
+	CHECK(book.identityOf(addr("240.0.0.1:8088")) == 0 && book.identityOf(addr("241.35.69.103:8088"), 8088) == 0);
+	CHECK(book.identityOf(addr("224.0.0.1:8088")) == 0 && book.identityOf(addr("223.255.255.254:8088")) == 0xDFFFFFFEu);
 
 	// an IPv6 peer: known after its first packet, unknown before
 	CHECK(!book.route(hb, 8088, 8088, out));
@@ -5141,6 +5992,132 @@ static void testNetAddressBook()
 }
 
 // ------------------------------------------------------------------ RateLimiter
+
+static void testNetAddressBookFlood()
+{
+	std::printf("NetAddressBook under a flood\n");
+	using Engine::NetAddress;
+	using Engine::NetAddressBook;
+	NetAddressBook book;
+	NetAddress player;
+	CHECK(Engine::parseNetAddress("[2001:db8::7]:8088", player));
+	const std::uint32_t id = book.identityOf(player);
+	book.observe(id, 8088, player, true);
+	for (unsigned i = 0; i < 2000; ++i)
+	{
+		NetAddress x = player;
+		x.bytes[13] = static_cast<std::uint8_t>(1 + (i >> 8));
+		x.bytes[14] = static_cast<std::uint8_t>(i);
+		book.observe(book.identityOf(x), 8088, x);
+	}
+	NetAddress to;
+	CHECK(book.addressOf(id, to) && book.route(id, 8088, 8088, to) && to == player);
+
+	// all addresses of an IPv6 /64 share a budget, other networks do not
+	NetAddress a, b, c;
+	CHECK(Engine::parseNetAddress("[2001:db8:0:1::1]:1", a) && Engine::parseNetAddress("[2001:db8:0:1:9::2]:2", b) && Engine::parseNetAddress("[2001:db8:0:2::1]:1", c));
+	CHECK(NetAddressBook::budgetKeyOf(a) == NetAddressBook::budgetKeyOf(b) && NetAddressBook::budgetKeyOf(a) != NetAddressBook::budgetKeyOf(c));
+	CHECK(NetAddressBook::budgetKeyOf(NetAddress::fromIPv4(0xC0A80007u)) == 0xC0A80007u);
+}
+
+// The same session keys a second time go on with their counters.
+static void testSealedChannelResume()
+{
+	std::printf("SealedChannel resumed\n");
+	Engine::SealSessionKeys keys, mirrored;
+	for (int i = 0; i < 32; ++i)
+	{
+		keys.send[i] = mirrored.receive[i] = static_cast<std::uint8_t>(i);
+		keys.receive[i] = mirrored.send[i] = static_cast<std::uint8_t>(100 + i);
+	}
+	Engine::SealedChannel a, b;
+	a.setKeys(keys);
+	b.setKeys(mirrored);
+	const std::uint8_t text[4] = { 1, 2, 3, 4 };
+	std::uint8_t first[64], second[64], plain[64];
+	const std::size_t size = a.seal(text, sizeof(text), first);
+	CHECK(b.open(first, size, plain) == 4);
+	const Engine::SealedChannel::Progress sent = a.progress(), received = b.progress();
+	a.clear();
+	b.clear();
+	CHECK(!a.resume(sent));		// no keys
+	a.setKeys(keys);
+	b.setKeys(mirrored);
+	CHECK(!a.resume(received) && a.resume(sent) && b.resume(received));
+	CHECK(b.open(first, size, plain) == -1);	// recorded before
+	CHECK(a.seal(text, sizeof(text), second) == size && std::memcmp(first, second, size) != 0 && b.open(second, size, plain) == 4);
+}
+
+// Lists longer than an answer, and rooms that are not public.
+static void testRendezvousLists()
+{
+	std::printf("Rendezvous lists and private rooms\n");
+	using namespace Engine;
+	RendezvousServer server;
+	std::vector<RendezvousServer::Datagram> out;
+	const auto put = [&](const WireEndpoint &from, TreffMessage m, std::size_t minSize) {
+		if (minSize != 0)
+			padTreffRequest(m, minSize);
+		std::uint8_t wire[MAX_TREFF_MESSAGE];
+		const std::size_t size = encodeTreff(m, wire, sizeof(wire));
+		CHECK(size != 0);
+		out.clear();
+		server.handle(from, wire, size, 1000, out);
+		TreffMessage a;
+		CHECK(!out.empty() && decodeTreff(out[0].data.data(), out[0].data.size(), a));
+		return a;
+	};
+	const std::string digits = "0123456789ABCDEFGHJK";
+	for (std::size_t i = 0; i < digits.size(); ++i)
+	{
+		TreffMessage reg;
+		reg.type = TreffType::REGISTER;
+		reg.room = std::string("000") + digits[i];
+		reg.isPublic = true;
+		reg.game.gameName = std::string(40, 'x');
+		reg.game.mapName = std::string(150, 'm');
+		put(WireEndpoint::ipv4(0x0A000001u + (static_cast<std::uint32_t>(i) << 8), 8086), reg, 0);
+	}
+	std::set<std::string> seen;
+	const WireEndpoint asker = WireEndpoint::ipv4(0x0B000001u, 8086);
+	for (int i = 0; i < 10; ++i)
+	{
+		TreffMessage list;
+		list.type = TreffType::LIST;
+		for (const TreffGame &g : put(asker, list, TREFF_LIST_SIZE).games)
+			seen.insert(g.room);
+	}
+	CHECK(seen.size() == digits.size());
+
+	// two clients asking in turn: each still gets every room
+	std::set<std::string> seenBy[2];
+	const WireEndpoint askers[2] = { WireEndpoint::ipv4(0x0B000002u, 8086), WireEndpoint::ipv4(0x0B000003u, 8086) };
+	for (int i = 0; i < 20; ++i)
+	{
+		TreffMessage list;
+		list.type = TreffType::LIST;
+		for (const TreffGame &g : put(askers[i % 2], list, TREFF_LIST_SIZE).games)
+			seenBy[i % 2].insert(g.room);
+	}
+	CHECK(seenBy[0].size() == digits.size() && seenBy[1].size() == digits.size());
+
+	// a private room is only found with the fingerprint of its invite code
+	TreffMessage reg;
+	reg.type = TreffType::REGISTER;
+	reg.protocol = 4 | TREFF_JOINERS_PROVE;
+	reg.room = "K7Q2";
+	reg.game.fingerprint = "ABCD1234";
+	put(WireEndpoint::ipv4(0x0C000001u, 8086), reg, 0);
+	TreffMessage lookup;
+	lookup.type = TreffType::LOOKUP;
+	lookup.room = "K7Q2";
+	lookup.protocol = 4;
+	CHECK(put(asker, lookup, TREFF_LOOKUP_SIZE).type == TreffType::REFUSED && out.size() == 1);
+	lookup.protocol = treffLookupProof("ABCD1235");
+	CHECK(put(asker, lookup, TREFF_LOOKUP_SIZE).type == TreffType::REFUSED);
+	lookup.protocol = treffLookupProof("ABCD1234");
+	CHECK(put(asker, lookup, TREFF_LOOKUP_SIZE).type == TreffType::FOUND && out.size() == 2);
+}
 
 static void testNetAddressBookBindings()
 {
@@ -5213,6 +6190,19 @@ static void testRateLimiter()
 	CHECK(forgedPassed <= 63u * 20u + 10u + 50u + 5u);
 	CHECK(playerPassed >= 95);
 	CHECK(flood.stats().droppedShared > 190000u);
+
+	// packets that only claim to be the player's use up the shared budget, not the player's
+	RateLimiter claimed;
+	claimed.configure({ 100, 20 }, { 50, 10 });
+	claimed.setTrusted(5, true, 0);
+	passed = 0;
+	for (int i = 0; i < 1000; ++i)
+		passed += claimed.allowShared(0) ? 1 : 0;
+	CHECK(passed == 10 && claimed.stats().droppedShared == 990);
+	passed = 0;
+	for (int i = 0; i < 30; ++i)
+		passed += claimed.allow(5, 0) ? 1 : 0;
+	CHECK(passed == 20);
 
 	// an idle untrusted bucket is reused after a while, a trusted one never
 	RateLimiter reuse;
@@ -5608,7 +6598,16 @@ static void testPeerLink()
 	CHECK(link.update(t0 + 7000, true, false) == PeerLink::Change::None);	// once
 	CHECK(link.answered(78, false) == PeerLink::Change::None && !link.direct());	// wrong nonce
 	CHECK(link.answered(77, false) == PeerLink::Change::UseDirect && link.direct() && !link.relayed());
-	CHECK(link.takeProbe(t0 + 20000) && !link.takeProbe(t0 + 24999) && link.takeProbe(t0 + 25000));	// slow once answered
+	CHECK(link.takeProbe(t0 + 20000) && !link.takeProbe(t0 + 24999));	// slow once answered
+	CHECK(link.answered(77, false) == PeerLink::Change::None && link.takeProbe(t0 + 25000) && !link.takeProbe(t0 + 29999));
+	// the direct way dies: fast probes, then the relay, and back once it answers
+	CHECK(link.takeProbe(t0 + 30000) && link.takeProbe(t0 + 30500));
+	CHECK(link.update(t0 + 30999, true, false) == PeerLink::Change::None);
+	CHECK(link.update(t0 + 31000, true, false) == PeerLink::Change::UseRelay && link.relayed() && !link.direct());
+	CHECK(link.answered(77, false) == PeerLink::Change::UseDirect && link.direct());
+	// one probe answered late after a pause of our own is no silence
+	CHECK(link.takeProbe(t0 + 40000) && link.takeProbe(t0 + 60000));
+	CHECK(link.update(t0 + 60001, true, false) == PeerLink::Change::None);
 
 	PeerLink quiet(0xF1000002u, 5, 1000);
 	CHECK(quiet.takeProbe(1000) && quiet.takeProbe(11000) && !quiet.takeProbe(11600) && quiet.takeProbe(16000));	// slow after the fast phase
@@ -5636,11 +6635,18 @@ static void testRendezvousServerList()
 	std::vector<std::string> many;
 	for (int i = 0; i < 70; ++i)
 		many.push_back("s" + std::to_string(i) + ".example.org");
-	const std::string file = RendezvousServerList::foundFile("# old\nold.example.org\n", many);
+	const std::string file = RendezvousServerList::foundFile("# old\nold.example.org\n", many, many, 20000);
 	RendezvousServerList reread;
 	reread.addLines(file);
 	CHECK(reread.servers().size() == RendezvousServerList::MAX_FOUND && reread.servers().back() == "s69.example.org"
 		&& !reread.contains("old.example.org"));	// the newest are kept
+
+	// an entry nobody names any more expires
+	const std::string dated = RendezvousServerList::foundFile("a.example.org # seen 100\nb.example.org # seen 100\nc.example.org # seen 90\n",
+		{ "d.example.org" }, { "a.example.org", "d.example.org" }, 110);
+	CHECK(RendezvousServerList::currentFound(dated, 114) == "a.example.org\nb.example.org\nd.example.org\n");
+	CHECK(RendezvousServerList::currentFound(dated, 115) == "a.example.org\nd.example.org\n");
+	CHECK(RendezvousServerList::currentFound("x.example.org\ny.example.org # seen 999\n", 110) == "x.example.org\ny.example.org\n");
 
 	CHECK(RendezvousServerList::withServer("# mine\nmeet.example.org", "203.0.113.9:9000") == "# mine\nmeet.example.org\n203.0.113.9:9000\n");
 	CHECK(RendezvousServerList::withServer("meet.example.org # home\n", "meet.example.org") == "meet.example.org # home\n");	// listed already
@@ -5928,7 +6934,7 @@ static void testRendezvousMessages()
 	std::uint8_t buf[MAX_TREFF_MESSAGE];
 	int roundTrips = 0;
 	int types = 0;
-	for (std::uint8_t t = static_cast<std::uint8_t>(TreffType::OBSERVE); t <= static_cast<std::uint8_t>(TreffType::REFUSED); ++t)
+	for (std::uint8_t t = static_cast<std::uint8_t>(TreffType::OBSERVE); t <= static_cast<std::uint8_t>(TreffType::RELAY_BIND_PROVEN); ++t)
 	{
 		++types;
 		TreffMessage m;
@@ -5937,6 +6943,7 @@ static void testRendezvousMessages()
 		m.protocol = 4;
 		m.room = "K7Q2";
 		m.owner[3] = 3;
+		m.cookie[15] = 9;
 		m.socket = TreffSocket::GAME;
 		m.isPublic = true;
 		m.game.room = "K7Q2";
@@ -5969,7 +6976,7 @@ static void testRendezvousMessages()
 			CHECK_SILENT(!decodeTreff(buf, cut, x));
 		}
 	}
-	CHECK(roundTrips == types && types == 17);
+	CHECK(roundTrips == types && types == 20);
 	TreffMessage lookup;
 	lookup.type = TreffType::LOOKUP;
 	lookup.room = "K7Q2";
@@ -6092,8 +7099,21 @@ static void testRendezvousServer()
 	int knocks = 0;
 	for (const auto &x : out)
 		knocks += x.to == host ? 1 : 0;
-	CHECK(knocks == static_cast<int>(config.knocksPerRoomPerSecond) - 1);	// one went out with the first lookup
+	CHECK(knocks == static_cast<int>(config.knocksPerJoinerPerSecond) - 1);	// one went out with the first lookup
 	out.clear();
+	// what one joiner may not use up is left for the next one
+	server.handle(stranger, d.data(), d.size(), now, out);
+	CHECK(out.size() == 2 && out[1].to == host);
+	out.clear();
+	// endpoints nobody can have are not passed on
+	lookup.lobby[0] = WireEndpoint::ipv4(0xFFFFFFFFu, 8086);
+	lookup.lobby[1] = WireEndpoint::ipv4(0x7F000001u, 8086);
+	lookup.lobby[2] = WireEndpoint::ipv4(0xC0A80102u, 8086);
+	d = treff(lookup, TREFF_LOOKUP_SIZE);
+	server.handle(joiner, d.data(), d.size(), now + 2000, out);
+	CHECK(answer(out, 1, knock) && knock.lobby[0] == joiner && knock.lobby[1] == lookup.lobby[2] && !knock.lobby[2].isSet());
+	out.clear();
+	lookup.lobby[0] = lookup.lobby[1] = lookup.lobby[2] = WireEndpoint();
 	lookup.room = "ZZZZ";
 	d = treff(lookup, TREFF_LOOKUP_SIZE);
 	server.handle(joiner, d.data(), d.size(), now, out);
@@ -6223,6 +7243,359 @@ static void testRendezvousServer()
 	CHECK(answer(out, 1, a) && a.type == TreffType::REFUSED && a.reason == TreffRefusal::RELAY_OFF);
 }
 
+namespace
+{
+	Engine::WireEndpoint v6(std::uint32_t site, std::uint32_t subnet, std::uint16_t port)
+	{
+		Engine::WireEndpoint e;
+		e.family = 6;
+		e.address[0] = 0x20;
+		e.address[1] = 0x01;
+		for (int i = 0; i < 4; ++i)
+			e.address[2 + i] = static_cast<std::uint8_t>(site >> (24 - 8 * i));
+		e.address[6] = static_cast<std::uint8_t>(subnet >> 8);
+		e.address[7] = static_cast<std::uint8_t>(subnet);
+		e.address[15] = 1;
+		e.port = port;
+		return e;
+	}
+
+	// One datagram to the server and the first answer to it.
+	Engine::TreffMessage ask(Engine::RendezvousServer &server, const Engine::WireEndpoint &from, const Engine::TreffMessage &m,
+		std::uint32_t now, std::size_t padTo = 0)
+	{
+		std::vector<Engine::RendezvousServer::Datagram> out;
+		const std::vector<std::uint8_t> d = treff(m, padTo);
+		server.handle(from, d.data(), d.size(), now, out);
+		Engine::TreffMessage a;
+		return answer(out, 0, a) ? a : Engine::TreffMessage();
+	}
+
+	// A host registering a room like a current client.
+	Engine::TreffMessage hostRoom(Engine::RendezvousServer &server, const Engine::WireEndpoint &from, const std::string &room,
+		std::uint8_t owner, std::uint32_t now)
+	{
+		Engine::TreffMessage reg;
+		reg.type = Engine::TreffType::REGISTER;
+		reg.protocol = 4 | Engine::TREFF_ANSWERS_CHALLENGE | Engine::TREFF_MEMBERS_PROVE;
+		reg.room = room;
+		reg.owner[0] = owner;
+		const Engine::TreffMessage a = ask(server, from, reg, now);
+		if (a.type != Engine::TreffType::CHALLENGE)
+			return a;
+		reg.type = Engine::TreffType::REGISTER_PROVEN;
+		std::memcpy(reg.cookie, a.cookie, sizeof(reg.cookie));
+		return ask(server, from, reg, now);
+	}
+
+	std::string roomName(unsigned n)
+	{
+		static const char digits[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+		return { digits[(n >> 15) & 31], digits[(n >> 10) & 31], digits[(n >> 5) & 31], digits[n & 31] };
+	}
+}
+
+static void testAddressBudget()
+{
+	std::printf("AddressBudget\n");
+	using namespace Engine;
+	const WireEndpoint a = WireEndpoint::ipv4(0xCB007107, 1000);
+	const WireEndpoint b = WireEndpoint::ipv4(0xCB007108, 1000);
+	const WireEndpoint c = WireEndpoint::ipv4(0xCB007207, 1000);
+	CHECK(AddressPrefix::host(a) != AddressPrefix::host(b) && AddressPrefix::network(a) == AddressPrefix::network(b));
+	CHECK(AddressPrefix::network(a) != AddressPrefix::network(c));
+	CHECK(AddressPrefix::host(v6(1, 1, 5)) != AddressPrefix::host(v6(1, 2, 5)));
+	CHECK(AddressPrefix::network(v6(1, 1, 5)) == AddressPrefix::network(v6(1, 2, 6)));
+	CHECK(AddressPrefix::network(v6(1, 1, 5)) != AddressPrefix::network(v6(2, 1, 5)));
+	CHECK(AddressPrefix::host(WireEndpoint()) == AddressPrefix());
+
+	AddressBudget budget;
+	CHECK(budget.allow(a, 0));	// not configured: everything passes
+	auto count = [&budget](const WireEndpoint &from, int packets, std::uint32_t now) {
+		int passed = 0;
+		for (int i = 0; i < packets; ++i)
+			passed += budget.allow(from, now) ? 1 : 0;
+		return passed;
+	};
+	budget.configure({ 10, 20 }, { 15, 30 }, 100);
+	CHECK(count(a, 100, 0xFFFFFF00u) == 20);
+	CHECK(count(b, 100, 0xFFFFFF00u) == 10);	// what is left of the network's budget
+	CHECK(count(c, 100, 0xFFFFFF00u) == 20);	// another network
+	CHECK(count(a, 100, 0xFFFFFF00u + 1000) == 10);	// a second later, over the wrap of the clock
+	CHECK(count(a, 100, 0xFFFFFF00u + 500) == 0);	// a clock going back gives nothing
+
+	// a flood from ever new networks: the table stays small and nobody else pays for it
+	int passed = 0;
+	for (std::uint32_t i = 0; i < 20000; ++i)
+		passed += budget.allow(v6(1000 + i, 0, 1), 5000) ? 1 : 0;
+	CHECK(passed == 20000 && budget.bucketCount() == 100);
+	CHECK(count(a, 100, 5000) == 20);
+}
+
+static void testRendezvousLimits()
+{
+	std::printf("RendezvousServer limits\n");
+	using namespace Engine;
+	const WireEndpoint host = WireEndpoint::ipv4(0xCB007107, 40000);
+	TreffMessage reg;
+	reg.type = TreffType::REGISTER;
+	reg.protocol = 4 | TREFF_ANSWERS_CHALLENGE;
+	reg.room = "K7Q2";
+	reg.owner[0] = 1;
+
+	// a new room only for who receives at its address; until then the server keeps nothing
+	{
+		RendezvousServer server;
+		const TreffMessage challenge = ask(server, host, reg, 1000);
+		CHECK(challenge.type == TreffType::CHALLENGE && challenge.room == "K7Q2" && server.roomCount() == 0);
+		CHECK(treff(challenge).size() <= treff(reg).size());
+		TreffMessage proven = reg;
+		proven.type = TreffType::REGISTER_PROVEN;
+		CHECK(ask(server, host, proven, 1000).type == TreffType::CHALLENGE);	// no cookie
+		std::memcpy(proven.cookie, challenge.cookie, 16);
+		WireEndpoint otherPort = host;
+		otherPort.port = 40009;
+		CHECK(ask(server, otherPort, proven, 1000).type == TreffType::CHALLENGE);
+		CHECK(ask(server, WireEndpoint::ipv4(0x08080808, 40000), proven, 1000).type == TreffType::CHALLENGE);
+		CHECK(server.roomCount() == 0);
+		CHECK(ask(server, host, proven, 1000 + 119000).type == TreffType::REGISTER_ACK && server.roomCount() == 1);
+		// refreshing needs no valid cookie, with or without the old one
+		CHECK(ask(server, host, proven, 1000 + 500000).type == TreffType::REGISTER_ACK);
+		CHECK(ask(server, host, reg, 1000 + 500000).type == TreffType::REGISTER_ACK);
+		// moving to another address does; the room stays where it was meanwhile
+		const WireEndpoint moved = WireEndpoint::ipv4(0xC6336401, 41000);
+		const TreffMessage again = ask(server, moved, proven, 501000);
+		CHECK(again.type == TreffType::CHALLENGE);
+		TreffMessage lookup;
+		lookup.type = TreffType::LOOKUP;
+		lookup.room = "K7Q2";
+		CHECK(ask(server, moved, lookup, 501000, TREFF_LOOKUP_SIZE).lobby[0] == host);
+		std::memcpy(proven.cookie, again.cookie, 16);
+		CHECK(ask(server, moved, proven, 501000).type == TreffType::REGISTER_ACK && server.roomCount() == 1);
+		CHECK(ask(server, moved, lookup, 501000, TREFF_LOOKUP_SIZE).lobby[0] == moved);
+		// an outdated cookie for a new room is answered with a fresh one
+		proven.room = "K7Q3";
+		CHECK(ask(server, moved, proven, 901000).type == TreffType::CHALLENGE);
+	}
+
+	// forged senders of clients without challenges fill their quarter, not the server
+	{
+		RendezvousServer server;
+		RendezvousServer::Config config;
+		config.maxRooms = 400;
+		server.configure(config);
+		TreffMessage old = reg;
+		old.protocol = 4;
+		for (unsigned i = 0; i < 2000; ++i)
+		{
+			old.room = roomName(i);
+			ask(server, WireEndpoint::ipv4(0x0A000000u + i * 256, 1), old, 1000);
+		}
+		CHECK(server.roomCount() == 100);
+		CHECK(hostRoom(server, host, "ZZZZ", 5, 1000).type == TreffType::REGISTER_ACK);
+		// forged ones in the name of a host do not count against it either
+		RendezvousServer other;
+		for (unsigned i = 0; i < 10; ++i)
+		{
+			old.room = roomName(i);
+			ask(other, host, old, 1000);
+		}
+		CHECK(other.roomCount() == 4);
+		CHECK(hostRoom(other, host, "ZZZZ", 5, 1000).type == TreffType::REGISTER_ACK);
+	}
+
+	// real addresses: limits per host and per network
+	{
+		RendezvousServer server;
+		RendezvousServer::Config config;
+		config.perSender = { 100000, 100000 };
+		config.perNetwork = { 100000, 100000 };
+		server.configure(config);
+		for (unsigned i = 0; i < 6; ++i)
+			hostRoom(server, host, roomName(i), 1, 1000);
+		CHECK(server.roomCount() == 4);
+		for (unsigned i = 0; i < 1000; ++i)
+			hostRoom(server, v6(7, i, 1), roomName(100 + i), 1, 1000);
+		CHECK(server.roomCount() == 4 + 32);
+		CHECK(hostRoom(server, v6(8, 0, 1), "ZZZZ", 1, 1000).type == TreffType::REGISTER_ACK);
+	}
+
+	// relays: one per room, a few per host, and they count until they expire
+	{
+		RendezvousServer server;
+		TreffMessage open;
+		open.type = TreffType::RELAY_OPEN;
+		open.owner[0] = 1;
+		open.room = roomName(0);
+		CHECK(hostRoom(server, host, open.room, 1, 1000).type == TreffType::REGISTER_ACK);
+		for (unsigned i = 1; i <= 20; ++i)
+		{
+			open.relayId = i;
+			CHECK_SILENT(ask(server, host, open, 1000).type == TreffType::RELAY_OPENED);
+		}
+		CHECK(server.relayCount() == 1);
+		TreffMessage unregister;
+		unregister.type = TreffType::UNREGISTER;
+		unregister.owner[0] = 1;
+		for (unsigned i = 1; i < 10; ++i)
+		{
+			unregister.room = open.room;
+			ask(server, host, unregister, 1000);
+			open.room = roomName(i);
+			hostRoom(server, host, open.room, 1, 1000);
+			open.relayId = 100 + i;
+			ask(server, host, open, 1000);
+		}
+		CHECK(server.roomCount() == 1 && server.relayCount() == 4);
+		const WireEndpoint second = WireEndpoint::ipv4(0xC6336401, 41000);
+		CHECK(hostRoom(server, second, "ZZZZ", 2, 1000).type == TreffType::REGISTER_ACK);
+		open.room = "ZZZZ";
+		open.owner[0] = 2;
+		open.relayId = 20;	// somebody else's
+		CHECK(ask(server, second, open, 1000).type == TreffType::REFUSED);
+		open.relayId = 500;
+		CHECK(ask(server, second, open, 1000).type == TreffType::RELAY_OPENED);
+	}
+	// a quarter of the relays for hosts that never proved their address
+	{
+		RendezvousServer server;
+		TreffMessage old = reg;
+		old.protocol = 4;
+		TreffMessage open;
+		open.type = TreffType::RELAY_OPEN;
+		open.owner[0] = 1;
+		for (unsigned i = 0; i < 600; ++i)
+		{
+			const WireEndpoint from = WireEndpoint::ipv4(0x0A000000u + i * 256, 1);
+			old.room = open.room = roomName(i);
+			open.relayId = 1 + i;
+			ask(server, from, old, 1000);
+			ask(server, from, open, 1000);
+		}
+		CHECK(server.relayCount() == 128);
+		CHECK(hostRoom(server, host, "ZZZZ", 1, 1000).type == TreffType::REGISTER_ACK);
+		open.room = "ZZZZ";
+		open.relayId = 9999;
+		CHECK(ask(server, host, open, 1000).type == TreffType::RELAY_OPENED);
+	}
+
+	// relay bindings: packets only to who receives at the address
+	for (const bool proves : { true, false })
+	{
+		RendezvousServer server;
+		RendezvousServer::Config config;
+		config.relayTotalBytesPerSecond = 4000;
+		server.configure(config);
+		const WireEndpoint first = WireEndpoint::ipv4(0xC6336401, 50001);
+		const WireEndpoint second = WireEndpoint::ipv4(0xC6336402, 50001);
+		const WireEndpoint victim = WireEndpoint::ipv4(0x08080808, 8090);
+		CHECK(hostRoom(server, host, "K7Q2", 1, 1000).type == TreffType::REGISTER_ACK);
+		TreffMessage refresh = reg;
+		refresh.protocol |= proves ? TREFF_MEMBERS_PROVE : 0;
+		CHECK(ask(server, host, refresh, 1000).type == TreffType::REGISTER_ACK);
+		TreffMessage open;
+		open.type = TreffType::RELAY_OPEN;
+		open.room = "K7Q2";
+		open.owner[0] = 1;
+		open.relayId = 77;
+		TreffMessage bind[2];
+		for (int i = 0; i < 2; ++i)
+		{
+			bind[i].type = TreffType::RELAY_BIND;
+			bind[i].relayId = 77;
+			bind[i].identity = static_cast<std::uint32_t>(i + 1);
+			bind[i].token[0] = static_cast<std::uint8_t>(i + 1);
+			bind[i].socket = TreffSocket::GAME;
+			TreffRelayMember member;
+			member.identity = bind[i].identity;
+			relayTokenHash(bind[i].token, member.tokenHash);
+			open.relayMembers.push_back(member);
+		}
+		CHECK(ask(server, host, open, 1000).type == TreffType::RELAY_OPENED);
+		auto relayed = [&server](const WireEndpoint &from, std::uint32_t sender, std::uint32_t receiver, std::uint32_t now) {
+			RelayHeader h;
+			h.relayId = 77;
+			h.from = sender;
+			h.to = receiver;
+			std::vector<std::uint8_t> frame(RELAY_HEADER_SIZE + 380);
+			writeRelayHeader(h, frame.data());
+			std::vector<RendezvousServer::Datagram> out;
+			server.handle(from, frame.data(), frame.size(), now, out);
+			return out.empty() ? WireEndpoint() : out[0].to;
+		};
+		if (proves)
+		{
+			const TreffMessage challenge = ask(server, first, bind[0], 1000);
+			CHECK(challenge.type == TreffType::CHALLENGE && treff(challenge).size() <= treff(bind[0]).size());
+			TreffMessage proven = bind[0];
+			proven.type = TreffType::RELAY_BIND_PROVEN;
+			CHECK(ask(server, first, proven, 1000).type == TreffType::CHALLENGE);	// no cookie
+			std::memcpy(proven.cookie, challenge.cookie, 16);
+			CHECK(ask(server, victim, proven, 1000).type == TreffType::CHALLENGE);	// the cookie of another address
+			TreffMessage wrong = proven;
+			wrong.token[0] = 9;
+			CHECK(ask(server, first, wrong, 1000).reason == TreffRefusal::BAD_TOKEN);
+			CHECK(ask(server, first, proven, 1000).type == TreffType::RELAY_BOUND);
+			CHECK(!relayed(first, 1, 2, 1000).isSet());	// the second member is not bound yet
+			TreffMessage other = bind[1];
+			other.type = TreffType::RELAY_BIND_PROVEN;
+			std::memcpy(other.cookie, ask(server, second, bind[1], 1000).cookie, 16);
+			CHECK(ask(server, second, other, 1000).type == TreffType::RELAY_BOUND);
+			CHECK(relayed(first, 1, 2, 1000) == second && relayed(second, 2, 1, 1000) == first);
+			// refreshing the same address needs no cookie; a forged one changes nothing
+			CHECK(ask(server, first, bind[0], 600000).type == TreffType::RELAY_BOUND);
+			CHECK(ask(server, first, proven, 600000).type == TreffType::RELAY_BOUND);
+			CHECK(ask(server, victim, bind[0], 600000).type == TreffType::CHALLENGE);
+			CHECK(relayed(second, 2, 1, 600000) == first && !relayed(victim, 1, 2, 600000).isSet());
+			// more than a quarter of the budget
+			int passed = 0;
+			for (int i = 0; i < 20; ++i)
+				passed += relayed(first, 1, 2, 700000).isSet() ? 1 : 0;
+			CHECK(passed == 10);
+		}
+		else
+		{
+			// clients without the bit bind at once, within a quarter of the budget
+			CHECK(ask(server, first, bind[0], 1000).type == TreffType::RELAY_BOUND);
+			CHECK(ask(server, second, bind[1], 1000).type == TreffType::RELAY_BOUND);
+			CHECK(relayed(first, 1, 2, 1000) == second);
+			int passed = 0;
+			for (int i = 0; i < 20; ++i)
+				passed += relayed(first, 1, 2, 700000).isSet() ? 1 : 0;
+			CHECK(passed == 2);
+			// two members at one address, as a loop between two servers needs it
+			CHECK(ask(server, victim, bind[0], 701000).type == TreffType::RELAY_BOUND);
+			CHECK(ask(server, victim, bind[1], 701000).type == TreffType::RELAY_BOUND);
+			CHECK(!relayed(victim, 1, 2, 701000).isSet() && !relayed(victim, 2, 1, 701000).isSet());
+			config.relayUnproven = false;
+			server.configure(config);
+			CHECK(hostRoom(server, host, "K7Q2", 1, 1000).type == TreffType::REGISTER_ACK);
+			CHECK(ask(server, host, refresh, 1000).type == TreffType::REGISTER_ACK);
+			CHECK(ask(server, host, open, 1000).reason == TreffRefusal::RELAY_OFF);
+			refresh.protocol |= TREFF_MEMBERS_PROVE;
+			CHECK(ask(server, host, refresh, 1000).type == TreffType::REGISTER_ACK);
+			CHECK(ask(server, host, open, 1000).type == TreffType::RELAY_OPENED);
+		}
+	}
+
+	// many senders at once: hosts that refresh every 15 s keep their rooms
+	{
+		RendezvousServer server;
+		CHECK(hostRoom(server, host, "K7Q2", 1, 1000).type == TreffType::REGISTER_ACK);
+		TreffMessage observe;
+		observe.type = TreffType::OBSERVE;
+		bool answered = true;
+		for (std::uint32_t now = 1000; now < 121000; now += 15000)
+		{
+			for (std::uint32_t i = 0; i < 3000; ++i)
+				ask(server, v6(now + i, i, 1), observe, now, TREFF_OBSERVE_SIZE);
+			answered = answered && ask(server, host, reg, now).type == TreffType::REGISTER_ACK;
+			server.expire(now);
+		}
+		CHECK(answered && server.roomCount() == 1);
+	}
+}
+
 // The replay stream to spectators: every byte arrives once and in order over a lossy line, a
 // lost chunk is sent again, marks only allow frames whose bytes are there, the delay holds back.
 static void testWatchStream()
@@ -6314,6 +7687,14 @@ static void testWatchStream()
 		check(receiver.accept(150, nullptr, 10, got) == 0, "watch: no data refused");
 		check(receiver.accept(150 + WatchReceiver::MAX_EARLY_BYTES, log.data(), 10, got) == 0, "watch: far early chunk dropped");
 		check(receiver.accept(150, log.data() + 150, 0, got) == 0, "watch: empty chunk refused");
+		{
+			// overlapping early chunks: no more of them are kept than MAX_EARLY_BYTES
+			WatchReceiver flooded;
+			std::vector<std::uint8_t> flood(1 + WatchReceiver::MAX_EARLY_BYTES), out;
+			for (std::uint32_t at = 1; at + WATCH_CHUNK <= flood.size(); ++at)
+				flooded.accept(at, flood.data() + at, WATCH_CHUNK, out);
+			check(flooded.accept(0, flood.data(), 1, out) < 2 * WATCH_CHUNK, "watch: early chunks limited in bytes");
+		}
 		check(got.size() == 150 && std::equal(got.begin(), got.end(), log.begin()), "watch: received bytes match");
 	}
 
@@ -6365,6 +7746,1319 @@ static void testWatchStream()
 	}
 }
 
+#if !defined(_WIN32)
+// A child process installs the handlers and then dies from a fatal signal; the parent reads what it wrote.
+static std::string runCrashChild(int signalToRaise, bool withCallback, int *terminatingSignal)
+{
+	int fds[2];
+	if (pipe(fds) != 0)
+		return std::string();
+	const pid_t child = fork();
+	if (child == 0)
+	{
+		close(fds[0]);
+		const Engine::CrashHandler::ReportCallback callback = [](int, int fd) { const char text[] = "callback ran\n"; (void)!write(fd, text, sizeof(text) - 1); };
+		Engine::CrashHandler::install(fds[1], withCallback ? callback : nullptr);
+		if (signalToRaise == SIGSEGV)
+			*reinterpret_cast<volatile int *>(0x10) = 1;
+		else
+			abort();
+		_exit(99);
+	}
+	close(fds[1]);
+	std::string output;
+	char block[512];
+	ssize_t got;
+	while ((got = read(fds[0], block, sizeof(block))) > 0)
+		output.append(block, static_cast<size_t>(got));
+	close(fds[0]);
+	int status = 0;
+	waitpid(child, &status, 0);
+	*terminatingSignal = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
+	return output;
+}
+
+static void testCrashHandler()
+{
+	std::printf("CrashHandler\n");
+	int terminating = 0;
+	std::string output = runCrashChild(SIGSEGV, true, &terminating);
+	check(terminating == SIGSEGV, "a segmentation fault ends the process with SIGSEGV after the report");
+	check(output.find("Fatal signal 11 (SIGSEGV) at address 0x10") != std::string::npos, "report names the signal and the fault address");
+	check(output.find("Call stack of the faulting thread") != std::string::npos, "report has the call stack heading");
+	check(output.find("[0x") != std::string::npos, "call stack lists return addresses");
+	check(output.find("callback ran") != std::string::npos, "callback runs after the stack was written");
+
+	output = runCrashChild(SIGABRT, false, &terminating);
+	check(terminating == SIGABRT, "abort ends the process with SIGABRT");
+	check(output.find("(SIGABRT)") != std::string::npos, "report names SIGABRT");
+	check(output.find("at address") == std::string::npos, "no fault address for an abort");
+	check(std::string(Engine::CrashHandler::signalName(SIGFPE)) == "SIGFPE", "signal names");
+}
+#endif
+
+// ------------------------------------------------------------------ Utf16, Cp1252, WinSystemTime
+// The text and time formats of files, replays and packets: the same bytes on every platform.
+static std::vector<unsigned char> utf16Bytes(std::initializer_list<unsigned> units)
+{
+	std::vector<unsigned char> bytes;
+	for (unsigned u : units)
+	{
+		bytes.push_back(static_cast<unsigned char>(u & 0xFFu));
+		bytes.push_back(static_cast<unsigned char>(u >> 8));
+	}
+	return bytes;
+}
+
+// Encodes a text of any character width and returns the bytes of its UTF-16 units.
+template <class Ch>
+static std::vector<unsigned char> utf16BytesOf(const std::basic_string<Ch> &text)
+{
+	std::vector<std::uint16_t> units(Engine::Utf16::unitCount(text.data(), text.size()));
+	const std::size_t n = Engine::Utf16::encode(text.data(), text.size(), units.data());
+	CHECK_SILENT(n == units.size());
+	std::vector<unsigned char> bytes;
+	for (std::uint16_t u : units)
+	{
+		bytes.push_back(static_cast<unsigned char>(u & 0xFFu));
+		bytes.push_back(static_cast<unsigned char>(u >> 8));
+	}
+	return bytes;
+}
+
+template <class Ch>
+static std::basic_string<Ch> utf16Decode(const std::vector<unsigned char> &bytes)
+{
+	std::basic_string<Ch> text(bytes.size() / 2, Ch(0));
+	text.resize(Engine::Utf16::decode(bytes.data(), bytes.size() / 2, text.data()));
+	return text;
+}
+
+static void testUtf16Convert()
+{
+	std::printf("Utf16 conversion\n");
+	using namespace Engine;
+
+	// Characters of 32 bit (the width of wchar_t outside Windows), tested on every platform.
+	const std::u32string empty;
+	CHECK(utf16BytesOf(empty).empty());
+	CHECK(utf16BytesOf(std::u32string(U"Hi")) == utf16Bytes({ 0x48, 0x69 }));
+	CHECK(utf16BytesOf(std::u32string(U"\u00E4\u00F6\u00FC\u00DF\u20AC")) == utf16Bytes({ 0xE4, 0xF6, 0xFC, 0xDF, 0x20AC }));
+	// above U+FFFF: a surrogate pair, two units
+	const std::u32string smiley(1, char32_t(0x1F600));
+	CHECK(Utf16::unitCount(smiley.data(), smiley.size()) == 2);
+	CHECK(utf16BytesOf(smiley) == utf16Bytes({ 0xD83D, 0xDE00 }));
+	CHECK(utf16BytesOf(std::u32string(1, char32_t(0x10000))) == utf16Bytes({ 0xD800, 0xDC00 }));
+	CHECK(utf16BytesOf(std::u32string(1, char32_t(0x10FFFF))) == utf16Bytes({ 0xDBFF, 0xDFFF }));
+	// mixed text: the unit count is not the character count
+	const std::u32string mixed = std::u32string(U"a") + char32_t(0x1F600) + U"b";
+	CHECK(Utf16::unitCount(mixed.data(), mixed.size()) == 4);
+	CHECK(utf16Decode<char32_t>(utf16Bytes({ 0x61, 0xD83D, 0xDE00, 0x62 })) == mixed);
+	// a single surrogate goes through unchanged, in both directions
+	CHECK(utf16BytesOf(std::u32string(1, char32_t(0xD800))) == utf16Bytes({ 0xD800 }));
+	CHECK(utf16BytesOf(std::u32string(1, char32_t(0xDFFF))) == utf16Bytes({ 0xDFFF }));
+	CHECK(utf16Decode<char32_t>(utf16Bytes({ 0xD83D })) == std::u32string(1, char32_t(0xD83D)));
+	CHECK(utf16Decode<char32_t>(utf16Bytes({ 0xDE00 })) == std::u32string(1, char32_t(0xDE00)));
+	CHECK(utf16Decode<char32_t>(utf16Bytes({ 0xD83D, 0x41 })).size() == 2);			// high surrogate, then a letter
+	CHECK(utf16Decode<char32_t>(utf16Bytes({ 0xD83D, 0xD83D, 0xDE00 })) == (std::u32string(1, char32_t(0xD83D)) + char32_t(0x1F600)));
+	CHECK(utf16Decode<char32_t>(utf16Bytes({ 0xDE00, 0xD83D })).size() == 2);			// reversed pair is two single surrogates
+	// no UTF-16 form above U+10FFFF
+	CHECK(utf16BytesOf(std::u32string(1, char32_t(0x110000))) == utf16Bytes({ 0xFFFD }));
+	CHECK(utf16BytesOf(std::u32string(1, char32_t(0xFFFFFFFFu))) == utf16Bytes({ 0xFFFD }));
+
+	// Round trip, byte for byte: any sequence of units read and written again keeps its bytes.
+	std::uint32_t seed = 12345u;
+	for (int round = 0; round < 2000; ++round)
+	{
+		std::vector<unsigned char> bytes;
+		const int n = round % 40;
+		for (int i = 0; i < n; ++i)
+		{
+			seed = seed * 1664525u + 1013904223u;
+			unsigned u = (seed >> 8) & 0xFFFFu;
+			if ((round & 1) != 0)
+			{
+				// favor surrogates, to hit the pair rules
+				static const unsigned choices[] = { 0xD800, 0xDBFF, 0xDC00, 0xDFFF, 0x41, 0xD83D, 0xDE00 };
+				u = choices[(seed >> 24) % 7];
+			}
+			bytes.push_back(static_cast<unsigned char>(u & 0xFFu));
+			bytes.push_back(static_cast<unsigned char>(u >> 8));
+		}
+		const std::u32string wide = utf16Decode<char32_t>(bytes);
+		CHECK_SILENT(utf16BytesOf(wide) == bytes);
+	}
+	// and every code point survives (except the range of single surrogates, which one character holds)
+	for (std::uint32_t c = 0; c <= 0x10FFFFu; c += (c < 0x20000u ? 1u : 0x101u))
+	{
+		const std::u32string one(1, char32_t(c));
+		CHECK_SILENT(utf16Decode<char32_t>(utf16BytesOf(one)) == one);
+	}
+
+	// 16 bit characters are the units themselves (what wchar_t is on Windows)
+	const std::u16string narrow = u"a\u20AC\xD83D\xDE00";
+	CHECK(Utf16::unitCount(narrow.data(), narrow.size()) == 4);
+	CHECK(utf16BytesOf(narrow) == utf16Bytes({ 0x61, 0x20AC, 0xD83D, 0xDE00 }));
+	CHECK(utf16Decode<char16_t>(utf16Bytes({ 0x61, 0x20AC, 0xD83D, 0xDE00 })) == narrow);
+
+	// the same through wchar_t, whatever its width on this platform
+	const std::wstring text = L"Gr\u00FC\u00DFe \u20AC";
+	const Utf16::WideText utf16(text.data(), text.size());
+	const std::vector<unsigned char> expected = utf16Bytes({ 0x47, 0x72, 0xFC, 0xDF, 0x65, 0x20, 0x20AC });
+	CHECK(utf16.size() == 7 && utf16.byteSize() == 14);
+	CHECK(std::memcmp(utf16.bytes(), expected.data(), expected.size()) == 0);
+	CHECK(Utf16::wideFromBytes(utf16.bytes(), utf16.size()) == text);
+	const Utf16::WideText none(L"", 0);
+	CHECK(none.size() == 0 && none.byteSize() == 0);
+	CHECK(Utf16::wideFromBytes(nullptr, 0).empty());
+	if (sizeof(wchar_t) == 4)
+	{
+		std::wstring astral = L"x";
+		astral += static_cast<wchar_t>(0x1F600);
+		const Utf16::WideText two(astral.data(), astral.size());
+		CHECK(astral.size() == 2 && two.size() == 3 && two.byteSize() == 6);
+		CHECK(Utf16::wideFromBytes(two.bytes(), two.size()) == astral);
+	}
+}
+
+static std::filesystem::path testTempFile(const char *name)
+{
+	std::error_code ec;
+	return std::filesystem::temp_directory_path(ec) / (std::string(name) + "_" + std::to_string(std::rand()));
+}
+
+static std::vector<unsigned char> readAllBytes(const std::filesystem::path &path)
+{
+	std::vector<unsigned char> bytes;
+	if (std::FILE *f = std::fopen(path.string().c_str(), "rb"))
+	{
+		unsigned char buffer[4096];
+		std::size_t n;
+		while ((n = std::fread(buffer, 1, sizeof(buffer), f)) > 0)
+		{
+			bytes.insert(bytes.end(), buffer, buffer + n);
+		}
+		std::fclose(f);
+	}
+	return bytes;
+}
+
+// Zero-terminated UTF-16 text in a file, as the replay header holds it.
+static void testUtf16Files()
+{
+	std::printf("Utf16 files\n");
+	using namespace Engine;
+	const std::filesystem::path path = testTempFile("enginetests_utf16");
+	std::wstring astral = L"Ab\u00E4\u20AC";
+	if (sizeof(wchar_t) == 4)
+	{
+		astral += static_cast<wchar_t>(0x1F600);
+	}
+	else
+	{
+		astral += L"\xD83D\xDE00";
+	}
+	{
+		std::FILE *f = std::fopen(path.string().c_str(), "wb");
+		CHECK(f != nullptr);
+		if (f == nullptr)
+		{
+			return;
+		}
+		CHECK(Utf16::writeZeroTerminated(f, L"", 0));
+		CHECK(Utf16::writeZeroTerminated(f, astral.data(), astral.size()));
+		CHECK(Utf16::writeZeroTerminated(f, L"Z", 1));
+		std::fclose(f);
+	}
+	const std::vector<unsigned char> expected = utf16Bytes({ 0, 0x41, 0x62, 0xE4, 0x20AC, 0xD83D, 0xDE00, 0, 0x5A, 0 });
+	CHECK(readAllBytes(path) == expected);
+	if (std::FILE *f = std::fopen(path.string().c_str(), "rb"))
+	{
+		CHECK(Utf16::readZeroTerminated(f, 1023).empty());
+		CHECK(Utf16::readZeroTerminated(f, 1023) == astral);
+		CHECK(Utf16::readZeroTerminated(f, 1023) == L"Z");
+		CHECK(Utf16::readZeroTerminated(f, 1023).empty());		// end of file
+		std::fclose(f);
+		// longer than the limit: the rest is read and dropped, the next text starts after it
+		f = std::fopen(path.string().c_str(), "rb");
+		std::fseek(f, 2, SEEK_SET);
+		CHECK(Utf16::readZeroTerminated(f, 3) == L"Ab\u00E4");
+		CHECK(Utf16::readZeroTerminated(f, 3) == L"Z");
+		std::fclose(f);
+	}
+	std::error_code ec;
+	std::filesystem::remove(path, ec);
+}
+
+static void testCp1252()
+{
+	std::printf("Cp1252\n");
+	using namespace Engine;
+	CHECK(Cp1252::toWide<wchar_t>("Plain") == L"Plain");
+	CHECK(Cp1252::toWide<wchar_t>("M\xFC" "ller") == L"M\u00FCller");
+	CHECK(Cp1252::toWide<wchar_t>("\x80\x85\x99\x9F") == L"\u20AC\u2026\u2122\u0178");
+	CHECK(Cp1252::toWide<wchar_t>("\x81\x8D\x8F\x90\x9D") == L"\u0081\u008D\u008F\u0090\u009D");
+	CHECK(Cp1252::fromWide(L"M\u00FCller", 6) == "M\xFC" "ller");
+	CHECK(Cp1252::fromWide(L"\u20AC\u2026\u2122\u0178", 4) == "\x80\x85\x99\x9F");
+	CHECK(Cp1252::fromWide(L"\u0081", 1) == "\x81");
+	// no form: '?'
+	CHECK(Cp1252::fromWide(L"a\u0416\u4E2D", 3) == "a??");
+	CHECK(Cp1252::fromWide(std::u32string(U"x\U0001F600y").data(), 3) == "x?y");
+	CHECK(Cp1252::fromWide(u"x\xD83D\xDE00y", 4) == "x?y");			// a pair of 16 bit units is one character
+	CHECK(Cp1252::fromWide(u"x\xD83Dy", 3) == "x?y");	// a single surrogate is one '?'
+	// all 256 bytes survive the way there and back
+	std::string all;
+	for (int b = 1; b < 256; ++b)
+	{
+		all.push_back(static_cast<char>(b));
+	}
+	const std::wstring wide = Cp1252::toWide<wchar_t>(all);
+	CHECK(wide.size() == all.size());
+	CHECK(Cp1252::fromWide(wide.data(), wide.size()) == all);
+}
+
+static void testWinSystemTime()
+{
+	std::printf("WinSystemTime\n");
+	using namespace Engine;
+	static_assert(sizeof(WinSystemTime) == WIN_SYSTEMTIME_SIZE && WIN_SYSTEMTIME_SIZE == 16, "SYSTEMTIME is 16 bytes");
+	WinSystemTime t;
+	t.year = 2026; t.month = 11; t.dayOfWeek = 5; t.day = 13; t.hour = 20; t.minute = 36; t.second = 20; t.milliseconds = 424;
+	unsigned char bytes[WIN_SYSTEMTIME_SIZE];
+	packWinSystemTime(t, bytes);
+	const unsigned char expected[WIN_SYSTEMTIME_SIZE] = { 0xEA, 0x07, 0x0B, 0x00, 0x05, 0x00, 0x0D, 0x00, 0x14, 0x00, 0x24, 0x00, 0x14, 0x00, 0xA8, 0x01 };
+	CHECK(std::memcmp(bytes, expected, sizeof(bytes)) == 0);
+	const WinSystemTime back = unpackWinSystemTime(expected);
+	CHECK(back.year == 2026 && back.month == 11 && back.dayOfWeek == 5 && back.day == 13);
+	CHECK(back.hour == 20 && back.minute == 36 && back.second == 20 && back.milliseconds == 424);
+}
+
+// The reference replays (written by the Windows build): header and commands read with the building blocks, and
+// the header written again byte for byte.
+static std::uint32_t replayU32(const std::vector<unsigned char> &d, std::size_t at)
+{
+	return static_cast<std::uint32_t>(d[at]) | (static_cast<std::uint32_t>(d[at + 1]) << 8) | (static_cast<std::uint32_t>(d[at + 2]) << 16) | (static_cast<std::uint32_t>(d[at + 3]) << 24);
+}
+
+static std::size_t replayZeroString(const std::vector<unsigned char> &d, std::size_t at)
+{
+	while (at < d.size() && d[at] != 0)
+	{
+		++at;
+	}
+	return at + 1;
+}
+
+static void checkReplayFile(const std::filesystem::path &path, int &checkedFiles)
+{
+	using namespace Engine;
+	const std::vector<unsigned char> d = readAllBytes(path);
+	const std::string name = path.filename().string();
+	CHECK(d.size() > 100 && std::memcmp(d.data(), "GENREP", 6) == 0);
+	if (d.size() <= 100)
+	{
+		return;
+	}
+	// 6 "GENREP", 8 start time, 8 end time, 4 frames, 1 desync, 1 quit early, 8 flags of the slots (time_t is 64 bit)
+	const std::size_t nameAt = 6 + 8 + 8 + 4 + 1 + 1 + 8;
+	std::FILE *f = std::fopen(path.string().c_str(), "rb");
+	CHECK(f != nullptr);
+	if (f == nullptr)
+	{
+		return;
+	}
+	std::fseek(f, static_cast<long>(nameAt), SEEK_SET);
+	const std::wstring replayName = Utf16::readZeroTerminated(f, 1023);
+	CHECK(!replayName.empty());
+	unsigned char timeBytes[WIN_SYSTEMTIME_SIZE];
+	CHECK(std::fread(timeBytes, 1, sizeof(timeBytes), f) == sizeof(timeBytes));
+	const WinSystemTime time = unpackWinSystemTime(timeBytes);
+	CHECK(time.year >= 2026 && time.month >= 1 && time.month <= 12 && time.day >= 1 && time.day <= 31);
+	CHECK(time.hour < 24 && time.minute < 60 && time.second < 60 && time.milliseconds < 1000 && time.dayOfWeek < 7);
+	const std::wstring version = Utf16::readZeroTerminated(f, 1023);
+	const std::wstring buildTime = Utf16::readZeroTerminated(f, 1023);
+	CHECK(!version.empty() && !buildTime.empty());
+	const long afterTexts = std::ftell(f);
+	std::fclose(f);
+
+	// The header again: name, time, versions as the recorder writes them; the bytes are the file's.
+	std::vector<unsigned char> rewritten(d.begin(), d.begin() + static_cast<std::ptrdiff_t>(nameAt));
+	const std::filesystem::path scratch = testTempFile("enginetests_replayheader");
+	if (std::FILE *out = std::fopen(scratch.string().c_str(), "wb"))
+	{
+		CHECK(Utf16::writeZeroTerminated(out, replayName.data(), replayName.size()));
+		unsigned char packed[WIN_SYSTEMTIME_SIZE];
+		packWinSystemTime(time, packed);
+		CHECK(std::fwrite(packed, 1, sizeof(packed), out) == sizeof(packed));
+		CHECK(Utf16::writeZeroTerminated(out, version.data(), version.size()));
+		CHECK(Utf16::writeZeroTerminated(out, buildTime.data(), buildTime.size()));
+		std::fclose(out);
+	}
+	const std::vector<unsigned char> middle = readAllBytes(scratch);
+	rewritten.insert(rewritten.end(), middle.begin(), middle.end());
+	std::error_code ec;
+	std::filesystem::remove(scratch, ec);
+	CHECK(rewritten.size() == static_cast<std::size_t>(afterTexts));
+	CHECK(std::equal(rewritten.begin(), rewritten.end(), d.begin()));
+
+	// version number, two checksums, the game options and the local slot as zero-terminated narrow text, difficulty,
+	// game mode, rank points, frame rate
+	std::size_t at = static_cast<std::size_t>(afterTexts) + 12;
+	at = replayZeroString(d, at);
+	at = replayZeroString(d, at);
+	at += 16;
+	CHECK(at < d.size());
+
+	// the commands: frame, type, player, argument types with counts, then the arguments
+	static const std::size_t argSize[] = { 4, 4, 1, 4, 4, 4, 12, 8, 16, 4, 2 };
+	int commands = 0;
+	bool wellFormed = true;
+	while (at + 13 <= d.size())
+	{
+		const std::uint32_t frame = replayU32(d, at);
+		(void)frame;
+		at += 12;
+		const unsigned numTypes = d[at++];
+		std::size_t bytes = 0;
+		for (unsigned i = 0; i < numTypes && wellFormed; ++i)
+		{
+			if (at + 2 > d.size() || d[at] > 10)
+			{
+				wellFormed = false;
+				break;
+			}
+			bytes += argSize[d[at]] * d[at + 1];
+			at += 2;
+		}
+		if (!wellFormed || at + bytes > d.size())
+		{
+			wellFormed = false;
+			break;
+		}
+		at += bytes;
+		++commands;
+	}
+	CHECK(wellFormed && at == d.size() && commands > 0);
+	if (!wellFormed || at != d.size())
+	{
+		std::printf("  replay %s: commands end at %zu of %zu\n", name.c_str(), at, d.size());
+	}
+	++checkedFiles;
+}
+
+static void testReplayFiles()
+{
+	std::printf("Replay files\n");
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	// the repository root is above this source file (or above the working folder)
+	fs::path dir;
+	for (fs::path start : { fs::path(__FILE__).parent_path(), fs::current_path(ec) })
+	{
+		for (fs::path up = start; !up.empty() && dir.empty(); up = up.parent_path())
+		{
+			if (fs::is_directory(up / "tests" / "replays", ec))
+			{
+				dir = up / "tests" / "replays";
+			}
+			if (up == up.parent_path())
+			{
+				break;
+			}
+		}
+	}
+	int files = 0;
+	if (fs::is_directory(dir, ec))
+	{
+		for (const fs::directory_entry &entry : fs::recursive_directory_iterator(dir, ec))
+		{
+			if (entry.is_regular_file(ec) && entry.path().extension() == ".rep")
+			{
+				checkReplayFile(entry.path(), files);
+			}
+		}
+	}
+	std::printf("  %d reference replays read\n", files);
+	CHECK(files >= 16);
+}
+
+static std::wstring testAstralText()
+{
+	std::wstring text = L"x";
+	if (sizeof(wchar_t) == 4)
+	{
+		text += static_cast<wchar_t>(0x1F600);
+	}
+	else
+	{
+		text += static_cast<wchar_t>(0xD83D);
+		text += static_cast<wchar_t>(0xDE00);
+	}
+	return text;
+}
+
+// Quoted-printable of wide text: the bytes of the UTF-16 code units, the same for every width of wchar_t.
+static void testQuotedText()
+{
+	std::printf("QuotedText\n");
+	using namespace Engine;
+	CHECK(Quoted::fromWide(L"", 0).empty());
+	CHECK(Quoted::fromWide(L"A\u00E9", 2) == "A_00_E9_00");
+	CHECK(Quoted::fromWide(L"Hi!", 3) == "H_00i_00_21_00");
+	CHECK(Quoted::fromWide(L"\u20AC", 1) == "_AC_20");
+	const std::wstring astral = testAstralText();
+	CHECK(Quoted::fromWide(astral.data(), astral.size()) == "x_00_3D_D8_00_DE");
+	CHECK(Quoted::toWide("x_00_3D_D8_00_DE") == astral);
+	CHECK(Quoted::toWide("A_00_E9_00") == L"A\u00E9");
+	CHECK(Quoted::toWide("A") == L"A");						// half a code unit
+	CHECK(Quoted::toWide("_").empty());
+	CHECK(Quoted::toWide("A_00B_00_00_00C_00") == L"AB");		// ends at the first zero unit
+	const std::wstring round = L"Gr\u00FC\u00DFe, W\u00F6rld \u20AC 123";
+	CHECK(Quoted::toWide(Quoted::fromWide(round.data(), round.size()).c_str()) == round);
+	CHECK(Quoted::fromNarrow("a b") == "a_20b");
+	CHECK(Quoted::fromNarrow("") .empty());
+	CHECK(Quoted::toNarrow("Hello_20World") == "Hello World");
+	CHECK(Quoted::toNarrow("a_E9") == "a\xE9");
+	CHECK(Quoted::toNarrow("ab_").size() == 2);
+	// cut at 1023 output characters
+	const std::wstring longText(300, L'x');
+	CHECK(Quoted::fromWide(longText.data(), longText.size()).size() == 1020);
+	CHECK(Quoted::fromNarrow(std::string(2000, 'a').c_str()).size() == 1021);
+	CHECK(Quoted::toWide(std::string(6000, 'a').c_str()).size() == 1023);
+}
+
+// ------------------------------------------------------------------------------------------------
+// RockMantle: the mesh over steep terrain. A map with a hill whose flanks are steeper than a unit can climb.
+namespace
+{
+
+struct MantleMap
+{
+	static constexpr int SIZE = 81, BORDER = 8;
+	std::vector<std::uint8_t> heights, mask;
+	bool flipAll = false;
+
+	MantleMap() : heights(SIZE * SIZE), mask(SIZE * SIZE, 255)
+	{
+		for (int y = 0; y < SIZE; ++y)
+			for (int x = 0; x < SIZE; ++x)
+			{
+				const float d = std::sqrt(static_cast<float>((x - 36) * (x - 36) + (y - 32) * (y - 32)));
+				const float h = 40.0f + 140.0f * std::clamp((14.0f - d) / 8.0f, 0.0f, 1.0f) + 3.0f * std::sin(0.9f * static_cast<float>(x));
+				heights[static_cast<std::size_t>(y * SIZE + x)] = static_cast<std::uint8_t>(h);
+			}
+	}
+	Engine::RockMantleField field() const
+	{
+		Engine::RockMantleField f;
+		f.heights = heights.data();
+		f.mask = mask.data();
+		f.width = f.height = SIZE;
+		f.border = BORDER;
+		return f;
+	}
+	static void cell(void *user, int x, int y, Engine::RockMantleCell &c)
+	{
+		c = Engine::RockMantleCell();
+		c.flip = static_cast<const MantleMap *>(user)->flipAll || ((x + y) & 1) != 0;
+		c.u0[1] = c.u0[2] = 1.0f;
+		c.v0[2] = c.v0[3] = 1.0f;
+		c.alpha[2] = 255;
+	}
+	Engine::RockMantleTile tile(int x, int y, int cells = 32, float strength = 1.0f)
+	{
+		Engine::RockMantleTile t;
+		Engine::buildRockMantleTile(field(), x, y, cells, cells, strength, &MantleMap::cell, this, t);
+		return t;
+	}
+	/// Terrain height with the smaller of both diagonals, so the check does not depend on the flip.
+	float ground(float worldX, float worldY) const
+	{
+		const float gx = worldX / 10.0f + static_cast<float>(BORDER), gy = worldY / 10.0f + static_cast<float>(BORDER);
+		const int x = std::clamp(static_cast<int>(gx), 0, SIZE - 2), y = std::clamp(static_cast<int>(gy), 0, SIZE - 2);
+		const float fx = gx - static_cast<float>(x), fy = gy - static_cast<float>(y);
+		auto h = [&](int i, int j) { return static_cast<float>(heights[static_cast<std::size_t>((y + j) * SIZE + x + i)]) * 0.625f; };
+		const float a = h(0, 0), b = h(1, 0), c = h(1, 1), d = h(0, 1);
+		const float straight = (fy <= fx) ? a + (b - a) * fx + (c - b) * fy : a + (d - a) * fy + (c - d) * fx;
+		const float flipped = (fx + fy <= 1.0f) ? a + (b - a) * fx + (d - a) * fy : c + (d - c) * (1.0f - fx) + (b - c) * (1.0f - fy);
+		return std::max(straight, flipped);
+	}
+	/// Distance of a point above the plane of the terrain below it.
+	float distance(float worldX, float worldY, float worldZ) const
+	{
+		const float dx = (ground(worldX + 5.0f, worldY) - ground(worldX - 5.0f, worldY)) / 10.0f;
+		const float dy = (ground(worldX, worldY + 5.0f) - ground(worldX, worldY - 5.0f)) / 10.0f;
+		return (worldZ - ground(worldX, worldY)) / std::sqrt(1.0f + dx * dx + dy * dy);
+	}
+};
+
+}	// namespace
+
+static void testRockMantle()
+{
+	std::printf("RockMantle\n");
+	const int T = Engine::ROCK_MANTLE_TILE_CELLS, SEAM = 32, FIRST = SEAM - T;	// four tiles around the middle of the hill
+	MantleMap map;
+
+	// Around the hill there is nothing to build, on its flanks there is.
+	CHECK(map.tile(60, 60, 16).cells == 0);
+	const Engine::RockMantleTile left = map.tile(FIRST, FIRST), right = map.tile(SEAM, FIRST);
+	CHECK(left.cells > 50 && left.cells < T * T);
+	CHECK(right.cells > 50 && right.cells < T * T);
+	CHECK(left.vertices.size() == static_cast<std::size_t>(left.cells) * Engine::ROCK_MANTLE_CELL_VERTICES);
+
+	// The same input gives the same bytes.
+	const Engine::RockMantleTile again = map.tile(FIRST, FIRST);
+	CHECK(again.vertices.size() == left.vertices.size() &&
+		std::memcmp(again.vertices.data(), left.vertices.data(), left.vertices.size() * sizeof(Engine::RockMantleVertex)) == 0);
+
+	// Neighbor tiles have bit-identical positions and normals on the common edge (x = (SEAM - border) * 10).
+	const float edgeBase = static_cast<float>(SEAM - MantleMap::BORDER) * 10.0f;
+	int compared = 0;
+	bool same = true;
+	const Engine::RockMantleTile whole[4] = {left, right, map.tile(FIRST, SEAM), map.tile(SEAM, SEAM)};
+	{
+		// Cells are identified by the texture coordinates: column = u0 * pieces, so the edge column is u0 = 1 resp. 0.
+		std::vector<std::array<float, 6>> a, b;
+		for (int side = 0; side < 2; ++side)
+			for (const Engine::RockMantleVertex &v : whole[side].vertices)
+				if (v.u0 == (side == 0 ? 1.0f : 0.0f) && std::fabs(v.x - edgeBase) < 9.0f)
+					(side == 0 ? a : b).push_back({v.x, v.y, v.z, v.nx, v.ny, v.nz});
+		for (const std::array<float, 6> &p : a)
+		{
+			float nearest = 1e9f;
+			const std::array<float, 6> *partner = nullptr;
+			for (const std::array<float, 6> &q : b)
+			{
+				const float d = std::fabs(p[0] - q[0]) + std::fabs(p[1] - q[1]) + std::fabs(p[2] - q[2]);
+				if (d < nearest) { nearest = d; partner = &q; }
+			}
+			if (partner && nearest < 0.01f)
+			{
+				++compared;
+				same = same && p == *partner;
+			}
+		}
+	}
+	CHECK(compared > 20);
+	CHECK(same);
+
+	// Where the mantle ends it lies below the terrain: every point without a share does.
+	bool below = true, bounded = true, sensible = true;
+	int buried = 0, risen = 0;
+	for (const Engine::RockMantleTile &t : whole)
+		for (const Engine::RockMantleVertex &v : t.vertices)
+		{
+			const float ground = map.ground(v.x, v.y);
+			if (v.share <= 0.0f)
+			{
+				++buried;
+				below = below && v.z < ground + 0.05f;
+			}
+			else if (v.z > ground + 0.5f)
+				++risen;
+			bounded = bounded && v.x >= t.lo[0] && v.x <= t.hi[0] && v.y >= t.lo[1] && v.y <= t.hi[1] && v.z >= t.lo[2] && v.z <= t.hi[2];
+			sensible = sensible && std::isfinite(v.x) && std::isfinite(v.nx) && std::fabs(v.nx * v.nx + v.ny * v.ny + v.nz * v.nz - 1.0f) < 1e-3f;
+		}
+	CHECK(buried > 100 && below);
+	CHECK(risen > 1000);
+	CHECK(bounded);
+
+	// The relief has depth: on steep ground deep joints and far projecting blocks both occur, within the reach.
+	int deep = 0, projecting = 0, steepPoints = 0;
+	bool withinReach = true;
+	for (const Engine::RockMantleTile &t : whole)
+		for (const Engine::RockMantleVertex &v : t.vertices)
+		{
+			const float distance = map.distance(v.x, v.y, v.z);
+			withinReach = withinReach && distance < Engine::rockMantleReach(1.0f) + 1.0f;
+			if (v.share < 0.99f)
+				continue;
+			++steepPoints;
+			deep += distance < 2.5f;
+			projecting += distance > 6.0f;
+		}
+	std::printf("  steep points %d, deep %d, projecting %d\n", steepPoints, deep, projecting);
+
+	// The look of the rock: the layers differ in tint around the middle, joints lie deeper than what stands out.
+	float darkest = 255.0f, brightest = 0.0f;
+	double tint = 0.0, jointOffset = 0.0, openOffset = 0.0;
+	int joints = 0, open = 0;
+	for (const Engine::RockMantleTile &t : whole)
+		for (const Engine::RockMantleVertex &v : t.vertices)
+		{
+			if (v.share < 0.99f)
+				continue;
+			const float red = static_cast<float>((v.color >> 16) & 255u);
+			const std::uint32_t exposure = v.color & 255u;
+			darkest = std::min(darkest, red);
+			brightest = std::max(brightest, red);
+			tint += static_cast<double>(red);
+			const double distance = static_cast<double>(map.distance(v.x, v.y, v.z));
+			if (exposure < 40u) { ++joints; jointOffset += distance; }
+			if (exposure > 200u) { ++open; openOffset += distance; }
+		}
+	CHECK(brightest - darkest > 100.0f);
+	CHECK(tint / steepPoints > 80.0 && tint / steepPoints < 175.0);
+	CHECK(joints > steepPoints / 100 && open > steepPoints / 10);
+	CHECK(joints > 0 && open > 0 && openOffset / open > jointOffset / joints + 1.0);
+	CHECK(withinReach && steepPoints > 1000);
+	CHECK(deep > steepPoints / 50 && projecting > steepPoints / 50);
+	CHECK(sensible);
+
+	// Triangles face up like the terrain cells, with both diagonals. Without displacement the mesh is the terrain, lowered.
+	std::vector<std::uint16_t> indices(static_cast<std::size_t>(Engine::ROCK_MANTLE_CELL_INDICES) * static_cast<std::size_t>(T * T));
+	Engine::fillRockMantleIndices(indices.data(), T * T);
+	CHECK(*std::max_element(indices.begin(), indices.end()) == T * T * Engine::ROCK_MANTLE_CELL_VERTICES - 1);
+	for (int flip = 0; flip < 2; ++flip)
+	{
+		map.flipAll = flip != 0;
+		const Engine::RockMantleTile flat = map.tile(FIRST, FIRST, T, 0.0f);
+		bool up = flat.cells > 0, close = true;
+		for (std::size_t i = 0; i + 2 < static_cast<std::size_t>(flat.cells) * Engine::ROCK_MANTLE_CELL_INDICES; i += 3)
+		{
+			const Engine::RockMantleVertex &a = flat.vertices[indices[i]], &b = flat.vertices[indices[i + 1]], &c = flat.vertices[indices[i + 2]];
+			up = up && (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0.0f;
+		}
+		for (const Engine::RockMantleVertex &v : flat.vertices)
+			close = close && v.z <= map.ground(v.x, v.y) + 0.05f;
+		CHECK(up);
+		CHECK(close);
+		// the blend weight of corner (1,1) reaches exactly that corner
+		int full = 0;
+		for (const Engine::RockMantleVertex &v : flat.vertices)
+			full += (v.color >> 24) == 255u && v.u0 == 1.0f && v.v0 == 1.0f;
+		CHECK(full == flat.cells);
+	}
+	map.flipAll = false;
+
+	// Under a mask there is no mantle; a height change far away changes nothing.
+	MantleMap masked;
+	std::fill(masked.mask.begin(), masked.mask.end(), static_cast<std::uint8_t>(0));
+	CHECK(masked.tile(FIRST, FIRST).cells == 0);
+	MantleMap far;
+	const int reach = Engine::ROCK_MANTLE_REACH;
+	far.heights[static_cast<std::size_t>((FIRST + 10) * MantleMap::SIZE + SEAM + reach + 1)] = 250;
+	const Engine::RockMantleTile unchanged = far.tile(FIRST, FIRST);
+	CHECK(unchanged.vertices.size() == left.vertices.size() &&
+		std::memcmp(unchanged.vertices.data(), left.vertices.data(), left.vertices.size() * sizeof(Engine::RockMantleVertex)) == 0);
+
+	// The whole map in tiles on several threads equals the tiles built one after another.
+	Engine::RockMantleTile parallel[4];
+	Engine::parallelFor(4, 1, [&](std::size_t begin, std::size_t end) {
+		for (std::size_t i = begin; i < end; ++i)
+			parallel[i] = map.tile(FIRST + static_cast<int>(i % 2) * T, FIRST + static_cast<int>(i / 2) * T);
+	});
+	bool equal = true;
+	for (int i = 0; i < 4; ++i)
+		equal = equal && parallel[i].vertices.size() == whole[i].vertices.size() && (whole[i].vertices.empty() ||
+			std::memcmp(parallel[i].vertices.data(), whole[i].vertices.data(), whole[i].vertices.size() * sizeof(Engine::RockMantleVertex)) == 0);
+	CHECK(equal);
+
+	// Beyond the edge of the map there are no cells.
+	CHECK(map.tile(80, 80).cells == 0);
+	CHECK(map.tile(-32, -32).cells == 0);
+}
+
+static void testRockGround()
+{
+	std::printf("RockGround\n");
+	// A wall between grass (left) and sand (right); the cells next to it are painted with rock.
+	const int W = 24, H = 12;
+	std::vector<Engine::RockGroundCell> cells(static_cast<std::size_t>(W * H));
+	std::vector<std::uint8_t> heights(cells.size());
+	for (int y = 0; y < H; ++y)
+		for (int x = 0; x < W; ++x)
+		{
+			Engine::RockGroundCell &c = cells[static_cast<std::size_t>(y * W + x)];
+			c.known = true;
+			const bool rock = x >= 9 && x <= 13;
+			c.material = static_cast<std::uint8_t>(rock ? Engine::ROCK_GROUND_ROCK : (x < 9 ? Engine::ROCK_GROUND_GRASS : Engine::ROCK_GROUND_SAND));
+			c.r = rock ? 120 : (x < 9 ? 40 : 200);
+			c.g = rock ? 120 : (x < 9 ? 90 : 180);
+			c.b = rock ? 120 : (x < 9 ? 30 : 120);
+			heights[static_cast<std::size_t>(y * W + x)] = x <= 11 ? 40 : 90;	// the step lies in the cells x = 11
+		}
+	Engine::RockGroundMaps maps;
+	Engine::buildRockGround(cells.data(), heights.data(), W, H, maps);
+	const auto at = [&](const std::vector<std::uint8_t> &map, int x, int y, int k) { return static_cast<int>(map[static_cast<std::size_t>((y * W + x) * 4 + k)]); };
+	CHECK(maps.ground.size() == cells.size() * 4 && maps.soil.size() == maps.ground.size() && maps.stone.size() == maps.ground.size());
+	CHECK(at(maps.ground, 11, 5, 0) == 120 && at(maps.ground, 2, 5, 1) == 90 && at(maps.ground, 2, 5, 2) == 30);
+	// the share of painted rock runs out over the border of the painted cells
+	CHECK(at(maps.ground, 11, 5, 3) == 255 && at(maps.ground, 9, 5, 3) == 170 && at(maps.ground, 8, 5, 3) == 85 && at(maps.ground, 7, 5, 3) == 0);
+	// closeness: full at the wall, falling on both sides, nothing beyond the reach
+	CHECK(at(maps.soil, 11, 5, 3) == 255);
+	CHECK(at(maps.soil, 10, 5, 3) == 204 && at(maps.soil, 12, 5, 3) == 204 && at(maps.soil, 9, 5, 3) == 153);
+	CHECK(at(maps.soil, 11 - Engine::ROCK_GROUND_REACH, 5, 3) == 0 && at(maps.soil, 20, 5, 3) == 0);
+	// the nearest open ground: grass left of the middle, sand right of it; its material goes with it
+	CHECK(at(maps.soil, 9, 5, 0) == 40 && at(maps.stone, 9, 5, 3) == Engine::ROCK_GROUND_GRASS);
+	CHECK(at(maps.soil, 13, 5, 0) == 200 && at(maps.stone, 13, 5, 3) == Engine::ROCK_GROUND_SAND);
+	CHECK(at(maps.stone, 2, 5, 0) == 120 && at(maps.stone, 22, 11, 0) == 120);
+	// the last row and column repeat their neighbors
+	CHECK(at(maps.ground, W - 1, H - 1, 0) == at(maps.ground, W - 2, H - 2, 0));
+
+	// Without open ground there is no material, without painted rock the wall gives the stones; unknown cells stay out.
+	for (Engine::RockGroundCell &c : cells) { c.material = Engine::ROCK_GROUND_PAVED; c.r = c.g = c.b = 77; }
+	cells[0].known = false;
+	Engine::buildRockGround(cells.data(), heights.data(), W, H, maps);
+	CHECK(at(maps.stone, 5, 5, 3) == 0 && at(maps.stone, 5, 5, 0) == 77);
+	CHECK(at(maps.ground, 0, 0, 0) == 0 && at(maps.ground, 1, 0, 0) == 77 && at(maps.ground, 5, 5, 3) == 0);
+	Engine::buildRockGround(nullptr, heights.data(), W, H, maps);
+	CHECK(maps.ground.empty() && maps.soil.empty());
+}
+
+// Every line begins and ends at its cells, never leaves the rectangle they span, and has no gaps.
+static void testGridLine()
+{
+	printf("GridLine\n");
+	int badEnds = 0, badSteps = 0, outside = 0, badLength = 0;
+	for (int endX = -12; endX <= 12; ++endX)
+		for (int endY = -12; endY <= 12; ++endY)
+		{
+			std::vector<std::pair<int, int>> cells;
+			Engine::walkGridLine(3, -2, 3 + endX, -2 + endY, [&](int x, int y) { cells.emplace_back(x, y); return true; });
+			if (cells.front() != std::pair(3, -2) || cells.back() != std::pair(3 + endX, -2 + endY))
+				++badEnds;
+			if (static_cast<int>(cells.size()) != 1 + std::abs(endX) + std::abs(endY))
+				++badLength;
+			for (size_t i = 0; i < cells.size(); ++i)
+			{
+				const auto [x, y] = cells[i];
+				if (x < std::min(3, 3 + endX) || x > std::max(3, 3 + endX) || y < std::min(-2, -2 + endY)
+					|| y > std::max(-2, -2 + endY))
+					++outside;
+				if (i > 0 && std::abs(x - cells[i - 1].first) + std::abs(y - cells[i - 1].second) != 1)
+					++badSteps;
+			}
+		}
+	CHECK(badEnds == 0);
+	CHECK(badLength == 0);
+	CHECK(outside == 0);
+	CHECK(badSteps == 0);
+
+	int visited = 0;
+	Engine::walkGridLine(0, 0, 9, 4, [&](int, int) { return ++visited < 5; });
+	CHECK(visited == 5);
+}
+
+// --- Shore field ---------------------------------------------------------------------------------------------------
+
+namespace
+{
+/// A map of `size` grid points (cell 10, border 5, height step 0.625) with the ground given by a function.
+Engine::ShoreInput shoreInput(int size, const std::function<float(float, float)> &ground)
+{
+	Engine::ShoreInput in;
+	in.width = in.height = size;
+	in.border = 5;
+	in.heightScale = 0.625f;
+	in.heights.resize(static_cast<std::size_t>(size) * static_cast<std::size_t>(size));
+	for (int y = 0; y < size; ++y) {
+		for (int x = 0; x < size; ++x) {
+			const float h = ground(static_cast<float>(x - in.border) * in.cell, static_cast<float>(y - in.border) * in.cell) / in.heightScale;
+			in.heights[static_cast<std::size_t>(y) * static_cast<std::size_t>(size) + static_cast<std::size_t>(x)] =
+				static_cast<std::uint8_t>(h < 0.0f ? 0.0f : (h > 255.0f ? 255.0f : h + 0.5f));
+		}
+	}
+	return in;
+}
+
+float shoreValue(const Engine::ShoreField &f, float x, float y, int channel)
+{
+	const int tx = static_cast<int>((x - f.originX) / f.texel), ty = static_cast<int>((y - f.originY) / f.texel);
+	const std::size_t i = (static_cast<std::size_t>(ty) * static_cast<std::size_t>(f.width) + static_cast<std::size_t>(tx)) * 4;
+	return static_cast<float>(f.texels[i + static_cast<std::size_t>(channel)]) / 65535.0f;
+}
+
+float shoreDistance(const Engine::ShoreField &f, float x, float y)
+{
+	return shoreValue(f, x, y, 0) * 2.0f * Engine::SHORE_RANGE - Engine::SHORE_RANGE;
+}
+
+Engine::ShoreArea shoreBox(float x0, float y0, float x1, float y1, float level)
+{
+	Engine::ShoreArea a;
+	a.points = { { x0, y0, level }, { x1, y0, level }, { x1, y1, level }, { x0, y1, level } };
+	return a;
+}
+}
+
+static void testShoreField()
+{
+	Engine::ShoreField f;
+	CHECK(!Engine::buildShoreField(Engine::ShoreInput(), f));
+
+	// Straight beach at x = 400 with the open sea to the east.
+	Engine::ShoreInput sea = shoreInput(110, [](float x, float) { return 20.0f + (400.0f - x) * 0.125f; });
+	CHECK(!Engine::buildShoreField(sea, f));		// no water area
+	CHECK(f.texels.empty());
+	sea.areas.push_back(shoreBox(300.0f, -40.0f, 1030.0f, 1030.0f, 20.0f));
+	CHECK(Engine::buildShoreField(sea, f));
+	CHECK(f.texel == 5.0f && f.width == 218);
+	for (float x = 352.5f; x < 450.0f; x += 5.0f)
+		CHECK(std::fabs(shoreDistance(f, x, 502.5f) - (x - 400.0f)) < 0.6f);
+	CHECK(shoreDistance(f, 700.0f, 500.0f) > 63.9f && shoreDistance(f, 100.0f, 500.0f) < -63.9f);
+	CHECK(shoreValue(f, 420.0f, 500.0f, 1) > 0.8f);
+	CHECK(std::fabs(shoreValue(f, 390.0f, 500.0f, 3) * Engine::SHORE_LEVEL_RANGE - 20.0f) < 0.01f);
+	CHECK(shoreValue(f, 390.0f, 500.0f, 1) > 0.8f);	// the beach knows its sea
+	CHECK(shoreValue(f, 405.0f, 500.0f, 2) < 0.2f);	// wind from the land: calm at the beach
+	CHECK(shoreValue(f, 600.0f, 500.0f, 2) > 0.99f);
+
+	// A round lake of radius 90: no sea, and the distance follows the circle.
+	Engine::ShoreInput lake = shoreInput(110, [](float x, float y) {
+		return 10.0f + 0.2f * std::sqrt((x - 500.0f) * (x - 500.0f) + (y - 500.0f) * (y - 500.0f)); });
+	lake.areas.push_back(shoreBox(300.0f, 300.0f, 700.0f, 700.0f, 28.0f));
+	CHECK(Engine::buildShoreField(lake, f));
+	float worst = 0.0f, most = 0.0f;
+	for (float a = 0.0f; a < 6.28f; a += 0.1f) {
+		for (float r = 60.0f; r < 120.0f; r += 5.0f) {
+			const float tx = (std::floor((500.0f + r * std::cos(a) - f.originX) / f.texel) + 0.5f) * f.texel + f.originX;
+			const float ty = (std::floor((500.0f + r * std::sin(a) - f.originY) / f.texel) + 0.5f) * f.texel + f.originY;
+			const float expected = 90.0f - std::sqrt((tx - 500.0f) * (tx - 500.0f) + (ty - 500.0f) * (ty - 500.0f));
+			worst = std::max(worst, std::fabs(shoreDistance(f, tx, ty) - expected));
+			most = std::max(most, shoreValue(f, tx, ty, 1));
+		}
+	}
+	CHECK(worst < 2.5f);			// heights come in steps of 0.625, that is 3 units on this slope
+	CHECK(most < 0.01f);
+
+	// The edge of an area over deep ground is no shore, and a second area with the same level goes on from it.
+	Engine::ShoreInput deep = shoreInput(110, [](float x, float) { return x < 100.0f ? 40.0f : 5.0f; });
+	deep.areas.push_back(shoreBox(50.0f, 200.0f, 500.0f, 800.0f, 20.0f));
+	CHECK(Engine::buildShoreField(deep, f));
+	CHECK(shoreDistance(f, 490.0f, 500.0f) > 63.9f && shoreDistance(f, 510.0f, 500.0f) > -0.1f - 64.0f);
+	CHECK(shoreDistance(f, 130.0f, 500.0f) > 20.0f && shoreDistance(f, 130.0f, 500.0f) < 40.0f);
+	CHECK(shoreDistance(f, 130.0f, 190.0f) > 0.0f);		// low ground beside the area: no land
+
+	// A river falls from 40 to 20; the banks know the level beside them.
+	Engine::ShoreInput river = shoreInput(110, [](float x, float y) { return std::fabs(y - 500.0f) < 20.0f ? 10.0f : 50.0f - x * 0.02f; });
+	Engine::ShoreArea bed;
+	bed.points = { { 0.0f, 460.0f, 40.0f }, { 1000.0f, 460.0f, 20.0f }, { 1000.0f, 540.0f, 20.0f }, { 0.0f, 540.0f, 40.0f } };
+	river.areas.push_back(bed);
+	CHECK(Engine::buildShoreField(river, f));
+	CHECK(std::fabs(shoreValue(f, 250.0f, 500.0f, 3) * Engine::SHORE_LEVEL_RANGE - 35.0f) < 0.3f);
+	CHECK(std::fabs(shoreValue(f, 750.0f, 535.0f, 3) * Engine::SHORE_LEVEL_RANGE - 25.0f) < 0.3f);
+
+	// The largest maps: one texel per cell.
+	Engine::ShoreInput big = shoreInput(600, [](float x, float y) { return 20.0f + 8.0f * std::sin(x / 90.0f) * std::cos(y / 110.0f); });
+	big.areas.push_back(shoreBox(-50.0f, -50.0f, 6000.0f, 6000.0f, 20.0f));
+	const auto start = std::chrono::steady_clock::now();
+	CHECK(Engine::buildShoreField(big, f));
+	std::printf("shore field %d x %d: %.1f ms\n", f.width, f.height,
+		std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+	CHECK(f.texel == 10.0f && f.width == 599);
+}
+
+/// Value of a wave tile in standard deviations.
+static double waveValue(const std::vector<std::uint16_t> &t, int band, int level, int x, int y, int channel)
+{
+	const std::size_t perBand = Engine::waveLevelOffset(Engine::WAVE_LEVELS) * 4;
+	const std::size_t edge = static_cast<std::size_t>(Engine::WAVE_SIZE >> level);
+	const std::size_t at = perBand * static_cast<std::size_t>(band)
+		+ (Engine::waveLevelOffset(level) + static_cast<std::size_t>(y) * edge + static_cast<std::size_t>(x)) * 4 + static_cast<std::size_t>(channel);
+	return t[at] / 65535.0 * 2.0 * Engine::WAVE_VALUE_RANGE - Engine::WAVE_VALUE_RANGE;
+}
+
+static double rippleValue(const std::vector<std::uint16_t> &t, int x, int y, int channel)
+{
+	return t[(static_cast<std::size_t>(y) * Engine::RIPPLE_SIZE + static_cast<std::size_t>(x)) * 4 + static_cast<std::size_t>(channel)] / 65535.0 * 2.0 - 1.0;
+}
+
+static void testRippleField()
+{
+	const int size = Engine::RIPPLE_SIZE, middle = size / 2;
+	const double cell = static_cast<double>(Engine::RIPPLE_CELL);
+	const std::vector<Engine::RippleHull> none;
+	std::vector<std::uint16_t> t;
+
+	// An impact far from the origin: a ring that is round, runs outward, stays bounded and dies away.
+	Engine::RippleField field;
+	field.follow(1000.0f, -400.0f);
+	CHECK(field.still());
+	field.hit({ 1000.0f, -400.0f, 8.0f, 1.0f });
+	CHECK(!field.still());
+	const auto front = [&]()		// distance of the farthest visible slope along x
+	{
+		field.write(1.0f, t);
+		int last = 0;
+		for (int x = middle; x < size; x++)
+			if (std::fabs(rippleValue(t, x, middle, 0)) > 0.004)
+				last = x - middle;
+		return last * cell;
+	};
+	const double start = front();
+	for (int i = 0; i < 90; i++)
+		field.step(none, 0, 1);
+	const double later = front();
+	CHECK(later > start + 10.0 && later < start + 60.0);
+	CHECK(std::fabs(rippleValue(t, middle + 9, middle, 3) - rippleValue(t, middle, middle + 9, 3)) < 0.01);
+	CHECK(std::fabs(rippleValue(t, middle + 9, middle, 3) - rippleValue(t, middle - 10, middle, 3)) < 0.01);
+	double highest = 0.0;
+	int steps = 0;
+	while (!field.still() && steps < 3000)
+	{
+		field.step(none, 0, 1);
+		steps++;
+		if (steps % 100 == 0)
+		{
+			field.write(1.0f, t);
+			for (std::size_t i = 3; i < t.size(); i += 4)
+				highest = (std::max)(highest, std::fabs(t[i] / 65535.0 * 2.0 - 1.0));
+		}
+	}
+	CHECK(highest < 0.25);
+	CHECK(field.still());
+
+	// Following the camera keeps the waves at their place in the world.
+	field.clear(0.0f, 0.0f);
+	field.hit({ 20.0f, 30.0f, 8.0f, 1.0f });
+	for (int i = 0; i < 20; i++)
+		field.step(none, 0, 1);
+	std::vector<std::uint16_t> before;
+	const float oldX = field.originX(), oldY = field.originY();
+	field.write(1.0f, before);
+	field.follow(-90.0f, 70.0f);
+	field.write(1.0f, t);
+	const int dx = static_cast<int>(std::lround((field.originX() - oldX) / Engine::RIPPLE_CELL)), dy = static_cast<int>(std::lround((field.originY() - oldY) / Engine::RIPPLE_CELL));
+	CHECK(dx == -45 && dy == 35);
+	bool same = true;
+	for (int y = 120; y < 240; y++)
+		for (int x = 140; x < 260; x++)
+			for (int c = 0; c < 4; c++)
+				same = same && rippleValue(before, x, y, c) == rippleValue(t, x - dx, y - dy, c);
+	CHECK(same);
+
+	// A hull under way: waves on both sides alike, foam behind it and none ahead; one at rest leaves the water flat.
+	field.clear(0.0f, 0.0f);
+	Engine::RippleHull hull = {};
+	hull.from = { -120.0f, 1.0f, 1.0f, 0.0f };
+	hull.to = hull.from;
+	hull.halfLength = 20.0f;
+	hull.halfWidth = 6.0f;
+	hull.push = 1.0f;
+	hull.foam = 1.0f;
+	field.step({ hull }, 0, 1);
+	field.write(1.0f, t);
+	bool flat = true;
+	for (std::size_t i = 0; i < t.size(); i += 4)
+		flat = flat && std::abs(static_cast<int>(t[i]) - 32768) <= 1 && t[i + 2] == 0;
+	CHECK(flat);
+	for (int i = 0; i < 60; i++)
+	{
+		hull.from = hull.to;
+		hull.to.x += 40.0f * 2.0f * Engine::RIPPLE_STEP;
+		field.step({ hull }, 0, 2);
+		field.step({ hull }, 1, 2);
+	}
+	field.write(1.0f, t);
+	const int stern = static_cast<int>((hull.to.x - field.originX()) / Engine::RIPPLE_CELL) - 20;
+	CHECK(rippleValue(t, stern, middle, 2) > 0.0);
+	CHECK(rippleValue(t, stern + 45, middle, 2) == -1.0);
+	double side = 0.0, difference = 0.0;
+	for (int x = stern - 40; x < stern; x++)
+		for (int y = 8; y < 60; y++)
+		{
+			side = (std::max)(side, std::fabs(rippleValue(t, x, middle + y, 1)));
+			difference = (std::max)(difference, std::fabs(rippleValue(t, x, middle + y, 3) - rippleValue(t, x, middle - y, 3)));
+		}
+	CHECK(side > 0.02);
+	CHECK(difference < 0.002);
+}
+
+static void testWaveField()
+{
+	const int size = Engine::WAVE_SIZE;
+	Engine::WaveField field(0.8660254f, 0.5f), other(0.8660254f, 0.5f);
+	std::vector<std::uint16_t> a, b;
+	field.compute(3.7, a);
+	other.compute(3.7, b);
+	CHECK(a.size() == Engine::waveLevelOffset(Engine::WAVE_LEVELS) * 4 * Engine::WAVE_BANDS);
+	CHECK(a == b);
+	field.compute(3.7 + Engine::WAVE_PERIOD, b);
+	CHECK(a == b);
+	field.compute(3.8, b);
+	CHECK(a != b);
+
+	for (int band = 0; band < Engine::WAVE_BANDS; band++)
+	{
+		// Values are in standard deviations around 0; the smallest level is the mean.
+		double slope = 0.0, crest = 0.0, height = 0.0, mean = 0.0;
+		for (int y = 0; y < size; y++)
+			for (int x = 0; x < size; x++)
+			{
+				const double sx = waveValue(a, band, 0, x, y, 0), sy = waveValue(a, band, 0, x, y, 1);
+				slope += sx * sx + sy * sy;
+				crest += waveValue(a, band, 0, x, y, 2) * waveValue(a, band, 0, x, y, 2);
+				height += waveValue(a, band, 0, x, y, 3) * waveValue(a, band, 0, x, y, 3);
+				mean += waveValue(a, band, 0, x, y, 3);
+			}
+		const double cells = static_cast<double>(size) * size;
+		CHECK(std::fabs(std::sqrt(slope / cells) - 1.0) < 0.15);
+		CHECK(std::fabs(std::sqrt(crest / cells) - 1.0) < 0.15);
+		CHECK(std::fabs(std::sqrt(height / cells) - 1.0) < 0.15);
+		CHECK(std::fabs(mean / cells) < 0.001);
+		for (int c = 0; c < 4; c++)
+			CHECK(std::fabs(waveValue(a, band, Engine::WAVE_LEVELS - 1, 0, 0, c)) < 0.001);
+		CHECK(std::fabs(waveValue(a, band, 1, 5, 9, 0) - 0.25 * (waveValue(a, band, 0, 10, 18, 0) + waveValue(a, band, 0, 11, 18, 0)
+			+ waveValue(a, band, 0, 10, 19, 0) + waveValue(a, band, 0, 11, 19, 0))) < 0.001);
+	}
+
+	// The slope is the gradient of the height: in the first band the tile lies along the world axes.
+	double product = 0.0, own = 0.0, change = 0.0;
+	for (int y = 0; y < size; y++)
+		for (int x = 1; x < size - 1; x++)
+		{
+			const double d = waveValue(a, 0, 0, x + 1, y, 3) - waveValue(a, 0, 0, x - 1, y, 3), s = waveValue(a, 0, 0, x, y, 0);
+			product += d * s;
+			own += s * s;
+			change += d * d;
+		}
+	CHECK(product / std::sqrt(own * change) > 0.95);
+
+	// They run with the wind, and long waves run faster than short ones: the shift that fits best after a short time.
+	const auto speed = [&](int band, double seconds)
+	{
+		std::vector<std::uint16_t> from, to;
+		field.compute(10.0, from);
+		field.compute(10.0 + seconds, to);
+		const double texel = static_cast<double>(Engine::WAVE_BAND[band].tile) / size;
+		const double angle = static_cast<double>(Engine::WAVE_BAND[band].angle);
+		const double wx = std::cos(angle) * 0.8660254 + std::sin(angle) * 0.5, wy = std::cos(angle) * 0.5 - std::sin(angle) * 0.8660254;
+		double best = -1.0e9, bestShift = 0.0;
+		for (int shift = -12; shift <= 12; shift++)
+		{
+			const int dx = static_cast<int>(std::lround(shift * wx)), dy = static_cast<int>(std::lround(shift * wy));
+			double fit = 0.0;
+			for (int y = 0; y < size; y++)
+				for (int x = 0; x < size; x++)
+					fit += waveValue(from, band, 0, x, y, 3) * waveValue(to, band, 0, (x + dx + size) % size, (y + dy + size) % size, 3);
+			if (fit > best)
+			{
+				best = fit;
+				bestShift = shift;
+			}
+		}
+		return bestShift * texel / seconds;
+	};
+	const double swell = speed(0, 1.0), wind = speed(1, 0.6), fine = speed(2, 0.3);
+	CHECK(swell > wind && wind > fine && fine > 0.5);
+	// A wave of length L runs with sqrt(g L / 2 pi).
+	CHECK(swell > std::sqrt(Engine::WAVE_GRAVITY * Engine::WAVE_BAND[0].shortest / 6.2832) && swell < std::sqrt(Engine::WAVE_GRAVITY * Engine::WAVE_BAND[0].longest / 6.2832));
+}
+
+// --------------------------------------------------------------------------------------------------------
+// LogicMath: the same bits in every build (fixed checksums), and close to the functions of the runtime.
+
+namespace logicmathtest
+{
+
+template <typename T>
+using Bits = std::conditional_t<sizeof(T) == 4, std::uint32_t, std::uint64_t>;
+
+// The payload of a NaN is not compared.
+template <typename T>
+static std::uint64_t resultBits(T value)
+{
+	if (std::isnan(value))
+		return 0x7ff8000000000000ull;
+	return std::bit_cast<Bits<T>>(value);
+}
+
+// Special values, then numbers from an integer generator and IEEE basic operations only, so that every
+// platform gets the same arguments. Every fourth number is of any magnitude.
+template <typename T>
+static std::vector<T> arguments(std::uint64_t seed, T range)
+{
+	typedef std::numeric_limits<T> L;
+	std::vector<T> values = { T(0), -T(0), T(1), T(-1), T(0.5), T(-0.5), T(2), T(-2), T(3.14159265358979323846),
+		T(-1.57079632679489661923), T(100), T(1000.25), T(1.0e30), T(-1.0e30), L::infinity(), -L::infinity(),
+		L::quiet_NaN(), L::denorm_min(), -L::denorm_min(), L::min(), -L::min(), L::max(), -L::max(),
+		T(1) - L::epsilon(), T(1) + L::epsilon() };
+	std::uint64_t state = seed * 2685821657736338717ull + 1;
+	for (int i = 0; i < 20000; ++i)
+	{
+		state ^= state >> 12;
+		state ^= state << 25;
+		state ^= state >> 27;
+		const std::uint64_t r = state * 2685821657736338717ull;
+		const T unit = static_cast<T>(r >> 40) * static_cast<T>(1.0 / 16777216.0);	// [0, 1)
+		T value = (unit * T(2) - T(1)) * range;
+		if (i % 4 == 3)
+		{
+			// sign, a binary exponent in [-40, 40] and the mantissa of the generator
+			const int exponent = static_cast<int>((r >> 8) % 81u) - 40;
+			value = std::ldexp(T(1) + unit, exponent) * ((r & 1u) != 0 ? T(-1) : T(1));
+		}
+		values.push_back(value);
+	}
+	return values;
+}
+
+static std::uint64_t mix(std::uint64_t hash, std::uint64_t value)
+{
+	for (int i = 0; i < 8; ++i)
+		hash = (hash ^ ((value >> (8 * i)) & 0xffu)) * 0x100000001b3ull;
+	return hash;
+}
+
+// The bit pattern as an integer that grows with the value.
+template <typename T>
+static Bits<T> ordered(T value)
+{
+	typedef Bits<T> U;
+	const U signBit = static_cast<U>(U(1) << (sizeof(T) * 8 - 1));
+	const U bits = std::bit_cast<U>(value);
+	return (bits & signBit) != 0 ? static_cast<U>(signBit - (bits & static_cast<U>(~signBit))) : static_cast<U>(signBit + bits);
+}
+
+// Distance in units in the last place; a NaN or infinity on one side only counts as far off.
+template <typename T>
+static std::uint64_t ulps(T a, T b)
+{
+	if (std::isnan(a) || std::isnan(b))
+		return (std::isnan(a) && std::isnan(b)) ? 0u : 1000000u;
+	if (a == b)
+		return 0u;
+	if (std::isinf(a) || std::isinf(b))
+		return 1000000u;
+	const Bits<T> x = ordered(a);
+	const Bits<T> y = ordered(b);
+	return x > y ? x - y : y - x;
+}
+
+struct Result
+{
+	std::uint64_t checksum;
+	std::uint64_t maxUlps;
+};
+
+// Float functions are compared with the double function of the runtime rounded to float (all but exact).
+static Result run1(float (*own)(float), double (*reference)(double), std::uint64_t seed, float range)
+{
+	Result result = { 0xcbf29ce484222325ull, 0 };
+	for (const float x : arguments<float>(seed, range))
+	{
+		volatile float in = x;
+		const float value = own(in);
+		result.checksum = mix(result.checksum, resultBits(value));
+		result.maxUlps = (std::max)(result.maxUlps, ulps(value, static_cast<float>(reference(static_cast<double>(x)))));
+	}
+	return result;
+}
+
+static Result run1(double (*own)(double), double (*reference)(double), std::uint64_t seed, double range)
+{
+	Result result = { 0xcbf29ce484222325ull, 0 };
+	for (const double x : arguments<double>(seed, range))
+	{
+		volatile double in = x;
+		const double value = own(in);
+		result.checksum = mix(result.checksum, resultBits(value));
+		result.maxUlps = (std::max)(result.maxUlps, ulps(value, reference(x)));
+	}
+	return result;
+}
+
+// Both arguments from the same generator with different seeds; every special value meets every other.
+template <typename T>
+static Result run2(T (*own)(T, T), double (*reference)(double, double), std::uint64_t seed, T rangeA, T rangeB)
+{
+	Result result = { 0xcbf29ce484222325ull, 0 };
+	const std::vector<T> a = arguments<T>(seed, rangeA);
+	const std::vector<T> b = arguments<T>(seed + 100, rangeB);
+	auto one = [&](T x, T y) {
+		volatile T inX = x;
+		volatile T inY = y;
+		const T value = own(inX, inY);
+		result.checksum = mix(result.checksum, resultBits(value));
+		result.maxUlps = (std::max)(result.maxUlps,
+			ulps(value, static_cast<T>(reference(static_cast<double>(x), static_cast<double>(y)))));
+	};
+	for (std::size_t i = 0; i < 25; ++i)
+		for (std::size_t j = 0; j < 25; ++j)
+			one(a[i], b[j]);
+	for (std::size_t i = 0; i < a.size(); ++i)
+		one(a[i], b[i]);
+	return result;
+}
+
+}	// namespace logicmathtest
+
+static void testLogicMath()
+{
+	using namespace logicmathtest;
+	std::printf("LogicMath: fixed results, distance to the runtime's functions\n");
+
+	double (*const refSin)(double) = std::sin;
+	double (*const refCos)(double) = std::cos;
+	double (*const refTan)(double) = std::tan;
+	double (*const refAsin)(double) = std::asin;
+	double (*const refAcos)(double) = std::acos;
+	double (*const refAtan)(double) = std::atan;
+	double (*const refExp)(double) = std::exp;
+	double (*const refLog)(double) = std::log;
+	double (*const refLog10)(double) = std::log10;
+	double (*const refAtanh)(double) = std::atanh;
+	double (*const refAtan2)(double, double) = std::atan2;
+	double (*const refPow)(double, double) = std::pow;
+
+	// The checksum is the game logic's contract: a build that computes another one cannot play with the
+	// others. The bound in units in the last place: a float function and the double function of the runtime
+	// rounded to float are both faithful, so they are the same or neighbours (1). For double the runtime
+	// itself is only faithful or slightly worse (2). atanh is composed from log1p and loses some more.
+	struct Case
+	{
+		const char *name;
+		Result result;
+		std::uint64_t checksum;
+		std::uint64_t bound;
+	};
+	const Case cases[] = {
+		{ "sinf", run1(LogicMath::sinf, refSin, 1, 10.0f), 0xf6cce1f3e2f1a890ull, 1 },
+		{ "cosf", run1(LogicMath::cosf, refCos, 2, 10.0f), 0x19bc861075de340cull, 1 },
+		{ "tanf", run1(LogicMath::tanf, refTan, 3, 10.0f), 0x4f09105ec689658full, 1 },
+		{ "asinf", run1(LogicMath::asinf, refAsin, 4, 1.0f), 0xadafb73660ac7723ull, 1 },
+		{ "acosf", run1(LogicMath::acosf, refAcos, 5, 1.0f), 0xf0c68c10fae7741cull, 1 },
+		{ "atanf", run1(LogicMath::atanf, refAtan, 6, 10.0f), 0xafa03a6027ef5c5cull, 1 },
+		{ "expf", run1(LogicMath::expf, refExp, 7, 90.0f), 0x17274d0bcf9db5f4ull, 1 },
+		{ "logf", run1(LogicMath::logf, refLog, 8, 1000.0f), 0x22cb953084ff443cull, 1 },
+		{ "log10f", run1(LogicMath::log10f, refLog10, 9, 1000.0f), 0x665e59a3bfc0b13eull, 1 },
+		{ "atanhf", run1(LogicMath::atanhf, refAtanh, 10, 1.0f), 0xa0904114cf03adb8ull, 2 },
+		{ "atan2f", run2<float>(LogicMath::atan2f, refAtan2, 11, 4000.0f, 4000.0f), 0xa194428de2426543ull, 1 },
+		{ "powf", run2<float>(LogicMath::powf, refPow, 12, 100.0f, 4.0f), 0xde599ac7711bac85ull, 1 },
+		{ "sin", run1(LogicMath::sin, refSin, 13, 10.0), 0x64e28a4eac7a0c6bull, 2 },
+		{ "cos", run1(LogicMath::cos, refCos, 14, 10.0), 0x064f1db8f4794cb1ull, 2 },
+		{ "tan", run1(LogicMath::tan, refTan, 15, 10.0), 0x950b4f57b9db227aull, 2 },
+		{ "asin", run1(LogicMath::asin, refAsin, 16, 1.0), 0x5f0e01be021b359full, 2 },
+		{ "acos", run1(LogicMath::acos, refAcos, 17, 1.0), 0x7b68deb56f3bf735ull, 2 },
+		{ "atan", run1(LogicMath::atan, refAtan, 18, 10.0), 0xc8df7f008326ec07ull, 2 },
+		{ "exp", run1(LogicMath::exp, refExp, 19, 700.0), 0x9c4f1fcc089346fdull, 2 },
+		{ "log", run1(LogicMath::log, refLog, 20, 1000.0), 0x9ee4f7ba4945b0efull, 2 },
+		{ "log10", run1(LogicMath::log10, refLog10, 21, 1000.0), 0x0e5070d9f020fa06ull, 2 },
+		{ "atanh", run1(LogicMath::atanh, refAtanh, 22, 1.0), 0x0bbca4c6dab3747dull, 3 },
+		{ "atan2", run2<double>(LogicMath::atan2, refAtan2, 23, 4000.0, 4000.0), 0xc03986a903986fecull, 2 },
+		{ "pow", run2<double>(LogicMath::pow, refPow, 24, 100.0, 4.0), 0xe6f3ddffedfac593ull, 2 },
+	};
+	for (const Case &c : cases)
+	{
+		if (c.result.checksum != c.checksum || c.result.maxUlps > c.bound)
+			std::printf("  %s: checksum %016llx (expected %016llx), up to %llu units from the runtime (bound %llu)\n",
+				c.name, static_cast<unsigned long long>(c.result.checksum), static_cast<unsigned long long>(c.checksum),
+				static_cast<unsigned long long>(c.result.maxUlps), static_cast<unsigned long long>(c.bound));
+		CHECK(c.result.checksum == c.checksum);
+		CHECK(c.result.maxUlps <= c.bound);
+	}
+
+	// values with a defined result
+	CHECK(LogicMath::sinf(0.0f) == 0.0f && !std::signbit(LogicMath::sinf(0.0f)));
+	CHECK(std::signbit(LogicMath::sinf(-0.0f)) && std::signbit(LogicMath::atanf(-0.0f)));
+	CHECK(LogicMath::cosf(0.0f) == 1.0f && LogicMath::powf(3.0f, 0.0f) == 1.0f);
+	CHECK(LogicMath::pow(3.0, 2.0) == 9.0 && LogicMath::pow(2.0, 32.0) == 4294967296.0);
+	CHECK(LogicMath::atan2f(0.0f, -1.0f) == 3.14159274101257324f);
+	CHECK(std::isnan(LogicMath::sinf(std::numeric_limits<float>::infinity())));
+	CHECK(std::isnan(LogicMath::acos(2.0)) && std::isinf(LogicMath::logf(0.0f)));
+}
+
 int main(int argc, char **argv)
 {
 	// --vfs-last <accesses>: only the file system load test, larger (a step of its own in the gate)
@@ -6372,7 +9066,6 @@ int main(int argc, char **argv)
 	{
 		std::printf("EngineTests: Vfs under load\n");
 		runVfsLoad(std::atoi(argv[2]), 8);
-		std::printf("\n%d checks, %d failures\n", s_checks, s_failures);
 		return (s_failures == 0) ? 0 : 1;
 	}
 	std::printf("EngineTests\n\n");
@@ -6396,9 +9089,19 @@ int main(int argc, char **argv)
 	testCombatModel();
 	testAttackPlan();
 	testEnergyRules();
+	testEnergyForBigConsumers();
+	testMarchShape();
+	testOutlook();
+	testMarchLegs();
+	testPowerRules();
+	testAirMissions();
+	testCombinedAttack();
+	testBattlePlans();
+	testTierRules();
 	testMemoryWeight();
 	testRoles();
 	testPosts();
+	testPartSwitches();
 	testSquad();
 	testFightControl();
 	testLogicAccessGuard();
@@ -6407,6 +9110,7 @@ int main(int argc, char **argv)
 	testTextureTier();
 	testTexturePackage();
 	testUserDataFiles();
+	testLocalFiles();
 	testBigArchive();
 	testPreferenceFile();
 	testWheelSteps();
@@ -6437,8 +9141,10 @@ int main(int argc, char **argv)
 	testWWFormat();
 	testEngineFormatInto();
 	testWideFormatCheck();
+	testGridLine();
 	testScopedGlobal();
 	testEngineContext();
+	testRenderEffectList();
 	testWndFont();
 	testWndChunk();
 	testWndQuotedValue();
@@ -6448,9 +9154,13 @@ int main(int argc, char **argv)
 	testNetEmulator();
 	testPacketSeal();
 	testSealFingerprint();
+	testLogicMath();
 	testNetAddress();
 	testNetAddressBook();
 	testNetAddressBookBindings();
+	testNetAddressBookFlood();
+	testSealedChannelResume();
+	testRendezvousLists();
 	testRateLimiter();
 	testPortMapping();
 	testRunAhead();
@@ -6466,6 +9176,23 @@ int main(int argc, char **argv)
 	testInviteCode();
 	testRendezvousMessages();
 	testRendezvousServer();
+#if !defined(_WIN32)
+	testCrashHandler();
+#endif
+
+	testUtf16Convert();
+	testUtf16Files();
+	testCp1252();
+	testWinSystemTime();
+	testReplayFiles();
+	testQuotedText();
+	testAddressBudget();
+	testRendezvousLimits();
+	testRockMantle();
+	testRockGround();
+	testShoreField();
+	testWaveField();
+	testRippleField();
 
 	std::printf("\n%d checks, %d failures\n", s_checks, s_failures);
 	return (s_failures == 0) ? 0 : 1;

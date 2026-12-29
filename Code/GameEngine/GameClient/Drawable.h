@@ -105,6 +105,9 @@ enum DrawableIconType
 	MAX_ICONS									///< keep this last
 };
 
+// A longer way between two ticks is a jump (teleport, new target) and is not interpolated.
+constexpr Real RENDER_INTERPOLATION_SNAP_DIST = 100.0f;
+
 //-----------------------------------------------------------------------------
 class DrawableIconInfo : public MemoryPoolObject
 {
@@ -465,6 +468,14 @@ public:
 	Bool getRenderInterpolation( Real& t ) const;
 	// Offset interpolated minus tick position (0 if not interpolated).
 	void getRenderInterpolationOffset( Coord3D *delta ) const;
+	/// The transform as shown in this frame, without suspension and instance matrix; FALSE if it is the tick's own.
+	Bool getShownTransform( Matrix3D *mtx ) const;
+	Bool isLaser() const;	///< drawn by a laser draw module
+	/// Drawn in the current tick: only then the draw modules have a state to interpolate.
+	Bool wasDrawnInTick() const;
+	/// Places the render objects for the interpolated frame being drawn; endInterpolated restores the tick state.
+	void showInterpolated();
+	void endInterpolated();
 	void updateDrawable();														///< update the drawable
 
 	void drawIconUI( void );													///< draw "icon"(s) needed on drawable (health bars, veterency, etc)
@@ -673,7 +684,6 @@ protected:
 		return m;
 	}
 
-	void applyPhysicsXform(Matrix3D* mtx);
 
 	struct PhysicsXformInfo
 	{
@@ -685,6 +695,9 @@ protected:
 		PhysicsXformInfo() : m_totalPitch(0), m_totalRoll(0), m_totalYaw(0), m_totalZ(0) { }
 	};
 
+	Bool advancePhysicsXform(PhysicsXformInfo& info, Bool& frozen);
+	static void applyPhysicsXform(Matrix3D* mtx, const PhysicsXformInfo& info);
+	void rememberDrawnLocal(const PhysicsXformInfo& info, Bool frozen);
 	Bool calcPhysicsXform(PhysicsXformInfo& info);
 	void calcPhysicsXformThrust(const Locomotor *locomotor, PhysicsXformInfo& info);
 	void calcPhysicsXformHoverOrWings(const Locomotor *locomotor, PhysicsXformInfo& info);
@@ -764,6 +777,9 @@ private:
 	Matrix3D m_interpPrevTransform;	///< transform before the last change
 	UnsignedInt m_interpChangeSerial;	///< engine tick of the last change
 	UnsignedInt m_interpIntervalTicks;	///< ticks between the last two changes (1..4)
+	Matrix3D m_drawnLocal;			///< instance matrix and suspension as drawn in the last tick
+	Matrix3D m_drawnLocalPrev;	///< the same one tick earlier
+	UnsignedInt m_drawnSerial;	///< engine tick of the last draw
 	Real m_instanceScale;				///< the uniform scale factor applied to the instance matrix before it is sent to W3D. 
 
 	DrawableInfo				m_drawableInfo;		///< structure pointed to by W3D render objects so they know which drawable they belong to.

@@ -207,7 +207,7 @@ static void planAttack( const AIPlanInput &input, const AICombat::Table &table, 
 	units.reserve( input.objects.size() );
 	for (const AIPlanObject &o : input.objects)
 	{
-		if (o.relation != AI_PLAN_SELF && o.relation != AI_PLAN_ENEMY)
+		if (o.relation != AI_PLAN_SELF && o.relation != AI_PLAN_ALLY && o.relation != AI_PLAN_ENEMY)
 			continue;
 		AICombat::Unit u;
 		u.id = o.id;
@@ -217,12 +217,14 @@ static void planAttack( const AIPlanInput &input, const AICombat::Table &table, 
 		u.y = static_cast<Real>( o.y );
 		u.cost = static_cast<Real>( o.cost );
 		u.own = o.relation == AI_PLAN_SELF;
+		u.ally = o.relation == AI_PLAN_ALLY;
 		u.enemy = o.relation == AI_PLAN_ENEMY;
 		u.focus = u.enemy && (input.focusEnemy < 0 || o.owner == input.focusEnemy);
 		u.structure = (o.flags & AIPlanObject::STRUCTURE) != 0;
 		u.worker = (o.flags & AIPlanObject::WORKER) != 0;
 		u.superweapon = (o.flags & AIPlanObject::SUPERWEAPON) != 0;
 		u.economic = (o.flags & (AIPlanObject::WORKER | AIPlanObject::ECONOMY)) != 0;
+		u.parked = (o.flags & AIPlanObject::PARKED) != 0;
 		units.push_back( u );
 	}
 	std::vector<unsigned> mission( input.mission.begin(), input.mission.end() );
@@ -232,6 +234,7 @@ static void planAttack( const AIPlanInput &input, const AICombat::Table &table, 
 	params.siteRadius = SITE_RADIUS;
 	params.defenceRadius = DEFENCE_RADIUS;
 	params.distanceScale = DISTANCE_SCALE;
+	params.siteSupport = input.siteSupport != FALSE;
 	const AICombat::AttackPlan plan = AICombat::planAttack( table, static_cast<Real>( input.worldWidth ),
 		static_cast<Real>( input.worldHeight ), units, mission, params );
 	r->objectiveId = plan.objectiveId;
@@ -250,6 +253,7 @@ static void planAttack( const AIPlanInput &input, const AICombat::Table &table, 
 		std::vector<unsigned> raid( input.raid.begin(), input.raid.end() );
 		std::sort( raid.begin(), raid.end() );
 		params.economicTargets = true;
+		params.siteSupport = false;
 		const AICombat::AttackPlan raidPlan = AICombat::planAttack( table, static_cast<Real>( input.worldWidth ),
 			static_cast<Real>( input.worldHeight ), units, raid, params );
 		r->raidTargetId = raidPlan.objectiveId;
@@ -640,6 +644,7 @@ void AIPlanner::takeSnapshot( Player *self, UnsignedInt frame )
 		if (obj->isKindOf( KINDOF_INFANTRY ))	o.flags |= AIPlanObject::INFANTRY;
 		if (obj->isKindOf( KINDOF_VEHICLE ))	o.flags |= AIPlanObject::VEHICLE;
 		if (obj->isKindOf( KINDOF_AIRCRAFT ))	o.flags |= AIPlanObject::AIRCRAFT;
+		if (m_markParked && obj->isKindOf( KINDOF_AIRCRAFT ) && !obj->isAirborneTarget())	o.flags |= AIPlanObject::PARKED;
 		if (obj->isKindOf( KINDOF_DOZER ) || obj->isKindOf( KINDOF_HARVESTER ))	o.flags |= AIPlanObject::WORKER;
 		if (supply)												o.flags |= AIPlanObject::SUPPLY;
 		if (tech)													o.flags |= AIPlanObject::TECH;
@@ -777,7 +782,7 @@ void AIPlanner::logTimes( Player *self, UnsignedInt frame )
 // ------------------------------------------------------------------------------------------------
 void AIPlanner::xfer( Xfer *xfer )
 {
-	XferVersion currentVersion = 4;
+	XferVersion currentVersion = 5;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -899,6 +904,14 @@ void AIPlanner::xfer( Xfer *xfer )
 		xfer->xferInt( &m_last.raidSiteWinner );
 		xfer->xferReal( &m_last.raidSiteRatio );
 		xfer->xferInt( &m_last.raidSiteEnemyHealth );
+	}
+	if (version >= 5)
+	{
+		xfer->xferInt( &m_last.enemyUnitsRemembered );
+		xfer->xferReal( &m_last.enemyInfantryValue );
+		xfer->xferReal( &m_last.enemyVehicleValue );
+		xfer->xferReal( &m_last.enemyAirValue );
+		xfer->xferReal( &m_last.enemyDefenceValue );
 	}
 }
 

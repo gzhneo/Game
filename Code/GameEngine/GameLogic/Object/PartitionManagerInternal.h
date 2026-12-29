@@ -21,6 +21,10 @@
 
 #pragma once
 
+#include <algorithm>
+#include <iterator>
+#include <vector>
+
 struct CollideInfo
 {
 	Coord3D position;
@@ -121,19 +125,14 @@ inline Real maxReal(Real a, Real b)
 }
 
 
-class PartitionContactListNode : public MemoryPoolObject
+/// A pair of objects that share a cell and may collide.
+struct PartitionContact
 {
-	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(PartitionContactListNode, "PartitionContactListNode" )
-
-public:
-	PartitionContactListNode*			m_nextHash;	///< next node with same hash value 
-	PartitionContactListNode*			m_next;			///< next node
-	PartitionData*								m_obj;			///< one object that is possibly colliding
-	PartitionData*								m_other;		///< the other object (or null for collisions with the terrain)
-	Int														m_hashValue;///< index into hash table 
+	PartitionData	*m_obj;
+	PartitionData	*m_other;
+	Int						m_nextHash;		///< next contact with the same hash value, -1 = none
+	UnsignedInt		m_hashValue;
 };
-
-inline PartitionContactListNode::~PartitionContactListNode() { }
 
 //-----------------------------------------------------------------------------
 
@@ -152,20 +151,14 @@ private:
 	enum { PartitionContactList_SOCKET_COUNT = 5381 };
 
 
-	PartitionContactListNode* m_contactHash[PartitionContactList_SOCKET_COUNT];
-	PartitionContactListNode* m_contactList;
+	Int														m_contactHash[PartitionContactList_SOCKET_COUNT];	///< newest contact per hash value, -1 = none
+	std::vector<PartitionContact>	m_contacts;		///< in the order found; the memory stays for the next tick
 
 public:
 
 	PartitionContactList()
 	{
-		memset(m_contactHash, 0, sizeof(m_contactHash));
-		m_contactList = nullptr;
-	}
-
-	~PartitionContactList()
-	{
-		resetContactList();
+		std::fill( std::begin( m_contactHash ), std::end( m_contactHash ), -1 );
 	}
 
 	/**
@@ -177,11 +170,12 @@ public:
 	void addToContactList(PartitionData *obj, PartitionData *other);
 
 	/**
-		process all pairs in the contact list: first, determine if they
+		process all pairs in the contact list, the last one found first (the order of the
+		onCollide calls is part of the game logic): first, determine if they
 		truly collide, based on their geometry. if so, call the collide
-		actions for each object in the pair.
+		actions for each object in the pair. stats may be null.
 	*/
-	void processContactList();
+	void processContactList( CollisionStatistics *stats );
 
 	/**
 		discard the contents of the contact list.

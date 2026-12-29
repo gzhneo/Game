@@ -521,7 +521,7 @@ ParticleBufferClass::ParticleBufferClass(const ParticleBufferClass & src) :
 	NumRandomOrientationEntriesMinus1 = src.NumRandomOrientationEntriesMinus1;
 	if (src.Orientation) {
 		// Create orientation array
-		Orientation = NEW_REF( ShareBufferClass<uint8> , (MaxNum, "ParticleBufferClass::Orientation") );
+		Orientation = NEW_REF( ShareBufferClass<uint16> , (MaxNum, "ParticleBufferClass::Orientation") );
 
 		// Copy rotation / orientation keyframes
 		RotationKeyFrameTimes = W3DNEWARRAY unsigned int [NumRotationKeyFrames];
@@ -1956,7 +1956,7 @@ void ParticleBufferClass::Reset_Rotations(ParticlePropertyStruct<float> &new_pro
 
 		// Create the array if not present
 		if (!Orientation) {
-			Orientation = NEW_REF( ShareBufferClass<uint8> , (MaxNum, "ParticleBufferClass::Orientation") );
+			Orientation = NEW_REF( ShareBufferClass<uint16> , (MaxNum, "ParticleBufferClass::Orientation") );
 		}
 
 		// Check times of the keyframes (each keytime must be larger than the
@@ -2563,7 +2563,7 @@ void ParticleBufferClass::Update_Visual_Particle_State(void)
 	Vector3 *color = Color ? Color->Get_Array(): nullptr;
 	float *alpha = Alpha ? Alpha->Get_Array(): nullptr;
 	float *size = Size ? Size->Get_Array(): nullptr;
-	uint8 *orientation = Orientation ? Orientation->Get_Array(): nullptr;
+	uint16 *orientation = Orientation ? Orientation->Get_Array(): nullptr;
 	uint8 *frame = Frame ? Frame->Get_Array(): nullptr;
 	float *ucoord = UCoord ? UCoord->Get_Array() : nullptr;
 	Vector3 *tailposition = TailPosition ? TailPosition->Get_Array() : nullptr;
@@ -2631,7 +2631,7 @@ void ParticleBufferClass::Update_Visual_Particle_State(void)
 				RandomRotationEntries[part & NumRandomRotationEntriesMinus1] * static_cast<float>(part_age) +
 				RandomOrientationEntries[part & NumRandomOrientationEntriesMinus1];
 			
-			orientation[part] = static_cast<uint8>(static_cast<uint>((static_cast<int>(tmp_orient * 256.0f)) & 0xFF));
+			orientation[part] = static_cast<uint16>(static_cast<uint>((static_cast<int>(tmp_orient * 65536.0f)) & 0xFFFF));
 		}
 
 		// Ensure the current frame keyframe is correct, and calculate frame state
@@ -2731,7 +2731,7 @@ void ParticleBufferClass::Update_Visual_Particle_State(void)
 				RandomRotationEntries[part & NumRandomRotationEntriesMinus1] * static_cast<float>(part_age) +
 				RandomOrientationEntries[part & NumRandomOrientationEntriesMinus1];
 			
-			orientation[part] = static_cast<uint8>(static_cast<uint>((static_cast<int>(tmp_orient * 256.0f)) & 0xFF));
+			orientation[part] = static_cast<uint16>(static_cast<uint>((static_cast<int>(tmp_orient * 65536.0f)) & 0xFFFF));
 		}
 
 		// Ensure the current frame keyframe is correct, and calculate frame state

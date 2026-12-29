@@ -1,7 +1,7 @@
-# Tournament Lake (beide Spiele): der Kratersee ganz nah -- Schaerfe und Detail der Wasseroberflaeche.
-# Ufer am Steg, offene Flaeche, Uferlinie am Strand.
-# Kartenrelativ, Winkel in Grad; jede Pose zwei Stuetzpunkte, damit sie bei --every 60 stillsteht.
-# frame   x      y      zoom      drehung  neigung
+# Tournament Lake (both games): the crater lake very close -- sharpness and detail of the water surface.
+# Shore at the jetty, open area, shoreline at the beach.
+# Map-relative, angles in degrees; each pose has two support points so that it stands still with --every 60.
+# frame   x      y      zoom      rotation  pitch
 60        0.53   0.49   0.22      0        standard
 120       0.53   0.49   0.22      0        standard
 180       0.53   0.52   0.22      0        standard

@@ -126,6 +126,7 @@ public:
 	virtual Int getSlotAverageFPS(Int slot) = 0;
 
 	virtual void attachTransport(Transport *transport) = 0;
+	virtual Transport *getTransport() = 0;						///< the game socket, owned by the network; null without one
 	virtual void setLockstepEvents(LockstepEvents &events) = 0;	///< where players leaving and chat are reported
 	virtual void initTransport() = 0;
 	virtual Bool sawCRCMismatch() = 0;

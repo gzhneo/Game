@@ -44,7 +44,7 @@
 
 
 #include "wwdebug.h"
-#include <windows.h>
+#include "Lib/GzhTypes.h"
 //#include "win.h" can use this if allowed to see wwlib
 #include <stdlib.h>
 #include <stdarg.h>
@@ -65,6 +65,7 @@ static ProfileFunc		_CurProfileStopHandler = nullptr;
 // Convert the latest system error into a string and return a pointer to
 // a static buffer containing the error string.
 
+#if defined(_WIN32)
 void Convert_System_Error_To_String(int id, char* buffer, int buf_len)
 {
 	FormatMessage(
@@ -81,6 +82,7 @@ int Get_Last_System_Error()
 {
 	return GetLastError();
 }
+#endif
 
 /***********************************************************************************************
  * WWDebug_Install_Message_Handler -- install function for handling the debug messages         *

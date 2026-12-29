@@ -289,6 +289,15 @@ static void testCheck()
 	for (const Problem &p : check(read(deep)))
 		tooDeep = tooDeep || p.text.find("nested deeper") != std::string::npos;
 	CHECK(tooDeep);
+	// Thousands of levels must not exhaust the stack; the text stays as it is.
+	std::string veryDeep = "FILE_VERSION = 2;\n";
+	for (int i = 0; i < 20000; ++i)
+		veryDeep += "WINDOW CHILD ";
+	for (int i = 0; i < 20000; ++i)
+		veryDeep += "ENDALLCHILDREN END ";
+	veryDeep += "WINDOW WINDOWTYPE = USER; END\n";
+	const Layout deepLayout = read(veryDeep);
+	CHECK(write(deepLayout) == veryDeep && deepLayout.windows().size() == 2);
 	const std::string longName = "FILE_VERSION = 2;\nWINDOW WINDOWTYPE = USER; SCREENRECT = UPPERLEFT: 0 0, BOTTOMRIGHT: 1 1, "
 		"CREATIONRESOLUTION: 800 600; NAME = \"Sample.wnd:" + std::string(60, 'x') + "\"; END";
 	bool tooLong = false;
@@ -434,6 +443,60 @@ static void testWndEdit()
 	CHECK(tabs.dataFields("TABCONTROLDATA").size() == 7 && tabs.dataFields("TABCONTROLDATA")[1].second == "3");
 	const std::optional<WindowPath> button = findWindow(back, "New.wnd:PUSHBUTTON");
 	CHECK(canHaveChildren(*back.windows().front()) && button && !canHaveChildren(*windowAt(back, *button)));
+}
+
+// Windows without a name and with the same name: each has its own key.
+static void testWindowKeys()
+{
+	Layout layout = newLayout();
+	const auto add = [&](const WindowPath &parent, const char *name, int left) {
+		return insertWindow(layout, parent, 99, makeWindow("USER", "K.wnd", name, defaultRect("USER", left, 0)));
+	};
+	add({}, "", 1);
+	add({0}, "", 2);
+	add({0}, "Same", 3);
+	add({}, "", 4);
+	add({}, "Same", 5);
+	const std::string mark(1, KEY_MARK);
+	const std::vector<std::string> keys = windowKeys(layout);
+	CHECK(keys == (std::vector<std::string>{"K.wnd:", "K.wnd:" + mark + "2", "K.wnd:Same", "K.wnd:" + mark + "3", "K.wnd:Same" + mark + "2"}));
+	CHECK(findWindow(layout, keys[0]) == (WindowPath{0}) && findWindow(layout, keys[1]) == (WindowPath{0, 0}));
+	CHECK(findWindow(layout, keys[3]) == (WindowPath{1}) && findWindow(layout, keys[4]) == (WindowPath{2}));
+	CHECK(keyAt(layout, {1}) == keys[3] && keyAt(layout, {7}).empty());
+	CHECK(!findWindow(layout, "K.wnd:" + mark + "4") && !findWindow(layout, "K.wnd:" + mark) && !findWindow(layout, "K.wnd:" + mark + "x"));
+	CHECK(sharedKeys(layout).size() == 5 && sharedKeys(read(sampleLayout())).empty());
+
+	// For the engine every window gets its key as name; the text stays readable.
+	Layout copy = read(write(layout));
+	setKeysAsNames(copy);
+	const Layout back = read(write(copy));
+	CHECK(fullNames(back) == keys && namesUnique(back) && windowAt(back, {1})->rect()->left == 4);
+
+	// Paths follow a window that moves.
+	std::vector<WindowPath> paths{{0}, {0, 0}, {0, 1}, {1}, {2}};
+	const auto lefts = [&] {
+		std::vector<int> out;
+		for (const WindowPath &p : paths)
+			out.push_back(windowAt(layout, p) ? windowAt(layout, p)->rect()->left : -1);
+		return out;
+	};
+	const std::vector<int> before = lefts();
+	const std::vector<std::pair<WindowPath, std::pair<WindowPath, std::size_t>>> moves{
+		{{0, 0}, {{}, 0}}, {{1}, {{0}, 0}}, {{0}, {{}, 99}}, {{0}, {{1}, 0}}};
+	for (const auto &[from, to] : moves)
+	{
+		const std::optional<WindowPath> moved = moveWindow(layout, from, to.first, to.second);
+		CHECK(moved.has_value());
+		if (moved)
+			followMove(paths, from, *moved);
+		CHECK(lefts() == before);
+	}
+
+	// The file in front of the names never leads out of a folder.
+	CHECK(safeFileName("MainMenu.wnd") == "MainMenu.wnd" && safeFileName("MAINMENU.WND") == "MAINMENU.wnd" && safeFileName("").size() > 4);
+	CHECK(safeFileName("../../Startup/x.bat") == "x.bat.wnd" && safeFileName("..\\..\\x") == "x.wnd" && safeFileName("C:evil") == "evil.wnd");
+	CHECK(safeFileName("..") == "Layout.wnd" && safeFileName("a/..") == "Layout.wnd" && safeFileName("a\nb?") == "a_b_.wnd");
+	CHECK(safeFileName(std::string(500, 'x')).size() < 120);
 }
 
 static void testDocument()
@@ -713,6 +776,7 @@ int main(int argc, char **argv)
 	testOddInput();
 	testCheck();
 	testWndEdit();
+	testWindowKeys();
 	testDocument();
 	testScheme();
 	testDiff();

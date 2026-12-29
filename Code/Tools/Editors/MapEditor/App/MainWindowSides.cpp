@@ -8,6 +8,7 @@
 // the players and teams as steps of the history, and the tree of players and teams in the side panel.
 
 #include "App/MainWindow.h"
+#include "App/Common.h"
 
 #include "App/Language.h"
 #include "App/Widgets.h"
@@ -100,8 +101,8 @@ void MainWindow::fillSidesTree()
 		const MapModel::PropertyMap &team = map.sides->teams[t];
 		const int owner = MapEditorCore::findPlayer(*map.sides, MapEditorCore::teamOwner(team));
 		QTreeWidgetItem *parent = owner >= 0 ? players[static_cast<std::size_t>(owner)] : nullptr;
-		auto *item = parent ? new QTreeWidgetItem(parent, {T("Team %1").arg(utf8(MapEditorCore::teamName(team)))})
-							: new QTreeWidgetItem(tree, {T("Team %1").arg(utf8(MapEditorCore::teamName(team)))});
+		auto *item = parent ? new QTreeWidgetItem(parent, {T("Team %1").arg(latin(MapEditorCore::teamName(team)))})
+							: new QTreeWidgetItem(tree, {T("Team %1").arg(latin(MapEditorCore::teamName(team)))});
 		item->setData(0, ROLE_INDEX, -2 - static_cast<int>(t));
 	}
 	tree->expandAll();
@@ -117,7 +118,7 @@ void MainWindow::selectTeamMembers(int teamIndex)
 	selectionChanged();
 	if (!m_state.map->selection.empty())
 		centerOnSelection();
-	toast(T("%1 objects of team %2 selected").arg(m_state.map->selection.objects.size()).arg(utf8(team)));
+	toast(T("%1 objects of team %2 selected").arg(m_state.map->selection.objects.size()).arg(latin(team)));
 }
 
 SidesWindow *MainWindow::sidesWindow()

@@ -2,20 +2,20 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Eigenschaften der Spielkarten aus den echten Kartendaten lesen: Tageszeit, Wetter, Wasserflaechen,
-verschneiter Boden, Kartengroesse. Grundlage fuer die Auswahl der Kamerafahrten
+"""Read properties of the game maps from the real map data: time of day, weather, water areas,
+snowy ground, map size. Basis for choosing the camera paths
 .
 
-Die Kartendateien liegen in maps.big bzw. MapsZH.big und sind RefPack-gepackt (Kopf 'EAR\\0',
-Signatur 0x10FB). Entpackt beginnen sie mit 'CkMp', einer Namenstabelle und den Chunks:
-  GlobalLighting   erstes Int32 = Tageszeit (1 Morgen, 2 Nachmittag, 3 Abend, 4 Nacht)
-  WorldInfo        Woerterbuch, Schluessel 'weather' (0 normal, 1 Schneefall)
-  PolygonTriggers  Polygone, darunter die Wasserflaechen (Zero Hour ab Version 4 mit Ebenenname)
-  BlendTileData    Gelaendetexturen -- 'snow' im Namen heisst verschneiter Boden
+The map files are in maps.big or MapsZH.big and are RefPack-compressed (head 'EAR\\0',
+signature 0x10FB). Unpacked they begin with 'CkMp', a name table and the chunks:
+  GlobalLighting   first Int32 = time of day (1 morning, 2 afternoon, 3 evening, 4 night)
+  WorldInfo        dictionary, key 'weather' (0 normal, 1 snowfall)
+  PolygonTriggers  polygons, among them the water areas (Zero Hour from version 4 with layer name)
+  BlendTileData    terrain textures -- 'snow' in the name means snowy ground
 
-Aufruf:
-  python tools/render/map_props.py                       alle Karten beider Spiele
-  python tools/render/map_props.py --only night          nur Nachtkarten
+Usage:
+  python tools/render/map_props.py                       all maps of both games
+  python tools/render/map_props.py --only night          night maps only
   python tools/render/map_props.py --map "tournament tundra"
 """
 import argparse
@@ -33,7 +33,7 @@ def _archiv(spiel, name):
     return os.path.join(wurzel, name) if wurzel else ""
 
 
-# Kartenarchive der Asset-Kopien; leer, wenn GZH_ASSETS_GENERALS bzw. GZH_ASSETS_ZH fehlt
+# map archives of the asset copies; empty if GZH_ASSETS_GENERALS or GZH_ASSETS_ZH is missing
 ARCHIVES = {
     "Generals": _archiv("generals", "maps.big"),
     "ZeroHour": _archiv("zh", "MapsZH.big"),
@@ -44,11 +44,11 @@ TIME_OF_DAY = {1: "Morgen", 2: "Nachmittag", 3: "Abend", 4: "Nacht"}
 # --- RefPack ------------------------------------------------------------------------------------
 
 def unrefpack(data):
-    """EA-RefPack (QFS) entpacken."""
+    """Unpack EA RefPack (QFS)."""
     p = 0
     flags = data[p] << 8 | data[p + 1]; p += 2
     if flags & 0x00FF != 0x00FB:
-        raise ValueError("keine RefPack-Signatur")
+        raise ValueError("no RefPack signature")
     big = flags & 0x8000
     if flags & 0x0100:
         p += 4 if big else 3
@@ -80,7 +80,7 @@ def unrefpack(data):
         for _ in range(ln):
             out.append(out[-off])
     if len(out) != size:
-        raise ValueError(f"entpackt {len(out)} statt {size} Byte")
+        raise ValueError(f"unpacked {len(out)} instead of {size} bytes")
     return bytes(out)
 
 
@@ -88,12 +88,12 @@ def unpack_map(raw):
     return unrefpack(raw[8:]) if raw[:4] == b"EAR\0" else raw
 
 
-# --- Archiv und Kartenformat --------------------------------------------------------------------
+# --- Archive and map format --------------------------------------------------------------------
 
 def big_entries(path):
     f = open(path, "rb")
     if f.read(4) != b"BIGF":
-        raise ValueError(f"{path}: kein BIG-Archiv")
+        raise ValueError(f"{path}: not a BIG archive")
     f.read(4)
     n, = struct.unpack(">I", f.read(4)); f.read(4)
     out = []
@@ -110,7 +110,7 @@ def big_entries(path):
 
 def parse_chunks(d):
     if d[:4] != b"CkMp":
-        raise ValueError("kein CkMp-Kopf")
+        raise ValueError("no CkMp head")
     p = 4
     cnt, = struct.unpack("<I", d[p:p + 4]); p += 4
     names = {}
@@ -203,8 +203,8 @@ def scan():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--only", choices=("night", "snow", "water"), help="nur Karten mit dieser Eigenschaft")
-    ap.add_argument("--map", help="nur diese Karte (Name wie im Archiv, klein geschrieben)")
+    ap.add_argument("--only", choices=("night", "snow", "water"), help="only maps with this property")
+    ap.add_argument("--map", help="only this map (name as in the archive, lower case)")
     a = ap.parse_args()
     rows = list(scan())
     if a.map:

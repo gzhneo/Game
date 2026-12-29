@@ -2,38 +2,43 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Lecksuche: faehrt Szenen beider Spiele und zaehlt die Speicherlecks je Szene.
+"""Leak search: runs scenes of both games and counts the memory leaks per scene.
 
-Jede Szene ist ein eigener Programmlauf bis zum sauberen Beenden; danach steht im DebugLogFileD.txt
-der Leckbericht der Speicherpools (Zeilen "Leaked a block ...") und, ueber die Umgebungsvariable
-GENERALS_CRT_LEAKFILE, der CRT-Leckbericht (malloc ausserhalb der Pools) in einer eigenen Datei.
-Szenen mit Wachstumsmessung (test script commands checkpoint/growth) schreiben zusaetzlich, was zwischen
-zwei Zeitpunkten angelegt und nicht wieder freigegeben wurde -- etwa je Partie oder je Mission.
-Unter Direct3D 11 (Debug-Build mit Debug-Layer) meldet das Spiel beim Beenden die noch lebenden
-D3D11-Objekte (Zeilen "D3D11-LIVE") und die Befunde des Debug-Layers ("D3D11-Debug-Layer").
+Each scene is a separate program run up to a clean exit; afterwards DebugLogFileD.txt holds
+the leak report of the memory pools (lines "Leaked a block ...") and, through the environment variable
+GENERALS_CRT_LEAKFILE, the CRT leak report (malloc outside the pools) in a separate file.
+Scenes with growth measurement (test script commands checkpoint/growth) additionally write what was allocated between
+two points in time and not freed again -- for example per game or per mission.
+Under Direct3D 11 (debug build with debug layer) the game reports on exit the D3D11 objects that are still alive
+(lines "D3D11-LIVE") and the findings of the debug layer ("D3D11-Debug-Layer").
 
-Die Szenen fahren das Spiel ohne Eingabe: -testScript <Datei> (Befehle: Kopf von
-Code/GameEngine/GameClient/TestScript.cpp), Replays mit -replay. Szenen mit -runner zeichnen
-in Partien nicht und haben keinen Ton, laufen dafuer schnell und neben anderen Spielen (--parallel);
-Szenen ohne -runner laufen im Fenster und warten vorher auf eine freie Maschine (--warteschlange).
-Jeder Lauf startet mit -multiInstance: keine Einzelinstanz-Sperre, Protokoll m<PID>_DebugLogFileD.txt.
+The scenes drive the game without input: -testScript <file> (commands: head of
+Code/GameEngine/GameClient/TestScript.cpp), replays with -replay. Scenes with -runner do not draw
+in games and have no sound, but run fast and alongside other games (--parallel);
+scenes without -runner run in a window and first wait for a free machine (--warteschlange).
+Every run starts with -multiInstance: no single-instance lock, log m<PID>_DebugLogFileD.txt.
 
-Beispiele:
+Examples:
   python tools/lecksuche/lecksuche.py --build build-leak --parallel 4
   python tools/lecksuche/lecksuche.py --build build-leak --spiel zh --szenen menues,skirmish_usa
   python tools/lecksuche/lecksuche.py --build build-leak --auswahl abnahme --parallel 4
   python tools/lecksuche/lecksuche.py --liste
   python tools/lecksuche/lecksuche.py --auswerten lecksuche-out/generals-menues.log
 
-Ausgabe in --out (Standard lecksuche-out): je Szene <spiel>-<szene>.log (Kopie des Protokolls),
-.crt.txt (CRT-Bericht) und .runner.txt (Runner-/Testablauf-Protokoll), dazu bericht.txt und
-bericht.json mit allen Gruppen. Exit-Code 0 = keine Lecks, kein Wachstum, alle Szenen gelaufen;
-1 = Befund; 2 = Aufruffehler.
+Linux (native game): --build names a CMake Debug build folder (preset linux-debug). There are no configuration
+subfolders; each run gets its own data folder with the free test data set under <out>/data and starts through
+tools/wine/run_game.sh with GZH_NATIVE (Xvfb, Vulkan). Scenes that need maps, campaigns or replays of the EA data
+report that as their error. There is no CRT leak report and no D3D11 report.
 
-Den Build mit Aufrufketten legt man so an (eigener Ordner, etwa doppelte Laufzeit):
+Output in --out (default lecksuche-out): per scene <game>-<scene>.log (copy of the log),
+.crt.txt (CRT report) and .runner.txt (runner/test sequence log), plus bericht.txt and
+bericht.json with all groups. Exit code 0 = no leaks, no growth, all scenes ran;
+1 = finding; 2 = usage error.
+
+Create the build with call stacks like this (own folder, roughly double run time):
   cmake --preset x64-debug -B build-leak -DENABLE_MEMORYPOOL_STACKTRACE=ON
   cmake --build build-leak --config Debug --target GZHNeo GZHNeoZH
-Ohne Aufrufketten (build-x64) zaehlt das Werkzeug trotzdem, gruppiert dann aber nur nach Pool und Tag.
+Without call stacks (build-x64) the tool still counts, but then groups only by pool and tag.
 """
 import argparse
 import json
@@ -46,6 +51,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+NATIV = os.name != "nt"
 HIER = os.path.dirname(os.path.abspath(__file__))
 WURZEL = os.path.dirname(os.path.dirname(HIER))
 SZENEN_DIR = os.path.join(HIER, "szenen")
@@ -54,18 +60,19 @@ SPIELE = {
     "generals": ("Generals", "GZHNeo.exe"),
     "zh": ("GeneralsMD", "GZHNeoZH.exe"),
 }
-# Benutzerdaten je Spiel unter "Eigene Dateien" (Einstellungen, Spielstaende)
+# user data per game under "Documents" (settings, saved games)
 BENUTZERORDNER = {
     "generals": os.path.join("GZH Neo", "Generals"),
     "zh": os.path.join("GZH Neo", "Zero Hour"),
 }
-# Protokollname je Konfiguration (Debug.cpp DEBUG_FILE_NAME)
+# log name per configuration (Debug.cpp DEBUG_FILE_NAME)
 LOGNAME = {"Debug": "DebugLogFileD.txt", "Internal": "DebugLogFileI.txt"}
 
-# -fixedTimeStep: ohne Wartezeit, fester Client-Seed; zeigt das Hauptmenue ohne Mausbewegung (MainMenu.cpp).
-# -noVSync: die Menues werden auch im Runner gezeichnet, ohne Bildsynchronisation laufen sie schneller.
-# -multiInstance: keine Einzelinstanz-Sperre, Protokolle je Instanz (m<PID>_...), damit Laeufe nebeneinander gehen.
-FENSTER = ["-win", "-xres", "800", "-yres", "600", "-fixedTimeStep", "-noVSync", "-multiInstance"]
+# -fixedTimeStep: no waiting, fixed client seed; shows the main menu without mouse movement (MainMenu.cpp).
+# -noVSync: the menus are drawn in the runner too; without vertical sync they run faster.
+# -multiInstance: no single-instance lock, logs per instance (m<PID>_...), so that runs can go side by side.
+FENSTER = ["-win", "-xres", "800", "-yres", "600", "-fixedTimeStep", "-noVSync", "-multiInstance",
+           "-settingsReadOnly"]	# the scenes go through the menus: the settings of the user stay unchanged
 
 
 class Szene:
@@ -73,102 +80,102 @@ class Szene:
                  extra=(), extra_je_spiel=None, frist=1800, allein=False, lan=False):
         self.name = name
         self.beschreibung = beschreibung
-        self.skript = skript            # Dateiname unter szenen/ (je Spiel "<name>.<spiel>.txt" bevorzugt)
-        self.replay = replay            # dict spiel -> Replay-Ordner oder -Datei relativ zu tests/replays
+        self.skript = skript            # file name under szenen/ (per game "<name>.<game>.txt" preferred)
+        self.replay = replay            # dict game -> replay folder or file relative to tests/replays
         self.runner = runner
         self.spiele = spiele
         self.extra = list(extra)
         self.extra_je_spiel = extra_je_spiel or {}
         self.frist = frist
-        # allein: nicht neben anderen eigenen Laeufen (Laden ueber das Lade-Menue nimmt den juengsten Spielstand,
-        # parallele Kampagnen legen dort automatische Spielstaende an)
+        # `allein`: not alongside other own runs (loading through the load menu takes the newest saved game,
+        # parallel campaigns create automatic saved games there)
         self.allein = allein
-        # lan: oeffnet die LAN-Lobby. Beide Spiele binden denselben LAN-Anschluss (UDP 8086); bekommt eine
-        # Instanz ihn nicht, bleibt sie im Hauptmenue stehen. Solche Laeufe laufen deshalb nacheinander.
+        # lan: opens the LAN lobby. Both games bind the same LAN port (UDP 8086); if an
+        # instance does not get it, it stays in the main menu. Such runs therefore go one after another.
         self.lan = lan
 
 
-# Reihenfolge = Laufreihenfolge innerhalb jeder Gruppe (Runner parallel, Fenster nacheinander, "allein" zum Schluss).
+# Order = run order within each group (runner parallel, window one after another, "allein" last).
 SZENEN = [
-    Szene("start", "Start bis ins Hauptmenue und Beenden (wie die Abnahme)", "start.txt"),
-    Szene("menues", "Menues durchklicken: Optionen, LAN-Lobby, Direktverbindung, eigenes LAN-Spiel, Skirmish-Menue, "
-          "Replays, Spielstaende, Mitwirkende, (ZH) Generals-Herausforderung", "menues.txt", lan=True),
-    Szene("menue_wachstum", "Menues fuenfmal durchklicken, Wachstum ueber die Runden zwei bis fuenf", "menue_wachstum.txt",
+    Szene("start", "Start to the main menu and quit (like the acceptance run)", "start.txt"),
+    Szene("menues", "Click through the menus: options, LAN lobby, direct connection, own LAN game, skirmish menu, "
+          "replays, saved games, credits, (ZH) Generals Challenge", "menues.txt", lan=True),
+    Szene("menue_wachstum", "Click through the menus five times, growth over rounds two to five", "menue_wachstum.txt",
           frist=2400, lan=True),
-    Szene("skirmish_usa", "Skirmish USA gegen 1 KI ueber das Menue, Sieg (Strg+W), Punkte, Hauptmenue",
+    Szene("skirmish_usa", "Skirmish USA against 1 AI through the menu, victory (Ctrl+W), score screen, main menu",
           "skirmish_usa.txt"),
-    Szene("skirmish_china", "Skirmish China, Niederlage (alle eigenen Objekte vernichtet)", "skirmish_china.txt"),
-    Szene("skirmish_gla", "Skirmish GLA, alle Gegner vernichtet (Sieg ueber die Siegbedingungen)",
+    Szene("skirmish_china", "Skirmish China, defeat (all own objects destroyed)", "skirmish_china.txt"),
+    Szene("skirmish_gla", "Skirmish GLA, all opponents destroyed (victory through the victory conditions)",
           "skirmish_gla.txt"),
-    Szene("skirmish_generaele", "(ZH) Skirmish je General (9 Partien, Sieg), Wachstum ueber die letzten acht",
+    Szene("skirmish_generaele", "(ZH) Skirmish per general (9 games, victory), growth over the last eight",
           "skirmish_generaele.txt", spiele=("zh",), frist=5400),
-    Szene("skirmish_wachstum", "vier Skirmish-Partien mit festen Fraktionen, Netto-Wachstum je Partie (dritte und vierte)",
+    Szene("skirmish_wachstum", "four skirmish games with fixed factions, net growth per game (third and fourth)",
           "skirmish_wachstum.txt", frist=3600),
-    Szene("skirmish_neueki", "Skirmish gegen die neue KI (Brutal, neue KI), speichern/laden, drei Partien mit "
-          "Wachstum je Partie", "skirmish_neueki.txt", frist=5400),
-    Szene("skirmish_beobachter", "Skirmish als Beobachter (Platz 0), klassische gegen neue KI, speichern/laden als "
-          "Beobachter, zwei Partien bis zur Punkteanzeige", "skirmish_beobachter.txt", frist=3600),
-    Szene("ki_dauer", "KI gegen KI ohne Menue (-skirmish, neue und klassische KI im Bund, N1,N1,K2,K2), 20000 "
-          "Logik-Frames, Wachstum ueber die zweite Haelfte", "ki_dauer.txt",
+    Szene("skirmish_neueki", "Skirmish against the new AI (Brutal, new AI), save/load, three games with "
+          "growth per game", "skirmish_neueki.txt", frist=5400),
+    Szene("skirmish_beobachter", "Skirmish as observer (slot 0), classic against new AI, save/load as "
+          "observer, two games up to the score screen", "skirmish_beobachter.txt", frist=3600),
+    Szene("ki_dauer", "AI against AI without a menu (-skirmish, new and classic AI mixed, N1,N1,K2,K2), 20000 "
+          "logic frames, growth over the second half", "ki_dauer.txt",
           extra_je_spiel={"generals": ["-skirmish", "Tournament Lake", "-skirmishAI", "N1,N1,K2,K2",
                                        "-skirmishSeed", "2"],
                           "zh": ["-skirmish", "Tournament Lake", "-skirmishAI", "N1,N1,K2,K2", "-skirmishSeed", "2"]},
           frist=5400),
-    Szene("partie_verlassen", "Skirmish, Spielmenue, Partie verlassen, Hauptmenue", "partie_verlassen.txt"),
-    Szene("lan_partie", "LAN-Spiel eroeffnen, Platz 2 mit KI, Netzwerkpartie starten, ueber das Spielmenue "
-          "verlassen, Punkteanzeige, LAN-Lobby, Hauptmenue", "lan_partie.txt", frist=2400, lan=True),
-    Szene("spielmenue", "Skirmish: Spielmenue mit Optionen, Speichern/Laden-Fenster, Neustart der Partie, "
-          "Aufgeben", "spielmenue.txt", frist=2400),
-    Szene("testhilfen_mission", "-mission USA 1 mit -testAids: Schnellspeichern, Schnellladen, Sieg, "
-          "zweite Mission", "testhilfen_mission.txt", extra=["-testAids", "-mission", "USA", "1"], frist=3600),
-    Szene("kampagne_usa", "Kampagne USA: drei Missionen hintereinander (zwei Missionswechsel)",
+    Szene("partie_verlassen", "Skirmish, game menu, leave the game, main menu", "partie_verlassen.txt"),
+    Szene("lan_partie", "Open a LAN game, slot 2 with AI, start a network game, leave through the game menu, "
+          "score screen, LAN lobby, main menu", "lan_partie.txt", frist=2400, lan=True),
+    Szene("spielmenue", "Skirmish: game menu with options, save/load window, restart of the game, "
+          "surrender", "spielmenue.txt", frist=2400),
+    Szene("testhilfen_mission", "-mission USA 1 with -testAids: quick save, quick load, victory, "
+          "second mission", "testhilfen_mission.txt", extra=["-testAids", "-mission", "USA", "1"], frist=3600),
+    Szene("kampagne_usa", "Campaign USA: three missions in a row (two mission changes)",
           "kampagne_usa.txt", frist=5400),
-    Szene("kampagne_china", "Kampagne China: drei Missionen hintereinander (zwei Missionswechsel)",
+    Szene("kampagne_china", "Campaign China: three missions in a row (two mission changes)",
           "kampagne_china.txt", frist=5400),
-    Szene("kampagne_gla", "Kampagne GLA: drei Missionen hintereinander (zwei Missionswechsel)",
+    Szene("kampagne_gla", "Campaign GLA: three missions in a row (two mission changes)",
           "kampagne_gla.txt", frist=5400),
-    Szene("kampagne_wachstum", "Kampagne USA 1 viermal ueber das Spielmenue verlassen, Wachstum je Mission (dritte und vierte)",
+    Szene("kampagne_wachstum", "Campaign USA 1 left four times through the game menu, growth per mission (third and fourth)",
           "kampagne_wachstum.txt", frist=3600),
-    Szene("challenge", "(ZH) Generals-Herausforderung: erster General, zwei Gegner nacheinander",
+    Szene("challenge", "(ZH) Generals Challenge: first general, two opponents in a row",
           "challenge.txt", spiele=("zh",), frist=3600),
-    Szene("schliessen_partie", "Fenster schliessen (WM_CLOSE wie Alt+F4) mitten in der Partie",
+    Szene("schliessen_partie", "Close the window (WM_CLOSE like Alt+F4) in the middle of a game",
           "schliessen_partie.txt"),
-    Szene("schliessen_menue", "Fenster schliessen (WM_CLOSE wie Alt+F4) im Hauptmenue", "schliessen_menue.txt"),
-    Szene("schliessen_optionen", "Fenster schliessen (WM_CLOSE wie Alt+F4) bei offenem Optionsmenue",
+    Szene("schliessen_menue", "Close the window (WM_CLOSE like Alt+F4) in the main menu", "schliessen_menue.txt"),
+    Szene("schliessen_optionen", "Close the window (WM_CLOSE like Alt+F4) with the options menu open",
           "schliessen_optionen.txt"),
-    Szene("schliessen_laden", "Fenster schliessen (WM_CLOSE) waehrend des Ladebildschirms einer Partie",
+    Szene("schliessen_laden", "Close the window (WM_CLOSE) during the loading screen of a game",
           "schliessen_laden.txt"),
-    Szene("schliessen_lan", "Fenster schliessen (WM_CLOSE) mitten in einer LAN-Partie", "schliessen_lan.txt", lan=True),
-    Szene("schliessen_punkte", "Fenster schliessen (WM_CLOSE) in der Punkteanzeige nach einer Kampagnenmission",
+    Szene("schliessen_lan", "Close the window (WM_CLOSE) in the middle of a LAN game", "schliessen_lan.txt", lan=True),
+    Szene("schliessen_punkte", "Close the window (WM_CLOSE) in the score screen after a campaign mission",
           "schliessen_punkte.txt", frist=2400),
-    Szene("replays", "alle Referenzreplays bis zum Ende (-runner)", replay={"generals": "x64", "zh": "zh/x64"},
+    Szene("replays", "all reference replays to the end (-runner)", replay={"generals": "x64", "zh": "zh/x64"},
           frist=7200),
-    # nicht neben anderen eigenen Laeufen: laedt ueber das Lade-Menue den juengsten Spielstand
-    Szene("speichern_laden", "Skirmish speichern, in der Partie laden, Hauptmenue, aus dem Hauptmenue laden",
+    # not alongside other own runs: loads the newest saved game through the load menu
+    Szene("speichern_laden", "Save a skirmish, load in the game, main menu, load from the main menu",
           "speichern_laden.txt", frist=2400, allein=True),
-    # im Fenster, mit Zeichnen und Ton
-    Szene("shellmap_lang", "Shell-Map mit Ton und Zeichnen, 6000 Bilder, Beenden-Knopf", "shellmap_lang.txt",
+    # in a window, with drawing and sound
+    Szene("shellmap_lang", "Shell map with sound and drawing, 6000 frames, Exit button", "shellmap_lang.txt",
           runner=False, frist=1800),
-    Szene("skirmish_fenster", "Skirmish mit Zeichnen und Ton, Sieg, Hauptmenue, Fenster schliessen",
+    Szene("skirmish_fenster", "Skirmish with drawing and sound, victory, main menu, close the window",
           "skirmish_fenster.txt", runner=False, frist=1800),
-    Szene("optionen_detail", "Optionsmenue: Detailstufen Niedrig/Ultra/Hoch, Aufloesungswechsel hin und zurueck, "
-          "dazwischen Skirmish mit Zeichnen (D3D11-Nachbearbeitung an/aus)", "optionen_detail.txt", runner=False,
+    Szene("optionen_detail", "Options menu: detail levels Low/Ultra/High, resolution change there and back, "
+          "a skirmish with drawing in between (D3D11 post-processing on/off)", "optionen_detail.txt", runner=False,
           frist=2400),
-    Szene("replay_fenster", "ein Referenzreplay mit Zeichnen und Ton bis zum Ende",
+    Szene("replay_fenster", "one reference replay with drawing and sound to the end",
           "replay_fenster.txt", replay={"generals": "x64/e0-alpine-assault-2ai-seed1.rep",
                                         "zh": "zh/x64/e0zh-green-pastures-2ai-seed1.rep"},
           runner=False, frist=3600),
-    Szene("testhilfen", "Skirmish mit -testAids im Fenster: Seitenleiste, Anzeige, alle Logik-Testhilfen, "
-          "Zeitraffer, EA-Diagnosekuerzel und Tageszeit; drei Partien, Wachstum ueber die dritte", "testhilfen.txt",
+    Szene("testhilfen", "Skirmish with -testAids in a window: side bar, display, all logic test aids, "
+          "time lapse, EA diagnostic shortcuts and time of day; three games, growth over the third", "testhilfen.txt",
           extra=["-testAids"], runner=False, frist=3600),
-    Szene("kampagne_fenster", "Kampagne USA mit Zeichnen, Ton und Videos: zwei Missionen, Sieg, Beenden",
+    Szene("kampagne_fenster", "Campaign USA with drawing, sound and videos: two missions, victory, quit",
           "kampagne_fenster.txt", runner=False, frist=3600),
 ]
 
-# Kurze Auswahl fuer die Abnahme: Start, Menues mit Wachstum, Skirmish mit Wachstum
-# je Partie, Kampagnenmission mit Wachstum je Laden, LAN-Partie, Beenden mitten in der Partie und im
-# Ladebildschirm, Speichern/Laden und die Fensterszene mit Zeichnen und Ton. Mit --parallel 4 unter 10 Minuten
-# fuer beide Spiele (Aufrufketten-Build build-leak; ohne Aufrufketten wird Wachstum nur gezaehlt).
+# Short selection for the acceptance run: start, menus with growth, skirmish with growth
+# per game, campaign mission with growth per load, LAN game, quitting in the middle of a game and on the
+# loading screen, save/load and the window scene with drawing and sound. With --parallel 4 under 10 minutes
+# for both games (call-stack build build-leak; without call stacks growth is only counted).
 AUSWAHL = {
     "abnahme": ["start", "menue_wachstum", "skirmish_wachstum", "kampagne_wachstum", "lan_partie",
                 "schliessen_partie", "schliessen_laden", "speichern_laden", "skirmish_fenster"],
@@ -185,7 +192,7 @@ STACK_SUFFIX = ",    STACKTRACE"
 
 
 def stapelzeile(zeile):
-    """'...,    STACKTRACE' -> Text ohne Anhang, sonst None."""
+    """'...,    STACKTRACE' -> text without the suffix, otherwise None."""
     z = zeile.rstrip("\r\n")
     if z.endswith("STACKTRACE"):
         z = z[: z.rfind(",")] if "," in z else z
@@ -194,12 +201,12 @@ def stapelzeile(zeile):
 
 
 def pfad_kurz(text):
-    """Tag-Namen enthalten oft __FILE__: Pfad bis Code\\ weglassen (auch aus anderen Worktrees)."""
+    """Tag names often contain __FILE__: drop the path up to Code\\ (also from other worktrees)."""
     return re.sub(r"[A-Za-z]:[\\/][^,]*?[\\/](Code[\\/])", r"\1", text)
 
 
 def rahmen_kurz(rahmen):
-    """Aufrufkette auf die aussagekraeftigen Rahmen kuerzen (ohne Speicherverwaltung und new)."""
+    """Shorten the call chain to the meaningful frames (without memory management and new)."""
     aus = []
     for r in rahmen:
         if r.startswith("Allocation Stack Trace"):
@@ -208,7 +215,7 @@ def rahmen_kurz(rahmen):
         if any(x in low for x in ("gamememory.cpp", "operator new", "allocateblock", "allocatebytes",
                                   "newinstance", "xmemory", "\\vc\\tools\\msvc", "memorypool")):
             continue
-        # Adresse weg, Pfade relativ zur Wurzel des Quellbaums (auch aus anderen Worktrees)
+        # drop the address, paths relative to the root of the source tree (also from other worktrees)
         r = re.sub(r"; 0x[0-9A-Fa-f]+$", "", r)
         r = re.sub(r"^.*?[\\/](Code[\\/])", r"\1", r)
         aus.append(r)
@@ -221,16 +228,16 @@ def leeres_ergebnis(fehler):
 
 
 def lies_log(pfad):
-    """Wertet ein DebugLogFileD.txt aus: Lecks, Wachstum, Testablauf-Fehler, D3D11-Befunde."""
+    """Evaluates a DebugLogFileD.txt: leaks, growth, test sequence errors, D3D11 findings."""
     with open(pfad, "r", encoding="latin-1", errors="replace") as f:
         zeilen = f.readlines()
-    lecks = []          # (groesse, tag, pool, [rahmen])
-    wachstum = {}       # label -> {"gesamt": (n, bytes, gruppen), "gruppen": [(n, bytes, owner, tag, [rahmen])]}
+    lecks = []          # (size, tag, pool, [frames])
+    wachstum = {}       # label -> {"gesamt": (n, bytes, groups), "gruppen": [(n, bytes, owner, tag, [frames])]}
     fehler = []
     gemeldet = None
     raw = 0
     unfreed = []
-    d3d_meldungen = []  # (schwere, id, text)
+    d3d_meldungen = []  # (severity, id, text)
     d3d_lebend = []
     i = 0
     n = len(zeilen)
@@ -271,9 +278,9 @@ def lies_log(pfad):
         if "TESTSCRIPT ERROR" in z:
             fehler.append(z[z.find("TESTSCRIPT"):])
         if "EXCEPTION DUMP" in z and "END EXCEPTION" not in z:
-            fehler.append("Absturz (EXCEPTION DUMP im Protokoll, Crashes-Ordner neben der Exe)")
+            fehler.append("Crash (EXCEPTION DUMP in the log, Crashes folder next to the exe)")
         if z.startswith(("ABORT:",)):
-            fehler.append("Abbruch (abort(), Stapel im Protokoll)")
+            fehler.append("Abort (abort(), stack in the log)")
         m = D3D_MELDUNG_RE.search(z)
         if m:
             d3d_meldungen.append((m.group(1), int(m.group(2)), m.group(3)))
@@ -295,7 +302,7 @@ def lies_log(pfad):
 
 
 def lies_crt(pfad):
-    """CRT-Leckbericht (_CrtDumpMemoryLeaks): Bloecke mit Nummer und Groesse."""
+    """CRT leak report (_CrtDumpMemoryLeaks): blocks with number and size."""
     if not os.path.isfile(pfad):
         return None
     bloecke = []
@@ -319,7 +326,7 @@ def gruppiere(lecks, tiefe=6):
 
 
 def eigene_dateien():
-    """Ordner 'Eigene Dateien' (CSIDL_PERSONAL); dort legt das Spiel seine Benutzerdaten an."""
+    """The 'Documents' folder (CSIDL_PERSONAL); the game puts its user data there."""
     try:
         import ctypes
         puffer = ctypes.create_unicode_buffer(260)
@@ -331,7 +338,7 @@ def eigene_dateien():
 
 
 def spielstaende(spiel):
-    """Dateien im Spielstand-Ordner des Spiels."""
+    """Files in the game's saved-game folder."""
     ordner = os.path.join(eigene_dateien(), BENUTZERORDNER[spiel], "Save")
     try:
         return set(os.listdir(ordner))
@@ -340,8 +347,8 @@ def spielstaende(spiel):
 
 
 def spielstaende_aufraeumen(spiel, vorher):
-    """Neue Spielstaende der Laeufe entfernen: Test-Spielstaende, Schnellspeicher und die automatischen
-    Spielstaende beim Missionswechsel der Kampagne (00000nnn.sav). Dateien, die vorher schon da waren, bleiben."""
+    """Remove new saved games of the runs: test saved games, quick save and the automatic
+    saved games at the mission change of the campaign (00000nnn.sav). Files that were already there stay."""
     ordner = os.path.join(eigene_dateien(), BENUTZERORDNER[spiel], "Save")
     for name in spielstaende(spiel) - vorher:
         if name.lower().endswith(".sav"):
@@ -351,46 +358,10 @@ def spielstaende_aufraeumen(spiel, vorher):
                 pass
 
 
-def benutzer_ini_sichern(spiel):
-    """Die Szenen gehen durch die Menues, und die schreiben Einstellungen (Options.ini: Kampagnen-
-    Schwierigkeit, Detailstufe, Aufloesung; Skirmish.ini: Fraktion, Karte, ...). Einmal vor allen Laeufen
-    sichern, nach jedem Lauf zurueckschreiben, damit die Einstellungen des Nutzers unveraendert bleiben."""
-    gesichert = {}
-    basis = eigene_dateien()
-    for o in [os.path.join(basis, BENUTZERORDNER[spiel])]:
-        try:
-            namen = os.listdir(o)
-        except OSError:
-            continue
-        gesichert[o] = {n: open(os.path.join(o, n), "rb").read() for n in namen
-                        if n.lower().endswith(".ini") and os.path.isfile(os.path.join(o, n))}
-    return gesichert
-
-
-def benutzer_ini_zurueck(gesichert):
-    for o, dateien in gesichert.items():
-        try:
-            jetzt = [n for n in os.listdir(o) if n.lower().endswith(".ini")]
-        except OSError:
-            continue
-        for n in jetzt:
-            if n not in dateien:
-                try:
-                    os.remove(os.path.join(o, n))
-                except OSError:
-                    pass
-        for n, inhalt in dateien.items():
-            p = os.path.join(o, n)
-            try:
-                if not os.path.isfile(p) or open(p, "rb").read() != inhalt:
-                    with open(p, "wb") as f:
-                        f.write(inhalt)
-            except OSError:
-                pass
-
-
 def exe_pfad(build, spiel, konfig):
     baum, exe = SPIELE[spiel]
+    if NATIV:
+        return os.path.join(os.path.abspath(build), baum, "Code", "Main", os.path.splitext(exe)[0])
     return os.path.join(os.path.abspath(build), baum, "Code", "Main", konfig, exe)
 
 
@@ -404,8 +375,8 @@ def laeuft_spiel():
 
 
 def warte_frei(slot):
-    """Vor Fensterlaeufen: faire Warteschlange (slot.py mit wait_free()) oder einfaches Warten. Die Laeufe haben
-    -multiInstance, neben einem Spiel des Nutzers oder eines anderen Agenten darf also eines laufen (parallel=2)."""
+    """Before window runs: fair queue (slot.py with wait_free()) or simple waiting. The runs have
+    -multiInstance, so one may run next to a game of the user or of another agent (parallel=2)."""
     if slot:
         import importlib.util
         spec = importlib.util.spec_from_file_location("lecksuche_slot", os.path.abspath(slot))
@@ -417,7 +388,7 @@ def warte_frei(slot):
             mod.wait_free()
         return
     while laeuft_spiel():
-        print("  warte auf freie Maschine ...", flush=True)
+        print("  waiting for a free machine ...", flush=True)
         time.sleep(30)
 
 
@@ -430,7 +401,7 @@ class Lauf:
 
 
 def plane(szene, spiel, a):
-    """Laeufe einer Szene fuer ein Spiel: (laufname, args)."""
+    """Runs of a scene for a game: (run name, args)."""
     laeufe = []
     skript = None
     if szene.skript:
@@ -453,15 +424,14 @@ def plane(szene, spiel, a):
 
 
 class Werkstatt:
-    """Gemeinsamer Zustand aller Laeufe: gesicherte Einstellungen je Spiel (vor allen Laeufen), Sperre fuer das
-    Zurueckschreiben und die Ausgabe."""
+    """Shared state of all runs: saved games per game (before all runs), lock for output."""
 
     def __init__(self, a, spiele):
         self.a = a
         self.sperre = threading.Lock()
-        self.ini = {s: benutzer_ini_sichern(s) for s in spiele}
-        self.saves = {s: spielstaende(s) for s in spiele}
-        # beide Spiele binden denselben LAN-Anschluss (UDP 8086): je Zeitpunkt nur ein LAN-Lauf
+        # natively every run has its own user folder, so there is nothing to clean up
+        self.saves = {} if NATIV else {s: spielstaende(s) for s in spiele}
+        # both games bind the same LAN port (UDP 8086): only one LAN run at a time
         self.lan_sperre = threading.Lock()
 
     def protokoll(self, t):
@@ -469,18 +439,33 @@ class Werkstatt:
             print(t, flush=True)
 
     def aufraeumen(self):
-        for s, ini in self.ini.items():
-            benutzer_ini_zurueck(ini)
         for s, vorher in self.saves.items():
             spielstaende_aufraeumen(s, vorher)
 
 
+def starte_nativ(lauf, w, args, env):
+    """Linux: a fresh data folder per run, the game started through the common start script of the game tests.
+    Returns (exit code or None on timeout, data folder)."""
+    a = w.a
+    daten = os.path.join(os.path.abspath(a.out), "data", lauf.name)
+    shutil.rmtree(daten, ignore_errors=True)
+    erzeuger = os.path.join(WURZEL, "tools", "wine", "testdaten", "generate.py")
+    subprocess.run([sys.executable, erzeuger, daten], check=True, stdout=subprocess.DEVNULL)
+    start = [os.path.join(WURZEL, "tools", "wine", "run_game.sh"), "--menue", "--zeit", str(lauf.szene.frist),
+             "--log", os.path.join(daten, "game.out")]
+    if lauf.spiel == "generals":
+        start.append("--generals")
+    env = dict(env, GZH_NATIVE=os.path.abspath(a.build))
+    code = subprocess.run(start + [daten] + args, env=env, stdout=subprocess.DEVNULL).returncode
+    return (None if code == 124 else code), daten
+
+
 def fuehre_aus(lauf, w):
-    """Einen Lauf ausfuehren; liefert (laufname, ergebnis-dict)."""
+    """Execute one run; returns (run name, result dict)."""
     a = w.a
     exe = exe_pfad(a.build, lauf.spiel, a.konfig)
     if not os.path.isfile(exe):
-        return (lauf.name, leeres_ergebnis([f"Exe fehlt: {exe}"]))
+        return (lauf.name, leeres_ergebnis([f"Exe missing: {exe}"]))
     exe_dir = os.path.dirname(exe)
     out = os.path.abspath(a.out)
     runner_log = os.path.join(out, lauf.name + ".runner.txt")
@@ -494,29 +479,32 @@ def fuehre_aus(lauf, w):
     ton = [] if a.mit_ton else ["-noaudio"]
     cmd = [exe] + FENSTER + ton + lauf.args + ["-ignoreAsserts", "-crcLog", runner_log] + a.extra
     if a.userData:
-        # je Spiel ein Unterordner, damit Spielstaende und Replays der beiden Spiele getrennt bleiben
+        # one subfolder per game, so that saved games and replays of the two games stay separate
         cmd += ["-userData", os.path.join(a.userData, "ZeroHour" if lauf.spiel == "zh" else "Generals")]
     w.protokoll(f"  {lauf.name}: {' '.join(os.path.basename(c) if c == exe else c for c in cmd[1:])}")
     start = time.time()
-    proc = subprocess.Popen(cmd, cwd=exe_dir, env=env)
-    try:
-        code = proc.wait(timeout=lauf.szene.frist)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait()
-        code = None
+    if NATIV:
+        code, exe_dir = starte_nativ(lauf, w, cmd[1:], env)
+        logs = [f for f in os.listdir(exe_dir) if f.startswith("m") and f.endswith("_" + LOGNAME.get(a.konfig, ""))]
+        vorsatz = logs[0].split("_")[0] + "_" if logs else "m0_"
+    else:
+        proc = subprocess.Popen(cmd, cwd=exe_dir, env=env)
+        try:
+            code = proc.wait(timeout=lauf.szene.frist)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            code = None
+        # -multiInstance: logs with the prefix m<PID>_
+        vorsatz = f"m{proc.pid}_"
     dauer = time.time() - start
-    with w.sperre:
-        benutzer_ini_zurueck(w.ini[lauf.spiel])
-    # -multiInstance: Protokolle mit Vorsatz m<PID>_
-    vorsatz = f"m{proc.pid}_"
     quelle = os.path.join(exe_dir, vorsatz + LOGNAME.get(a.konfig, "DebugLogFile.txt"))
     log_ziel = os.path.join(out, lauf.name + ".log")
     if os.path.isfile(quelle):
         shutil.copyfile(quelle, log_ziel)
         erg = lies_log(log_ziel)
     else:
-        erg = leeres_ergebnis([f"kein Protokoll {os.path.basename(quelle)}"])
+        erg = leeres_ergebnis([f"no log {os.path.basename(quelle)}"])
     for f in os.listdir(exe_dir):
         if f.startswith(vorsatz):
             try:
@@ -531,46 +519,48 @@ def fuehre_aus(lauf, w):
     elif code not in (0, 1):
         erg["fehler"].append(f"Exit-Code {code}")
     if not erg["leckbericht"]:
-        erg["fehler"].append("kein Leckbericht im Protokoll (nicht sauber beendet?)")
+        erg["fehler"].append("no leak report in the log (not exited cleanly?)")
     return (lauf.name, erg)
 
 
-# Zwischenspeicher, die bis zum Programmende leben und nur mit neuen Inhalten wachsen (eine Partie mit anderen
-# Fraktionen, Einheiten oder Karten laedt Neues nach). Wachstum hier ist kein Leck; es waechst nicht je Partie,
-# sondern je noch nicht gesehenem Inhalt. Muster: Teiltext eines Rahmens der Aufrufkette oder des Tags.
+# Caches that live until the program ends and grow only with new content (a game with other
+# factions, units or maps loads new things). Growth here is no leak; it does not grow per game,
+# but per content not yet seen. Pattern: part of the text of a call-chain frame or of the tag.
 ZWISCHENSPEICHER = [
-    ("W3D-Modelle, Animationen, Texturen (Asset-Manager)",
+    ("W3D models, animations, textures (asset manager)",
      ("WW3DAssetManager::Load_3D_Assets", "WW3DAssetManager::Load_Prototype", "HAnimManagerClass::",
       "HTreeManagerClass::", "WW3DAssetManager::Get_Texture", "TextureLoadTaskClass::", "TextureLoader::")),
-    ("Namensschluessel (NameKeyGenerator)", ("NameKeyGenerator::nameToKey", "NameKeyGenerator::nameToLowercaseKey",
+    ("name keys (NameKeyGenerator)", ("NameKeyGenerator::nameToKey", "NameKeyGenerator::nameToLowercaseKey",
                                               ": NAMEKEY()", "NameKeyBucketPool")),
-    ("Dateiexistenz (FileSystem::doesFileExist)", ("FileSystem::doesFileExist",)),
-    ("Modellzustaende je Vorlage (ModelConditionInfo)", ("ModelConditionInfo::",)),
-    ("Schrift-Glyphen (FontCharsClass)", ("FontCharsClass",)),
-    ("beste Treffer je Zustand (SparseMatchFinder)", ("SparseMatchFinder<",)),
-    ("Freiliste Geisterobjekte (W3DGhostObjectManager)", ("W3DGhostObjectManager::addGhostObject",)),
-    ("Audiodateien (AudioFileCache, begrenzt)", ("AudioFileCache::openFile",)),
-    ("Upgrade-Masken je Modul (UpgradeMuxData)", ("UpgradeMuxData::getUpgradeActivationMasks",)),
-    # std::deque gibt Bloecke beim Leeren nicht frei, sondern nimmt sie wieder; waechst nur mit der Hoechstlaenge
-    ("Warteschlange Sichtaufhebung (std::deque-Bloecke)", ("PartitionManager::queueUndoShroudReveal",)),
-    ("Warteschlange des Job-Systems (waechst nur mit der Hoechstlaenge)", ("JobSystem::Impl::push",)),
-    ("Ressourcen der Gelaende-Tessellation (beim ersten Gebrauch angelegt)", ("RenderCore::Tt_Ensure_Resources",
+    ("file existence (FileSystem::doesFileExist)", ("FileSystem::doesFileExist",)),
+    ("model states per template (ModelConditionInfo)", ("ModelConditionInfo::",)),
+    ("font glyphs (FontCharsClass)", ("FontCharsClass",)),
+    ("best matches per state (SparseMatchFinder)", ("SparseMatchFinder<",)),
+    ("free list of ghost objects (W3DGhostObjectManager)", ("W3DGhostObjectManager::addGhostObject",)),
+    ("audio files (AudioFileCache, bounded)", ("AudioFileCache::openFile",)),
+    # freed again by regainFocus(); a window without focus during the measurement keeps the block
+    ("audio volumes saved while the window has no focus", ("AudioManager::loseFocus",)),
+    ("upgrade masks per module (UpgradeMuxData)", ("UpgradeMuxData::getUpgradeActivationMasks",)),
+    # std::deque does not free blocks when emptied but reuses them; grows only with the maximum length
+    ("queue of shroud reveal undo (std::deque blocks)", ("PartitionManager::queueUndoShroudReveal",)),
+    ("queue of the job system (grows only with the maximum length)", ("JobSystem::Impl::push",)),
+    ("resources of the terrain tessellation (created on first use)", ("RenderCore::Tt_Ensure_Resources",
                                                                            "RenderCore::Tt_Query_Begin")),
-    ("Einstellungsdokument im Speicher (Settings::Document)", ("Settings::Document::set",)),
-    ("Nachschlagetabelle der Drawables (waechst mit der hoechsten Kennung)", ("GameClient::addDrawableToLookupTable",)),
-    ("Laufzeitstatistik je Modulart (nur mit -crcLog)", ("PhaseStatistics::moduleTime",)),
-    ("Klippentabelle in Kartengroesse (je Karte neu angelegt)", ("BaseHeightMapRenderObjClass::updateViewImpassableAreas",)),
-    ("Generalsfaehigkeiten je Spieler (geleert je Partie, Kapazitaet bis zur groessten Zahl)", ("Player::addScience",)),
+    ("settings document in memory (Settings::Document)", ("Settings::Document::set",)),
+    ("lookup table of the drawables (grows with the highest ID)", ("GameClient::addDrawableToLookupTable",)),
+    ("run-time statistics per module kind (only with -crcLog)", ("PhaseStatistics::moduleTime",)),
+    ("cliff table in map size (created anew per map)", ("BaseHeightMapRenderObjClass::updateViewImpassableAreas",)),
+    ("general abilities per player (cleared per game, capacity up to the largest count)", ("Player::addScience",)),
 ]
 
 
 def einfaerbe_vorlage(rahmen):
-    """W3DAssetManager::Create_Render_Obj legt fuer jede neue Kombination aus Modell, Farbe und Massstab eine
-    eigene Vorlage an (W3DPrototypeClass mit einem eingefaerbten Exemplar, Add_Prototype) und klont kuenftig
-    davon -- ein Zwischenspeicher. Erkennbar an der aeussersten Stelle in W3DAssetManager::Create_Render_Obj:
-    Liegt direkt darunter W3DPrototypeClass::Create oder WW3DAssetManager::Create_Render_Obj, ist es ein
-    gewoehnliches Exemplar (Klon); alles andere dort (Anlegen des Grundexemplars, Make_Unique, Umfaerben,
-    Name) baut die Vorlage."""
+    """W3DAssetManager::Create_Render_Obj creates a separate template for every new combination of model, colour and scale
+    (W3DPrototypeClass with a recoloured instance, Add_Prototype) and clones from it in future
+    -- a cache. Recognisable at the outermost place in W3DAssetManager::Create_Render_Obj:
+    if W3DPrototypeClass::Create or WW3DAssetManager::Create_Render_Obj is directly below it, it is an
+    ordinary instance (clone); anything else there (creating the base instance, Make_Unique, recolouring,
+    name) builds the template."""
     kurz = rahmen_kurz(rahmen)
     idx = [i for i, r in enumerate(kurz) if "W3DAssetManager::Create_Render_Obj" in r
            and "WW3DAssetManager::Create_Render_Obj" not in r]
@@ -584,26 +574,26 @@ def einfaerbe_vorlage(rahmen):
 
 
 def einordnen(gruppe):
-    """Wachstumsgruppe (n, bytes, pool, tag, rahmen) -> Name des Zwischenspeichers oder None (Rest)."""
+    """Growth group (n, bytes, pool, tag, frames) -> name of the cache or None (rest)."""
     text = [gruppe[3]] + list(gruppe[4])
     for name, muster in ZWISCHENSPEICHER:
         if any(m in t for t in text for m in muster):
             return name
     if einfaerbe_vorlage(gruppe[4]) or gruppe[2] == "W3DPrototypeClass":
-        return "eingefaerbte Modellvorlagen (W3DAssetManager, Add_Prototype)"
+        return "recoloured model templates (W3DAssetManager, Add_Prototype)"
     if any(("TestScript.cpp" in t or "Testablauf.cpp" in t) for t in rahmen_kurz(gruppe[4])[:2]):
-        return "Testablauf selbst (laufender Befehl)"
+        return "the test sequence itself (running command)"
     return None
 
 
 def mit_stapel(v):
-    """Hat die Messung Aufrufketten (Build mit ENABLE_MEMORYPOOL_STACKTRACE)? Ohne sie laesst sich Wachstum
-    nicht nach Zwischenspeichern trennen."""
+    """Does the measurement have call stacks (build with ENABLE_MEMORYPOOL_STACKTRACE)? Without them growth
+    cannot be separated by cache."""
     return any(g[4] for g in v["gruppen"])
 
 
 def wachstum_rest(v):
-    """Bloecke und Gruppen einer Wachstumsmessung ausserhalb der Zwischenspeicher."""
+    """Blocks and groups of a growth measurement outside the caches."""
     rest = [g for g in v["gruppen"] if einordnen(g) is None]
     return sum(g[0] for g in rest), rest
 
@@ -613,19 +603,19 @@ def zusammenfassung(laufname, erg):
     crt = erg.get("crt") or []
     wachs = erg.get("wachstum", {})
     w = ", ".join(f"{k}: {v['gesamt'][0] if v['gesamt'] else '?'} "
-                  + (f"(Rest {wachstum_rest(v)[0]})" if mit_stapel(v) else "(ohne Aufrufketten)")
+                  + (f"(rest {wachstum_rest(v)[0]})" if mit_stapel(v) else "(without call stacks)")
                   for k, v in wachs.items())
     d3d = len(erg.get("d3d_lebend", [])), len(erg.get("d3d_meldungen", []))
-    return (f"{laufname:45s} Lecks {len(lecks):5d}  CRT {len(crt):4d}  Rohbytes {erg.get('raw', 0):8d}"
-            + (f"  D3D11 lebend {d3d[0]} Meldungen {d3d[1]}" if any(d3d) else "")
-            + (f"  Wachstum [{w}]" if w else "")
+    return (f"{laufname:45s} Leaks {len(lecks):5d}  CRT {len(crt):4d}  raw bytes {erg.get('raw', 0):8d}"
+            + (f"  D3D11 alive {d3d[0]} messages {d3d[1]}" if any(d3d) else "")
+            + (f"  growth [{w}]" if w else "")
             + (f"  Exit {erg.get('exit')}" if erg.get("exit") not in (0, 1) else "")
             + (f"  {erg.get('dauer', 0):.0f} s" if erg.get("dauer") else "")
-            + (f"  FEHLER: {'; '.join(erg['fehler'])}" if erg.get("fehler") else ""))
+            + (f"  ERROR: {'; '.join(erg['fehler'])}" if erg.get("fehler") else ""))
 
 
 def bericht(alle, pfad_txt, pfad_json):
-    zeilen = ["Lecksuche -- Bericht", ""]
+    zeilen = ["Leak search -- report", ""]
     for laufname, erg in alle:
         zeilen.append(zusammenfassung(laufname, erg))
     zeilen.append("")
@@ -656,15 +646,15 @@ def bericht(alle, pfad_txt, pfad_json):
                 zeilen.append(f"  {u}")
             if erg.get("crt"):
                 crt = erg["crt"]
-                zeilen.append(f"  CRT: {len(crt)} Bloecke, {sum(c[3] for c in crt)} Byte; Groessen: "
+                zeilen.append(f"  CRT: {len(crt)} blocks, {sum(c[3] for c in crt)} bytes; sizes: "
                               + ", ".join(str(c[3]) for c in crt[:30]))
             for m in erg.get("d3d_meldungen", []):
                 zeilen.append(f"  D3D11-Debug-Layer [{m[0]}, ID {m[1]}]: {m[2][:300]}")
             for l in erg.get("d3d_lebend", [])[:60]:
-                zeilen.append(f"  D3D11 lebend: {l[:300]}")
+                zeilen.append(f"  D3D11 alive: {l[:300]}")
             for k, v in erg.get("wachstum", {}).items():
                 n_rest, rest = wachstum_rest(v)
-                zeilen.append(f"  Wachstum {k}: {v['gesamt']}, davon ausserhalb der Zwischenspeicher {n_rest}")
+                zeilen.append(f"  Growth {k}: {v['gesamt']}, of which outside the caches {n_rest}")
                 speicher = {}
                 for g in v["gruppen"]:
                     name = einordnen(g)
@@ -673,7 +663,7 @@ def bericht(alle, pfad_txt, pfad_json):
                         s[0] += g[0]
                         s[1] += g[1]
                 for name, s in sorted(speicher.items(), key=lambda x: -x[1][0]):
-                    zeilen.append(f"    Zwischenspeicher {name}: {s[0]} Bloecke, {s[1]} Byte")
+                    zeilen.append(f"    Cache {name}: {s[0]} blocks, {s[1]} bytes")
                 for g in rest[:40]:
                     zeilen.append(f"    {g[0]:5d} x, {g[1]:8d} Byte  {g[2]} / {g[3]}")
                     for r in rahmen_kurz(g[4])[:8]:
@@ -692,7 +682,7 @@ def befund(erg, wachstum_schwelle):
     if any(m[0] in ("ERROR", "CORRUPTION") for m in erg.get("d3d_meldungen", [])):
         return True
     for v in erg.get("wachstum", {}).values():
-        # ohne Aufrufketten nur gezaehlt, kein Befund (Zwischenspeicher nicht erkennbar; build-leak verwenden)
+        # without call stacks only counted, no finding (caches not recognisable; use build-leak)
         if mit_stapel(v) and wachstum_rest(v)[0] > wachstum_schwelle:
             return True
     return False
@@ -700,36 +690,36 @@ def befund(erg, wachstum_schwelle):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--build", default="build-leak", help="Build-Ordner (Standard build-leak)")
-    ap.add_argument("--konfig", default="Debug", help="Konfiguration (nur Debug hat den Leckbericht)")
+    ap.add_argument("--build", default="build-leak", help="build folder (default build-leak)")
+    ap.add_argument("--konfig", default="Debug", help="configuration (only Debug has the leak report)")
     ap.add_argument("--spiel", default="beide", choices=["beide", "generals", "zh"])
-    ap.add_argument("--szenen", help="Komma-Liste; Standard alle (siehe --liste)")
-    ap.add_argument("--auswahl", choices=sorted(AUSWAHL), help="vordefinierte Szenenauswahl (abnahme)")
-    ap.add_argument("--ohne-fenster", action="store_true", help="nur -runner-Szenen (keine Warteschlange)")
+    ap.add_argument("--szenen", help="comma list; default all (see --liste)")
+    ap.add_argument("--auswahl", choices=sorted(AUSWAHL), help="predefined scene selection (abnahme)")
+    ap.add_argument("--ohne-fenster", action="store_true", help="only -runner scenes (no queue)")
     ap.add_argument("--mit-ton", action="store_true",
-                    help="mit Ton starten (prueft auch die Tonpfade auf Lecks); Standard ohne Ton (-noaudio)")
-    ap.add_argument("--nur-fenster", action="store_true", help="nur Fensterszenen")
+                    help="start with sound (also checks the sound paths for leaks); default without sound (-noaudio)")
+    ap.add_argument("--nur-fenster", action="store_true", help="only window scenes")
     ap.add_argument("--parallel", type=int, default=1,
-                    help="so viele Runner-Laeufe gleichzeitig (Fensterlaeufe laufen daneben nacheinander)")
+                    help="this many runner runs at the same time (window runs go one after another alongside)")
     ap.add_argument("--out", default="lecksuche-out")
-    ap.add_argument("--warteschlange", help="Python-Datei mit wait_free() fuer Fensterlaeufe (faire Warteschlange)")
+    ap.add_argument("--warteschlange", help="Python file with wait_free() for window runs (fair queue)")
     ap.add_argument("--wachstum-schwelle", type=int, default=0,
-                    help="so viele gewachsene Bloecke je Messung gelten noch nicht als Befund")
-    ap.add_argument("--liste", action="store_true", help="Szenen auflisten")
-    ap.add_argument("--skript", help="eigene Testablauf-Datei als einmalige Szene (Name = Dateiname)")
-    ap.add_argument("--skript-fenster", action="store_true", help="--skript im Fenster statt im Runner")
-    ap.add_argument("--skript-extra", default="", help="weitere Parameter fuer --skript (durch Leerzeichen getrennt)")
-    ap.add_argument("--auswerten", nargs="+", help="nur vorhandene Protokolle auswerten")
-    ap.add_argument("--userData", help="eigener Benutzerordner (Unterordner Generals und ZeroHour), etwa fuer eine andere Sprache")
-    ap.add_argument("--extra", nargs=argparse.REMAINDER, default=[], help="weitere Spielparameter (am Ende)")
+                    help="this many grown blocks per measurement do not yet count as a finding")
+    ap.add_argument("--liste", action="store_true", help="list the scenes")
+    ap.add_argument("--skript", help="own test sequence file as a one-off scene (name = file name)")
+    ap.add_argument("--skript-fenster", action="store_true", help="--skript in a window instead of the runner")
+    ap.add_argument("--skript-extra", default="", help="further parameters for --skript (separated by spaces)")
+    ap.add_argument("--auswerten", nargs="+", help="only evaluate existing logs")
+    ap.add_argument("--userData", help="own user folder (subfolders Generals and ZeroHour), for example for another language")
+    ap.add_argument("--extra", nargs=argparse.REMAINDER, default=[], help="further game parameters (at the end)")
     a = ap.parse_args()
 
     if a.liste:
         for s in SZENEN:
-            art = ("Runner" if s.runner else "Fenster") + (", allein" if s.allein else "")
+            art = ("runner" if s.runner else "window") + (", alone" if s.allein else "")
             print(f"{s.name:20s} {art:16s} {'/'.join(s.spiele):12s} {s.beschreibung}")
         for k, v in AUSWAHL.items():
-            print(f"\nAuswahl {k}: {', '.join(v)}")
+            print(f"\nSelection {k}: {', '.join(v)}")
         return 0
     if a.auswerten:
         alle = []
@@ -747,7 +737,7 @@ def main():
 
     if a.skript:
         name = os.path.splitext(os.path.basename(a.skript))[0]
-        SZENEN.append(Szene(name, f"eigener Ablauf {a.skript}", os.path.abspath(a.skript), runner=not a.skript_fenster,
+        SZENEN.append(Szene(name, f"own sequence {a.skript}", os.path.abspath(a.skript), runner=not a.skript_fenster,
                             extra=a.skript_extra.split(), frist=5400))
         namen = [name]
     elif a.szenen:
@@ -758,7 +748,7 @@ def main():
         namen = [s.name for s in SZENEN]
     unbekannt = [n for n in namen if n not in {s.name for s in SZENEN}]
     if unbekannt:
-        print(f"unbekannte Szenen: {unbekannt}")
+        print(f"unknown scenes: {unbekannt}")
         return 2
     spiele = ["generals", "zh"] if a.spiel == "beide" else [a.spiel]
     os.makedirs(a.out, exist_ok=True)

@@ -48,6 +48,9 @@
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+using AutoHealerList = std::vector<const AutoHealBehavior*>;
+
+//-------------------------------------------------------------------------------------------------
 struct AutoHealPlayerScanHelper
 {
 	KindOfMaskType m_kindOfToTest;
@@ -148,6 +151,7 @@ void AutoHealBehavior::undoUpgrade()
 {
 	m_soonestHealFrame = 0;
 	setUpgradeExecuted( FALSE );
+	setWakeFrame( getObject(), UPDATE_SLEEP_FOREVER );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -214,9 +218,33 @@ UpdateSleepTime AutoHealBehavior::update( void )
 			// Smack all objects with this function, and we will end up with a list of Objects deserving of pulseHealObject
 			owningPlayer->iterateObjects( checkForAutoHeal, &helper );
 
+			// Several buildings of this kind do not add up: each unit is healed by the best of them only.
+			AutoHealerList betterHealers;
+			if( !objectsToHeal.empty() )
+			{
+				AutoHealerList healers;
+				owningPlayer->iterateObjects( collectPlayerHealers, &healers );
+				for( const AutoHealBehavior *healer : healers )
+				{
+					if( healer != this && healer->outranks( this ) )
+						betterHealers.push_back( healer );
+				}
+			}
+
 			for( ObjectPointerListIterator iter = objectsToHeal.begin(); iter != objectsToHeal.end(); ++iter )
 			{
-				pulseHealObject(*iter);
+				Bool healedByOther = FALSE;
+				for( const AutoHealBehavior *healer : betterHealers )
+				{
+					// a building that skips itself still needs the next best one
+					if( !healer->getAutoHealBehaviorModuleData()->m_skipSelfForHealing || healer->getObject() != *iter )
+					{
+						healedByOther = TRUE;
+						break;
+					}
+				}
+				if( !healedByOther )
+					pulseHealObject(*iter);
 			}
 			objectsToHeal.clear();
 		}
@@ -290,6 +318,59 @@ UpdateSleepTime AutoHealBehavior::update( void )
 	}
 }
  
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void AutoHealBehavior::collectPlayerHealers( Object *obj, void *userData )
+{
+	static const NameKeyType autoHealKey = NAMEKEY( "AutoHealBehavior" );
+
+	for( BehaviorModule **module = obj->getBehaviorModules(); *module; ++module )
+	{
+		if( (*module)->getModuleNameKey() != autoHealKey )
+			continue;
+
+		const AutoHealBehavior *healer = static_cast<const AutoHealBehavior*>( *module );
+		if( healer->getAutoHealBehaviorModuleData()->m_affectsWholePlayer && healer->isAbleToHeal() )
+			static_cast<AutoHealerList*>( userData )->push_back( healer );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+Bool AutoHealBehavior::isAbleToHeal() const
+{
+	const Object *obj = getObject();
+	if( m_stopped || !isUpgradeActive() || obj->isEffectivelyDead() )
+		return FALSE;
+
+	const DisabledMaskType disabled = obj->getDisabledFlags();
+	if( disabled.any() && !disabled.anyIntersectionWith( getDisabledTypesToProcess() ) )
+		return FALSE;
+
+	// damage can put a healer to sleep for longer than its pulse; others take over meanwhile
+	const UnsignedInt now = TheGameLogic->getFrame();
+	const UnsignedInt next = friend_getNextCallFrame();
+	return next <= now || next - now <= getAutoHealBehaviorModuleData()->m_healingDelay;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+Bool AutoHealBehavior::outranks( const AutoHealBehavior *other ) const
+{
+	const AutoHealBehaviorModuleData *mine = getAutoHealBehaviorModuleData();
+	const AutoHealBehaviorModuleData *theirs = other->getAutoHealBehaviorModuleData();
+	if( mine->m_kindOf != theirs->m_kindOf || mine->m_forbiddenKindOf != theirs->m_forbiddenKindOf )
+		return FALSE;
+
+	// amount per delay, compared without a division
+	const Int64 myRate = static_cast<Int64>( mine->m_healingAmount ) * theirs->m_healingDelay;
+	const Int64 theirRate = static_cast<Int64>( theirs->m_healingAmount ) * mine->m_healingDelay;
+	if( myRate != theirRate )
+		return myRate > theirRate;
+
+	return getObject()->getID() < other->getObject()->getID();
+}
+
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 void AutoHealBehavior::pulseHealObject( Object *obj )

@@ -22,6 +22,7 @@
 #include "WW3D2/Material/ddsfile.h"
 #include "WW3D2/Animation/hanim.h"
 #include "WW3D2/Animation/htree.h"
+#include "WW3D2/Effects/part_ldr.h"
 #include "WW3D2/Mesh/rendobj.h"
 #include "WWLib/RAWFILE.H"
 
@@ -387,6 +388,7 @@ void createAssetManager()
 {
 	WW3DAssetManager *assets = new WW3DAssetManager;
 	assets->Set_WW3D_Load_On_Demand( false );
+	assets->Register_Prototype_Loader( &_ParticleEmitterLoader );	// as W3DDisplay does
 }
 
 }	// namespace

@@ -84,8 +84,12 @@ static int nShadowVertsInBuf=0;	//model vetices in vertex buffer
 static int nShadowStartBatchVertex=0;
 static int nShadowIndicesInBuf=0;	//model indices in index buffer
 static int nShadowStartBatchIndex=0;
-static constexpr int SHADOW_VERTEX_SIZE=4096;
-static constexpr int SHADOW_INDEX_SIZE=8192;
+// They hold the largest rectangle of height map vertices one shadow may cover.
+static constexpr int SHADOW_MAX_VERTS_PER_SIDE=104;
+static constexpr int SHADOW_VERTEX_SIZE=16384;
+static constexpr int SHADOW_INDEX_SIZE=65536;
+static_assert(SHADOW_MAX_VERTS_PER_SIDE*SHADOW_MAX_VERTS_PER_SIDE <= SHADOW_VERTEX_SIZE);
+static_assert((SHADOW_MAX_VERTS_PER_SIDE-1)*(SHADOW_MAX_VERTS_PER_SIDE-1)*6 <= SHADOW_INDEX_SIZE);
 
 //Bounding rectangle around rendered portion of terrain.
 static Int drawEdgeX=0;
@@ -374,17 +378,32 @@ void W3DProjectedShadowManager::updateRenderTargetTextures(void)
 	if (m_numProjectionShadows)
 	{
 		RenderDevice::Gpu_Pass_Begin(RENDER_GPU_PASS_PROJECTED_SHADOWS);
+		// The texture passes light the casters with a black ambient and no lights; the scene must not inherit that.
+		RenderDevice::LightingState lighting;
+		RenderDevice::Save_Lighting(lighting);
 		for( shadow = m_shadowList; shadow; shadow = shadow->m_next )
 		{	//decals don't need any updates on a per-frame basis since
 			//the image never changes.
 			if (shadow->m_type != SHADOW_DECAL) 
 				shadow->update();
 		}
+		RenderDevice::Restore_Lighting(lighting);
 		RenderDevice::Gpu_Pass_End(RENDER_GPU_PASS_PROJECTED_SHADOWS);
 	}
 }
 
 ///Renders shadow on part of terrain covered by world-space bounding box.
+/// Cut a too long row of height map vertices to the size of the buffers, evenly at both ends.
+static void limitShadowVerts(Int &start, Int &end)
+{
+	const Int extra = (end - start + 1) - SHADOW_MAX_VERTS_PER_SIDE;
+	if (extra > 0)
+	{
+		start += extra/2;
+		end -= extra - extra/2;
+	}
+}
+
 Int W3DProjectedShadowManager::renderProjectedTerrainShadow(W3DProjectedShadow *shadow, AABoxClass &box)
 {
 	static	Matrix4x4 mWorld(true);	//initialize to identity matrix
@@ -416,10 +435,12 @@ Int W3DProjectedShadowManager::renderProjectedTerrainShadow(W3DProjectedShadow *
 		if (!RenderDevice::Has_Device())	return 0;
 
 		//Get terrain cell index for area with shadow
-		Int startX=REAL_TO_INT_FLOOR(((cx - dx)*mapScaleInv));
-		Int endX=REAL_TO_INT_CEIL(((cx + dx)*mapScaleInv));
-		Int	startY=REAL_TO_INT_FLOOR(((cy - dy)*mapScaleInv));
-		Int endY=REAL_TO_INT_CEIL(((cy + dy)*mapScaleInv));
+		//The height map begins with the border, outside the playable area at 0,0.
+		const Int borderSize=hmap->getBorderSizeInline();
+		Int startX=REAL_TO_INT_FLOOR(((cx - dx)*mapScaleInv)) + borderSize;
+		Int endX=REAL_TO_INT_CEIL(((cx + dx)*mapScaleInv)) + borderSize;
+		Int	startY=REAL_TO_INT_FLOOR(((cy - dy)*mapScaleInv)) + borderSize;
+		Int endY=REAL_TO_INT_CEIL(((cy + dy)*mapScaleInv)) + borderSize;
 
 		//clip bounds to extents of heightmap
 		startX = __max(startX,0);
@@ -427,10 +448,13 @@ Int W3DProjectedShadowManager::renderProjectedTerrainShadow(W3DProjectedShadow *
 		startY = __max(startY,0);
 		endY = __min(endY,hmap->getYExtent()-1);
 
+		limitShadowVerts(startX,endX);
+		limitShadowVerts(startY,endY);
+
 		Int vertsPerRow=endX - startX+1;	//number of cells +1
 		Int vertsPerColumn=endY-startY+1;	//number of cells +1
 
-		if (vertsPerRow == 1 || vertsPerColumn == 1)
+		if (vertsPerRow <= 1 || vertsPerColumn <= 1)	//less than one: completely outside the map
 			return 0;	//nothing to render
 
 		Int numVerts = vertsPerRow *vertsPerColumn;	//number of terrain vertices
@@ -452,11 +476,11 @@ Int W3DProjectedShadowManager::renderProjectedTerrainShadow(W3DProjectedShadow *
 			//insert each cell's bottom/left edge vertex
 			for (j=startY; j <= endY; j++)
 			{
-				float ycoord = static_cast<float>(j) * MAP_XY_FACTOR;
+				float ycoord = static_cast<float>(j-borderSize) * MAP_XY_FACTOR;
 
 				for (i=startX; i <= endX; i++)
 				{	
-					pvVertices->x=static_cast<float>(i)*MAP_XY_FACTOR;
+					pvVertices->x=static_cast<float>(i-borderSize)*MAP_XY_FACTOR;
 					pvVertices->y=ycoord;
 					pvVertices->z=static_cast<float>(hmap->getHeight(i,j))*MAP_HEIGHT_SCALE;
 					pvVertices++;
@@ -1923,7 +1947,8 @@ void W3DProjectedShadowManager::removeShadow (W3DProjectedShadow *shadow)
 	W3DProjectedShadow *prev_shadow=nullptr;
 	W3DProjectedShadow *next_shadow=nullptr;
 
-	if (shadow->m_type & (SHADOW_ALPHA_DECAL|SHADOW_ADDITIVE_DECAL))
+	//a SHADOW_DECAL is in the decal list (addDecal) or the shadow list (addShadow)
+	if (shadow->m_type & (SHADOW_DECAL|SHADOW_ALPHA_DECAL|SHADOW_ADDITIVE_DECAL))
 	{
 		for( next_shadow = m_decalList; next_shadow; prev_shadow=next_shadow, next_shadow = next_shadow->m_next )
 		{
@@ -1950,6 +1975,7 @@ void W3DProjectedShadowManager::removeShadow (W3DProjectedShadow *shadow)
 		}  // end for
 	}
 		
+	prev_shadow=nullptr;
 	//search for this shadow
 	for( next_shadow = m_shadowList; next_shadow; prev_shadow=next_shadow, next_shadow = next_shadow->m_next )
 	{
@@ -2040,6 +2066,8 @@ void W3DProjectedShadow::init(void)
 	if (m_type == SHADOW_PROJECTION)
 	{
 		m_shadowProjector = NEW_REF(TexProjectClass,());
+		// The camera viewport leaves a border of one pixel of this size: without it the viewport is infinite.
+		m_shadowProjector->Set_Texture_Size(DEFAULT_RENDER_TARGET_WIDTH);
 		m_shadowProjector->Set_Intensity(0.4f,true);
 		m_shadowProjector->Set_Texture(m_shadowTexture[0]->getTexture());
 	}

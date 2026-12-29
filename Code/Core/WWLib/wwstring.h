@@ -47,7 +47,9 @@
 #include "win.h"
 #include <string.h>
 #include <stdarg.h>
+#if defined(_WIN32)
 #include <tchar.h>
+#endif
 #include "trim.h"
 #include "wwdebug.h"
 

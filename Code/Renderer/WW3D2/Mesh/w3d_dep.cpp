@@ -49,6 +49,10 @@
  *   Make_W3D_Filename -- Converts a W3D object name into a W3D filename.                      *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
+#if !defined(_WIN32)
+#include <stddef.h>	// size_t, before the first include of the file
+#endif
+
 //-----------------------------------------------------------------------------
 // srj sez: hack festival :-(
 class STLSpecialAlloc
@@ -281,7 +285,12 @@ static void Scan_Mesh_Textures (ChunkLoadClass &cload, StringList &files, const 
 					// which is the texture filename. Read it and
 					// add it to the list of files referred to.
 					char texture[_MAX_PATH];
-					cload.Read(texture, cload.Cur_Chunk_Length());
+					const uint32 length = cload.Cur_Chunk_Length();
+					texture[0] = 0;
+					if (length < sizeof(texture)) {
+						texture[length] = 0;	// the file need not terminate it
+						if (cload.Read(texture, length) != length) texture[0] = 0;
+					}
 					if (*texture)	// don't push empty filenames
 						files.push_back(texture);
 				}

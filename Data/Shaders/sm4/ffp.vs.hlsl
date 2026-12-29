@@ -233,7 +233,7 @@ VS_OUT main(VS_IN v)
 		const float3 to_eye = Ffp_To_Eye(world_pos);
 
 		[unroll] for (int i = 0; i < FFP_MAX_LIGHTS; ++i) {
-			if ((o_lightFlags.x & (1 << i)) == 0) continue;
+			if ((asuint(o_lightFlags.x) & (1u << i)) == 0) continue;
 
 			FFPLight L = o_lights[i];
 			float3 to_light;

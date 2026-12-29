@@ -952,10 +952,10 @@ bool TexProjectClass::Compute_Perspective_Projection
 	float zfar = -(box.Center.Z - obj_box.Extent.Quick_Length()) * 2.0f;
 
 	if (user_znear != -1.0f) {
-		znear = box.Center.Z + user_znear;
+		znear = -box.Center.Z + user_znear;
 	}
 	if (user_zfar != -1.0f) {
-		zfar = box.Center.Z + user_zfar;
+		zfar = -box.Center.Z + user_zfar;
 	}
 
 	float tan_hfov2 = WWMath::Fabs(box.Extent.X / (box.Center.Z + box.Extent.Z));

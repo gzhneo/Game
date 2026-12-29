@@ -45,7 +45,7 @@ namespace MapEditorApp
 QString playerLabel(const MapModel::Side &side)
 {
 	const std::string name = MapEditorCore::playerName(side);
-	return name.empty() ? T("(neutral)") : utf8(name);
+	return name.empty() ? T("(neutral)") : latin(name);
 }
 
 QString displayName(const MapModel::Side &side)
@@ -78,14 +78,14 @@ QStringList subroutineScripts(const MapModel::Map &map)
 	{
 		for (const MapModel::Script &s : side.scripts.scripts)
 			if (s.isSubroutine)
-				names << utf8(s.name);
+				names << latin(s.name);
 		for (const MapModel::ScriptGroup &g : side.scripts.groups)
 		{
 			if (g.isSubroutine)
-				names << utf8(g.name);
+				names << latin(g.name);
 			for (const MapModel::Script &s : g.scripts)
 				if (s.isSubroutine)
-					names << utf8(s.name);
+					names << latin(s.name);
 		}
 	}
 	return names;
@@ -99,7 +99,7 @@ QStringList waypointNames(const MapModel::Map &map)
 	for (const MapModel::MapObject &o : *map.objects)
 		if (MapEditorCore::isWaypoint(o))
 			if (const auto n = o.properties.getAscii("waypointName"); n && !n->empty())
-				names << utf8(*n);
+				names << latin(*n);
 	names.sort(Qt::CaseInsensitive);
 	return names;
 }
@@ -186,7 +186,7 @@ void SidesWindow::refresh()
 	button(pbuttons, T("New..."), "SidesPlayerNew", [this] {
 		QStringList factions;
 		for (const MePlayerTemplateInfo &f : EngineClient::instance().factions())
-			factions << QString::fromLatin1(f.name);
+			factions << latin(f.name);
 		bool ok = false;
 		const QString faction = QInputDialog::getItem(this, T("New player"), T("Faction"), factions, 0, true, &ok);
 		if (!ok)
@@ -194,7 +194,7 @@ void SidesWindow::refresh()
 		int added = -1;
 		m_editor.editSides("Add player", [&added, faction](MapModel::Map &m) {
 			const std::string name = MapEditorCore::freePlayerName(*m.sides);
-			added = MapEditorCore::addPlayer(*m.sides, name, QString::fromStdString(name).toStdU16String(), ascii(faction), true);
+			added = MapEditorCore::addPlayer(*m.sides, name, latin(name).toStdU16String(), ascii(faction), true);
 			return added >= 0;
 		});
 		if (added < 0)
@@ -225,7 +225,7 @@ void SidesWindow::refresh()
 
 	auto *pform = new QFormLayout;
 	prow->addLayout(pform, 3);
-	auto *name = new QLineEdit(utf8(MapEditorCore::playerName(side)));
+	auto *name = new QLineEdit(latin(MapEditorCore::playerName(side)));
 	name->setObjectName(QStringLiteral("SidesPlayerName"));
 	name->setEnabled(!neutral);
 	connect(name, &QLineEdit::editingFinished, this, [this, name, playerIndex] {
@@ -251,9 +251,9 @@ void SidesWindow::refresh()
 	pform->addRow(T("Display name"), display);
 	auto *faction = new QComboBox;
 	faction->setObjectName(QStringLiteral("SidesFaction"));
-	const QString currentFaction = utf8(side.properties.getAscii("playerFaction").value_or(""));
+	const QString currentFaction = latin(side.properties.getAscii("playerFaction").value_or(""));
 	for (const MePlayerTemplateInfo &f : engine.factions())
-		faction->addItem(swatch(f.color), QString::fromLatin1(f.name));
+		faction->addItem(swatch(f.color), latin(f.name));
 	if (faction->findText(currentFaction) < 0)
 		faction->addItem(currentFaction);
 	faction->setCurrentText(currentFaction);
@@ -284,7 +284,7 @@ void SidesWindow::refresh()
 	int colorRow = 0;
 	for (const MeColorInfo &c : engine.colors())
 	{
-		color->addItem(swatch(c.color), utf8(c.name), QVariant(static_cast<qlonglong>(c.color)));
+		color->addItem(swatch(c.color), latin(c.name), QVariant(static_cast<qlonglong>(c.color)));
 		if (ownColor && (static_cast<std::uint32_t>(*ownColor) & 0xFFFFFFu) == (c.color & 0xFFFFFFu))
 			colorRow = color->count() - 1;
 	}
@@ -381,11 +381,11 @@ void SidesWindow::refresh()
 	const std::string ownerName = MapEditorCore::playerName(side);
 	const auto fillRow = [&sides](QTreeWidgetItem *item, const MapModel::PropertyMap &team) {
 		const bool isDefault = MapEditorCore::isDefaultTeam(sides, team);
-		item->setText(0, isDefault ? T("(default team)") : utf8(MapEditorCore::teamName(team)));
-		item->setText(1, utf8(team.getAscii("teamHome").value_or("")));
+		item->setText(0, isDefault ? T("(default team)") : latin(MapEditorCore::teamName(team)));
+		item->setText(1, latin(team.getAscii("teamHome").value_or("")));
 		item->setText(2, QString::number(team.getInt("teamProductionPriority").value_or(0)));
-		item->setText(3, utf8(team.getAscii("teamOnCreateScript").value_or("")));
-		item->setText(4, utf8(team.getAscii("teamProductionCondition").value_or("")));
+		item->setText(3, latin(team.getAscii("teamOnCreateScript").value_or("")));
+		item->setText(4, latin(team.getAscii("teamProductionCondition").value_or("")));
 	};
 	QTreeWidgetItem *currentItem = nullptr;
 	for (std::size_t t = 0; t < sides.teams.size(); ++t)
@@ -472,10 +472,10 @@ void SidesWindow::refresh()
 			if (QTreeWidgetItem *item = teamList->currentItem(); item && m_editor.openMap()->map().sides)
 			{
 				const MapModel::PropertyMap &t = m_editor.openMap()->map().sides->teams[static_cast<std::size_t>(teamIndex)];
-				item->setText(1, utf8(t.getAscii("teamHome").value_or("")));
+				item->setText(1, latin(t.getAscii("teamHome").value_or("")));
 				item->setText(2, QString::number(t.getInt("teamProductionPriority").value_or(0)));
-				item->setText(3, utf8(t.getAscii("teamOnCreateScript").value_or("")));
-				item->setText(4, utf8(t.getAscii("teamProductionCondition").value_or("")));
+				item->setText(3, latin(t.getAscii("teamOnCreateScript").value_or("")));
+				item->setText(4, latin(t.getAscii("teamProductionCondition").value_or("")));
 			}
 		};
 		const auto intField = [&team, setValue](const char *key, int lo, int hi) {
@@ -498,7 +498,7 @@ void SidesWindow::refresh()
 			return check;
 		};
 		const auto textField = [&team, setValue](const char *key) {
-			auto *edit = new QLineEdit(utf8(team.getAscii(key).value_or("")));
+			auto *edit = new QLineEdit(latin(team.getAscii(key).value_or("")));
 			edit->setObjectName(QStringLiteral("Team_%1").arg(QString::fromLatin1(key)));
 			QObject::connect(edit, &QLineEdit::textEdited, edit, [setValue, key](const QString &text) {
 				setValue("Change team", key, MapModel::PropertyValue(ascii(text)), false, true);
@@ -514,7 +514,7 @@ void SidesWindow::refresh()
 			combo->setEditable(editable);
 			if (editable)
 				combo->completer()->setFilterMode(Qt::MatchContains);
-			const QString current = utf8(team.getAscii(key).value_or(""));
+			const QString current = latin(team.getAscii(key).value_or(""));
 			if (!current.isEmpty())
 			{
 				int row = combo->findText(current);
@@ -542,9 +542,9 @@ void SidesWindow::refresh()
 		for (const MeTemplateInfo &info : engine.catalog())
 		{
 			if (info.sorting == 2 || info.sorting == 3)
-				units << QString::fromLatin1(info.name);
+				units << latin(info.name);
 			if (info.sorting == 3)
-				transports << QString::fromLatin1(info.name);
+				transports << latin(info.name);
 		}
 		units.sort(Qt::CaseInsensitive);
 		transports.sort(Qt::CaseInsensitive);
@@ -559,7 +559,7 @@ void SidesWindow::refresh()
 		};
 
 		QFormLayout *identity = page(T("Identity"));
-		auto *teamNameEdit = new QLineEdit(utf8(MapEditorCore::teamName(team)));
+		auto *teamNameEdit = new QLineEdit(latin(MapEditorCore::teamName(team)));
 		teamNameEdit->setObjectName(QStringLiteral("SidesTeamName"));
 		connect(teamNameEdit, &QLineEdit::editingFinished, this, [this, teamNameEdit, teamIndex] {
 			const std::string text = ascii(teamNameEdit->text().trimmed());
@@ -574,7 +574,7 @@ void SidesWindow::refresh()
 		auto *teamOwnerBox = new QComboBox;
 		teamOwnerBox->setObjectName(QStringLiteral("SidesTeamOwner"));
 		for (const MapModel::Side &s : sides.sides)
-			teamOwnerBox->addItem(playerLabel(s), utf8(MapEditorCore::playerName(s)));
+			teamOwnerBox->addItem(playerLabel(s), latin(MapEditorCore::playerName(s)));
 		teamOwnerBox->setCurrentIndex(playerIndex);
 		connect(teamOwnerBox, &QComboBox::activated, this, [this, teamOwnerBox, teamIndex](int row) {
 			const std::string newOwner = ascii(teamOwnerBox->itemData(row).toString());

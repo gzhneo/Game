@@ -54,6 +54,8 @@
 #include "GameClient/Snow.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/AISkirmishPlayer.h"
+#include "GameLogic/AICommanderPlayer.h"
+#include "GameLogic/GameLogic.h"
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/CaveContain.h"
@@ -101,6 +103,22 @@ void ScriptActions::doPlayerSellEverything(const AsciiString& playerName)
 
 	if (!pPlayer) {
 		return;
+	}
+	// An exercise scene removes units on purpose; the skirmish scripts would answer with a sell-off and end the scene.
+	const Bool inScene = TheGlobalData->m_sceneFile.isNotEmpty();
+	{
+		char line[128];
+		snprintf(line, sizeof(line), "AIDEFEAT %u player %d side %s reason %s", TheGameLogic->getFrame(), pPlayer->getPlayerIndex(), pPlayer->getSide().str(), inScene ? "script_sell_off_ignored" : "script_sell_off");
+		GameEngine_RunnerLog(line);
+	}
+	if (inScene) {
+		return;
+	}
+	// The new AI keeps what it still uses; the scripts' sell-off would only hasten its defeat.
+	if (const AICommanderPlayer *commander = AICommanderPlayer::commanderOf(pPlayer)) {
+		if (commander->refusesSellOff()) {
+			return;
+		}
 	}
 	pPlayer->sellEverythingUnderTheSun();
 }
@@ -213,6 +231,11 @@ void ScriptActions::doPlayerKill(const AsciiString& playerName)
 	if (!pPlayer) {
 		return;
 	}
+	{
+		char line[128];
+		snprintf(line, sizeof(line), "AIDEFEAT %u player %d side %s reason script_kill", TheGameLogic->getFrame(), pPlayer->getPlayerIndex(), pPlayer->getSide().str());
+		GameEngine_RunnerLog(line);
+	}
 	pPlayer->killPlayer();
 }
 
@@ -319,7 +342,7 @@ void ScriptActions::doGiveMoney(const AsciiString& playerName, Int money)
 //-------------------------------------------------------------------------------------------------
 void ScriptActions::doPlayerSetOverrideRelationToTeam(const AsciiString& playerName, const AsciiString& otherTeam, Int relation)
 {
-	Player *thePlayer = ThePlayerList->findPlayerWithNameKey(NAMEKEY(playerName));
+	Player *thePlayer = TheScriptEngine->getPlayerFromAsciiString(playerName);
 	Team *theOtherTeam = TheScriptEngine->getTeamNamed( otherTeam );
 	if (thePlayer && theOtherTeam) {
 		thePlayer->setTeamRelationship(theOtherTeam, static_cast<Relationship>(relation));
@@ -331,7 +354,7 @@ void ScriptActions::doPlayerSetOverrideRelationToTeam(const AsciiString& playerN
 //-------------------------------------------------------------------------------------------------
 void ScriptActions::doPlayerRemoveOverrideRelationToTeam(const AsciiString& playerName, const AsciiString& otherTeam)
 {
-	Player *thePlayer = ThePlayerList->findPlayerWithNameKey(NAMEKEY(playerName));
+	Player *thePlayer = TheScriptEngine->getPlayerFromAsciiString(playerName);
 	Team *theOtherTeam = TheScriptEngine->getTeamNamed( otherTeam );
 	if (thePlayer && theOtherTeam) {
 		thePlayer->removeTeamRelationship(theOtherTeam);

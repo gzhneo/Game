@@ -99,7 +99,9 @@ void W3DTruckDrawModuleData::buildFieldParse(MultiIniFieldParse& p)
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 W3DTruckDraw::W3DTruckDraw( Thing *thing, const ModuleData* moduleData ) : W3DModelDraw( thing, moduleData ),
-m_dirtEffect(nullptr), m_dustEffect(nullptr), m_powerslideEffect(nullptr), m_effectsInitialized(false),
+m_dirtEffect(nullptr), m_dustEffect(nullptr), m_powerslideEffect(nullptr),
+m_dustEffectID(INVALID_PARTICLE_SYSTEM_ID), m_dirtEffectID(INVALID_PARTICLE_SYSTEM_ID), m_powerslideEffectID(INVALID_PARTICLE_SYSTEM_ID),
+m_effectsInitialized(false),
 m_wasAirborne(false), m_isPowersliding(false), 
 m_frontWheelRotation(0), m_rearWheelRotation(0), m_midFrontWheelRotation(0), m_midRearWheelRotation(0),
 m_frontRightTireBone(0), m_frontLeftTireBone(0), m_rearLeftTireBone(0),m_rearRightTireBone(0),
@@ -126,8 +128,21 @@ W3DTruckDraw::~W3DTruckDraw()
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+void W3DTruckDraw::forgetExpiredEmitters( void )
+{
+	if (m_dustEffect && TheParticleSystemManager->findParticleSystem(m_dustEffectID) != m_dustEffect)
+		m_dustEffect = nullptr;
+	if (m_dirtEffect && TheParticleSystemManager->findParticleSystem(m_dirtEffectID) != m_dirtEffect)
+		m_dirtEffect = nullptr;
+	if (m_powerslideEffect && TheParticleSystemManager->findParticleSystem(m_powerslideEffectID) != m_powerslideEffect)
+		m_powerslideEffect = nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
 void W3DTruckDraw::tossEmitters()
 {
+	forgetExpiredEmitters();
 	if (m_dustEffect)
 	{
 		m_dustEffect->attachToObject(nullptr);
@@ -169,6 +184,7 @@ void W3DTruckDraw::setFullyObscuredByShroud(Bool fullyObscured)
  */
 void W3DTruckDraw::createEmitters( void )
 {
+	forgetExpiredEmitters();
 	if (getDrawable()->isDrawableEffectivelyHidden())
 		return;
 	if (getW3DTruckDrawModuleData())
@@ -181,6 +197,7 @@ void W3DTruckDraw::createEmitters( void )
 			if (sysTemplate)
 			{
 				m_dustEffect = TheParticleSystemManager->createParticleSystem( sysTemplate );
+				m_dustEffectID = m_dustEffect->getSystemID();
 				m_dustEffect->attachToObject(getDrawable()->getObject());
 				// important: mark it as do-not-save, since we'll just re-create it when we reload.
 				m_dustEffect->setSaveable(FALSE);
@@ -197,6 +214,7 @@ void W3DTruckDraw::createEmitters( void )
 			if (sysTemplate)
 			{
 				m_dirtEffect = TheParticleSystemManager->createParticleSystem( sysTemplate );
+				m_dirtEffectID = m_dirtEffect->getSystemID();
 				m_dirtEffect->attachToObject(getDrawable()->getObject());
 				// important: mark it as do-not-save, since we'll just re-create it when we reload.
 				m_dirtEffect->setSaveable(FALSE);
@@ -212,6 +230,7 @@ void W3DTruckDraw::createEmitters( void )
 			if (sysTemplate)
 			{
 				m_powerslideEffect = TheParticleSystemManager->createParticleSystem( sysTemplate );
+				m_powerslideEffectID = m_powerslideEffect->getSystemID();
 				m_powerslideEffect->attachToObject(getDrawable()->getObject());
 				// important: mark it as do-not-save, since we'll just re-create it when we reload.
 				m_powerslideEffect->setSaveable(FALSE);
@@ -450,8 +469,7 @@ void W3DTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 		if (!renderOnly)
 			m_curCabRotation += deltaAngle;
 		cabXfrm.Rotate_Z(m_curCabRotation);
-		getRenderObject()->Capture_Bone( m_cabBone );
-		getRenderObject()->Control_Bone( m_cabBone, cabXfrm );
+		controlBone( m_cabBone, cabXfrm );
 		if (m_trailerBone && wheelInfo) {
 			desiredAngle = -wheelInfo->m_wheelAngle*moduleData->m_trailerRotationFactor;
 			Real deltaAngle2 = desiredAngle - m_curTrailerRotation;
@@ -460,8 +478,7 @@ void W3DTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 				m_curTrailerRotation += deltaAngle2;
 			cabXfrm.Make_Identity();
 			cabXfrm.Rotate_Z(m_curTrailerRotation);
-			getRenderObject()->Capture_Bone( m_trailerBone );
-			getRenderObject()->Control_Bone( m_trailerBone, cabXfrm );
+			controlBone( m_trailerBone, cabXfrm );
 		}
 	}
 
@@ -505,24 +522,21 @@ void W3DTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_frontLeftHeightOffset);		 
 			wheelXfrm.Rotate_Z(wheelInfo->m_wheelAngle);
 			wheelXfrm.Rotate_Y(m_frontWheelRotation);
-			getRenderObject()->Capture_Bone( m_frontLeftTireBone );
-			getRenderObject()->Control_Bone( m_frontLeftTireBone, wheelXfrm );
+			controlBone( m_frontLeftTireBone, wheelXfrm );
 
 
 			wheelXfrm.Make_Identity();
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_frontRightHeightOffset);
 			wheelXfrm.Rotate_Z(wheelInfo->m_wheelAngle);
 			wheelXfrm.Rotate_Y(m_frontWheelRotation);
-			getRenderObject()->Capture_Bone( m_frontRightTireBone );
-			getRenderObject()->Control_Bone( m_frontRightTireBone, wheelXfrm );	
+			controlBone( m_frontRightTireBone, wheelXfrm );
 		}
 		if (m_rearLeftTireBone && wheelInfo) 
 		{
 			wheelXfrm.Make_Identity();
 			wheelXfrm.Rotate_Y(m_rearWheelRotation);
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_rearLeftHeightOffset);
-			getRenderObject()->Capture_Bone( m_rearLeftTireBone );
-			getRenderObject()->Control_Bone( m_rearLeftTireBone, wheelXfrm );	
+			controlBone( m_rearLeftTireBone, wheelXfrm );
 
 			wheelXfrm.Make_Identity();
 			wheelXfrm.Rotate_Y(m_rearWheelRotation);
@@ -530,8 +544,7 @@ void W3DTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 
 			//@todo TROUBLE HERE, THE BONE INDICES DO NOT MATCH THE RENDEROBJECTS BONES, SOMETIMES
 
-			getRenderObject()->Capture_Bone( m_rearRightTireBone );
-			getRenderObject()->Control_Bone( m_rearRightTireBone, wheelXfrm );	
+			controlBone( m_rearRightTireBone, wheelXfrm );
 		}
 		if (m_midFrontLeftTireBone && wheelInfo) 
 		{
@@ -539,43 +552,37 @@ void W3DTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_frontLeftHeightOffset);		 
 			wheelXfrm.Rotate_Z(wheelInfo->m_wheelAngle);
 			wheelXfrm.Rotate_Y(m_midFrontWheelRotation);
-			getRenderObject()->Capture_Bone( m_midFrontLeftTireBone );
-			getRenderObject()->Control_Bone( m_midFrontLeftTireBone, wheelXfrm );
+			controlBone( m_midFrontLeftTireBone, wheelXfrm );
 
 			wheelXfrm.Make_Identity();
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_frontRightHeightOffset);
 			wheelXfrm.Rotate_Z(wheelInfo->m_wheelAngle);
 			wheelXfrm.Rotate_Y(m_midFrontWheelRotation);
-			getRenderObject()->Capture_Bone( m_midFrontRightTireBone );
-			getRenderObject()->Control_Bone( m_midFrontRightTireBone, wheelXfrm );	
+			controlBone( m_midFrontRightTireBone, wheelXfrm );
 		}
 		if (m_midRearLeftTireBone && wheelInfo) 
 		{
 			wheelXfrm.Make_Identity();
 			wheelXfrm.Rotate_Y(m_midRearWheelRotation);
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_rearLeftHeightOffset);
-			getRenderObject()->Capture_Bone( m_midRearLeftTireBone );
-			getRenderObject()->Control_Bone( m_midRearLeftTireBone, wheelXfrm );	
+			controlBone( m_midRearLeftTireBone, wheelXfrm );
 
 			wheelXfrm.Make_Identity();
 			wheelXfrm.Rotate_Y(m_midRearWheelRotation);
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_rearRightHeightOffset);
-			getRenderObject()->Capture_Bone( m_midRearRightTireBone );
-			getRenderObject()->Control_Bone( m_midRearRightTireBone, wheelXfrm );	
+			controlBone( m_midRearRightTireBone, wheelXfrm );
 		}
 		if (m_midMidLeftTireBone && wheelInfo) 
 		{
 			wheelXfrm.Make_Identity();
 			wheelXfrm.Rotate_Y(m_midRearWheelRotation);
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_rearLeftHeightOffset);
-			getRenderObject()->Capture_Bone( m_midMidLeftTireBone );
-			getRenderObject()->Control_Bone( m_midMidLeftTireBone, wheelXfrm );	
+			controlBone( m_midMidLeftTireBone, wheelXfrm );
 
 			wheelXfrm.Make_Identity();
 			wheelXfrm.Rotate_Y(m_midRearWheelRotation);
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_rearRightHeightOffset);
-			getRenderObject()->Capture_Bone( m_midMidRightTireBone );
-			getRenderObject()->Control_Bone( m_midMidRightTireBone, wheelXfrm );	
+			controlBone( m_midMidRightTireBone, wheelXfrm );
 		}
 	}
 
@@ -604,8 +611,10 @@ void W3DTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 			if (wheelInfo && wheelInfo->m_framesAirborne>3) {
 				Real factor = static_cast<Real>(1 + wheelInfo->m_framesAirborne/16);
 				if (factor>2.0) factor = 2.0;
-				m_dustEffect->setSizeMultiplier(factor*SIZE_CAP);
-				m_dustEffect->trigger();
+				if (m_dustEffect) {
+					m_dustEffect->setSizeMultiplier(factor*SIZE_CAP);
+					m_dustEffect->trigger();
+				}
 				m_landingSound.setObjectID(obj->getID());
 				TheAudio->addAudioEvent(&m_landingSound);
 			} else {

@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "cmakeMinimumRequired": { "major": 3, "minor": 27, "patch": 0 },
   "configurePresets": [
     {
       "name": "x64-debug",
@@ -104,6 +104,85 @@
         "VCPKG_TARGET_TRIPLET": "x64-windows",
         "ENABLE_ANALYZE": "ON"
       }
+    },
+    {
+      "name": "linux-base",
+      "hidden": true,
+      "displayName": "Linux base (Ninja)",
+      "description": "Common settings of the native Linux presets: Ninja, Vulkan as the only device layer (GZH_RENDER_D3D11=OFF), packages from the system. The Linux build covers the games, the engine libraries and the tests and tools that do not need Windows system functions. Build script: tools/linuxnativ/cmake_build.sh.",
+      "generator": "Ninja",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "cacheVariables": {
+        "GZH_RENDER_D3D11": "OFF"
+      }
+    },
+    {
+      "name": "linux-debug",
+      "displayName": "Linux Debug (GCC)",
+      "description": "Native Linux build with GCC, Debug. Own build folder build-linux-debug.",
+      "inherits": "linux-base",
+      "binaryDir": "${sourceDir}/build-linux-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_COMPILER": "g++"
+      }
+    },
+    {
+      "name": "linux-clang-asan",
+      "displayName": "Linux AddressSanitizer and UBSan (clang)",
+      "description": "Native Linux build with clang, the game included, with -fsanitize=address,undefined; memory pools replaced by malloc. Own build folder build-linux-clang-asan. The game tests run it with GZH_NATIVE.",
+      "inherits": "linux-base",
+      "binaryDir": "${sourceDir}/build-linux-clang-asan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "GZH_SANITIZE": "address"
+      }
+    },
+    {
+      "name": "linux-clang-tsan",
+      "displayName": "Linux ThreadSanitizer (clang)",
+      "description": "Native Linux build with clang, the game included, with -fsanitize=thread; memory pools replaced by malloc. Own build folder build-linux-clang-tsan. The game tests run it with GZH_NATIVE.",
+      "inherits": "linux-base",
+      "binaryDir": "${sourceDir}/build-linux-clang-tsan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "GZH_SANITIZE": "thread"
+      }
+    },
+    {
+      "name": "linux-release",
+      "displayName": "Linux Release (GCC)",
+      "description": "Native Linux build with GCC, Release. Own build folder build-linux-release.",
+      "inherits": "linux-base",
+      "binaryDir": "${sourceDir}/build-linux-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_COMPILER": "g++"
+      }
+    },
+    {
+      "name": "linux-clang-debug",
+      "displayName": "Linux Debug (clang)",
+      "description": "Native Linux build with clang, Debug. Own build folder build-linux-clang-debug.",
+      "inherits": "linux-base",
+      "binaryDir": "${sourceDir}/build-linux-clang-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_COMPILER": "clang++"
+      }
+    },
+    {
+      "name": "linux-clang-release",
+      "displayName": "Linux Release (clang)",
+      "description": "Native Linux build with clang, Release. Own build folder build-linux-clang-release.",
+      "inherits": "linux-base",
+      "binaryDir": "${sourceDir}/build-linux-clang-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_COMPILER": "clang++"
+      }
     }
   ],
   "buildPresets": [
@@ -166,6 +245,32 @@
       "name": "x64-analyze",
       "configurePreset": "x64-analyze",
       "configuration": "Debug"
+    },
+    { "name": "linux-debug", "configurePreset": "linux-debug" },
+    { "name": "linux-release", "configurePreset": "linux-release" },
+    { "name": "linux-clang-debug", "configurePreset": "linux-clang-debug" },
+    { "name": "linux-clang-release", "configurePreset": "linux-clang-release" }
+  ],
+  "testPresets": [
+    {
+      "name": "linux-debug",
+      "configurePreset": "linux-debug",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "linux-release",
+      "configurePreset": "linux-release",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "linux-clang-debug",
+      "configurePreset": "linux-clang-debug",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "linux-clang-release",
+      "configurePreset": "linux-clang-release",
+      "output": { "outputOnFailure": true }
     }
   ]
 }

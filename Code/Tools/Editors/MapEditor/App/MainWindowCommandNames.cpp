@@ -8,6 +8,7 @@
 // language (the core names its commands in English).
 
 #include "App/MainWindow.h"
+#include "App/Common.h"
 #include "App/EngineClient.h"
 #include "App/Icons.h"
 #include "App/Language.h"
@@ -296,7 +297,7 @@ QString commandText(const std::string &name)
 		return T("Change team owner");
 	if (name == "Change team")
 		return T("Change team");
-	return utf8(name);
+	return latin(name);
 }
 
 } // namespace

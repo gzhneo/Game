@@ -2,18 +2,18 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Seeds fuer den INI-Harness: ein Objekt je registriertem Modul mit allen Feldern des Moduls.
+"""Seeds for the INI harness: one object per registered module with all fields of the module.
 
-Liest aus Code/ die Module, die ModuleFactory::init und W3DModuleFactory::init registrieren, sucht je Modul die
-ModuleData-Klasse, deren buildFieldParse (samt Basisklassen) und die Feldnamen mit ihrem
-Parser. Jede Feldzeile wird als Kandidat geschrieben ("?" am Zeilenanfang); der Harness nimmt
-beim Start nur die Kandidaten auf, mit denen die Datei weiter sauber laedt. Ein falsch geratener
-Wert kostet also nur das eine Feld.
+Reads from Code/ the modules registered by ModuleFactory::init and W3DModuleFactory::init, looks up each module's
+ModuleData class, its buildFieldParse (with base classes) and the field names with their
+parser. Every field line is written as a candidate ("?" at the start of the line); at startup the harness only
+takes the candidates with which the file still loads cleanly. A wrongly guessed
+value therefore costs only that one field.
 
-Aufruf: seedgen.py <Code-Verzeichnis> <Zielordner>"""
+Usage: seedgen.py <code folder> <target folder>"""
 import os, re, sys
 
-# Werte je Parser; die Namen verweisen auf die Testdaten in seeds/base/base.ini.
+# Values per parser; the names refer to the test data in seeds/base/base.ini.
 VALUES = {
     'parseReal': ['1.5'], 'parsePositiveNonZeroReal': ['1.5'], 'parseDurationReal': ['1000'],
     'parseVelocityReal': ['20'], 'parseAccelerationReal': ['20'], 'parseAngleReal': ['45'],
@@ -33,7 +33,7 @@ VALUES = {
     'parseDeathTypeFlags': ['ALL'], 'parseVeterancyLevelFlags': ['ALL'],
     'parseAndTranslateLabel': ['LABEL:Test'],
 }
-# Parser ohne Eintrag oben: diese Werte der Reihe nach versuchen
+# Parsers without an entry above: try these values in turn
 FALLBACK = ['1', 'Yes', 'TestTank', 'X:1 Y:1 Z:1', '1 2']
 LIST_PARSERS = ('parseIndexList', 'parseBitString32', 'parseBitString8', 'parseByteSizedIndexList', 'parseLookupList')
 
@@ -128,7 +128,7 @@ def main():
         with open(os.path.join(out, 'gen_%03d_%s.ini' % (n, mod)), 'w') as fh:
             fh.write('\n'.join(lines))
         written += 1
-    print('Seeds erzeugt: %d Module' % written)
+    print('Seeds generated: %d modules' % written)
 
 
 if __name__ == '__main__':

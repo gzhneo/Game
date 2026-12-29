@@ -196,12 +196,13 @@ bool MainWindow::selfTestParticles(const QString &shotDir, QStringList &report)
 
 	if (m_viewport && m_viewport->hasDevice())
 	{
-		// Additive and large, so the particles show whatever the ground below them.
+		// Additive and large, so the particles show whatever the ground below them; spread wide, so that all of
+		// them cover far more of the picture than a single one at any age.
 		m_particlesWindow->block().set("Shader", "ADDITIVE");
 		m_particlesWindow->block().set("Size", "30.00 40.00");
 		m_particlesWindow->block().set("BurstCount", "20.00 20.00");
 		m_particlesWindow->block().set("VolumeType", "SPHERE");
-		m_particlesWindow->block().set("VolSphereRadius", "10.00");
+		m_particlesWindow->block().set("VolSphereRadius", "60.00");
 		engine.applyParticleIni(QString::fromLatin1(MapEditorCore::writeParticleBlock(m_particlesWindow->block()).c_str()), &error);
 		const auto run = [this, &engine](const QString &file) {
 			m_particlesWindow->previewSelectedParticle();

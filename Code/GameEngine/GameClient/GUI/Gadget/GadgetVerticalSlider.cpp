@@ -404,7 +404,7 @@ WindowMsgHandledType GadgetVerticalSliderSystem( GameWindow *window, UnsignedInt
 
 			s->minVal = static_cast<Int>(mData1);
 			s->maxVal = static_cast<Int>(mData2);
-			s->numTicks = static_cast<Real>( size.y-GADGET_SIZE)/static_cast<Real>(s->maxVal - s->minVal);
+			s->numTicks = static_cast<Real>( size.y-GADGET_SIZE)/static_cast<Real>(s->maxVal == s->minVal ? 1 : s->maxVal - s->minVal);
 			s->position = s->minVal;
 
 			// Translate to window coords

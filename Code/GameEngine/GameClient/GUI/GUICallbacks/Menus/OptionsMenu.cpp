@@ -599,6 +599,9 @@ static void saveOptions( void )
 
 	//-------------------------------------------------------------------------------------------------
 	// Resolution
+	// A new resolution rebuilds the shell and destroys this menu, so the antialiasing box is read before.
+	Int antiAliasIndex = -1;
+	GadgetComboBoxGetSelectedPos( comboBoxAntiAliasing, &antiAliasIndex );
 	GadgetComboBoxGetSelectedPos( comboBoxResolution, &index );
 	Int xres, yres, bitDepth;
 	
@@ -659,12 +662,11 @@ static void saveOptions( void )
 
 	//-------------------------------------------------------------------------------------------------
 	// antialiasing
-  GadgetComboBoxGetSelectedPos(comboBoxAntiAliasing, &index);
-  if( index >= 0 && TheGlobalData->m_antiAliasBoxValue != index )
+  if( antiAliasIndex >= 0 && TheGlobalData->m_antiAliasBoxValue != antiAliasIndex )
   {
-    TheWritableGlobalData->m_antiAliasBoxValue = index;
+    TheWritableGlobalData->m_antiAliasBoxValue = antiAliasIndex;
     AsciiString prefString;
-		prefString.format("%d", index);
+		prefString.format("%d", antiAliasIndex);
 		stageSetting( "Display.AntiAliasing", prefString );
   }
 
@@ -1481,6 +1483,7 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 					break;
 				GameWindow *control = reinterpret_cast<GameWindow *>(mData1);
 				Int controlID = control->winGetWindowId();
+				OptionsMenuTabs::selectionChanged();
 		
 				if (controlID == comboBoxDetailID)
 				{

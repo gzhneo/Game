@@ -1,7 +1,7 @@
 # Building and setting up
 
 How to build both games, set up the game data and start them: Generals (`GZHNeo.exe`) and Zero Hour (`GZHNeoZH.exe`),
-64 bit (x64) only, with the current MSVC Build Tools. Written for version 2.0-alpha-3.
+64 bit (x64) only, with the current MSVC Build Tools. Written for version 2.0-alpha-4.
 
 **To just play,** use the Release build (`cmake --build --preset x64-release`); Debug builds are slower and stop at
 assertions meant for development.
@@ -108,6 +108,66 @@ cmake --build build-x64 --config Debug --target GZHNeo --clean-first
 **Release is not Debug:** both configurations must compute the same game logic; a difference is a bug (typically
 uninitialised stack memory). Before submitting a change, build Release as well and check the replays in it (`ctest` with the label `assets`).
 
+## Building on Linux
+
+Both games build and start natively on Linux (`GZHNeo`, `GZHNeoZH`). This is an early state: Vulkan is the only
+renderer, and it has only been run with the generated test data in a virtual X server with Mesa's software driver, with
+sound recorded to a file or to a PulseAudio null sink, not yet with the game data of an installation, a graphics card, a
+sound card or a real desktop. CMake also
+builds the libraries, the models of the editors and of Babylon, the command line tools (`MapTool`, `WndTool`,
+`BabylonTool`, `gzh-rendezvous`, `VfsDump`) and their tests. The unit tests of the engine (`UnitTests`,
+`RenderUnitTests`) and the replay tests are configured on Windows only.
+
+The programs expect the game data beside them, like on Windows, with `Shaders`, `ProjectData` and `libdxcompiler.so`
+(the build puts these there). `tools/linuxnativ/run_game.sh` starts a built game under Xvfb with a data folder, for
+example the test data of `tools/wine/testdaten/generate.py`. Without the renderer's components (below) the games are
+left out with a warning (`GZH_BUILD_GAME`).
+
+The renderer needs DirectXTex (with DirectXMath and DirectX-Headers), the Vulkan headers with volk and the Vulkan
+Memory Allocator, `libdxcompiler.so`, SDL 3, FreeType and fontconfig (`libfreetype-dev`, `libfontconfig-dev`).
+`tools/linux_einrichten.sh` installs them; the places it uses are the defaults of `GZH_DIRECTXTEX_PREFIX`,
+`GZH_VKDEPS_PREFIX` and `GZH_DXC_LIBRARY_PREFIX` (`cmake/GzhLinuxRenderer.cmake`). With one of them missing the
+configuration warns and the test `LinuxRenderTests` fails; `-DGZH_BUILD_RENDERER=OFF` leaves the renderer out.
+`libdxcompiler.so` is loaded from the folder of the program. `LinuxRenderTests` runs under a Vulkan driver (Mesa
+lavapipe is enough) with the validation layer installed, on SDL's `offscreen` driver and under X11 in `xvfb-run`.
+For text the game uses the installed fonts; `fonts-liberation` supplies ones with the sizes of Arial, Times New Roman
+and Courier New. An optimised build checks its Vulkan calls when the variable `GZH_VULKAN_VALIDATION` is set.
+
+Sound and video use the same sound manager and video player as on Windows. Their XAudio2 and X3DAudio calls go to a
+software mixer of the project (`Code/Platform/SoftwareAudio`, tests `SoftwareAudioTests`) that plays through SDL 3, and
+FFmpeg comes from the system, found through `pkg-config` (`libavcodec-dev`, `libavformat-dev`, `libavutil-dev`,
+`libswscale-dev`, `libswresample-dev`). Without these the configuration stops; `-DGZH_NULL_MEDIA=ON` builds the games
+without sound and video instead. SDL picks the audio driver when it was built with one: `tools/linux_einrichten.sh`
+installs the development files of ALSA, PulseAudio and PipeWire before it builds SDL. Without a playback device the game
+runs silent. `tools/linuxnativ/run_game.sh` starts the game without sound and intro videos unless `--sound`, `--record`
+or `--video` are given; `generate.py --sound` adds sounds, music, speech and a video to the test data (needs the
+`ffmpeg` program), and `tools/linuxnativ/audio_check.py` tells which of them a recording contains.
+
+The window package of the Linux build (`Code/Platform/SdlDevice`: window, input, cursor, clipboard, message
+boxes) uses SDL 3.4. `tools/linux_einrichten.sh` builds it from the release archive into `/opt/sdl3-3.4.22`, where
+CMake looks for it; another installation is found through `CMAKE_PREFIX_PATH`. Without SDL 3 its tests
+(`SdlDeviceTests`, video drivers `dummy`, `offscreen` and X11 under `xvfb-run` with `xdotool`) are left out with a
+warning; with it they also need the Vulkan headers and a Vulkan driver (Mesa lavapipe is enough).
+
+Input methods (Chinese, Japanese, Korean) reach the text fields of the game. SDL has to be built with the D-Bus and
+IBus headers (`libdbus-1-dev`, `libibus-1.0-dev`). Under X11 and XWayland the input method is reached through XIM, so
+`XMODIFIERS` has to name it (`@im=ibus` or `@im=fcitx`, as desktop sessions set it). The candidate list is the input
+method's own window; with Fcitx 5 the preview appears inside the text field only when its XIM option "On The Spot" is
+on. `tools/linux_einrichten.sh` patches SDL 3.4.22 so that it does not crash when the XIM server goes away during a
+composition; an unpatched SDL does. A native Wayland session has not been tried.
+
+Needs CMake 3.21 or newer, Ninja, GCC 13 or clang 18 (x86-64 with AVX2 code generation) and the zlib development
+files. Presets `linux-debug`, `linux-release` (GCC) and `linux-clang-debug`, `linux-clang-release`, build folders
+`build-linux-*`:
+
+```
+cmake --preset linux-release
+cmake --build --preset linux-release
+ctest --preset linux-release
+```
+
+`tools/linuxnativ/cmake_build.sh` runs configure, build and `ctest` for the presets in a separate folder.
+
 ## Tools
 
 The tools of both games depend on `BUILD_TOOLS` (off by default). A configuration with `BUILD_TOOLS=ON` and
@@ -143,7 +203,7 @@ programs need Qt 6 and depend on `BUILD_MAPEDITOR_APP`; the preset `x64-editor` 
 feature `editor` (build folder `build-x64-editor`):
 
 ```
-tools\mapeditor\bauen_windows.cmd                   build Release, check the Qt plug-ins, self-test
+tools\mapeditor\bauen_windows.cmd                   build Release, check the Qt plug-ins, run the self-test
 tools\mapeditor\bauen_windows.cmd -Config Debug     Debug
 tools\mapeditor\bauen_windows.cmd -Starten          start the editor afterwards
 tools\mapeditor\bauen_windows.cmd -Jobs 16          fewer parallel jobs (little memory)
@@ -152,7 +212,7 @@ tools\mapeditor\bauen_windows.cmd -Jobs 16          fewer parallel jobs (little 
 or by hand `cmake --preset x64-editor` and `cmake --build --preset x64-editor-release --target MapEditor`. The first
 time, vcpkg builds Qt (Debug and Release), which takes a while; afterwards Qt comes from the vcpkg binary cache
 (`%LOCALAPPDATA%\vcpkg\archives`). The executable is in `build-x64-editor/Code/Tools/MapEditor/<configuration>/`, with
-the Qt DLLs and plug-ins next to it.
+the Qt DLLs and plug-ins beside it.
 
 `MapEditor.exe --selftest <folder> [map]` draws the start, map and settings pages in light and dark theme and in German
 and English as PNG files into the folder, writes `selftest.log` and exits with 0 when all images were made; the user's
@@ -164,6 +224,25 @@ switching to the 3D view) and `Shaders\`. The engine reads the game data from th
 (Settings → Game data; the default is `GENERALS_ASSETS_DIR` or `GENERALSZH_ASSETS_DIR` of the build). Its log is
 `%LOCALAPPDATA%\GZH Neo\MapEditor\engine.log`. The self-test with `--data <data folder>` starts the engine and saves
 the 3D view. Without EA data, `python tools/mapeditor/testdaten.py <folder>` creates a small data set for smoke tests.
+
+**Linux.** Where Qt 6 is installed (`qt6-base-dev`, `qt6-svg-dev`, with `libxcb1-dev`), the Linux presets build the map
+editor, the GUI editor and Babylon together with the games (`BUILD_MAPEDITOR_APP`, on by default then), into
+`<build folder>/Code/Tools/MapEditor`. The engine is `libMapEditorEngine.so` with the same C interface as the DLL. It
+draws with Vulkan into the X11 window of the editor's view; in a Wayland session the editors run through XWayland, and
+without any X server the 3D view stays off with a message. `tools/linuxnativ/editor_test.sh <build folder>` runs the
+self-tests of both editors with the engine under Xvfb. The programs look for the game data in the folders `Generals`
+and `ZeroHour` beside their own folder, as laid out by the package below, or where the map editor's settings or
+`GuiEditor --data <folder>` point. "Test in
+game" starts the native program with the map.
+
+## Linux package
+
+`tools/linuxnativ/package.sh` makes `package-linux/GZHNeo-<version>-linux-x86_64.tar.xz` from a release build: both
+games, the editors where Qt 6 is installed, the project's data, SDL 3 and the DirectX Shader Compiler in `lib`, licence
+texts and a README for players (`tools/linuxnativ/package/README.md`: requirements, game data, start). It holds no
+game data; `package_check.py` fails the build if a file is neither a program, library, licence or document nor identical
+to the project's own file under `Data/`. The archive runs on systems with the libraries of the machine that built it:
+built on Ubuntu 24.04 it needs glibc 2.38 and FFmpeg 6.
 
 ## Player package
 
@@ -296,7 +375,7 @@ maximum height), `[Display] RenderFPSLimit` (frame cap), `[Display] RenderScale`
 `[Detail] D3D11Effects` (effect list like `-effects`; entries with a leading `-` remove an effect from the detail
 level, for example `-colorgrade`), `WorkerThreads` (like `-workers`), `PrefetchArchives`, `HardwareHint` (hint on CPUs
 with fewer than four cores). With a menu entry: `[Display] RenderBackend = d3d11|vulkan` (checkbox "Vulkan renderer" on
-the Display page), `Gamma = 0..100` (brightness slider, 50 is neutral, applied as a post effect). `FramesPerSecondLimit`
+the Display page), `[Effects] RayTracedShadows = auto|off|1..8` (sun shadows of rigid objects by ray tracing, rays per pixel, the menu's "On" writes 2; Vulkan on a card with ray queries, together with the shadow map; the Effects page lists it always, but it is selectable only then and greyed out with a reason otherwise; "auto" counts as off, no detail level enables it; takes effect after a restart, `rtshadows[=n]` in `-effects` decides for a run), `[Effects] RayTracedReflections = auto|off|on` (water reflects its surroundings by ray tracing; also on the Effects page, same conditions, and water detail High; `rtreflections` in `-effects`), `[Effects] RockMantle = auto|off|1|2` (rock walls on steep slopes, strength of their shape; "auto" is on in the detail level Very high) and `[Effects] RayTracedRock = auto|off|1..4` (light of the rock walls by ray tracing, rays per pixel; needs the rock walls and the ray traced shadows; "auto" counts as off), both take effect at once, `[Effects] RayTracedLights = auto|off|1|2|4|8|16|32` (that many of the strongest lights of explosions, fires and weapons cast shadows by ray tracing; needs the dynamic lights; `rtlights[=n]` in `-effects`) and `RayTracedSmoke = auto|off|on` (smoke and dust in the shadow of the sun; needs the shadow map and particle lighting; `rtsmoke`), both after a restart, `[Effects] BeamGlow`, `ShockWaves` and `Embers = auto|off|0.5|1|2` (laser glow, shock waves of large explosions, glowing craters, with both renderers; `beamglow`, `shockwave`, `embers`; these five are on the page "Weapon effects" behind the button of the Effects page, and "auto" counts as off for them), `Gamma = 0..100` (brightness slider, 50 is neutral, applied as a post effect). `FramesPerSecondLimit`
 in `GameData.ini` is the tick rate of the game logic and must not be raised. Test runs do not write the files
 (`-settingsReadOnly` and the test switches).
 
@@ -435,6 +514,7 @@ early in `Code/App/WinMain.cpp`). The ones for playing and setting up:
 | `-nologo` | skip the logo and intro videos |
 | `-quickstart` | like `-nologo`, also without the menu background scene and window animations |
 | `-noshellmap` | without the 3D background scene of the main menu |
+| `-file <map>` | start a map directly as a single player game, for example `Maps\<name>.map` or the full path of a map file; the end of the match quits the game. The map editor's "Test in game" uses it |
 | `-noaudio` | start without sound |
 | `-noVSync` | present without vertical sync, regardless of the settings |
 | `-userData <folder>` | user folder instead of `Documents\GZH Neo\<game>` (may contain characters outside the ANSI code page); EA's `Options.ini` is then not read |
@@ -442,8 +522,9 @@ early in `Code/App/WinMain.cpp`). The ones for playing and setting up:
 | `-mod <folder or archive>` | load a mod on top of the game data: a folder (its loose files, all `*.big` and `*.zip` in it, from HD on its texture package `Texturstufen\Paket`) or a single `.big`/`.zip`. Several `-mod`: the last one named is on top. A relative path is relative to the user folder, otherwise to its subfolder `Mods\`. Mods can also be switched on, off and ordered in the options menu (page Game, "Mods ..."). |
 | `-freeContent <ea\|free>` | free content (terrain, roads, water from CC0 scans, `ProjectData\Inhalt`): `free` (default) or only EA's data |
 | `-vulkan` / `-d3d11` | render back end for this run; the permanent choice is the checkbox "Vulkan renderer" on the Display page (`[Display] RenderBackend`). If Vulkan cannot be used, Direct3D 11 starts and the reason is shown once. Needs `dxcompiler.dll` next to the game (the build copies it) |
-| `-effects <list>` | graphics effects instead of the list of the detail level: `fxaa`, `sharpen[=0..1]`, `softparticles`, `ssao`, `gtao`, `colorgrade`, `shadowmap[=size]`, `softshadows`, `contactshadows`, `shadowcascades`, `particlelight`, `particleground`, `terraindetail`, `terrainrock`, `terrainnormal`, `terraintess`, `rocktess`, `terrainlight`, `modellight`, `flatsnow`, `heightfog`, `sunshafts`, `bloom`, `heat`, `haze`, `lights`, `hdr`, `taa`, `waterssr`, `deband`, `all`, `none`, separated by commas. `-d3d11Effects` is the older name |
+| `-effects <list>` | graphics effects instead of the list of the detail level: `fxaa`, `sharpen[=0..1]`, `softparticles`, `ssao`, `gtao`, `colorgrade`, `shadowmap[=size]`, `softshadows`, `contactshadows`, `shadowcascades`, `particlelight`, `particleground`, `terraindetail`, `terrainrock`, `terrainnormal`, `terraintess`, `rocktess`, `rockmantle[=0..2]`, `terrainlight`, `modellight`, `flatsnow`, `heightfog`, `sunshafts`, `bloom`, `heat`, `haze`, `lights`, `hdr`, `taa`, `waterssr`, `deband`, `rtshadows[=1..8]`, `rtlights[=1..32]` (that many of the strongest explosion and fire lights cast ray traced shadows; needs `lights` and Vulkan on a card with ray queries), `rtsmoke` (smoke and dust get dark in the shadow of buildings and mountains; needs `shadowmap`, `particlelight` and the same cards), `rtreflections`, `rtrock[=1..4]` (ray traced light on the rock mantle, needs `rockmantle`, `shadowmap` and `rtshadows` under Vulkan), `beamglow[=0..2]` (laser beams with a hot core, a halo and a light where they hit), `shockwave[=0..2]` (large explosions send a ring over the ground that distorts the image), `embers[=0..2]` (fresh scorch marks glow for some seconds), `clouds[=0..2]` (cloud shadows on everything), `groundmist[=0..2]` (mist near the ground; both need `shadowmap`), `snowfall[=0..2]` (denser snow with wind and light on snow maps; not below roofs with `shadowmap`; rain stays as it is), `skylight[=0..2]` (ray traced light of the sky with color bleeding, in place of `ssao` and `gtao`; needs `rtshadows`), `smokeshadows[=0..2]` (smoke and dust cast and receive sun shadows; needs `shadowmap`), `snowcover[=0..2]` (on snow maps: snow on buildings and props that have no snow version, glitter of snow in the sun; not below roofs with `shadowmap`), `snowtracks[=0..2]` (track marks of vehicles as ruts on snow ground; plain marks elsewhere), `all`, `none`, separated by commas. `-d3d11Effects` is the older name |
 | `-textureQuality <auto\|sd\|hd\|uhd>` | texture tier for this start |
+| `-rtSelfTest` | (Vulkan) asks the card for ray tracing, traces small test scenes on the first frame (a triangle, as many instances as a frame can hold, a cutout and the colors that water reflects) and reports `RAYTRACING selftest ok`, `failed (<reason>)` or `not used (<reason>)` in the run log; with Direct3D 11 or a card without ray queries it is `not used` |
 | `-renderScale <0.5..2>` | internal render resolution of the 3D scene (also in percent, 50 to 200): below 1 drawn smaller and scaled up, above 1 supersampled; interface, text and cursor stay at full resolution. `-renderScaleFilter bilinear\|bicubic\|cas` and `-renderScaleSharpen <0..1>` choose the filter |
 | `-msaa <n>` | anti-aliasing with n samples (0 or 1 = off), overrides the settings |
 | `-gamma <0..100>` | position of the brightness slider, 50 is neutral |
@@ -468,5 +549,5 @@ The list for players is in [README.md](README.md) ("Known limitations"); for bui
   detail level.
 - Replays, saved games and network games are not compatible with EA's original game (SSE instead of x87 floating
   point), only between identical GZH Neo builds.
-- `setup_assets.py` has so far only been used with the EA app installation; a Steam installation is expected to work
-  the same way but has not been tested yet.
+- `setup_assets.py` has been used with the EA app installation and the original discs; the Steam version has been tested
+  with the setup program only.

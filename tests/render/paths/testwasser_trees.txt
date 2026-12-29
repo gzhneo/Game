@@ -1,0 +1,10 @@
+# TestWasser with the scene testwasser_trees.txt: trees and fences mirrored in the river and in the sea.
+# The far bank from a flat camera; the same bank closer; the cliff from the sea.
+# Map-relative, angles in degrees; each pose has two support points so that it stands still for the image.
+# frame   x      y      zoom      rotation  pitch
+0         0.23   0.60   1.6       -20       22
+70        0.23   0.60   1.6       -20       22
+71        0.25   0.635  1.0       -20       16
+130       0.25   0.635  1.0       -20       16
+131       0.66   0.47   2.4       -90       14
+190       0.66   0.47   2.4       -90       14

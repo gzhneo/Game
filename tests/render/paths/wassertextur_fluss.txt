@@ -1,7 +1,7 @@
-# Winding River (Zero Hour): der Fluss quer ueber die Karte.
-# Freie Wassertextur: EA- gegen freie Wasserfarbe. Kartenrelativ, Winkel in Grad;
-# jede Pose zwei Stuetzpunkte, damit sie bei --every 60 stillsteht.
-# frame   x      y      zoom      drehung  neigung
+# Winding River (Zero Hour): the river across the map.
+# Free water texture: EA against free water color. Map-relative, angles in degrees;
+# each pose two support points so that it stands still with --every 60.
+# frame   x      y      zoom      rotation  pitch
 60        0.35   0.73   standard  0        standard
 120       0.35   0.73   standard  0        standard
 180       0.62   0.44   0.50      0        standard

@@ -135,6 +135,11 @@ public:
 	/// Shore foam computed from the water depth instead of the fixed surf lines (W3DWaterTracks);
 	/// only with realistic water.
 	static Bool useShoreFoam(void);
+	static void updateShore(void);				///< shore of the map to the renderer, once per scene before the water
+	static void addRipple(const Coord3D *pos, Real radius);	///< an effect at a place; makes a ring where it is on the water
+	static void setRayReflections(Bool river);		///< for the water draw being set up
+	static Vector4 shoreMapTransform(void);		///< world position to shore map: xy scale, zw offset; 0 without a map
+	static Vector4 shoreWaves(void);			///< Shore_Phase parameters of shorewaves.hlsli
 
 protected:
 	DeviceIndexBufferClass			*m_indexBuffer;	///<indices defining quad
@@ -247,6 +252,7 @@ protected:
 	Bool setupRealWaterShader(void);			///< set up realistic water for drawTrapezoidWater
 	void cleanupRealWaterShader(void);
 	Bool updateSceneCopy(void);
+	void bindSceneCopy(void);						///< to stage 4, with its texture coordinates
 	void releaseSceneCopy(void);
 	void createWaveNormalTexture(void);
 
@@ -267,7 +273,7 @@ protected:
 	TextureClass *waterColorTexture(Bool river);
 	void releaseFreeWaterTextures(void);
 	void reloadCodeTextures(void);
-	Bool setupRealWater2(void);
+	Bool setupRealWater2(Bool river);
 	WW3DPixelShaderHandle	m_riverWater2PixelShader;	///< sm4/riverwater2.ps.hlsl
 	Real			m_riverRate;					///< measured river texture progress (v per second)
 	Real			m_riverRateOrigin;				///< m_riverVOrigin at the last measurement

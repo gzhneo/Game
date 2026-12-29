@@ -172,7 +172,7 @@ void Object::crc( Xfer *xfer )
 		logString.concat(tmp);
 	}
 #endif DEBUG_CRC
-	xfer->xferUser(&m_objectUpgradesCompleted,				sizeof(Int64));
+	xfer->xferUser(&m_objectUpgradesCompleted,				sizeof(m_objectUpgradesCompleted));
 #ifdef DEBUG_CRC
 	if (doLogging)
 	{
@@ -249,13 +249,14 @@ void Object::crc( Xfer *xfer )
 	* 8: Kris: Conversion of object status bits from UnsignedInt to BitFlags<>
 	* 9: Extra sighting for reveal to all with different range units
 	* 10: partition cell of the last vision update
+	* 12: angle and altitudes as kept beside the matrix
 	*/
 //-------------------------------------------------------------------------------------------------
 void Object::xfer( Xfer *xfer )
 {
 	
 	// version
-	const XferVersion currentVersion = 10;
+	const XferVersion currentVersion = 12;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -270,7 +271,11 @@ void Object::xfer( Xfer *xfer )
 	{
 		Matrix3D mtx = *getTransformMatrix();
 		xfer->xferMatrix3D(&mtx);
-		setTransformMatrix(&mtx);
+		// only on load: setting it takes the angle from the matrix again, so saving would change the running game
+		if (xfer->getXferMode() == XFER_LOAD)
+			setTransformMatrix(&mtx);
+		if (version >= 12)
+			xferTransformCache( xfer );
 	}
 	else
 	{
@@ -686,6 +691,20 @@ void Object::xfer( Xfer *xfer )
 			m_partitionData->friend_setLastCell( (cellX >= 0 && cellY >= 0) ? ThePartitionManager->getCellAt( cellX, cellY ) : nullptr );
 	}
 
+	// What the object added to the threat and value maps. The cells do not save the maps, and with the
+	// last cell known the partition no longer renews them for objects that stand still.
+	if (version >= 11)
+	{
+		if (xfer->getXferMode() == XFER_LOAD)
+		{
+			// what creating the object just added; loadPostProcess adds the saved values
+			removeThreat();
+			removeValue();
+		}
+		xfer->xferSnapshot( m_partitionLastThreat );
+		xfer->xferSnapshot( m_partitionLastValue );
+	}
+
 }  // end xfer
 
 //-------------------------------------------------------------------------------------------------
@@ -697,5 +716,12 @@ void Object::loadPostProcess()
 		m_containedBy = TheGameLogic->findObjectByID(m_xferContainedByID);
 	else
 		m_containedBy = nullptr;
+
+	if( !m_partitionLastThreat->isInvalid() )
+		ThePartitionManager->doThreatAffect( m_partitionLastThreat->m_where.x, m_partitionLastThreat->m_where.y,
+			m_partitionLastThreat->m_howFar, m_partitionLastThreat->m_data, m_partitionLastThreat->m_forWhom );
+	if( !m_partitionLastValue->isInvalid() )
+		ThePartitionManager->doValueAffect( m_partitionLastValue->m_where.x, m_partitionLastValue->m_where.y,
+			m_partitionLastValue->m_howFar, m_partitionLastValue->m_data, m_partitionLastValue->m_forWhom );
 
 }  // end loadPostProcess

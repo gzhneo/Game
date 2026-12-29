@@ -321,6 +321,17 @@ void Object::setDisabledUntil( DisabledType type, UnsignedInt frame )
 		return;
 	}
 
+	// A frame that is not in the future ends the disabledness; the counters and edge functions belong to that.
+	if( frame <= TheGameLogic->getFrame() )
+	{
+		ContainModuleInterface *contain = getContain();
+		Object *rider = contain ? const_cast<Object*>(contain->friend_getRider()) : nullptr;
+		if( rider )
+			rider->setDisabledUntil( type, frame );
+		clearDisabled( type );
+		return;
+	}
+
 	//Handle audio events!
  	AudioEventRTS sound;
 	if( type == DISABLED_UNMANNED && !isKindOf( KINDOF_DRONE ) )

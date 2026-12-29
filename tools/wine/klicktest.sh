@@ -3,7 +3,8 @@
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
 #
-# Drives the menus of the game under Wine with mouse clicks and keys and takes screenshots.
+# Drives the menus of the game under Wine (or of the native Linux build) with mouse clicks and keys and takes
+# screenshots.
 #
 #   tools/wine/klicktest.sh <data folder> <output folder> <step>...
 #
@@ -24,35 +25,44 @@
 # as for run_game.sh selects the Wine prefix; KLICK_SCHALTER adds game switches; KLICK_FAKTOR (integer)
 # multiplies every wait (debug build); KLICK_GENERALS=1 starts Generals (GZHNeo.exe) instead of Zero Hour;
 # KLICK_AUFLOESUNG=<W>x<H> sets the Xvfb screen (with KLICK_SCHALTER "-xres W -yres H" for the game).
+# GZH_NATIVE=<CMake build folder> runs the native Linux game of that build instead of the Wine one.
 set -u
 DATA=$1; OUT=$2; shift 2
 HERE="$(cd "$(dirname "$0")" && pwd)"
-command -v xdotool >/dev/null || { echo "xdotool fehlt (Paket xdotool)"; exit 2; }
+. "$HERE/game_env.sh"
+command -v xdotool >/dev/null || { echo "xdotool missing (package xdotool)"; exit 2; }
 mkdir -p "$OUT"
-${KLICK_NETNS:+ip netns exec $KLICK_NETNS} "$HERE/run_game.sh" ${KLICK_GENERALS:+--generals} ${KLICK_AUFLOESUNG:+--auflosung $KLICK_AUFLOESUNG} --menue --zeit 3600 "$DATA" ${KLICK_SCHALTER:-} > "$OUT/run.out" 2>&1 &
+RUN=("$HERE/run_game.sh" ${KLICK_AUFLOESUNG:+--auflosung $KLICK_AUFLOESUNG} --menue --zeit 3600)
+${KLICK_NETNS:+ip netns exec $KLICK_NETNS} "${RUN[@]}" ${KLICK_GENERALS:+--generals} "$DATA" ${KLICK_SCHALTER:-} > "$OUT/run.out" 2>&1 &
 RP=$!
-# run_game.sh names its display; several runs at once each find their own
+# run_game.sh names its display ("Anzeige :n", the native one "Display :n"); several runs at once each find their own
 disp=""
 for _ in $(seq 1 100); do
-	disp=$(sed -n 's/^Anzeige \(:[0-9]*\)$/\1/p' "$OUT/run.out" 2>/dev/null | head -1)
+	disp=$(sed -n 's/^\(Anzeige\|Display\) \(:[0-9]*\)$/\2/p' "$OUT/run.out" 2>/dev/null | head -1)
 	[ -n "$disp" ] && [ -e "/tmp/.X11-unix/X${disp#:}" ] && break
 	sleep 0.2
 done
-[ -n "$disp" ] || { echo "kein Xvfb gefunden"; exit 1; }
+[ -n "$disp" ] || { echo "no Xvfb found"; exit 1; }
 export DISPLAY="$disp"
 WIN=""
 for _ in $(seq 1 600); do
-	WIN=$(xdotool search --name "Test Data Game" 2>/dev/null | head -1)
+	if gzh_native; then
+		# by class: xdotool cannot read the UTF-8 title of the native window
+		WIN=$(xdotool search --class "GZHNeo" 2>/dev/null | head -1)
+	else
+		WIN=$(xdotool search --name "GZH Neo" 2>/dev/null | head -1)
+	fi
 	[ -n "$WIN" ] && break
-	kill -0 $RP 2>/dev/null || { echo "Spiel beendet vor dem Fenster, siehe $OUT/run.out"; exit 1; }
+	kill -0 $RP 2>/dev/null || { echo "game exited before the window, see $OUT/run.out"; exit 1; }
 	sleep 0.5
 done
-[ -n "$WIN" ] || { echo "kein Spielfenster"; exit 1; }
+[ -n "$WIN" ] || { echo "no game window"; exit 1; }
 eval "$(xdotool getwindowgeometry --shell "$WIN")"
 echo "display $DISPLAY, window $WIN at $X,$Y ${WIDTH}x$HEIGHT"
 # the game window can change its size after it appears (-xres/-yres), so read it again before each mouse step
 lage() { eval "$(xdotool getwindowgeometry --shell "$WIN")"; }
 HALTEN=0.3
+AUSGEHOLT=""
 [ "${KLICK_FAKTOR:-1}" -gt 1 ] && HALTEN=1
 for st in "$@"; do
 	case "$st" in
@@ -71,15 +81,22 @@ for st in "$@"; do
 			[ "${p#r}" != "$p" ] && { b=3; p=${p#r}; halten=0.1; }
 			lx=${p%,*}; ly=${p#*,}
 			lage
+			# The main menu fades in only after a move of more than 20 pixels, and a click during the fade is lost.
+			# Xvfb starts the pointer in the middle of the native window, so the first click swings out far enough,
+			# long enough for the game to read both positions.
+			gzh_native && [ -z "$AUSGEHOLT" ] && {
+				xdotool mousemove $((X + lx * WIDTH / 800 + 60)) $((Y + ly * HEIGHT / 600 + 60)); sleep 2; AUSGEHOLT=1; }
+			# The native game sees no move when the pointer already rests on the target.
+			gzh_native && { xdotool mousemove $((X + lx * WIDTH / 800 + 5)) $((Y + ly * HEIGHT / 600)); sleep 0.2; }
 			xdotool mousemove $((X + lx * WIDTH / 800)) $((Y + ly * HEIGHT / 600))
 			sleep 0.4
 			# held briefly: at a few frames per second a fast click can fall between two frames
 			xdotool mousedown $b; sleep "$halten"; xdotool mouseup $b ;;
-		*) echo "unbekannter Schritt: $st" ;;
+		*) echo "unknown step: $st" ;;
 	esac
 done
 GP=$(xdotool getwindowpid "$WIN" 2>/dev/null)
 [ -n "$GP" ] && kill "$GP" 2>/dev/null
 wait $RP 2>/dev/null
-ls "$DATA/Crashes" 2>/dev/null | sed 's/^/Absturzbericht: /'
+ls "$DATA/Crashes" "$DATA/user/Crashes" 2>/dev/null | grep -v -e ':$' -e '^$' | sed 's/^/Crash report: /'
 true

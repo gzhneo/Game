@@ -53,6 +53,8 @@ struct LoadedMap
 	std::vector<std::uint8_t> chunkBytes;	// unpacked
 };
 
+// The path as UTF-8 for messages; path::string() throws under Windows for names outside the ANSI code page.
+std::string pathText(const std::filesystem::path &path);
 bool readFile(const std::filesystem::path &path, std::vector<std::uint8_t> &out, std::string &error);
 bool writeFile(const std::filesystem::path &path, std::span<const std::uint8_t> data, std::string &error);
 

@@ -64,6 +64,7 @@ public:
 	W3DDependencyModelDraw( Thing *thing, const ModuleData* moduleData );
 	// virtual destructor prototype provided by memory pool declaration
 	virtual void doDrawModule(const Matrix3D* transformMtx) override;
+	virtual void showInterpolated(const Matrix3D* transformMtx, Real alpha) override;
 	virtual void notifyDrawModuleDependencyCleared( ) override;///< if you were waiting for something before you drew, it's ready now
 	virtual void adjustTransformMtx(Matrix3D& mtx) const override;
 

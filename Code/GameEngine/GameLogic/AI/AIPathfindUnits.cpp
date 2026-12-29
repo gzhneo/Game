@@ -44,11 +44,17 @@
 #include "Common/PerfMetrics.h"
 #include "Common/PerfTimer.h"
 #include "Engine/Clock.h"
-#include <algorithm>	// std::sort in PathfindOpenList::releaseAll
 
 #include "AIPathfindInternal.h"
 
 // Unit goals and positions in the map, moving allies away, attack and safe paths
+
+void Pathfinder::markZonesDirty( Bool insert )
+{
+	m_zoneManager.markZonesDirty( insert );
+	if (!insert)
+		m_wayOpenedFrame = TheGameLogic->getFrame();
+}
 
 /** 
  * Classify the cells under the bridge
@@ -59,7 +65,7 @@ void Pathfinder::changeBridgeState( PathfindLayerEnum layer, Bool repaired)
 {
 	if (m_layers[layer].isUnused()) return;	
 	if (m_layers[layer].setDestroyed(!repaired)) {
-		m_zoneManager.markZonesDirty( repaired );
+		markZonesDirty( !repaired );
 	}
 }
 
@@ -156,7 +162,6 @@ void Pathfinder::updateGoal( Object *obj, const Coord3D *newGoalPos, PathfindLay
 	obj->setDestinationLayer(layer);
 	ai->setPathfindGoalCell(newCell);
 	Int i,j;
-	ICoord2D cellNdx;
 
 	Bool warn = true;
 	for (i=newCell.x-radius; i<newCell.x+numCellsAbove; i++) {
@@ -170,9 +175,7 @@ void Pathfinder::updateGoal( Object *obj, const Coord3D *newGoalPos, PathfindLay
 						// jba intense debug
 						//DEBUG_LOG(, ("Units got stuck close to each other.  jba\n"));
 					}	
-					cellNdx.x = i;
-					cellNdx.y = j;
-					cell->setGoalUnit(obj->getID(), cellNdx);
+					cell->setGoalUnit(obj->getID());
 				}
 			}
 			if (doGround) {
@@ -183,9 +186,7 @@ void Pathfinder::updateGoal( Object *obj, const Coord3D *newGoalPos, PathfindLay
 						// jba intense debug
 						//DEBUG_LOG(, ("Units got stuck close to each other.  jba\n"));
 					}
-					cellNdx.x = i;
-					cellNdx.y = j;
-					cell->setGoalUnit(obj->getID(), cellNdx);
+					cell->setGoalUnit(obj->getID());
 				}
 			}
 		}
@@ -233,16 +234,13 @@ void Pathfinder::updateAircraftGoal( Object *obj, const Coord3D *newGoalPos)
 
 	ai->setPathfindGoalCell(newCell);
 	Int i,j;
-	ICoord2D cellNdx;
 
 	for (i=newCell.x-radius; i<newCell.x+numCellsAbove; i++) {
 		for (j=newCell.y-radius; j<newCell.y+numCellsAbove; j++) {
 			PathfindCell	*cell;
 			cell = getCell(LAYER_GROUND, i, j);
 			if (cell) {
-				cellNdx.x = i;
-				cellNdx.y = j;
-				cell->setGoalAircraft(obj->getID(), cellNdx);
+				cell->setGoalAircraft(obj->getID());
 			}
 		}
 	}
@@ -277,7 +275,6 @@ void Pathfinder::removeGoal( Object *obj)
 	if (newCell.x==goalCell.x && newCell.y == goalCell.y) {
 		return;
 	}
-	ICoord2D cellNdx;
 	ai->setPathfindGoalCell(newCell);
 	Int i,j;
 	if (goalCell.x>=0 && goalCell.y>=0) {
@@ -286,23 +283,17 @@ void Pathfinder::removeGoal( Object *obj)
 				PathfindCell	*cell = getCell(LAYER_GROUND, i, j);
 				if (cell) {
 					if (cell->getGoalUnit()==obj->getID()) {
-						cellNdx.x = i;
-						cellNdx.y = j;
-						cell->setGoalUnit(INVALID_ID, cellNdx);
+						cell->setGoalUnit(INVALID_ID);
 					}
 					if (cell->getGoalAircraft()==obj->getID()) {
-						cellNdx.x = i;
-						cellNdx.y = j;
-						cell->setGoalAircraft(INVALID_ID, cellNdx);
+						cell->setGoalAircraft(INVALID_ID);
 					}
 				}
 				if (obj->getDestinationLayer()!=LAYER_GROUND) {
 					cell = getCell( obj->getDestinationLayer(), i, j);
 					if (cell) {
 						if (cell->getGoalUnit()==obj->getID()) {
-							cellNdx.x = i;
-							cellNdx.y = j;
-							cell->setGoalUnit(INVALID_ID, cellNdx);
+							cell->setGoalUnit(INVALID_ID);
 						}
 					}
 				}
@@ -374,17 +365,14 @@ void Pathfinder::updatePos( Object *obj, const Coord3D *newPos)
 
 	ai->setCurPathfindCell(newCell);
 	Int i,j;
-	ICoord2D cellNdx;
 	//DEBUG_LOG(("Updating unit pos at cell %d, %d\n", newCell.x, newCell.y));
 	if (curCell.x>=0 && curCell.y>=0) {
 		for (i=curCell.x-radius; i<curCell.x+numCellsAbove; i++) {
 			for (j=curCell.y-radius; j<curCell.y+numCellsAbove; j++) {
-				cellNdx.x = i;
-				cellNdx.y = j;
 				PathfindCell	*cell = getCell(layer, i, j);
 				if (cell) {
 					if (cell->getPosUnit()==obj->getID()) {
-						cell->setPosUnit(INVALID_ID, cellNdx);
+						cell->setPosUnit(INVALID_ID);
 					}
 				}
 				if (layer!=LAYER_GROUND) {
@@ -392,7 +380,7 @@ void Pathfinder::updatePos( Object *obj, const Coord3D *newPos)
 					cell = getCell(LAYER_GROUND, i, j);
 					if (cell) {
 						if (cell->getPosUnit()==obj->getID()) {
-							cell->setPosUnit(INVALID_ID, cellNdx);
+							cell->setPosUnit(INVALID_ID);
 						}
 					}
 				}
@@ -402,18 +390,16 @@ void Pathfinder::updatePos( Object *obj, const Coord3D *newPos)
 	for (i=newCell.x-radius; i<newCell.x+numCellsAbove; i++) {
 		for (j=newCell.y-radius; j<newCell.y+numCellsAbove; j++) {
 			PathfindCell	*cell;
-			cellNdx.x = i;
-			cellNdx.y = j;
 			if (doLayer) {
 				cell = getCell(layer, i, j);
 				if (cell) {
-					cell->setPosUnit(obj->getID(), cellNdx);
+					cell->setPosUnit(obj->getID());
 				}
 			}
 			if (doGround) {
 				cell = getCell(LAYER_GROUND, i, j);
 				if (cell) {
-					cell->setPosUnit(obj->getID(), cellNdx);
+					cell->setPosUnit(obj->getID());
 				}
 			}
 		}
@@ -445,17 +431,14 @@ void Pathfinder::removePos( Object *obj)
 	ai->setCurPathfindCell(newCell);
 
 	Int i,j;
-	ICoord2D cellNdx;
 	//DEBUG_LOG(("Updating unit pos at cell %d, %d\n", newCell.x, newCell.y));
 	if (curCell.x>=0 && curCell.y>=0) {
 		for (i=curCell.x-radius; i<curCell.x+numCellsAbove; i++) {
 			for (j=curCell.y-radius; j<curCell.y+numCellsAbove; j++) {
-				cellNdx.x = i;
-				cellNdx.y = j;
 				PathfindCell	*cell = getCell(layer, i, j);
 				if (cell) {
 					if (cell->getPosUnit()==obj->getID()) {
-						cell->setPosUnit(INVALID_ID, cellNdx);
+						cell->setPosUnit(INVALID_ID);
 					}
 				}
 				if (layer!=LAYER_GROUND) {
@@ -463,7 +446,7 @@ void Pathfinder::removePos( Object *obj)
 					cell = getCell(LAYER_GROUND, i, j);
 					if (cell) {
 						if (cell->getPosUnit()==obj->getID()) {
-							cell->setPosUnit(INVALID_ID, cellNdx);
+							cell->setPosUnit(INVALID_ID);
 						}
 					}
 				}
@@ -561,7 +544,8 @@ Bool Pathfinder::moveAllies(Object *obj, Path *path)
 Path *Pathfinder::getMoveAwayFromPath(Object* obj, Object *otherObj,
 											Path *pathToAvoid, Object *otherObj2, Path *pathToAvoid2)
 {
-	const SearchStatScope statScope( *this, SEARCH_MOVE_AWAY );
+	PathfindContext &context = currentContext();
+	const SearchScope searchScope( *this, SEARCH_MOVE_AWAY );
 	if (m_isMapReady == false) return nullptr;	// Should always be ok.
 	if (obj == nullptr) return nullptr;
 #if defined _DEBUG
@@ -577,20 +561,20 @@ Path *Pathfinder::getMoveAwayFromPath(Object* obj, Object *otherObj,
 
 	Bool isCrusher = obj ? obj->getCrusherLevel() > 0 : false;
 
-	m_zoneManager.setAllPassable();
+	context.setAllPassable(true);
 
 	Bool centerInCell;
 	Int radius;
 	getRadiusAndCenter(obj, radius, centerInCell);
 
-	DEBUG_ASSERTCRASH(m_openList.isEmpty() && m_closedList == nullptr, ("Dangling lists."));
+	DEBUG_ASSERTCRASH(context.listsAreEmpty(), ("Dangling lists."));
 
 	// determine start cell
 	ICoord2D startCellNdx;
 	Coord3D startPos = *obj->getPosition();
 	if (!centerInCell) {
 		startPos.x += PATHFIND_CELL_SIZE_F*0.5f;
-		startPos.x += PATHFIND_CELL_SIZE_F*0.5f;
+		startPos.y += PATHFIND_CELL_SIZE_F*0.5f;
 	}
 	worldToCell(&startPos, &startCellNdx);
 	PathfindCell *parentCell = getClippedCell( obj->getLayer(), obj->getPosition() ); 
@@ -601,9 +585,9 @@ Path *Pathfinder::getMoveAwayFromPath(Object* obj, Object *otherObj,
 	}
 	const LocomotorSet& locomotorSet = obj->getAIUpdateInterface()->getLocomotorSet();
 
-	m_isTunneling = false;
+	context.setTunneling(false);
 	if (validMovementPosition( isCrusher, locomotorSet.getValidSurfaces(), parentCell ) == false) {
-		m_isTunneling = true; // We can't move from our current location.  So relax the constraints.
+		context.setTunneling(true); // We can't move from our current location.  So relax the constraints.
 	}
 	
 	TCheckMovementInfo info;
@@ -614,19 +598,19 @@ Path *Pathfinder::getMoveAwayFromPath(Object* obj, Object *otherObj,
 	info.considerTransient = false;
 	info.acceptableSurfaces = locomotorSet.getValidSurfaces();
 	if (!checkForMovement(obj, info) || info.enemyFixed) {
-		m_isTunneling = true; // We can't move from our current location.  So relax the constraints.
+		context.setTunneling(true); // We can't move from our current location.  So relax the constraints.
 	}
 
-	if (!parentCell->allocateInfo(startCellNdx)) {
+	if (!context.allocateInfo(parentCell, startCellNdx)) {
 		return nullptr;
 	}
-	parentCell->startPathfind(nullptr);
+	context.startWith(parentCell, nullptr);
 
 	// initialize "open" list to contain start cell
-	m_openList.initWithStartCell(parentCell);
+	context.initOpen(parentCell);
 
 	// "closed" list is initially empty
-	m_closedList = nullptr;
+	context.dropClosed();
 
 	//
 	// Continue search until "open" list is empty, or
@@ -638,15 +622,15 @@ Path *Pathfinder::getMoveAwayFromPath(Object* obj, Object *otherObj,
 	boxHalfWidth += otherRadius*PATHFIND_CELL_SIZE_F;
 	if (otherCenter) boxHalfWidth+=PATHFIND_CELL_SIZE_F/2;
 
-	while( !m_openList.isEmpty() )
+	while( !context.openIsEmpty() )
 	{
 		// take head cell off of open list - it has lowest estimated total path cost
-		parentCell = m_openList.getHead();
-		m_openList.remove(parentCell);
+		parentCell = context.getOpenHead();
+		context.removeOpen(parentCell);
 
 		Region2D bounds;
 		Coord3D cellCenter;
-		adjustCoordToCell(parentCell->getXIndex(), parentCell->getYIndex(), centerInCell, cellCenter, parentCell->getLayer());
+		adjustCoordToCell(context.getX(parentCell), context.getY(parentCell), centerInCell, cellCenter, parentCell->getLayer());
 		bounds.lo.x = cellCenter.x-boxHalfWidth;
 		bounds.lo.y = cellCenter.y-boxHalfWidth;
 		bounds.hi.x = cellCenter.x+boxHalfWidth;
@@ -690,26 +674,26 @@ Path *Pathfinder::getMoveAwayFromPath(Object* obj, Object *otherObj,
 			}
 		}
 		if (!overlap) {
-			if (startCellNdx.x == parentCell->getXIndex() && startCellNdx.y == parentCell->getYIndex()) {
+			if (startCellNdx.x == context.getX(parentCell) && startCellNdx.y == context.getY(parentCell)) {
 				// we didn't move. Always move at least 1 cell. jba.
 				overlap = true;
 			}
 		}
 		///@todo - Adjust cost intersecting path - closer to front is more expensive. jba.
-		if (!overlap && checkDestination(obj, parentCell->getXIndex(), parentCell->getYIndex(), 
+		if (!overlap && checkDestination(obj, context.getX(parentCell), context.getY(parentCell), 
 				parentCell->getLayer(), radius, centerInCell)) {
 			// success - found a path to the goal
 			if (false && TheGlobalData->m_debugAI)
 				debugShowSearch(true);
-			m_isTunneling = false;
+			context.setTunneling(false);
 			// construct and return path
 			Path *newPath = buildActualPath( obj, locomotorSet.getValidSurfaces(), obj->getPosition(), parentCell, centerInCell, false);
-			parentCell->releaseInfo();
+			context.releaseInfo(parentCell);
 			cleanOpenAndClosedLists();
 			return newPath;
 		}	
 		// put parent cell onto closed list - its evaluation is finished
-		m_closedList = parentCell->putOnClosedList( m_closedList );
+		context.insertClosed(parentCell);
 
 		// Check to see if we can change layers in this cell.
 		checkChangeLayers(parentCell);
@@ -724,7 +708,7 @@ Path *Pathfinder::getMoveAwayFromPath(Object* obj, Object *otherObj,
 	DEBUG_LOG(("getMoveAwayFromPath pathfind failed  -- "));
 	DEBUG_LOG(("Unit '%s', time %f\n", obj->getTemplate()->getName().str(), (Engine::Clock::milliseconds()-startTimeMS)/1000.0f));
 #endif
-	m_isTunneling = false;
+	context.setTunneling(false);
 	cleanOpenAndClosedLists();
 	return nullptr;
 }
@@ -734,7 +718,8 @@ Path *Pathfinder::getMoveAwayFromPath(Object* obj, Object *otherObj,
 Path *Pathfinder::patchPath( const Object *obj, const LocomotorSet& locomotorSet, 
 		Path *originalPath, Bool blocked )
 {
-	const SearchStatScope statScope( *this, SEARCH_PATCH );
+	PathfindContext &context = currentContext();
+	const SearchScope searchScope( *this, SEARCH_PATCH );
 	//CRCDEBUG_LOG(("Pathfinder::patchPath()\n"));
 #if defined _DEBUG
 	Int startTimeMS = Engine::Clock::milliseconds();
@@ -749,9 +734,9 @@ Path *Pathfinder::patchPath( const Object *obj, const LocomotorSet& locomotorSet
 		isHuman = false; // computer gets to cheat.
 	}
 
-	m_zoneManager.setAllPassable();
+	context.setAllPassable(true);
 
-	DEBUG_ASSERTCRASH(m_openList.isEmpty() && m_closedList == nullptr, ("Dangling lists."));
+	DEBUG_ASSERTCRASH(context.listsAreEmpty(), ("Dangling lists."));
 
 	enum {CELL_LIMIT = 2000}; // max cells to examine.
 	Int cellCount = 0;
@@ -763,7 +748,7 @@ Path *Pathfinder::patchPath( const Object *obj, const LocomotorSet& locomotorSet
 	Coord3D startPos = *obj->getPosition();
 	if (!centerInCell) {
 		startPos.x += PATHFIND_CELL_SIZE_F*0.5f;
-		startPos.x += PATHFIND_CELL_SIZE_F*0.5f;
+		startPos.y += PATHFIND_CELL_SIZE_F*0.5f;
 	}
 	worldToCell(&startPos, &startCellNdx);
 	//worldToCell(obj->getPosition(), &startCellNdx);
@@ -774,18 +759,18 @@ Path *Pathfinder::patchPath( const Object *obj, const LocomotorSet& locomotorSet
 		return nullptr;	// shouldn't happen, but can't move it without an ai.
 	}
 
-	m_isTunneling = false;
+	context.setTunneling(false);
 	
-	if (!parentCell->allocateInfo(startCellNdx)) {
+	if (!context.allocateInfo(parentCell, startCellNdx)) {
 		return nullptr;
 	}
-	parentCell->startPathfind( nullptr);
+	context.startWith(parentCell, nullptr);
 
 	// initialize "open" list to contain start cell
-	m_openList.initWithStartCell(parentCell);
+	context.initOpen(parentCell);
 
 	// "closed" list is initially empty
-	m_closedList = nullptr;
+	context.dropClosed();
 
 	//
 	// Continue search until "open" list is empty, or
@@ -848,18 +833,18 @@ Path *Pathfinder::patchPath( const Object *obj, const LocomotorSet& locomotorSet
 	candidateGoal = getCell(LAYER_GROUND, &goalPos); // just using for cost estimates.
 	ICoord2D goalCellNdx;
 	worldToCell(&goalPos, &goalCellNdx);
-	if (!candidateGoal->allocateInfo(goalCellNdx)) {
+	if (!context.allocateInfo(candidateGoal, goalCellNdx)) {
 		return nullptr;
 	}
 
-	while( !m_openList.isEmpty() )
+	while( !context.openIsEmpty() )
 	{
 		// take head cell off of open list - it has lowest estimated total path cost
-		parentCell = m_openList.getHead();
-		m_openList.remove(parentCell);
+		parentCell = context.getOpenHead();
+		context.removeOpen(parentCell);
 
 		Coord3D cellCenter;
-		adjustCoordToCell(parentCell->getXIndex(), parentCell->getYIndex(), centerInCell, cellCenter, parentCell->getLayer());
+		adjustCoordToCell(context.getX(parentCell), context.getY(parentCell), centerInCell, cellCenter, parentCell->getLayer());
 		PathNode *matchNode;
 		Bool found = false;
 		for( matchNode = originalPath->getLastNode(); matchNode != startNode; matchNode = matchNode->getPrevious() )	{
@@ -872,7 +857,7 @@ Path *Pathfinder::patchPath( const Object *obj, const LocomotorSet& locomotorSet
 			// success - found a path to the goal
 			if ( TheGlobalData->m_debugAI)
 				debugShowSearch(true);
-			m_isTunneling = false;
+			context.setTunneling(false);
 			// construct and return path
 			Path *path = newInstance(Path);
 			PathNode *node;
@@ -883,14 +868,14 @@ Path *Pathfinder::patchPath( const Object *obj, const LocomotorSet& locomotorSet
 
 			// cleanup the path by checking line of sight
 			path->optimize(obj, locomotorSet.getValidSurfaces(), blocked);
-			parentCell->releaseInfo();
+			context.releaseInfo(parentCell);
 			cleanOpenAndClosedLists();
-			candidateGoal->releaseInfo();
+			context.releaseInfo(candidateGoal);
 
 			return path;
 		}	
 		// put parent cell onto closed list - its evaluation is finished
-		m_closedList = parentCell->putOnClosedList( m_closedList );
+		context.insertClosed(parentCell);
 
 		if (cellCount < CELL_LIMIT) {
 			// Check to see if we can change layers in this cell.
@@ -907,11 +892,11 @@ Path *Pathfinder::patchPath( const Object *obj, const LocomotorSet& locomotorSet
 		debugShowSearch(true);
 	}
 #endif
-	m_isTunneling = false;
-	if (!candidateGoal->getOpen() && !candidateGoal->getClosed())
+	context.setTunneling(false);
+	if (!context.isOpen(candidateGoal) && !context.isClosed(candidateGoal))
 	{
 		// Not on one of the lists 
-		candidateGoal->releaseInfo();
+		context.releaseInfo(candidateGoal);
 	}
 	cleanOpenAndClosedLists();
 	return nullptr;
@@ -919,9 +904,10 @@ Path *Pathfinder::patchPath( const Object *obj, const LocomotorSet& locomotorSet
 
 /** Find a short, valid path to a location that obj can attack victim from.  */
 Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
-		const Object *victim, const Coord3D* victimPos, const Weapon *weapon ) 
+		const Object *victim, const Coord3D* victimPos, const Weapon *weapon, AttackSearch *kept )
 {
-	const SearchStatScope statScope( *this, SEARCH_ATTACK );
+	PathfindContext &context = currentContext();
+	const SearchScope searchScope( *this, SEARCH_ATTACK, kept != nullptr ? &kept->isActive : nullptr );
 	/*
 	CRCDEBUG_LOG(("Pathfinder::findAttackPath() for object %d (%s)\n", obj->getID(), obj->getTemplate()->getName().str()));
 	XferCRC xferCRC;
@@ -1005,23 +991,19 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 
 
 
-	const Int ATTACK_CELL_LIMIT = 2500; // this is a rather expensive operation, so limit the search.
-
 	Bool isHuman = true;
 	if (obj && obj->getControllingPlayer() && (obj->getControllingPlayer()->getPlayerType()==PLAYER_COMPUTER)) {
 		isHuman = false; // computer gets to cheat.
 	}
-	m_zoneManager.clearPassableFlags();
+	context.setAllPassable(false);
 	Path *hPat = findClosestHierarchicalPath(isHuman, locomotorSet, from, victimPos, isCrusher);
 	if (hPat) {
 		deleteInstanceOf(hPat);
 	}	else {
-		m_zoneManager.setAllPassable();
+		context.setAllPassable(true);
 	}
 
-	Int cellCount = 0;
-
-	DEBUG_ASSERTCRASH(m_openList.isEmpty() && m_closedList == nullptr, ("Dangling lists."));
+	DEBUG_ASSERTCRASH(context.listsAreEmpty(), ("Dangling lists."));
 
 	Int attackDistance = static_cast<Int>(weapon->getAttackDistance(obj, victim, victimPos));
 	attackDistance += 3*PATHFIND_CELL_SIZE;
@@ -1030,7 +1012,7 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 	ICoord2D startCellNdx;
 	Coord3D objPos = *obj->getPosition();
 	// since worldtocell truncates, add.
-	if (centerInCell) {
+	if (!centerInCell) {
 		objPos.x += PATHFIND_CELL_SIZE_F/2.0f;
 		objPos.y += PATHFIND_CELL_SIZE_F/2.0f;
 	}	
@@ -1043,37 +1025,34 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 	}
 	const PathfindCell *startCell = parentCell;
 
-	if (!parentCell->allocateInfo(startCellNdx)) {
+	if (!context.allocateInfo(parentCell, startCellNdx)) {
 		return nullptr;
 	}
-	parentCell->startPathfind(nullptr);
-
 	// determine start cell
 	ICoord2D victimCellNdx;
 	worldToCell(victim ? victim->getPosition() : victimPos, &victimCellNdx);
 
 	// determine goal cell
 	PathfindCell *goalCell = getCell( LAYER_GROUND, victimCellNdx.x, victimCellNdx.y );
-	if (goalCell == nullptr)
-		return nullptr;
-
- 	if (!goalCell->allocateInfo(victimCellNdx)) {
+	if (goalCell == nullptr || !context.allocateInfo(goalCell, victimCellNdx)) {
+		context.releaseInfo(parentCell);
 		return nullptr;
 	}
 
+	// Only now: a start cell that is marked open but on no list would mislead later searches.
+	context.startWith(parentCell, nullptr);
+
 	// initialize "open" list to contain start cell
-	m_openList.initWithStartCell(parentCell);
+	context.initOpen(parentCell);
 
 	// "closed" list is initially empty
-	m_closedList = nullptr;
+	context.dropClosed();
 
 	//
 	// Continue search until "open" list is empty, or
 	// until goal is found.
 	//
 
-	PathfindCell *closestCell = nullptr;
-	Real closestDistanceSqr = FLT_MAX;
 	Bool checkLOS = false;
 	if (!victim) {
 		checkLOS = true;
@@ -1082,18 +1061,83 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 		checkLOS = true;
 	}
 	
-	while( !m_openList.isEmpty() )
+	AttackSearch own;
+	AttackSearch &search = kept != nullptr ? *kept : own;
+	search.obj = obj;
+	search.locomotorSet = &locomotorSet;
+	search.victim = victim;
+	search.victimPos = *victimPos;
+	search.weapon = weapon;
+	search.objPos = objPos;
+	search.startCellNdx = startCellNdx;
+	search.startCell = startCell;
+	search.goalCell = goalCell;
+	search.radius = radius;
+	search.attackDistance = attackDistance;
+	search.cellCount = 0;
+	search.centerInCell = centerInCell;
+	search.isHuman = isHuman;
+	search.isCrusher = isCrusher;
+	search.checkLOS = checkLOS;
+	return runAttackSearch( search, kept != nullptr );
+}
+
+/// Expands a cell of an attack search unless the search has looked at enough cells.
+void Pathfinder::examineAttackNeighbors( AttackSearch &search, PathfindCell *cell )
+{
+	const Int ATTACK_CELL_LIMIT = 2500; // this is a rather expensive operation, so limit the search.
+	if (search.cellCount >= ATTACK_CELL_LIMIT)
+		return;
+	// Check to see if we can change layers in this cell.
+	checkChangeLayers(cell);
+	search.cellCount += examineNeighboringCells(cell, search.goalCell, *search.locomotorSet, search.isHuman, search.centerInCell,
+		search.radius, search.startCellNdx, search.obj, search.attackDistance);
+}
+
+/**
+ * Goes on with a kept search whose goal another unit has taken: the next cell to attack from is mostly close by, a new
+ * search would look at everything again. The costs of the cells seen so far stay as they were.
+ */
+Path *Pathfinder::resumeAttackSearch( AttackSearch &search )
+{
+	PathfindContext &context = currentContext();
+	const SearchScope searchScope( *this, SEARCH_ATTACK, &search.isActive );
+	context.nextLineMemoGeneration();
+	search.isActive = FALSE;
+	examineAttackNeighbors( search, search.accepted );
+	return runAttackSearch( search, true );
+}
+
+/// The loop of findAttackPath. keep: after a success the lists stay as they are, for resumeAttackSearch.
+Path *Pathfinder::runAttackSearch( AttackSearch &search, Bool keep )
+{
+	PathfindContext &context = currentContext();
+	const Object *const obj = search.obj;
+	const LocomotorSet &locomotorSet = *search.locomotorSet;
+	const Object *const victim = search.victim;
+	const Coord3D *const victimPos = &search.victimPos;
+	const Weapon *const weapon = search.weapon;
+	const PathfindCell *const startCell = search.startCell;
+	PathfindCell *const goalCell = search.goalCell;
+	const Int radius = search.radius;
+	const Bool centerInCell = search.centerInCell;
+	const Bool checkLOS = search.checkLOS;
+	PathfindCell *parentCell = nullptr;
+
+	while( !context.openIsEmpty() )
 	{
 		// take head cell off of open list - it has lowest estimated total path cost
-		parentCell = m_openList.getHead();
-		m_openList.remove(parentCell);
+		parentCell = context.getOpenHead();
+		context.removeOpen(parentCell);
+		const Int parentX = context.getX(parentCell);
+		const Int parentY = context.getY(parentCell);
 
 		Coord3D cellCenter;
-		adjustCoordToCell(parentCell->getXIndex(), parentCell->getYIndex(), centerInCell, cellCenter, parentCell->getLayer());
+		adjustCoordToCell(parentX, parentY, centerInCell, cellCenter, parentCell->getLayer());
 
 		///@todo - Adjust cost intersecting path - closer to front is more expensive. jba.
 		if (weapon->isGoalPosWithinAttackRange(obj, &cellCenter, victim, victimPos) && 
-			checkDestination(obj, parentCell->getXIndex(), parentCell->getYIndex(), 
+			checkDestination(obj, parentX, parentY, 
 				parentCell->getLayer(), radius, centerInCell)) {
 			// check line of sight.
 			Bool viewBlocked = false;
@@ -1112,9 +1156,9 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 				// If through some unfortunate rounding, we end up moving near ourselves, 
 				// don't want it.
 				Coord3D cellPos;
-				adjustCoordToCell(parentCell->getXIndex(), parentCell->getYIndex(), centerInCell, cellPos, parentCell->getLayer());
-				Real dx = (cellPos.x - objPos.x);
-				Real dy = (cellPos.y - objPos.y);
+				adjustCoordToCell(parentX, parentY, centerInCell, cellPos, parentCell->getLayer());
+				Real dx = (cellPos.x - obj->getPosition()->x);
+				Real dy = (cellPos.y - obj->getPosition()->y);
 				if (sqr(dx) + sqr(dy) < sqr(PATHFIND_CELL_SIZE_F*0.5f)) {
 					viewBlocked = true;
 				}
@@ -1126,7 +1170,7 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 	#ifdef INTENSE_DEBUG
 				Int count = 0;
 				PathfindCell *cur;
-				for (cur = m_closedList; cur; cur=cur->getNextOpen()) {
+				for (cur = context.getFirstClosed(); cur; cur = context.getNextClosed(cur)) {
 					count++;
 				}
 				if (count>1000) {
@@ -1147,7 +1191,8 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 				//DEBUG_LOG(("Attack path took %d cells, %f sec\n", cellCount, (Engine::Clock::milliseconds()-startTimeMS)/1000.0f));
 	#endif
 				// put parent cell onto closed list - its evaluation is finished
-				m_closedList = parentCell->putOnClosedList( m_closedList );
+				context.insertClosed(parentCell);
+				PathfindCell *const goal = parentCell;
 				// construct and return path
 				if (obj->isKindOf(KINDOF_VEHICLE)) {
 					// Strip backwards.
@@ -1161,8 +1206,8 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 							break;
 						}
 						TCheckMovementInfo info;
-						info.cell.x = cur->getXIndex();
-						info.cell.y = cur->getYIndex();
+						info.cell.x = context.getX(cur);
+						info.cell.y = context.getY(cur);
 						info.layer = cur->getLayer();
 						if (useLargeRadius) {
 							info.centerInCell = centerInCell;
@@ -1197,45 +1242,32 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 						} else {
 							useLargeRadius = false;
 						}
-						cur = cur->getParentCell();
+						cur = context.getParent(cur);
 					}
 					if (lastBlocked) {
 						parentCell = lastBlocked;
-						if (lastBlocked->getParentCell()) {
-							parentCell = lastBlocked->getParentCell();
+						if (context.getParent(lastBlocked)) {
+							parentCell = context.getParent(lastBlocked);
 						} 
 					}
 				}
 				Path *path = buildActualPath( obj, locomotorSet.getValidSurfaces(), obj->getPosition(), parentCell, centerInCell, false);
-				if (goalCell->hasInfo() && !goalCell->getClosed() && !goalCell->getOpen()) {
-					goalCell->releaseInfo();
+				if (keep) {
+					search.accepted = goal;
+					search.isActive = TRUE;
+					return path;
+				}
+				if (context.hasInfo(goalCell) && !context.isClosed(goalCell) && !context.isOpen(goalCell)) {
+					context.releaseInfo(goalCell);
 				}
 				cleanOpenAndClosedLists();
 				return path;
 			}
 		}	
-		if (checkDestination(obj, parentCell->getXIndex(), parentCell->getYIndex(), 
-																parentCell->getLayer(), radius, centerInCell)) {
-			if (validMovementPosition( isCrusher, locomotorSet.getValidSurfaces(), parentCell )) {
-				Real dx = static_cast<Real>(IABS(victimCellNdx.x-parentCell->getXIndex()));
-				Real dy = static_cast<Real>(IABS(victimCellNdx.y-parentCell->getYIndex()));
-				Real distSqr = dx*dx+dy*dy;
-				if (distSqr < closestDistanceSqr) {
-					closestCell = parentCell;
-					closestDistanceSqr = distSqr;
-				}
-			}
-		}
-
 		// put parent cell onto closed list - its evaluation is finished
-		m_closedList = parentCell->putOnClosedList( m_closedList );
+		context.insertClosed(parentCell);
 
-		if (cellCount < ATTACK_CELL_LIMIT) {
-				// Check to see if we can change layers in this cell.
-			checkChangeLayers(parentCell);
-			cellCount += examineNeighboringCells(parentCell, goalCell, locomotorSet, isHuman, centerInCell, 
-				radius, startCellNdx, obj, attackDistance);
-		}
+		examineAttackNeighbors( search, parentCell );
 
 	}
 
@@ -1253,19 +1285,26 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 #ifdef DUMP_PERF_STATS
 	TheGameLogic->incrementOverallFailedPathfinds();
 #endif
-	m_isTunneling = false;
-	if (goalCell->hasInfo() && !goalCell->getClosed() && !goalCell->getOpen()) {
-		goalCell->releaseInfo();
+	context.setTunneling(false);
+	if (context.hasInfo(goalCell) && !context.isClosed(goalCell) && !context.isOpen(goalCell)) {
+		context.releaseInfo(goalCell);
 	}
 	cleanOpenAndClosedLists();
 	return nullptr;
+}
+
+Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
+		const Object *victim, const Coord3D* victimPos, const Weapon *weapon )
+{
+	return findAttackPath( obj, locomotorSet, from, victim, victimPos, weapon, nullptr );
 }
 
 /** Find a short, valid path to a location that is safe from the repulsors.  */
 Path *Pathfinder::findSafePath( const Object *obj, const LocomotorSet& locomotorSet, 
 		const Coord3D *from, const Coord3D* repulsorPos1, const Coord3D* repulsorPos2, Real repulsorRadius) 
 {
-	const SearchStatScope statScope( *this, SEARCH_SAFE );
+	PathfindContext &context = currentContext();
+	const SearchScope searchScope( *this, SEARCH_SAFE );
 	//CRCDEBUG_LOG(("Pathfinder::findSafePath()\n"));
 	if (m_isMapReady == false) return nullptr;	// Should always be ok.
 	if (obj == nullptr) return nullptr;
@@ -1285,10 +1324,10 @@ Path *Pathfinder::findSafePath( const Object *obj, const LocomotorSet& locomotor
 		isHuman = false; // computer gets to cheat.
 	}
 
-	DEBUG_ASSERTCRASH(m_openList.isEmpty() && m_closedList == nullptr, ("Dangling lists."));
+	DEBUG_ASSERTCRASH(context.listsAreEmpty(), ("Dangling lists."));
 	// create unique "mark" values for open and closed cells for this pathfind invocation
 
-	m_zoneManager.setAllPassable();
+	context.setAllPassable(true);
 	// determine start cell
 	ICoord2D startCellNdx;
 	worldToCell(obj->getPosition(), &startCellNdx);
@@ -1298,16 +1337,16 @@ Path *Pathfinder::findSafePath( const Object *obj, const LocomotorSet& locomotor
 	if (!obj->getAIUpdateInterface()) {
 		return nullptr;	// shouldn't happen, but can't move it without an ai.
 	}
-	if (!parentCell->allocateInfo(startCellNdx)) {
+	if (!context.allocateInfo(parentCell, startCellNdx)) {
 		return nullptr;
 	}
-	parentCell->startPathfind( nullptr);
+	context.startWith(parentCell, nullptr);
 
 	// initialize "open" list to contain start cell
-	m_openList.initWithStartCell(parentCell);
+	context.initOpen(parentCell);
 
 	// "closed" list is initially empty
-	m_closedList = nullptr;
+	context.dropClosed();
 
 	//
 	// Continue search until "open" list is empty, or
@@ -1316,14 +1355,14 @@ Path *Pathfinder::findSafePath( const Object *obj, const LocomotorSet& locomotor
 
 	Real farthestDistanceSqr = 0;
 
-	while( !m_openList.isEmpty() )
+	while( !context.openIsEmpty() )
 	{
 		// take head cell off of open list - it has lowest estimated total path cost
-		parentCell = m_openList.getHead();
-		m_openList.remove(parentCell);
+		parentCell = context.getOpenHead();
+		context.removeOpen(parentCell);
 
 		Coord3D cellCenter;
-		adjustCoordToCell(parentCell->getXIndex(), parentCell->getYIndex(), centerInCell, cellCenter, parentCell->getLayer());
+		adjustCoordToCell(context.getX(parentCell), context.getY(parentCell), centerInCell, cellCenter, parentCell->getLayer());
 
 		///@todo - Adjust cost intersecting path - closer to front is more expensive. jba.
 		Real dx = cellCenter.x-repulsorPos1->x;
@@ -1339,7 +1378,7 @@ Path *Pathfinder::findSafePath( const Object *obj, const LocomotorSet& locomotor
 		if (distSqr>repulsorDistSqr) {
 			ok = true;
 		}
-		if (m_openList.isEmpty() && cellCount>0) {
+		if (context.openIsEmpty() && cellCount>0) {
 			ok = true; // exhausted the search space, just take the last cell.
 		}
 		if (distSqr > farthestDistanceSqr) {
@@ -1352,14 +1391,14 @@ Path *Pathfinder::findSafePath( const Object *obj, const LocomotorSet& locomotor
 			}
 		}
 		if ( ok && 
-			checkDestination(obj, parentCell->getXIndex(), parentCell->getYIndex(), 
+			checkDestination(obj, context.getX(parentCell), context.getY(parentCell), 
 				parentCell->getLayer(), radius, centerInCell)) {
 			// success - found a path to the goal
 			Bool show = TheGlobalData->m_debugAI;
 #ifdef INTENSE_DEBUG
 			Int count = 0;
 			PathfindCell *cur;
-			for (cur = m_closedList; cur; cur=cur->getNextOpen()) {
+			for (cur = context.getFirstClosed(); cur; cur = context.getNextClosed(cur)) {
 				count++;
 			}
 			if (count>2000) {
@@ -1381,13 +1420,13 @@ Path *Pathfinder::findSafePath( const Object *obj, const LocomotorSet& locomotor
 #endif
 			// construct and return path
 			Path *path = buildActualPath( obj, locomotorSet.getValidSurfaces(), obj->getPosition(), parentCell, centerInCell, false);
-			parentCell->releaseInfo();
+			context.releaseInfo(parentCell);
 			cleanOpenAndClosedLists();
 			return path;
 		}	
 
 		// put parent cell onto closed list - its evaluation is finished
-		m_closedList = parentCell->putOnClosedList( m_closedList );
+		context.insertClosed(parentCell);
 
 		// Check to see if we can change layers in this cell.
 		checkChangeLayers(parentCell);
@@ -1409,7 +1448,7 @@ Path *Pathfinder::findSafePath( const Object *obj, const LocomotorSet& locomotor
 #ifdef DUMP_PERF_STATS
 	TheGameLogic->incrementOverallFailedPathfinds();
 #endif
-	m_isTunneling = false;
+	context.setTunneling(false);
 	cleanOpenAndClosedLists();
 	return nullptr;
 }

@@ -71,13 +71,57 @@ def tga_bytes(width, height, pixels, bits=24, image_id=b''):
     return header + image_id + b''.join(reversed(rows))
 
 
-def dds_bgra(size, levels):
-    """An uncompressed DDS (32 bit, A8R8G8B8) of a square image; levels: BGRA bytes per mip level, largest first."""
-    header = struct.pack('<7I', 124, 0x1 | 0x2 | 0x4 | 0x8 | 0x1000 | 0x20000, size, size, size * 4, 0, len(levels))
-    header += b'\0' * 44
-    header += struct.pack('<8I', 32, 0x41, 0, 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000)
-    header += struct.pack('<5I', 0x1000 | 0x8 | 0x400000, 0, 0, 0, 0)
-    return b'DDS ' + header + b''.join(levels)
+BC7_WEIGHTS = (0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64)
+
+
+def _bc7_block(texels):
+    """16 texels (r, g, b, a) as a BC7 block of mode 6: one line in colour space, 7 bits and a shared bit per end, 16 steps."""
+    lo = [min(t[k] for t in texels) for k in range(4)]
+    hi = [max(t[k] for t in texels) for k in range(4)]
+    mean = [sum(t[k] for t in texels) / 16.0 for k in range(4)]
+    lead = max(range(4), key=lambda k: hi[k] - lo[k])
+    ends = (lo, hi)
+    for k in range(4):      # a channel that falls while the widest one rises runs the other way
+        if sum((t[k] - mean[k]) * (t[lead] - mean[lead]) for t in texels) < 0:
+            ends[0][k], ends[1][k] = ends[1][k], ends[0][k]
+    # the shared lowest bit of an end: the value that is closer over all channels
+    shared = [min((0, 1), key=lambda b: sum(abs(((max(0, min(127, (v - b + 1) >> 1)) << 1) | b) - v) for v in e)) for e in ends]
+    seven = [[max(0, min(127, (v - b + 1) >> 1)) for v in e] for e, b in zip(ends, shared)]
+    real = [[(v << 1) | b for v in e] for e, b in zip(seven, shared)]
+    steps = [[((64 - w) * a + w * b + 32) >> 6 for a, b in zip(*real)] for w in BC7_WEIGHTS]
+    index = [min(range(16), key=lambda i: sum((steps[i][k] - t[k]) ** 2 for k in range(4))) for t in texels]
+    if index[0] > 7:        # the first index has only three bits
+        seven.reverse()
+        shared.reverse()
+        index = [15 - i for i in index]
+    bits, at = 1 << 6, 7
+    for value, width in [(seven[e][k], 7) for k in range(4) for e in (0, 1)] + [(b, 1) for b in shared] + [(v, 4 if i else 3) for i, v in enumerate(index)]:
+        bits |= value << at
+        at += width
+    return bits.to_bytes(16, 'little')
+
+
+def dds_bc7(size, levels):
+    """A BC7 DDS (DX10 header) of a square image; levels: BGRA bytes per mip level, largest first. The game reads block
+    compressed DDS files only."""
+    header = struct.pack('<7I', 124, 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x80000, size, size, size * size, 0, len(levels))
+    header += b'\0' * 44 + struct.pack('<2I4s5I', 32, 0x4, b'DX10', 0, 0, 0, 0, 0) + struct.pack('<5I', 0x1000 | 0x8 | 0x400000, 0, 0, 0, 0)
+    out = [b'DDS ' + header + struct.pack('<5I', 98, 3, 0, 1, 0)]
+    cache = {}
+    n = size
+    for data in levels:
+        for y in range(0, n, 4):
+            for x in range(0, n, 4):
+                block = []
+                for k in range(16):
+                    o = (min(n - 1, y + k // 4) * n + min(n - 1, x + k % 4)) * 4
+                    block.append((data[o + 2], data[o + 1], data[o], data[o + 3]))
+                block = tuple(block)
+                if block not in cache:
+                    cache[block] = _bc7_block(block)
+                out.append(cache[block])
+        n = max(1, n // 2)
+    return b''.join(out)
 
 
 def solid_tga(width, height, rgba):
@@ -96,13 +140,14 @@ def _name(text):
     return text.encode('ascii')[:15].ljust(16, b'\0')
 
 
-def box_mesh_w3d(name, parts, colour, texture=None, texel=20.0):
+def box_mesh_w3d(name, parts, colour, texture=None, texel=20.0, container='', scrolls=False):
     """A mesh made of boxes, as a W3D file without hierarchy.
 
     parts: list of (cx, cy, cz, sx, sy, sz): centre and full size of each box; z is up and the
     lowest point of the model should be at z = 0. colour: (r, g, b) of the vertex material. With
     texture (a file name), the texture is projected along each face normal and repeats every texel
     world units, so it keeps the same density on boxes of any size; the colour tints it.
+    container, scrolls: see mesh_w3d.
     """
     vertices, normals, triangles, uvs = [], [], [], []
     faces = [((1, 0, 0), ((1, -1, -1), (1, 1, -1), (1, 1, 1), (1, -1, 1))),
@@ -124,7 +169,7 @@ def box_mesh_w3d(name, parts, colour, texture=None, texel=20.0):
             d = -(normal[0] * vertices[first][0] + normal[1] * vertices[first][1] + normal[2] * vertices[first][2])
             triangles.append((first, first + 1, first + 2, normal, d))
             triangles.append((first, first + 2, first + 3, normal, d))
-    return mesh_w3d(name, vertices, normals, uvs, triangles, colour, texture)
+    return mesh_w3d(name, vertices, normals, uvs, triangles, colour, texture, container=container, scrolls=scrolls)
 
 
 def plane(p0, p1, p2):
@@ -167,12 +212,15 @@ def ellipsoid_mesh_w3d(name, lo, hi, colour, specular=(0, 0, 0), shininess=1.0, 
     return mesh_w3d(name, vertices, normals, uvs, triangles, colour, texture, specular, shininess)
 
 
-def mesh_w3d(name, vertices, normals, uvs, triangles, colour, texture=None, specular=(0, 0, 0), shininess=1.0):
+def mesh_w3d(name, vertices, normals, uvs, triangles, colour, texture=None, specular=(0, 0, 0), shininess=1.0,
+             container='', scrolls=False, alpha_test=False):
     """One mesh as a W3D file without hierarchy, with at most one texture.
 
     triangles: (a, b, c, plane normal, plane distance), counter-clockwise seen from the front; z is up.
     colour: (r, g, b) of the vertex material, it tints the texture. uvs: (u, v) per vertex with v
     counted from the bottom (the loader flips it). specular, shininess: highlight of the vertex material.
+    container: name of the model the mesh is a part of (model_w3d). scrolls: the texture has a linear offset
+    mapper, which the engine needs to move the treads of a tank. alpha_test: the texture's alpha cuts holes.
     """
     # the engine counts vertices and indices of a mesh with 16 bits and does not load larger meshes
     if len(vertices) > 0xFFFF or 3 * len(triangles) > 0xFFFF:
@@ -183,16 +231,16 @@ def mesh_w3d(name, vertices, normals, uvs, triangles, colour, texture=None, spec
     vec = lambda v: struct.pack('<3f', *v)
     centre = [(lo[k] + hi[k]) / 2 for k in range(3)]
     radius = sum((hi[k] - lo[k]) ** 2 for k in range(3)) ** 0.5 / 2
-    header = struct.pack('<II', (4 << 16) | 2, 0) + _name(name) + _name('')
+    header = struct.pack('<II', (4 << 16) | 2, 0) + _name(name) + _name(container)
     header += struct.pack('<IIIIiII', len(triangles), len(vertices), 1, 0, 0, 0, 0)
     header += struct.pack('<II', 7 if texture else 3, 1)
     header += vec(lo) + vec(hi) + vec(centre) + struct.pack('<f', radius)
     tris = b''.join(struct.pack('<IIII', a, b, c, 0) + vec(n) + struct.pack('<f', d) for a, b, c, n, d in triangles)
     rgb = lambda c: bytes(c) + b'\0'
-    material = struct.pack('<I', 0) + rgb(colour) + rgb(colour) + rgb(specular) + rgb((0, 0, 0))
+    material = struct.pack('<I', 0x00040000 if scrolls else 0) + rgb(colour) + rgb(colour) + rgb(specular) + rgb((0, 0, 0))
     material += struct.pack('<3f', shininess, 1.0, 0.0)
     # Shader: depth test less-equal, depth write, src one, dest zero, gradient modulate, texturing.
-    shader = bytes((3, 1, 0, 0, 0, 1, 0, 1, 1 if texture else 0, 0, 0, 0, 0, 0, 0, 0))
+    shader = bytes((3, 1, 0, 0, 0, 1, 0, 1, 1 if texture else 0, 0, 0, 0, 1 if alpha_test else 0, 0, 0, 0))
     body = _chunk(0x1F, header)
     body += _chunk(0x02, b''.join(vec(v) for v in vertices))
     body += _chunk(0x03, b''.join(vec(n) for n in normals))
@@ -200,7 +248,8 @@ def mesh_w3d(name, vertices, normals, uvs, triangles, colour, texture=None, spec
     body += _chunk(0x22, b''.join(struct.pack('<I', i) for i in range(len(vertices))))
     body += _chunk(0x28, struct.pack('<4I', 1, 1, 1, 1 if texture else 0))
     body += _chunk(0x29, shader)
-    body += _chunk(0x2A, _chunk(0x2B, _chunk(0x2C, b'Body\0') + _chunk(0x2D, material), True), True)
+    mapper = _chunk(0x2E, b'UPerSec=0.0\r\nVPerSec=0.0\r\n\0') if scrolls else b''
+    body += _chunk(0x2A, _chunk(0x2B, _chunk(0x2C, b'Body\0') + _chunk(0x2D, material) + mapper, True), True)
     passes = _chunk(0x39, struct.pack('<I', 0)) + _chunk(0x3A, struct.pack('<I', 0))
     if texture:
         body += _chunk(0x30, _chunk(0x31, _chunk(0x32, texture.encode('ascii') + b'\0'), True), True)
@@ -208,6 +257,42 @@ def mesh_w3d(name, vertices, normals, uvs, triangles, colour, texture=None, spec
         passes += _chunk(0x48, stage, True)
     body += _chunk(0x38, passes, True)
     return _chunk(0x00, body, True)
+
+
+def card_mesh_w3d(name, cards, colour, texture):
+    """Upright rectangles seen from both sides, with holes from the texture's alpha, as a W3D file: trees and fences.
+
+    cards: (x0, y0, x1, y1, height, repeats): the foot of the card, its height, how often the texture runs along it."""
+    vertices, normals, uvs, triangles = [], [], [], []
+    for x0, y0, x1, y1, height, repeats in cards:
+        corners = ((x0, y0, 0.0), (x1, y1, 0.0), (x1, y1, height), (x0, y0, height))
+        for turn in ((0, 1, 2, 3), (1, 0, 3, 2)):
+            first = len(vertices)
+            points = [corners[k] for k in turn]
+            normal, dist = plane(*points[:3])
+            vertices += points
+            normals += [normal] * 4
+            uvs += [(repeats if k in (1, 2) else 0.0, 1.0 if k > 1 else 0.0) for k in turn]
+            triangles += [(first, first + 1, first + 2, normal, dist), (first, first + 2, first + 3, normal, dist)]
+    return mesh_w3d(name, vertices, normals, uvs, triangles, colour, texture, alpha_test=True)
+
+
+def model_w3d(name, bones, meshes):
+    """A model with bones, as a W3D file: meshes, hierarchy and the object that joins them.
+
+    bones: (name, parent index or -1, (x, y, z) relative to the parent), the root first. meshes: (mesh name, bone
+    index, file bytes of the mesh made with container=name); a mesh moves with its bone.
+    """
+    out = b''.join(data for _, _, data in meshes)
+    pivots = b''.join(_name(bone) + struct.pack('<I3f3f4f', parent & 0xFFFFFFFF, *at, 0, 0, 0, 0, 0, 0, 1)
+                      for bone, parent, at in bones)
+    out += _chunk(0x100, _chunk(0x101, struct.pack('<I', (4 << 16) | 1) + _name(name) + struct.pack('<I3f', len(bones), 0, 0, 0))
+                  + _chunk(0x102, pivots), True)
+    parts = _chunk(0x703, struct.pack('<If', len(meshes), 0.0))
+    for mesh, bone, _ in meshes:
+        parts += _chunk(0x704, struct.pack('<I', bone) + ('%s.%s' % (name, mesh)).encode('ascii').ljust(32, b'\0'))
+    out += _chunk(0x700, _chunk(0x701, struct.pack('<II', 1 << 16, 1) + _name(name) + _name(name)) + _chunk(0x702, parts, True), True)
+    return out
 
 
 # ---------------------------------------------------------------------------------------------

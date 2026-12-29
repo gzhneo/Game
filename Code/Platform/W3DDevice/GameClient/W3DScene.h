@@ -103,6 +103,7 @@ public:
 
 protected:
 	void	renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, Int localPlayerIndex);
+	void	recordReflectedObjects(RenderInfoClass &rinfo);	///< objects just outside the view for ray traced reflections
 	void	updateFixedLightEnvironments(RenderInfoClass & rinfo);
 	void flushTranslucentObjects(RenderInfoClass & rinfo);
 	void flushOccludedObjects(RenderInfoClass & rinfo);

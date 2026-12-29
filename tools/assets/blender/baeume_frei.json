@@ -1,5 +1,5 @@
 {
- "_hinweis": "Massenauftrag für baum_frei.py. Liest keine EA-Datei: Modell- und Texturnamen sind Schnittstelle (Vorlage aus baum_bestand.py über 'baum_frei.py auftrag'), Höhe nach eigener Tabelle in Metern (x massstab Spieleinheiten je Meter), Kronenbreite aus den Proportionen des Scans, Farbe aus dem Scan (Sommer, mit farbziel zum Anteil 'anteil' gezogen) bzw. aus echten Herbstblättern (blattsaetze, ambientCG). Je TGA-Schnittstelle (Schlüssel unter 'texturen') entsteht eine eigene Textur <Stamm>_tree.dds; alle Modelle, die die TGA in der INI nutzen, liegen auf ihrer Aufteilung. Pfade außerhalb des Repos, relativ zu GZH_WERKZEUGE (Scans: tools/assets/cc0_laden.py). Farbvarianten (Abschnitt 'varianten'): je Variante Ton der Sommer- und der Herbstbäume; Jahreszeit je Textur aus Name und Verwendung in den Karten ('baum_frei.py jahreszeit'), Herbsttöne als ganze echte Blätter, nach ihrem eigenen Farbton aus den ambientCG-Sätzen gewählt.",
+ "_hinweis": "Bulk job for baum_frei.py. Reads no EA file: model and texture names are interface (template from baum_bestand.py via `baum_frei.py` `auftrag`), height from our own table in metres (x 'massstab' game units per metre), crown width from the proportions of the scan, colour from the scan (summer, drawn towards 'farbziel' by the share `anteil`) or from real autumn leaves ('blattsaetze', ambientCG). Each TGA interface (key under `texturen`) yields its own texture <stem>_tree.dds; all models that use the TGA in the INI lie on its layout. Paths outside the repo, relative to GZH_WERKZEUGE (scans: tools/assets/cc0_laden.py). Colour variants (section `varianten`): per variant the tone of the summer and the autumn trees; season per texture from name and use in the maps (`baum_frei.py` `jahreszeit`), autumn tones as whole real leaves, chosen by their own hue from the ambientCG sets.",
  "vorgaben": {
   "arbeit": "cc0/arbeit/baeume",
   "modelle": "cc0/modelle",
@@ -1188,7 +1188,7 @@
   }
  },
  "toene": {
-  "_text": "Herbsttöne: ganze Blätter aus den ambientCG-Sätzen, ausgewählt nach ihrem mittleren Farbton (Grad HSV) und Mindestsättigung; 'gruen' = Laub des Scans",
+  "_text": "Autumn tones: whole leaves from the ambientCG sets, chosen by their mean hue (degrees HSV) and minimum saturation; 'gruen' = foliage of the scan",
   "gruen": null,
   "rot": {
    "saetze": [
@@ -1284,7 +1284,7 @@
  },
  "grundtypen": {
   "A": {
-   "_text": "Laubkrone breit: drei senkrechte Karten mit zwei Seitenbildern, zwei gefaltete Schichten aus der Kronenscheibe und eine aus der Aufsicht des oberen Kronendrittels (keine Kuppel)",
+   "_text": "Broad leaf crown: three vertical cards with two side images, two folded layers from the crown disc and one from the top view of the upper third of the crown (no dome)",
    "form": "kugel",
    "breite": 0.75,
    "azimute": [
@@ -1365,7 +1365,7 @@
    }
   },
   "C": {
-   "_text": "Nadelbaum: zwei gekreuzte Karten mit den Seitenbildern (zum Kegel gestaucht), acht gefaltete Schichten (unten aus der Kronenscheibe, oben aus der Aufsicht der oberen Krone), Stamm mit Rinde; Schnee aus der Normalen-Aufnahme",
+   "_text": "Conifer: two crossed cards with the side images (squashed to a cone), eight folded layers (bottom from the crown disc, top from the top view of the upper crown), trunk with bark; snow from the normal capture",
    "form": "kegel",
    "breite": 1.0,
    "azimute": [
@@ -1448,7 +1448,7 @@
    "breite_max": 0.22
   },
   "C_saeule": {
-   "_text": "Säule (Zypresse, Lebensbaum): wie C, aber schmal, Krone erst oben zur stumpfen Spitze; drei Karten, sechs Schichten",
+   "_text": "Column (cypress, arborvitae): like C, but narrow, crown only tapering to a blunt tip at the top; three cards, six layers",
    "form": "kegel",
    "breite": 0.6,
    "azimute": [
@@ -1534,7 +1534,7 @@
    "breite_max": 0.14
   },
   "E": {
-   "_text": "Busch: drei gekreuzte Karten mit den Seitenbildern des Scans (abwechselnd gespiegelt), waagrechte Karte mit der Aufsicht obenauf; Schnee aus der Normalen-Aufnahme",
+   "_text": "Bush: three crossed cards with the side images of the scan (alternately mirrored), horizontal card with the top view on top; snow from the normal capture",
    "form": "busch",
    "azimute": [
     0,
@@ -1601,7 +1601,7 @@
    "hell_ziel": 0.36
   },
   "E_baum": {
-   "_text": "Wüstenbaum (Köcherbaum, Josua-Palmlilie, Yucca, Kaktus): Form wie Grundtyp A, Schnee aus der Normalen-Aufnahme",
+   "_text": "Desert tree (quiver tree, Joshua tree, yucca, cactus): shape like base type A, snow from the normal capture",
    "form": "kugel",
    "breite": 1.0,
    "azimute": [
@@ -1685,7 +1685,7 @@
    "hell_ziel": 0.36
   },
   "B": {
-   "_text": "Birke (eigener Generator baum_wachsen.py): Form wie Grundtyp A, schlank",
+   "_text": "Birch (own generator baum_wachsen.py): shape like base type A, slim",
    "form": "kugel",
    "breite": 1.0,
    "azimute": [
@@ -1769,7 +1769,7 @@
    "breite_max": 0.32
   },
   "B_weide": {
-   "_text": "Weide (eigener Generator): vier senkrechte Karten mit den Seitenbildern, eine Schicht aus der Kronenscheibe (die hängenden Blattkarten sind von oben nicht zu sehen)",
+   "_text": "Willow (own generator): four vertical cards with the side images, one layer from the crown disc (the hanging leaf cards cannot be seen from above)",
    "form": "kugel",
    "breite": 0.9,
    "azimute": [
@@ -1847,7 +1847,7 @@
    "breite_max": 0.6
   },
   "F": {
-   "_text": "Bambus (eigener Generator, Halme): Form wie Grundtyp A, schmal; Schnee aus der Normalen-Aufnahme",
+   "_text": "Bamboo (own generator, culms): shape like base type A, narrow; snow from the normal capture",
    "form": "kugel",
    "breite": 1.0,
    "azimute": [
@@ -1931,7 +1931,7 @@
    "breite_max": 0.35
   },
   "D": {
-   "_text": "Palme (Modell über W3DModelDraw in beiden Spielen): geneigter Stamm mit Rinde, acht gebogene Wedelstreifen mit dem Bild eines einzelnen, von oben gerenderten Wedels (eigener Generator)",
+   "_text": "Palm (model through W3DModelDraw in both games): inclined trunk with bark, eight bent frond strips with the image of a single frond rendered from above (own generator)",
    "form": "wedel",
    "max_ecken": 130,
    "hell_ziel": 0.36,
@@ -1976,7 +1976,7 @@
    }
   },
   "A_eigen": {
-   "_text": "Laubbaum aus dem eigenen Generator (Ahorn, Orange, Bonsai, Kirschblüte): Form wie A, Schnee aus der Normalen-Aufnahme",
+   "_text": "Leaf tree from the own generator (maple, orange, bonsai, cherry blossom): shape like A, snow from the normal capture",
    "form": "kugel",
    "breite": 1.0,
    "azimute": [
@@ -2060,7 +2060,7 @@
    "breite_max": 0.6
   },
   "A_eiche": {
-   "_text": "Eiche aus dem Jacaranda-Scan (breite Krone): Form wie A, Schnee aus der Normalen-Aufnahme",
+   "_text": "Oak from the jacaranda scan (broad crown): shape like A, snow from the normal capture",
    "form": "kugel",
    "breite": 0.75,
    "azimute": [
@@ -2144,7 +2144,7 @@
    "breite_max": 0.6
   },
   "A_schnee": {
-   "_text": "Wie A mit Normalen-Aufnahme (Schneefassung eines A-Baums)",
+   "_text": "Like A with normal capture (snow version of an A tree)",
    "form": "kugel",
    "breite": 0.75,
    "azimute": [
@@ -2227,7 +2227,7 @@
    "aufsicht_aufl": 0.5
   },
   "A_rinde": {
-   "_text": "Wie A_eigen mit Rindenbereich rechts (für den Ahornstumpf auf derselben Textur)",
+   "_text": "Like A_eigen with bark area on the right (for the maple stump on the same texture)",
    "form": "kugel",
    "breite": 1.0,
    "azimute": [
@@ -2321,7 +2321,7 @@
   }
  },
  "farben": {
-  "_text": "Sommergrün je Kanal (sRGB 0..1), eigene Palette; mit 'anteil' < 1 behält der Scan einen Teil seiner Farbe",
+  "_text": "Summer green per channel (sRGB 0..1), own palette; with 'anteil' < 1 the scan keeps part of its colour",
   "gruen_hell": {
    "mittel": [
     0.3,
@@ -3688,11 +3688,11 @@
    "modelle": {
     "PMJoshua": {
      "hoehe_m": 4.5,
-     "_objekte": "DesertShrub09 (Modell, nicht Baum-Puffer)"
+     "_objekte": "DesertShrub09 (model, not tree buffer)"
     },
     "PMJoshua_D": {
      "hoehe_m": 4.5,
-     "_objekte": "DesertShrub09 beschädigt"
+     "_objekte": "DesertShrub09 damaged"
     }
    }
   },

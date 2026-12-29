@@ -19,12 +19,14 @@ namespace {
 
 const HRESULT HR_WAS_STILL_DRAWING = static_cast<HRESULT>(0x887A000AL);	// DXGI_ERROR_WAS_STILL_DRAWING
 
-VkBufferUsageFlags Buffer_Usage(const GPU_BUFFER_DESC& desc)
+/// build_input: extra usage of vertex and index buffers while ray tracing is on (0 otherwise).
+VkBufferUsageFlags Buffer_Usage(const GPU_BUFFER_DESC& desc, VkBufferUsageFlags build_input)
 {
 	VkBufferUsageFlags usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 	if (desc.BindFlags & GPU_BIND_VERTEX_BUFFER)	usage |= VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
 	if (desc.BindFlags & GPU_BIND_INDEX_BUFFER)		usage |= VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
 	if (desc.BindFlags & GPU_BIND_CONSTANT_BUFFER)	usage |= VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+	if (desc.BindFlags & (GPU_BIND_VERTEX_BUFFER | GPU_BIND_INDEX_BUFFER)) usage |= build_input;
 	return usage;
 }
 
@@ -135,7 +137,7 @@ void Buffer::Drop_Handles()
 
 bool Buffer::New_Slice(Slice& slice)
 {
-	if (!m_gpu->Allocate_Buffer(m_desc.ByteWidth, Buffer_Usage(m_desc), true, false, slice) || !slice.mapped) return false;
+	if (!m_gpu->Allocate_Buffer(m_desc.ByteWidth, Buffer_Usage(m_desc, m_gpu->m_rt_buffer_usage), true, false, slice) || !slice.mapped) return false;
 	// Suballocated memory may still hold an earlier resource's data; Direct3D 11 hands out zeroed memory.
 	memset(slice.mapped, 0, m_desc.ByteWidth);
 	return true;
@@ -150,12 +152,12 @@ bool Buffer::Create(const GPU_SUBRESOURCE_DATA* initial)
 	}
 	if (Is_Staging()) {
 		const bool readback = (m_desc.CPUAccessFlags & GPU_CPU_ACCESS_READ) != 0;
-		if (!m_gpu->Allocate_Buffer(m_desc.ByteWidth, Buffer_Usage(m_desc), true, readback, m_current) || !m_current.mapped) return false;
+		if (!m_gpu->Allocate_Buffer(m_desc.ByteWidth, Buffer_Usage(m_desc, m_gpu->m_rt_buffer_usage), true, readback, m_current) || !m_current.mapped) return false;
 		if (initial && initial->pSysMem) memcpy(m_current.mapped, initial->pSysMem, m_desc.ByteWidth);
 		else memset(m_current.mapped, 0, m_desc.ByteWidth);
 		return true;
 	}
-	if (!m_gpu->Allocate_Buffer(m_desc.ByteWidth, Buffer_Usage(m_desc), false, false, m_current)) return false;
+	if (!m_gpu->Allocate_Buffer(m_desc.ByteWidth, Buffer_Usage(m_desc, m_gpu->m_rt_buffer_usage), false, false, m_current)) return false;
 	if (initial && initial->pSysMem) {
 		Slice upload;
 		if (!m_gpu->Upload_Space(m_desc.ByteWidth, 16, upload)) return false;
@@ -351,6 +353,16 @@ bool Texture::Create(const GPU_SUBRESOURCE_DATA* initial)
 	if (m_desc.BindFlags & GPU_BIND_DEPTH_STENCIL)		image.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
 	image.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	image.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	VkImageFormatProperties limits = {};
+	if (vkGetPhysicalDeviceImageFormatProperties(m_gpu->m_physical, image.format, image.imageType, image.tiling, image.usage, image.flags, &limits) != VK_SUCCESS ||
+		m_desc.Width > limits.maxExtent.width || m_desc.Height > limits.maxExtent.height || m_desc.MipLevels > limits.maxMipLevels ||
+		m_desc.ArraySize > limits.maxArrayLayers || !(limits.sampleCounts & m_samples)) {
+		char text[128];
+		std::snprintf(text, sizeof(text), "image %ux%u, format %d, usage 0x%X, %u samples is not supported", m_desc.Width, m_desc.Height,
+			static_cast<int>(m_desc.Format), static_cast<unsigned>(image.usage), count);
+		Fail(text);
+		return false;
+	}
 	VmaAllocationCreateInfo alloc = {};
 	alloc.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
 	if (m_desc.BindFlags & (GPU_BIND_RENDER_TARGET | GPU_BIND_DEPTH_STENCIL)) alloc.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
@@ -614,6 +626,8 @@ HRESULT Gpu::CreateDepthStencilView(GpuResource* resource, const GPU_DEPTH_STENC
 void Gpu::Transition(VkCommandBuffer cmd, Texture* t, VkImageLayout layout)
 {
 	if (!t->m_image || t->m_layout == layout) return;
+	// A later upload in this frame must not go in front of this layout change.
+	if (cmd == m_frames[m_frame].cmd) Use(t);
 	++m_pipeline_stats.transitions;
 	VkImageMemoryBarrier2 barrier = {};
 	barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
@@ -689,6 +703,7 @@ HRESULT Gpu::Map(GpuResource* resource, UINT subresource, GPU_MAP type, UINT fla
 			}
 		}
 		else return E_INVALIDARG;
+		if (!b->m_current.mapped) return E_OUTOFMEMORY;
 		mapped->pData = b->m_current.mapped;
 		mapped->RowPitch = mapped->DepthPitch = b->m_desc.ByteWidth;
 		return S_OK;
@@ -701,6 +716,7 @@ HRESULT Gpu::Map(GpuResource* resource, UINT subresource, GPU_MAP type, UINT fla
 			if (flags & GPU_MAP_FLAG_DO_NOT_WAIT) return HR_WAS_STILL_DRAWING;
 			Flush_And_Wait();
 		}
+		if (!t->m_staging.mapped) return E_OUTOFMEMORY;
 		const SubresourceLayout& s = t->m_subresources[subresource];
 		mapped->pData = t->m_staging.mapped + s.offset;
 		mapped->RowPitch = s.row_pitch;

@@ -128,6 +128,12 @@ static unsigned MeshDebugIdCount;
 bool MeshClass::Legacy_Meshes_Fogged = true;
 static SimpleDynVecClass<uint32> temp_apt;
 
+void MeshClass::Free_Shared_Memory(void)
+{
+	temp_apt.Delete_All(false);
+	temp_apt.Resize(0);
+}
+
 /*
 ** This #define causes the collision code to always recompute the triangle normals rather
 ** than using the ones in the model. 
@@ -943,7 +949,7 @@ void MeshClass::Render_Material_Pass(MaterialPassClass * pass,IndexBufferClass *
 			int min_v = Model->Get_Vertex_Count();
 			int max_v = 0;
 
-			DynamicIBAccessClass dynamic_ib(static_cast<unsigned short>(buftype),static_cast<unsigned short>(temp_apt.Count() * 3));
+			DynamicIBAccessClass dynamic_ib(static_cast<unsigned>(buftype),static_cast<unsigned>(temp_apt.Count() * 3));
 			{
 				DynamicIBAccessClass::WriteLockClass lock(&dynamic_ib);
 				unsigned short * indices = lock.Get_Index_Array();
@@ -980,13 +986,13 @@ void MeshClass::Render_Material_Pass(MaterialPassClass * pass,IndexBufferClass *
 			pass->Install_Materials();
 			
 			RenderDevice::Set_Transform(WW3D_TS_WORLD,Get_Transform());
-			RenderDevice::Set_Index_Buffer(dynamic_ib,static_cast<unsigned short>(vertex_offset));
+			RenderDevice::Set_Index_Buffer(dynamic_ib,static_cast<unsigned>(vertex_offset));
 
 			RenderDevice::Draw_Triangles(
 				0,
-				static_cast<unsigned short>(temp_apt.Count()),
-				static_cast<unsigned short>(min_v),
-				static_cast<unsigned short>(max_v-min_v+1));
+				static_cast<unsigned>(temp_apt.Count()),
+				static_cast<unsigned>(min_v),
+				static_cast<unsigned>(max_v-min_v+1));
 			//MW: Need uninstall custom materials in case they leave D3D in unknown state
 			pass->UnInstall_Materials();
 		}

@@ -41,9 +41,12 @@
 
 #include <assert.h>
 #include <new>
+#include "Lib/GzhCompat.h"
 
 // Disable warning about exception handling not being enabled. It's used as part of STL - in a part of STL we don't use.
+#if defined(_MSC_VER)
 #pragma warning(disable : 4530)
+#endif
 
 /*
 ** Define for debug memory allocation to include __FILE__ and __LINE__ for every memory allocation.

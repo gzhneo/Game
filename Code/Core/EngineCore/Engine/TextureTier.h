@@ -44,7 +44,7 @@ const char *textureTierName(int tier);
 /// Subfolder under Texturstufen\ ("HD", "UHD"); nullptr for SD (the originals).
 const char *textureTierFolder(int tier);
 
-/// Video memory of the first adapter, queried via DXGI without a render device.
+/// Video memory of the first adapter, queried via DXGI (Vulkan elsewhere) without a render device.
 struct VideoMemoryInfo
 {
 	bool			valid = false;				///< adapter found
@@ -60,7 +60,7 @@ struct VideoMemoryInfo
 	bool			umaKnown = false;			///< query via D3D11 succeeded
 	bool			unifiedMemory = false;		///< D3D11_FEATURE_DATA_D3D11_OPTIONS2::UnifiedMemoryArchitecture
 
-	/// Query (once, then cached). Outside Windows valid stays false.
+	/// Query (once, then cached). Without an adapter (or, outside Windows, without Vulkan) valid stays false.
 	static const VideoMemoryInfo &get();
 
 	/// Memory the automatic choice is based on: the budget, else the video memory size (shared

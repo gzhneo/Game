@@ -53,6 +53,7 @@
 #include "Common/UnicodeString.h"
 #include "Common/GameCommon.h"
 #include "Common/GameMemory.h"
+#include "Lib/GzhCompat.h"
 
 //-----------------------------------------------------------------------------
 
@@ -186,21 +187,34 @@ namespace rts
 	};
 
 	// std::hash<const char*> hashes the pointer, not the contents. Use the classic SGI STL
-	// content hash instead.
+	// content hash instead. The sum is 32 bit on every platform.
 	inline size_t stlStyleStringHash(const char* s)
 	{
-		unsigned long h = 0;
+		GzhULong32 h = 0;
 		for ( ; s && *s; ++s)
 			h = 5*h + static_cast<unsigned char>(*s);
 		return static_cast<size_t>(h);
 	}
 
-	// Same content hash for WideChar strings.
+	// Same content hash for WideChar strings. It runs over UTF-16 code units, so it does not depend on the
+	// width of WideChar.
 	inline size_t stlStyleStringHash(const WideChar* s)
 	{
-		unsigned long h = 0;
+		GzhULong32 h = 0;
 		for ( ; s && *s; ++s)
+		{
+			if constexpr (sizeof(WideChar) > 2)
+			{
+				const UnsignedInt c = static_cast<UnsignedInt>(*s);
+				if (c > 0xFFFFu && c <= 0x10FFFFu)
+				{
+					h = 5*h + (0xD800u + ((c - 0x10000u) >> 10));
+					h = 5*h + (0xDC00u + ((c - 0x10000u) & 0x3FFu));
+					continue;
+				}
+			}
 			h = 5*h + static_cast<unsigned short>(*s);
+		}
 		return static_cast<size_t>(h);
 	}
 

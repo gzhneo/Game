@@ -36,6 +36,7 @@
 #include "Common/Team.h"
 #include "Common/Xfer.h"
 #include "GameClient/GameText.h"
+#include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Module/CashHackSpecialPower.h"
@@ -136,6 +137,10 @@ void CashHackSpecialPower::doSpecialPowerAtObject( Object *victim, UnsignedInt c
 
 	// sanity
 	if (!victim)
+		return;
+
+	// Start protection: no stealing from enemies yet, and the power stays charged.
+	if (TheGameLogic->isGraceProtected( victim, getObject(), 0 ))
 		return;
 
 	// call the base class action cause we are *EXTENDING* functionality

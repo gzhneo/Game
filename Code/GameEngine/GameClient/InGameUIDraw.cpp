@@ -748,6 +748,10 @@ void InGameUI::popupMessage( const AsciiString& identifier, Int x, Int y, Int wi
 	// cap the lower limit of the width
 	if(width < 50)
 		width = 50;
+	// the width is given in pixels of an 800x600 screen; the font grows with the resolution
+	const Real scale = min( INT_TO_REAL(TheDisplay->getWidth()) / 800.0f, INT_TO_REAL(TheDisplay->getHeight()) / 600.0f );
+	if( scale > 1.0f )
+		width = REAL_TO_INT( width * scale );
 	m_popupMessageData->width = width;
 	m_popupMessageData->textColor = textColor;
 	m_popupMessageData->pause = pause;

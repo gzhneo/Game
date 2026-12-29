@@ -1,10 +1,10 @@
-# Auswahl bei Breitbild: Skirmish als Spieler (USA gegen eine KI) ueber das Menue.
-# rahmen: Auswahlrahmen ueber alle eigenen Einheiten im Bild, alle muessen ausgewaehlt sein; mit Kante (oben, unten,
-# links, rechts) ist der Rahmen 200 Pixel groesser und die Einheiten stehen nahe dieser Kante, nicht auf der Linie.
-# zeichenbereich: der Boden unter den Raendern der ganzen 3D-Ansicht liegt im Bereich, der je Bild gezeichnet wird.
-# streifen: eine eigene Einheit neben der Leiste wird mit "alle im Bild" ausgewaehlt, hinter der Leiste (mitte) nicht;
-# bei 4:3 uebersprungen. Ergebnis: Zeilen "TESTSCRIPT OK|MISS line .." im Runner-Protokoll (-crcLog).
-# Mit -win -xres 3440 -yres 1440 -testScript <diese Datei> -crcLog <Datei>. Karte: die zuletzt gewaehlte.
+# Selection at widescreen: skirmish as a player (USA against an AI) through the menu.
+# box: selection box over all own units in view, all must be selected; with an edge (top, bottom,
+# left, right) the box is 200 pixels larger and the units stand near that edge, not on the line.
+# drawRegion: the ground below the edges of the whole 3D view lies in the area that is drawn each frame.
+# strip: a unit of its own next to the bar is selected with "all in view", behind the bar (middle) not;
+# skipped at 4:3. Result: lines "TESTSCRIPT OK|MISS line .." in the runner log (-crcLog).
+# With -win -xres 3440 -yres 1440 -testScript <this file> -crcLog <file>. Map: the one chosen last.
 mainMenu
 click MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonSkirmish

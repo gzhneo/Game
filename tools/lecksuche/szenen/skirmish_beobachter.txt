@@ -1,8 +1,8 @@
-# Skirmish als Beobachter: Platz 0 auf "Beobachter" (letzter Eintrag der Seitenauswahl, -1),
-# Platz 1 klassische KI (schwer), Platz 2 neue KI (Brutal). Partie 1 mit Speichern und Laden als Beobachter,
-# Spielende per Sieg, Punkteanzeige, zurueck ins Skirmish-Menue; Partie 2 ebenso. Danach Platz 0 wieder auf
-# Zufall und Platz 2 geschlossen (das Menue behaelt die Wahl in den Skirmish-Einstellungen), Hauptmenue, beenden.
-# Karte: die zuletzt im Skirmish-Menue gewaehlte (der Beobachter braucht keinen Startplatz, zwei genuegen).
+# Skirmish as an observer: slot 0 to "Beobachter" (observer; last entry of the side selection, -1),
+# slot 1 classic AI (hard), slot 2 new AI (Brutal). Game 1 with save and load as an observer,
+# end of game by victory, score screen, back to the skirmish menu; game 2 likewise. Afterwards slot 0 back to
+# random and slot 2 closed (the menu keeps the choice in the skirmish settings), main menu, quit.
+# Map: the one last chosen in the skirmish menu (the observer needs no start slot, two suffice).
 # Der Spielstand heisst Lecksuche_Beobachter.sav; tools/lecksuche loescht ihn.
 mainMenu
 clickIf MainMenu.wnd:ButtonSinglePlayer
@@ -12,7 +12,7 @@ select SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate0 -1
 select SkirmishGameOptionsMenu.wnd:ComboBoxPlayer1 4
 select SkirmishGameOptionsMenu.wnd:ComboBoxPlayer2 5
 wait 10
-# Partie 1 mit Speichern und Laden
+# Game 1 with save and load
 click SkirmishGameOptionsMenu.wnd:ButtonStart
 game
 wait 1800
@@ -26,7 +26,7 @@ noGame
 click ScoreScreen.wnd:ButtonOk
 window SkirmishGameOptionsMenu.wnd:ButtonStart
 wait 60
-# Partie 2
+# Game 2
 click SkirmishGameOptionsMenu.wnd:ButtonStart
 game
 wait 1800

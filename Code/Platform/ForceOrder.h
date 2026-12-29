@@ -10,8 +10,14 @@
 // "BitTest(x,i)" macro (bitwise AND) or winnt.h's "BitTest" (takes a pointer)
 // wins, depending on the include chain. Including windows.h first lets its
 // include guard block any later redefinition, so BaseType.h's version wins.
+#if defined(_WIN32)
 #include <windows.h>
 // WIN32_LEAN_AND_MEAN (set globally) hides mmsystem.h/timeGetTime; files
 // without PreRTS.h need it from here.
 #include <mmsystem.h>
+#else
+#include "Lib/GzhTypes.h"
+#include "Lib/GzhSystem.h"
+#include "Lib/GzhFile.h"
+#endif
 #include "Lib/BaseType.h"

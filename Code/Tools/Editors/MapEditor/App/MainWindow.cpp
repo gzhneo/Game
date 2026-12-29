@@ -96,7 +96,7 @@ void MainWindow::rebuild()
 	const Tokens t = tokens(m_state.theme, m_state.game);
 	if (m_mold.active && !(terrainTool() && m_terrainTool == TerrainTool::Shape && m_shapeTool == ShapeTool::Mold))
 		finishMold(false);
-	m_shapeDrag = ShapeDrag{};
+	finishToolDrag();
 	if (m_viewport)
 		m_viewport->trackSlot(nullptr);
 	setMenuWidget(buildTopBar());

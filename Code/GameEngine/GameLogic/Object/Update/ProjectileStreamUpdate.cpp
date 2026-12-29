@@ -32,6 +32,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "Common/Xfer.h"
+#include "GameClient/Drawable.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/ProjectileStreamUpdate.h"
@@ -146,7 +147,21 @@ Bool ProjectileStreamUpdate::considerDying()
 	return FALSE;
 }
 
-void ProjectileStreamUpdate::getAllPoints( Vector3 *points, Int *count )
+/// Where drawing shows the object: in an interpolated frame between the last two ticks.
+static Coord3D shownPosition( Object *obj, Bool interpolated )
+{
+	Coord3D pos = *obj->getPosition();
+	const Drawable *draw = interpolated ? obj->getDrawable() : nullptr;
+	if( draw )
+	{
+		Coord3D offset;
+		draw->getRenderInterpolationOffset( &offset );
+		pos.add( &offset );
+	}
+	return pos;
+}
+
+void ProjectileStreamUpdate::getAllPoints( Vector3 *points, Int *count, Bool interpolated )
 {
 	Int pointCount = 0;
 	Int pointIndex = m_firstValidIndex;
@@ -164,7 +179,7 @@ void ProjectileStreamUpdate::getAllPoints( Vector3 *points, Int *count )
 
 		if( projectile )
 		{
-			Coord3D thisPoint = *projectile->getPosition();
+			const Coord3D thisPoint = shownPosition( projectile, interpolated );
 			points[pointCount].X = thisPoint.x;
 			points[pointCount].Y = thisPoint.y;
 			points[pointCount].Z = thisPoint.z;
@@ -172,11 +187,11 @@ void ProjectileStreamUpdate::getAllPoints( Vector3 *points, Int *count )
 
 			if ( obj && obj->isKindOf( KINDOF_VEHICLE ) )				// this makes the stream skim along my roof, if I have a roof
 			{
-				const Coord3D *pos = obj->getPosition();
-				Real myTop = obj->getGeometryInfo().getMaxHeightAbovePosition() + pos->z + 0.5f;
+				const Coord3D pos = shownPosition( obj, interpolated );
+				Real myTop = obj->getGeometryInfo().getMaxHeightAbovePosition() + pos.z + 0.5f;
 				Coord3D delta;
-				delta.x = pos->x - points[pointCount].X;
-				delta.y = pos->y - points[pointCount].Y;
+				delta.x = pos.x - points[pointCount].X;
+				delta.y = pos.y - points[pointCount].Y;
 				delta.z = 0.0f;
 				if( delta.length() <= obj->getGeometryInfo().getMajorRadius() * 1.5f )
 					points[pointCount].Z = MAX( points[pointCount].Z, myTop );

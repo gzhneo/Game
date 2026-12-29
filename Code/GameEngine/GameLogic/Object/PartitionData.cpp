@@ -478,6 +478,29 @@ void PartitionData::addPossibleCollisions(PartitionContactList *ctList)
 }
 
 //-----------------------------------------------------------------------------
+/// How far the shape can reach from its position in the xy test against another one.
+static Real collisionReach( const GeometryInfo &geom, Bool otherIsBox )
+{
+	if( geom.getGeomType() == GEOMETRY_BOX )
+		return maxReal( geom.getBoundingCircleRadius(), geom.getMajorRadius() );
+	// Against a box a circle is tested as the square around it, whose corners lie sqrt(2) radii away.
+	return otherIsBox ? geom.getMajorRadius() * 1.4143f : geom.getMajorRadius();
+}
+
+/// Cheap test for the many pairs that only share a cell; it may only reject pairs that the full test rejects as well.
+static Bool isOutOfReach( const Object *a, const Object *b )
+{
+	const GeometryInfo &geomA = a->getGeometryInfo();
+	const GeometryInfo &geomB = b->getGeometryInfo();
+	// the margin covers the rounding of the full test
+	const Real reach = ( collisionReach( geomA, geomB.getGeomType() == GEOMETRY_BOX )
+		+ collisionReach( geomB, geomA.getGeomType() == GEOMETRY_BOX ) ) * 1.001f + 0.1f;
+	const Real dx = a->getPosition()->x - b->getPosition()->x;
+	const Real dy = a->getPosition()->y - b->getPosition()->y;
+	return dx * dx + dy * dy > reach * reach;
+}
+
+//-----------------------------------------------------------------------------
 Bool PartitionData::collidesWith(const PartitionData *that, CollideLocAndNormal *cinfo) const
 {
 	const Object *thisObj = this->getObject();
@@ -485,6 +508,12 @@ Bool PartitionData::collidesWith(const PartitionData *that, CollideLocAndNormal 
 
 	if( thisObj->isKindOf( KINDOF_NO_COLLIDE )  ||  thatObj->isKindOf( KINDOF_NO_COLLIDE ) )
 		return FALSE; // A collision extent of zero size is still a point and can collide, but we don't always want to.
+
+	const Bool outOfReach = isOutOfReach( thisObj, thatObj );
+#if !defined(_DEBUG)
+	if( outOfReach )
+		return FALSE;
+#endif
 
 	CollideInfo thisInfo(thisObj->getPosition(), thisObj->getGeometryInfo(), thisObj->getOrientation());
 	CollideInfo thatInfo(thatObj->getPosition(), thatObj->getGeometryInfo(), thatObj->getOrientation());
@@ -504,7 +533,10 @@ Bool PartitionData::collidesWith(const PartitionData *that, CollideLocAndNormal 
 		// order in which they appear in the enum list
 		//
 		CollideTestProc collideProc = theCollideTestProcs[ (thisGeom - GEOMETRY_FIRST) * GEOMETRY_NUM_TYPES + (thatGeom - GEOMETRY_FIRST) ];
-		return (*collideProc)(&thisInfo, &thatInfo, cinfo);
+		const Bool collides = (*collideProc)(&thisInfo, &thatInfo, cinfo);
+		// the debug build runs the full test for every pair and checks the cheap one against it
+		DEBUG_ASSERTCRASH( !( collides && outOfReach ), ("the cheap collision test rejects a pair that collides") );
+		return collides;
 	}
 	else
 	{

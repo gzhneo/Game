@@ -16,6 +16,9 @@
 //       factor = saturate(1 - (dist - mid) / (range - mid)), 0 from range on; directional lights: 1
 //    clamped and cut to 8 bits like the vertex color.
 //
+// Lights that the light pass (lights.ps.hlsl) puts on the scene stand behind the others in the list: tl_map.w leaves them
+// out, tl_size.z counts them for the particles, which that pass does not light.
+//
 // The normal is the one of updateVB: central differences over two cells of the map height field (t11 of
 // the vertex stage, R16_UNORM, one texel per grid point, byte / 255).
 //
@@ -34,8 +37,8 @@
 #include "slots.hlsli"
 cbuffer cbTerrainLights : register(SLOT_CB_TERRAIN_LIGHTS)
 {
-	float4	tl_map;						///< x = 1/cell, y = border (cells), z = world height per texel value 1, w = light count
-	int4	tl_size;					///< x = width, y = height of the height field
+	float4	tl_map;						///< x = 1/cell, y = border (cells), z = world height per texel value 1, w = lights on the terrain
+	int4	tl_size;					///< x = width, y = height of the height field, z = lights on particles (all of tl_position)
 	float4	tl_position[TERRAIN_LIGHTS];	///< xyz = position (directional: direction to the light), w = 1 directional
 	float4	tl_range[TERRAIN_LIGHTS];	///< x = full strength up to, y = no light from
 	float4	tl_diffuse[TERRAIN_LIGHTS];

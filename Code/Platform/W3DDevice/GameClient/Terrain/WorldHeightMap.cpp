@@ -29,7 +29,9 @@
 
 #define INSTANTIATE_WELL_KNOWN_KEYS
 
+#if defined(_WIN32)
 #include "windows.h"
+#endif
 #include "formatinto.h"
 #include "stdlib.h"
 #include <string.h>
@@ -2040,7 +2042,7 @@ Bool WorldHeightMap::getUVForTileIndex(Int ndx, Short tileNdx, float U[4], float
 				Real maxV = static_cast<Real>(m_textureClasses[i].positionInTexture.y + m_textureClasses[i].width*TILE_PIXEL_EXTENT);
 				minU/=TEXTURE_WIDTH;
 				maxV/=m_terrainTexHeight;
-				Real vFactor = static_cast<Real>(TEXTURE_WIDTH/m_terrainTexHeight);
+				Real vFactor = static_cast<Real>(TEXTURE_WIDTH)/m_terrainTexHeight;
 				U[0] = info.u0+minU;
 				U[1] = info.u1+minU;
 				U[2] = info.u2+minU;
@@ -2539,6 +2541,7 @@ void WorldHeightMap::updateTerrainDetailTable(void)
 	for (Int texClass = 0; texClass < m_numTextureClasses; ++texClass)
 	{
 		const TXTextureClass &tc = m_textureClasses[texClass];
+		m_classDetail[texClass] = 0;
 		if (tc.positionInTexture.x <= 0 || tc.width <= 0)
 			continue;
 		// average color of the class for the rock layer, also without a detail material
@@ -2565,6 +2568,7 @@ void WorldHeightMap::updateTerrainDetailTable(void)
 			: 0u;
 		TerrainType *terrain = TheTerrainTypes ? TheTerrainTypes->findTerrain(tc.name) : nullptr;
 		const Int material = terrain ? findTerrainDetailMaterial(terrain->getTexture().str()) : 0;
+		m_classDetail[texClass] = static_cast<UnsignedByte>(material);
 		if (material > 0)
 			++withDetail;
 		const Int column0 = (tc.positionInTexture.x - TILE_OFFSET / 2) / cell;
@@ -3018,6 +3022,47 @@ Int WorldHeightMap::getTextureClassFromNdx(Int tileNdx)
 TXTextureClass WorldHeightMap::getTextureFromIndex( Int textureIndex )
 {
 	return m_textureClasses[textureIndex];
+}
+
+void WorldHeightMap::getSnowGroundAt(Real x, Real y, Real *snow, Real *takesSnow)
+{
+	const Int DETAIL_LAST_FLAT = 4;	// grass, dry grass, earth, gravel as in terrainrock.hlsli
+	const Int DETAIL_SNOW = 7;
+	*snow = *takesSnow = 0.0f;
+	const Int xIndex = REAL_TO_INT_FLOOR(x/MAP_XY_FACTOR) + m_borderSize;
+	const Int yIndex = REAL_TO_INT_FLOOR(y/MAP_XY_FACTOR) + m_borderSize;
+	if (xIndex < 0 || yIndex < 0 || xIndex >= m_width || yIndex >= m_height)
+		return;
+	const Int ndx = yIndex*m_width + xIndex;
+	if (ndx >= m_dataSize)
+		return;
+	// The blends of a cell run over its whole width: every layer counts the same.
+	Int tiles[3] = { m_tileNdxes[ndx], -1, -1 };
+	if (m_blendTileNdxes[ndx] != 0)
+		tiles[1] = m_blendedTiles[m_blendTileNdxes[ndx]].blendNdx;
+	if (m_extraBlendTileNdxes[ndx] != 0)
+		tiles[2] = m_extraBlendedTiles[m_extraBlendTileNdxes[ndx]].blendNdx;
+	Int layers = 0;
+	for (Int t = 0; t < 3; ++t)
+	{
+		if (tiles[t] < 0)
+			continue;
+		++layers;
+		const Int tile = tiles[t] >> 2;
+		for (Int i = 0; i < m_numTextureClasses; ++i)
+		{
+			const TXTextureClass &tc = m_textureClasses[i];
+			if (tc.firstTile < 0 || tile < tc.firstTile || tile >= tc.firstTile + tc.numTiles)
+				continue;
+			if (m_classDetail[i] == DETAIL_SNOW)
+				*snow += 1.0f;
+			else if (m_classDetail[i] >= 1 && m_classDetail[i] <= DETAIL_LAST_FLAT)
+				*takesSnow += 1.0f;
+			break;
+		}
+	}
+	*snow /= static_cast<Real>(layers);
+	*takesSnow /= static_cast<Real>(layers);
 }
 
 void WorldHeightMap::getTerrainColorAt(Real x, Real y, RGBColor *pColor)

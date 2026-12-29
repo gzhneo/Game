@@ -24,6 +24,10 @@ if [ "${1:-}" = "--openoffice" ]; then
 	shift 2
 fi
 WORK="${1:-${TMPDIR:-/tmp}/cnc-babylon-office}"
+# The folder is emptied: never one that holds the current folder, the repository, the home or the temp folder.
+for keep in "$PWD" "$ROOT" "$HOME" "${TMPDIR:-/tmp}"; do
+	case "$(realpath -m "$keep")/" in "$(realpath -m "$WORK")"/*) echo "$WORK contains $keep and is not emptied"; exit 2 ;; esac
+done
 rm -rf "$WORK"
 mkdir -p "$WORK"
 pass=0

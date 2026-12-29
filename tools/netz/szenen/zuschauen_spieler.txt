@@ -1,5 +1,5 @@
-# Zuschauen-Test, Mitspieler: das Spiel des Gastgebers waehlen, beitreten, bestaetigen, {LOGIK} Logik-Frames
-# mitspielen, verlassen.
+# Spectating test, player: choose the host's game, join, confirm, play {LOGIK} logic frames
+# play along, leave.
 mainMenu
 click MainMenu.wnd:ButtonMultiplayer
 click MainMenu.wnd:ButtonNetwork

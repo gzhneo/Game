@@ -48,4 +48,13 @@ const GpuLayerInfo*		Gpu_Find_Layer(const char* name);
 void					Gpu_Set_Preferred_Adapter(const char* choice);
 const char*				Gpu_Preferred_Adapter();
 
+/// The program asks for ray tracing (before the device is created). A device layer that can offer it acts on this;
+/// the others ignore it.
+void					Gpu_Set_Ray_Tracing_Request(bool request);
+bool					Gpu_Ray_Tracing_Requested();
+/// The device that was created could offer ray tracing, asked for or not (a device layer that can sets this when it
+/// creates its device; the options menu reads it through RenderDevice::Ray_Tracing_Capable).
+void					Gpu_Set_Ray_Tracing_Capable(bool capable);
+bool					Gpu_Ray_Tracing_Capable();
+
 #endif // GPULAYERS_H

@@ -1,5 +1,5 @@
-# Zuschauen-Test, Gastgeber ohne Mitspieler: Spiel eroeffnen, Platz 1 mit einer leichten KI besetzen, starten, {LOGIK}
-# Logik-Frames spielen (lange genug, dass ein Zuschauer zweimal beitritt), ueber das Spielmenue verlassen.
+# Spectating test, host without another player: open a game, fill slot 1 with an easy AI, start, play {LOGIK}
+# logic frames (long enough for a spectator to join twice), leave through the game menu.
 mainMenu
 click MainMenu.wnd:ButtonMultiplayer
 click MainMenu.wnd:ButtonNetwork

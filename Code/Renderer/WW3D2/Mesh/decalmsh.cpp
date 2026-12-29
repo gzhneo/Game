@@ -304,7 +304,7 @@ void RigidDecalMeshClass::Render(void)
 	/*
 	** Copy the vertices into the dynamic vb
 	*/
-	DynamicVBAccessClass dynamic_vb(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned short>(Verts.Count()));
+	DynamicVBAccessClass dynamic_vb(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned>(Verts.Count()));
 	{	
 		DynamicVBAccessClass::WriteLockClass lock(&dynamic_vb);
 		VertexFormatXYZNDUV2 * vertex = lock.Get_Formatted_Vertex_Array();
@@ -334,7 +334,7 @@ void RigidDecalMeshClass::Render(void)
 	/*
 	** Copy the indices into the dynamic ib
 	*/
-	DynamicIBAccessClass dynamic_ib(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned short>(Polys.Count() * 3));
+	DynamicIBAccessClass dynamic_ib(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned>(Polys.Count() * 3));
 	{
 		DynamicIBAccessClass::WriteLockClass lock(&dynamic_ib);
 		unsigned short * indices = lock.Get_Index_Array();
@@ -357,8 +357,8 @@ void RigidDecalMeshClass::Render(void)
 
 		RenderDevice::Set_Index_Buffer(dynamic_ib,0);
 		RenderDevice::Set_Vertex_Buffer(dynamic_vb);
-		RenderDevice::Draw_Triangles(	static_cast<unsigned short>(3*cur_poly_index),
-												(static_cast<unsigned short>(next_poly_index - cur_poly_index)), // poly count
+		RenderDevice::Draw_Triangles(	static_cast<unsigned>(3*cur_poly_index),
+												(static_cast<unsigned>(next_poly_index - cur_poly_index)), // poly count
 												Polys[cur_poly_index].I, 
 												1 + Polys[next_poly_index-1].K - Polys[cur_poly_index].I);
 		cur_poly_index = next_poly_index;
@@ -770,7 +770,7 @@ void SkinDecalMeshClass::Render(void)
 	/*
 	** Copy the vertices into the dynamic vb
 	*/
-	DynamicVBAccessClass dynamic_vb(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned short>(ParentVertexIndices.Count()));
+	DynamicVBAccessClass dynamic_vb(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned>(ParentVertexIndices.Count()));
 	{	
 		DynamicVBAccessClass::WriteLockClass lock(&dynamic_vb);
 		VertexFormatXYZNDUV2 * vertex = lock.Get_Formatted_Vertex_Array();
@@ -800,7 +800,7 @@ void SkinDecalMeshClass::Render(void)
 	/*
 	** Copy the indices into the dynamic ib
 	*/
-	DynamicIBAccessClass dynamic_ib(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned short>(Polys.Count() * 3));
+	DynamicIBAccessClass dynamic_ib(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned>(Polys.Count() * 3));
 	{
 		DynamicIBAccessClass::WriteLockClass lock(&dynamic_ib);
 		unsigned short * indices = lock.Get_Index_Array();
@@ -823,8 +823,8 @@ void SkinDecalMeshClass::Render(void)
 
 		RenderDevice::Set_Index_Buffer(dynamic_ib,0);
 		RenderDevice::Set_Vertex_Buffer(dynamic_vb);
-		RenderDevice::Draw_Triangles(static_cast<unsigned short>(3*cur_poly_index),
-											(static_cast<unsigned short>(next_poly_index - cur_poly_index)), // poly count
+		RenderDevice::Draw_Triangles(static_cast<unsigned>(3*cur_poly_index),
+											(static_cast<unsigned>(next_poly_index - cur_poly_index)), // poly count
 											Polys[cur_poly_index].I, 
 											1 + Polys[next_poly_index-1].K - Polys[cur_poly_index].I);
 		

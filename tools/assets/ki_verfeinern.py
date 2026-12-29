@@ -2,22 +2,22 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""KI-Verfeinerung per Diffusion fuer build_texture_tiers.py.
+"""AI refinement by diffusion for build_texture_tiers.py.
 
-Nimmt die 4x-Ergebnisse eines GAN-Hochskalierers (etwa realesrgan-x4plus) und laesst Stable Diffusion 1.5 mit dem
-ControlNet "Tile" (lllyasviel/control_v11f1e_sd15_tile) plausible Oberflaechendetails ergaenzen -- das Verfahren
-von "Ultimate SD Upscale": img2img mit geringer Staerke, das ControlNet haelt Form und Farbe am Ausgangsbild fest.
-Gerechnet wird in ueberlappenden 512er-Kacheln, weich ueberblendet.
+Takes the 4x results of a GAN upscaler (for example realesrgan-x4plus) and lets Stable Diffusion 1.5 with the
+ControlNet "Tile" (lllyasviel/control_v11f1e_sd15_tile) add plausible surface details -- the method
+of "Ultimate SD Upscale": img2img with low strength, the ControlNet holds shape and colour to the source image.
+Computed in overlapping 512 tiles, softly blended.
 
-Laeuft NICHT mit dem System-Python, sondern in einer eigenen Umgebung mit PyTorch (ROCm oder CUDA) und diffusers,
-z. B. <GZH_WERKZEUGE>\\ki-venv. Modelle laedt Hugging Face beim ersten Lauf in HF_HOME (Vorgabe hier
-<GZH_WERKZEUGE>\\hf-cache): stable-diffusion-v1-5/stable-diffusion-v1-5 (CreativeML OpenRAIL-M) und
-lllyasviel/control_v11f1e_sd15_tile (OpenRAIL). Das Werkzeug gibt nichts davon weiter.
+Does NOT run with the system Python, but in a separate environment with PyTorch (ROCm or CUDA) and diffusers,
+e.g. <GZH_WERKZEUGE>\\ki-venv. Hugging Face downloads models on the first run into HF_HOME (default here
+<GZH_WERKZEUGE>\\hf-cache): stable-diffusion-v1-5/stable-diffusion-v1-5 (CreativeML OpenRAIL-M) and
+lllyasviel/control_v11f1e_sd15_tile (OpenRAIL). The tool passes none of it on.
 
     <ki-python> tools/assets/ki_verfeinern.py --ein <ordner> --aus <ordner> [--staerke 0.35] [--staerken datei.json]
 
-Wiederaufnahme: jede fertige Datei wird atomar geschrieben und beim naechsten Lauf uebersprungen. --staerken nennt je
-Dateiname eine eigene Staerke (0 = nur kopieren), sonst gilt --staerke.
+Resuming: every finished file is written atomically and skipped on the next run. --staerken names a separate strength
+per file name (0 = copy only), otherwise --staerke applies.
 """
 import argparse
 import json
@@ -47,13 +47,13 @@ def tiles(n, tile, overlap):
 
 
 def refine(pipe, gen, img, strength, steps, tile=512, overlap=64, seed=1):
-    """img: HxWx3 uint8 (4x-Ergebnis). Ueberlappende Kacheln, Gewicht linear zum Kachelrand."""
+    """img: HxWx3 uint8 (4x result). Overlapping tiles, weight linear to the tile edge."""
     import torch
     h, w = img.shape[:2]
     if h < 64 or w < 64:
         return img
     th, tw = min(tile, h), min(tile, w)
-    # SD braucht Vielfache von 8
+    # SD needs multiples of 8
     th, tw = th - th % 8, tw - tw % 8
     out = np.zeros((h, w, 3), np.float32)
     wsum = np.zeros((h, w, 1), np.float32)
@@ -76,8 +76,8 @@ def refine(pipe, gen, img, strength, steps, tile=512, overlap=64, seed=1):
 
 
 def lesbar(path):
-    """Fertig ist nur eine vollstaendig lesbare Ausgabe; ein Stromausfall kann trotz atomarem Umbenennen eine
-    halb geschriebene Datei hinterlassen (so geschehen am 2026-09-24). Die wird neu gerechnet."""
+    """Only a completely readable output counts as finished; a power failure can leave a half-written file despite atomic renaming
+    (this happened on 2026-09-24). It is recomputed."""
     if not os.path.exists(path):
         return False
     try:
@@ -94,8 +94,8 @@ def main():
     ap.add_argument("--ein", required=True)
     ap.add_argument("--aus", required=True)
     ap.add_argument("--staerke", type=float, default=0.35)
-    ap.add_argument("--staerken", help="JSON {dateiname: staerke}")
-    ap.add_argument("--schritte", type=int, default=30, help="Schritte bei Staerke 1 (wirksam: schritte x staerke)")
+    ap.add_argument("--staerken", help="JSON {file name: strength}")
+    ap.add_argument("--schritte", type=int, default=30, help="steps at strength 1 (effective: steps x strength)")
     a = ap.parse_args()
     if pfade.werkzeuge(pflicht=False):
         os.environ.setdefault("HF_HOME", pfade.werkzeuge("hf-cache"))
@@ -104,7 +104,7 @@ def main():
     per = json.load(open(a.staerken)) if a.staerken else {}
     os.makedirs(a.aus, exist_ok=True)
     todo = [f for f in sorted(os.listdir(a.ein)) if f.lower().endswith(".png") and not lesbar(os.path.join(a.aus, f))]
-    print(f"Verfeinern: {len(todo)} Bilder offen", flush=True)
+    print(f"Refining: {len(todo)} images open", flush=True)
     if not todo:
         return 0
     cn = ControlNetModel.from_pretrained("lllyasviel/control_v11f1e_sd15_tile", torch_dtype=torch.float16)
@@ -125,7 +125,7 @@ def main():
         os.replace(dst + ".tmp", dst)
         if (i + 1) % 50 == 0 or i + 1 == len(todo):
             el = time.time() - t0
-            print(f"  {i + 1}/{len(todo)}, {el:.0f} s, Rest etwa {el / (i + 1) * (len(todo) - i - 1) / 60:.0f} min", flush=True)
+            print(f"  {i + 1}/{len(todo)}, {el:.0f} s, about {el / (i + 1) * (len(todo) - i - 1) / 60:.0f} min left", flush=True)
     return 0
 
 

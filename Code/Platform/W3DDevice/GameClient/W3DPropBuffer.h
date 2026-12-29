@@ -104,7 +104,7 @@ public:
 	W3DPropBuffer(void);
 	~W3DPropBuffer(void);
 	/// Add a prop at location.  Name is the w3d model name.
-	void addProp(Int id, Coord3D location, Real angle, Real scale, const AsciiString &modelName);
+	void addProp(Int id, Coord3D location, Real angle, Real scale, const AsciiString &modelName, Bool takesSnow = FALSE);
 	/// Remove a prop.
 	void removeProp(Int id);
 	/// Remove a prop.

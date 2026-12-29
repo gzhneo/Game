@@ -2,19 +2,19 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Stufe UHD aus den Wine-Testdaten fuer den Test des Texturpakets (tools/wine/texturpaket_test.sh).
+"""UHD level from the Wine test data for testing the texture package (tools/wine/texturpaket_test.sh).
 
-Liest die Texturen (Art\\Textures und Art\\Terrain, TGA) aus den Archiven eines Testdatenordners und schreibt sie
-viermal so gross (Pixel vervierfacht, also beim Halbieren mit Box-Filter wieder genau das Original) nach
-<Datenordner>\\Texturstufen\\UHD\\TexturesUHD.big. Gelaendekacheln bekommen die Kennung ZHTS4 wie die Stufen des
-Projekts. Eine Textur (Vorgabe testwater, die Wassertextur der Testkarte) kommt zusaetzlich als DXT1-DDS mit
-voller Mip-Kette in die Stufe: das Paket nimmt dann diese Fassung, und der Test prueft auch den DDS-Weg der Engine
-(und die Himmelskachelung nach der Originalgroesse, W3DWater).
+Reads the textures (Art\\Textures and Art\\Terrain, TGA) from the archives of a test data folder and writes them
+four times as large (pixels quadrupled, so halving with a box filter gives exactly the original again) to
+<data folder>\\Texturstufen\\UHD\\TexturesUHD.big. Terrain tiles get the ID ZHTS4 like the levels of the
+project. One texture (default testwater, the water texture of the test map) additionally goes into the level as a DXT1 DDS with
+a full mip chain: the package then takes this version, and the test also checks the engine's DDS path
+(and the sky tiling by the original size, W3DWater).
 
-    python3 tools/wine/texturpaket_stufe.py <Datenordner> [--dds testwater] [--mod <Ordner>]
+    python3 tools/wine/texturpaket_stufe.py <data folder> [--dds testwater] [--mod <folder>]
 
-Mit --mod kommt dieselbe Textur zusaetzlich in Originalgroesse als lose DXT1-DDS nach <Ordner>\\Art\\Textures: ein Mod,
-der eine Textur des Pakets ersetzt (die Engine nimmt dann die Datei des Mods unverkleinert, Zeile TEXTUREPACK replaced).
+With --mod the same texture additionally goes in original size as a loose DXT1 DDS to <folder>\\Art\\Textures: a mod
+that replaces a texture of the package (the engine then takes the mod's file unreduced, line TEXTUREPACK replaced).
 """
 import argparse
 import os
@@ -31,7 +31,7 @@ FACTOR = 4
 
 def tga(rgba, ident=b''):
     h, w = rgba.shape[:2]
-    bgra = rgba[::-1, :, [2, 1, 0, 3]]		# untere Zeile zuerst, BGRA
+    bgra = rgba[::-1, :, [2, 1, 0, 3]]		# bottom row first, BGRA
     head = struct.pack('<BBBHHBHHHHBB', len(ident), 0, 2, 0, 0, 0, 0, 0, w, h, 32, 8)
     return head + ident + tiers.np.ascontiguousarray(bgra).tobytes()
 
@@ -39,11 +39,11 @@ def tga(rgba, ident=b''):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('data')
-    ap.add_argument('--dds', default='testwater', help='Textur, die als DXT1-DDS in die Stufe kommt')
-    ap.add_argument('--mod', help='Ordner fuer einen Mod mit dieser Textur in Originalgroesse')
+    ap.add_argument('--dds', default='testwater', help='texture that goes into the level as a DXT1 DDS')
+    ap.add_argument('--mod', help='folder for a mod with this texture in original size')
     a = ap.parse_args()
     if not tiers.HAVE_IMAGING:
-        print('numpy und Pillow fehlen')
+        print('numpy and Pillow missing')
         return 2
     np = tiers.np
     files, _ = inv.effective_files(a.data)
@@ -60,7 +60,7 @@ def main():
                 os.makedirs(mod, exist_ok=True)
                 with open(os.path.join(mod, stem + '.dds'), 'wb') as f:
                     f.write(tiers.encode_dds(tiers.build_mips(rgba, 'DXT1', 'none'), 'DXT1'))
-                print(f'Mod: {stem}.dds {rgba.shape[1]}x{rgba.shape[0]} nach {mod}')
+                print(f'Mod: {stem}.dds {rgba.shape[1]}x{rgba.shape[0]} to {mod}')
             levels = tiers.build_mips(big, 'DXT1', 'none')
             entries.append((name[:-4] + '.dds', tiers.encode_dds(levels, 'DXT1')))
             continue
@@ -68,7 +68,7 @@ def main():
     out = os.path.join(a.data, 'Texturstufen', 'UHD')
     os.makedirs(out, exist_ok=True)
     tiers.write_big(os.path.join(out, 'TexturesUHD.big'), entries)
-    print(f'Stufe UHD: {len(entries)} Texturen nach {out}')
+    print(f'UHD level: {len(entries)} textures to {out}')
     return 0
 
 

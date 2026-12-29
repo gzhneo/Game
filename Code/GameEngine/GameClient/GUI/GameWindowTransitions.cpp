@@ -173,11 +173,21 @@ Bool TransitionWindow::init( void )
 
 void TransitionWindow::update( Int frame )
 {
+	if(!m_transition)
+		return;
 	if(frame < m_currentFrameDelay || frame > (m_currentFrameDelay + m_transition->getFrameLength()))
 		return;
 	
-	if(m_transition)
-		m_transition->update( frame - m_currentFrameDelay);
+	m_transition->update( frame - m_currentFrameDelay);
+}
+
+// The transition and this entry keep raw window pointers; init() looks the window up again when the group restarts.
+void TransitionWindow::forgetWindow( const GameWindow *win )
+{
+	if(win == nullptr || (m_win != win && !(m_transition && m_transition->usesWindow(win))))
+		return;
+	m_win = nullptr;
+	m_transition.reset();
 }
 
 Bool TransitionWindow::isFinished( void )
@@ -311,6 +321,12 @@ void TransitionGroup::skip ( void )
 	}
 }
 
+void TransitionGroup::forgetWindow( const GameWindow *win )
+{
+	for (auto &transWin : m_transitionWindowList)
+		transWin->forgetWindow(win);
+}
+
 void TransitionGroup::draw ( void )
 {
 	TransitionWindowList::iterator it = m_transitionWindowList.begin();
@@ -407,6 +423,12 @@ void GameWindowTransitionsHandler::update( void )
 		m_currentGroup = nullptr;
 }
 
+
+void GameWindowTransitionsHandler::forgetWindow( const GameWindow *win )
+{
+	for (auto &group : m_transitionGroupList)
+		group->forgetWindow(win);
+}
 
 void GameWindowTransitionsHandler::draw( void )
 {

@@ -19,13 +19,18 @@
 
 #include "thread.h"
 #include "wwdebug.h"
+#if defined(_WIN32)  // Win32 implementation
 #include <process.h>
 #include <windows.h>
+#if defined(_MSC_VER)
 #pragma warning ( push )
 #pragma warning ( disable : 4201 )
+#endif
 #include "systimer.h"
 #include "Lib/SafeString.h"
+#if defined(_MSC_VER)
 #pragma warning ( pop )
+#endif
 
 
 ThreadClass::ThreadClass(const char *thread_name, ExceptionHandlerType exception_handler) : handle(0), running(false), thread_priority(0)
@@ -73,14 +78,14 @@ void ThreadClass::Execute()
 {
 	WWASSERT(!handle);	// Only one thread at a time!
 	handle=_beginthread(&Internal_Thread_Function,0,this);
-	SetThreadPriority(reinterpret_cast<HANDLE>(handle),THREAD_PRIORITY_NORMAL+thread_priority);
-	WWDEBUG_SAY(("ThreadClass::Execute: Started thread %s, thread ID is %llX\n", ThreadName, static_cast<unsigned long long>(handle)));
+	SetThreadPriority(reinterpret_cast<HANDLE>(handle.load()),THREAD_PRIORITY_NORMAL+thread_priority);
+	WWDEBUG_SAY(("ThreadClass::Execute: Started thread %s, thread ID is %llX\n", ThreadName, static_cast<unsigned long long>(handle.load())));
 }
 
 void ThreadClass::Set_Priority(int priority)
 {
 	thread_priority=priority;
-	if (handle) SetThreadPriority(reinterpret_cast<HANDLE>(handle),THREAD_PRIORITY_NORMAL+thread_priority);
+	if (handle) SetThreadPriority(reinterpret_cast<HANDLE>(handle.load()),THREAD_PRIORITY_NORMAL+thread_priority);
 }
 
 void ThreadClass::Stop(unsigned ms)
@@ -89,7 +94,7 @@ void ThreadClass::Stop(unsigned ms)
 	unsigned time=TIMEGETTIME();
 	while (handle) {
 		if ((TIMEGETTIME()-time)>ms) {
-			int res=TerminateThread(reinterpret_cast<HANDLE>(handle),0);
+			int res=TerminateThread(reinterpret_cast<HANDLE>(handle.load()),0);
 			res;	// just to silence compiler warnings
 			WWASSERT(res);	// Thread still not killed!
 			handle=0;
@@ -122,3 +127,118 @@ bool ThreadClass::Is_Running()
 {
 	return !!handle;
 }
+#else // POSIX implementation
+
+#include <pthread.h>
+#include <string.h>
+#include "Lib/GzhSystem.h"
+#include "systimer.h"
+#include "Lib/SafeString.h"
+
+// The handle is a pthread id, or 1 while the thread is being started and its id is not known yet.
+static const uintptr_t STARTING_HANDLE = 1;
+
+ThreadClass::ThreadClass(const char *thread_name, ExceptionHandlerType exception_handler) : running(false), handle(0), thread_priority(0)
+{
+	if (thread_name) {
+		assert(strlen(thread_name) < sizeof(ThreadName) - 1);
+		safe_strcpy(ThreadName, thread_name);
+	} else {
+		safe_strcpy(ThreadName, "No name");;
+	}
+
+	// Structured exception handlers do not exist outside Windows; the handler is never called.
+	ExceptionHandler = exception_handler;
+}
+
+ThreadClass::~ThreadClass()
+{
+	Stop();
+}
+
+void __cdecl ThreadClass::Internal_Thread_Function(void* params)
+{
+	ThreadClass* tc=reinterpret_cast<ThreadClass*>(params);
+	const unsigned id = GetCurrentThreadId();
+	tc->running.store(true);
+	__atomic_store_n(&tc->ThreadID, id, __ATOMIC_SEQ_CST);
+	GzhSetThreadPriorityById(id, __atomic_load_n(&tc->thread_priority, __ATOMIC_SEQ_CST));
+
+	tc->Thread_Function();
+
+	__atomic_store_n(&tc->ThreadID, 0u, __ATOMIC_SEQ_CST);
+	tc->handle.store(static_cast<uintptr_t>(0));
+}
+
+void ThreadClass::Execute()
+{
+	WWASSERT(!handle.load());	// Only one thread at a time!
+	handle.store(STARTING_HANDLE);
+	pthread_attr_t attributes;
+	pthread_attr_init(&attributes);
+	pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
+	pthread_t thread;
+	const int res=pthread_create(&thread, &attributes, [](void* params) -> void* {
+		Internal_Thread_Function(params);
+		return nullptr;
+	}, this);
+	pthread_attr_destroy(&attributes);
+	if (res != 0) {
+		handle.store(static_cast<uintptr_t>(0));
+		WWASSERT(res == 0);	// Thread not started!
+		return;
+	}
+	// The thread may already be finished (handle 0 again); then the id must not be stored.
+	uintptr_t expected=STARTING_HANDLE;
+	handle.compare_exchange_strong(expected, static_cast<uintptr_t>(thread));
+	WWDEBUG_SAY(("ThreadClass::Execute: Started thread %s, thread ID is %llX\n", ThreadName, static_cast<unsigned long long>(thread)));
+}
+
+// The thread applies the priority to itself when it starts; a running thread is changed through its id.
+void ThreadClass::Set_Priority(int priority)
+{
+	__atomic_store_n(&thread_priority, priority, __ATOMIC_SEQ_CST);
+	const unsigned id=__atomic_load_n(&ThreadID, __ATOMIC_SEQ_CST);
+	if (handle.load() && id) GzhSetThreadPriorityById(id, priority);
+}
+
+void ThreadClass::Stop(unsigned ms)
+{
+	running.store(false);
+	unsigned time=static_cast<unsigned>(TIMEGETTIME());
+	while (handle.load()) {
+		if ((static_cast<unsigned>(TIMEGETTIME())-time)>ms) {
+			// There is no safe way to kill a thread; cancellation takes effect at its next cancellation point.
+			const uintptr_t id=handle.load();
+			int res=0;
+			if (id != STARTING_HANDLE) res=pthread_cancel(static_cast<pthread_t>(id));
+			(void)res;
+			WWASSERT(res == 0);	// Thread still not killed!
+			handle.store(static_cast<uintptr_t>(0));
+		}
+		Sleep(0);
+	}
+}
+
+void ThreadClass::Sleep_Ms(unsigned ms)
+{
+	Sleep(ms);
+}
+
+// Waits one millisecond, as the Windows version waits for an event that is never signalled.
+void ThreadClass::Switch_Thread()
+{
+	Sleep(1);
+}
+
+// Return calling thread's unique thread id
+unsigned ThreadClass::_Get_Current_Thread_ID()
+{
+	return GetCurrentThreadId();
+}
+
+bool ThreadClass::Is_Running()
+{
+	return !!handle.load();
+}
+#endif // _WIN32

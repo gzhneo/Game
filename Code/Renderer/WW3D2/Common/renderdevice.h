@@ -86,7 +86,7 @@ const unsigned MAX_TEXTURE_SLOTS=8;
 const unsigned MAX_VERTEX_STREAMS=2;
 const unsigned MAX_VERTEX_SHADER_CONSTANTS=96;
 // Matches the backend's pixel shader constant buffer (FFP_PIECE_PS_REGISTERS). Water version 2 uses registers
-// up to 27 (RenderWater2PS), so a smaller array would overflow in Set_Pixel_Shader_Constant.
+// up to 32 (RenderWater2PS), so a smaller array would overflow in Set_Pixel_Shader_Constant.
 const unsigned MAX_PIXEL_SHADER_CONSTANTS=32;
 const unsigned MAX_SHADOW_MAPS=1;
 
@@ -367,12 +367,53 @@ struct RenderEffectSettings
 	/// With RENDER_EFFECT_ATMOSPHERE: height fog density and sun shaft strength (0..2 each, 0 = off).
 	float		height_fog;
 	float		sun_shafts;
+	/// Smoke and dust particles drawn as several smaller quads by the vertex shader (0..2, 0 = off, no flag bit).
+	float		gpu_smoke;
+	/// Ray traced sun shadows of rigid casters (0 = off, otherwise rays per pixel 1..8; no flag bit). Asks the device for
+	/// ray tracing at start (Set_Ray_Tracing_Request); without it the shadow map draws everything.
+	unsigned	rt_shadows;
+	/// Dynamic lights with a ray traced shadow, the strongest first (0 = off, up to 32; no flag bit, needs lights). Asks the
+	/// device for ray tracing at start as well; without it the lights have no shadows.
+	unsigned	rt_lights;
+	/// Ray traced reflections on water (0 = off, 1 = on; no flag bit). Needs the same as rt_shadows.
+	unsigned	rt_reflections;
+	/// Smoke and dust in ray traced sun shadows (0 = off, 1 = on; no flag bit, needs shadowmap and particlelight). Asks the
+	/// device for ray tracing at start as well; without it they stay lit.
+	unsigned	rt_smoke;
+	/// Cloud field over the map with RENDER_EFFECT_SHADOW_MAP: shadows of drifting clouds on everything the sun shines on,
+	/// in place of the game's cloud texture on the terrain (0..2, 0 = off, no flag bit).
+	float		clouds;
+	/// Mist near the ground with RENDER_EFFECT_SHADOW_MAP, lit through the shadow map and the gaps of the clouds
+	/// (0..2, 0 = off, no flag bit).
+	float		ground_mist;
+	/// Falling snow built by the vertex shader in place of the game's quads: lit, blown by the wind, not below roofs
+	/// (0..2, 0 = off, no flag bit). Roofs and clouds need RENDER_EFFECT_SHADOW_MAP.
+	float		snowfall;
+	/// Ray traced light of the rock mantle: hemisphere rays per pixel (1..4, 0 = off; no flag bit). Needs rock_mantle and
+	/// rt_shadows; without them the mantle keeps the light of the terrain.
+	unsigned	rt_rock;
 	/// Bloom strength (0..2, 1 = tuned default), heat shimmer amplitude (0..2), haze strength (0..1).
 	float		bloom;
 	float		heat;
 	float		haze;
 	/// Strength of the dynamic lights (0..2, 1 = tuned default).
 	float		lights;
+	/// Dynamic lights on the finished image and in the terrain and object lighting instead of the pass on the opaque
+	/// scene (-postLights, comparisons).
+	unsigned	lights_in_post;
+	/// Smoke and dust get no light from the light pass, only from the light pulses (-noSmokeLights, comparisons).
+	unsigned	no_smoke_lights;
+	/// Strength of the ray traced sky light with color bleeding (0..2, 1 = tuned default, 0 = off, no flag bit), needs the ray
+	/// traced scene of rt_shadows; replaces RENDER_EFFECT_SSAO and RENDER_EFFECT_GTAO then.
+	float		sky_light;
+	/// Smoke and dust cast and receive sun shadows with RENDER_EFFECT_SHADOW_MAP (density 0..2, 1 = tuned default, 0 = off, no
+	/// flag bit).
+	float		smoke_shadows;
+	/// Lying snow on models without a snow version of their own and glitter of sunlit snow (0..2, 1 = tuned default, 0 = off,
+	/// no flag bit). The game sets it only on snow maps.
+	float		snow_cover;
+	/// Track marks of vehicles as ruts on snow ground (0..2, 1 = tuned default, 0 = off, no flag bit).
+	float		snow_tracks;
 	/// Strength of the particle lighting (0..1, 1 = full).
 	float		particle_light;
 	/// Strength of the terrain relief from normal maps (0..2, 1 = tuned default).
@@ -385,6 +426,9 @@ struct RenderEffectSettings
 	unsigned	terrain_tess_probe;
 	/// Strength of the rock displacement on steep slopes (0..2, 1 = tuned default).
 	float		rock_tess;
+	/// Displacement of the rock mantle over steep terrain (0..2, 1 = tuned default, 0 = off; no flag bit). Replaces the
+	/// rock displacement of the tessellation.
+	float		rock_mantle;
 	/// Internal render resolution: share of the window resolution the 3D scene is drawn in (0.5..1, 1 = full),
 	/// the filter that scales it up (RenderUpscaleFilter) and the sharpness of RENDER_UPSCALE_CAS (0..1).
 	float		render_scale;
@@ -404,9 +448,9 @@ struct RenderEffectSettings
 		: flags(0), sharpen(0.5f), soft_distance(12.0f), ssao_radius(14.0f), ssao_strength(1.0f),
 		  ssao_range(1600.0f), saturation(1.15f), contrast(0.15f), warmth(0.015f),
 		  shadow_map_size(2048), shadow_distance(1500.0f), shadow_terrain_strength(0.5f), shadow_soft(1.0f), terrain_detail(1.0f),
-		  terrain_anisotropy(0), terrain_lod_bias(0.0f), terrain_rock(1.0f), flat_snow(0.6f), height_fog(0.0f), sun_shafts(0.0f), bloom(1.0f), heat(1.0f), haze(0.4f), lights(1.0f),
+		  terrain_anisotropy(0), terrain_lod_bias(0.0f), terrain_rock(1.0f), flat_snow(0.6f), height_fog(0.0f), sun_shafts(0.0f), gpu_smoke(0.0f), rt_shadows(0), rt_lights(0), rt_reflections(0), rt_smoke(0), rt_rock(0), clouds(0.0f), ground_mist(0.0f), snowfall(0.0f), bloom(1.0f), heat(1.0f), haze(0.4f), lights(1.0f), lights_in_post(0), no_smoke_lights(0), sky_light(0.0f), smoke_shadows(0.0f), snow_cover(0.0f), snow_tracks(0.0f),
 		  particle_light(1.0f), terrain_normal(1.0f), terrain_tess(1.0f), terrain_tess_max(16.0f), terrain_tess_pixels(8.0f),
-		  terrain_tess_probe(0), rock_tess(1.0f), render_scale(1.0f), render_scale_filter(RENDER_UPSCALE_BICUBIC),
+		  terrain_tess_probe(0), rock_tess(1.0f), rock_mantle(0.0f), render_scale(1.0f), render_scale_filter(RENDER_UPSCALE_BICUBIC),
 		  render_scale_sharpen(0.5f), gpu_timing(0), scene_format(0),
 		  hdr_knee(0.8f), hdr_exposure(1.0f), hdr_additive(1.0f) {}
 };
@@ -423,12 +467,12 @@ struct RenderStateStruct
 	Matrix4x4 view;
 	unsigned vertex_buffer_types[MAX_VERTEX_STREAMS];
 	unsigned index_buffer_type;
-	unsigned short vba_offset;
-	unsigned short vba_count;
-	unsigned short iba_offset;
+	unsigned vba_offset;
+	unsigned vba_count;
+	unsigned iba_offset;
 	VertexBufferClass* vertex_buffers[MAX_VERTEX_STREAMS];
 	IndexBufferClass* index_buffer;
-	unsigned short index_base_offset;
+	unsigned index_base_offset;
 	bool soft_particles;	///< billboard particles; carried through the sorter
 
 	RenderStateStruct();
@@ -473,17 +517,17 @@ class RenderDevice
 
 	static void Draw_Sorting_IB_VB(
 		unsigned primitive_type,
-		unsigned short start_index,
-		unsigned short polygon_count,
-		unsigned short min_vertex_index,
-		unsigned short vertex_count);
+		unsigned start_index,
+		unsigned polygon_count,
+		unsigned min_vertex_index,
+		unsigned vertex_count);
 
 	static void Draw(
 		unsigned primitive_type,
-		unsigned short start_index,
-		unsigned short polygon_count,
-		unsigned short min_vertex_index=0,
-		unsigned short vertex_count=0);
+		unsigned start_index,
+		unsigned polygon_count,
+		unsigned min_vertex_index=0,
+		unsigned vertex_count=0);
 
 public:
 #ifdef EXTENDED_STATS
@@ -582,6 +626,9 @@ public:
 	// (scene copy for water refraction).
 	static bool		Copy_Render_Target_To_Texture(WW3DTextureHandle dest);
 
+	// Target pixels per pixel of the game's resolution (the internal resolution of the 3D scene, else 1).
+	static void		Get_Render_Scale(float* sx, float* sy);
+
 	static void					Report_Renderer_Unavailable(const char* stage);	///< no device layer starts: tell the user once
 	static RenderBackend*		Get_Backend() { return Backend; }	///< active render backend
 	/// Device layer for the next Init by name ("d3d11", "vulkan"; nullptr or empty: the first usable one in
@@ -590,6 +637,15 @@ public:
 	static void					Set_Backend_Request(const char* name);
 	/// The graphics card the player chose ("VVVV:DDDD name", see gpuadapter.h; empty: automatic), before Init.
 	static void					Set_Preferred_Adapter(const char* choice);
+	/// Asks the device layer for ray tracing (acceleration structures, ray queries), before Init. Layers or cards
+	/// without it run as before; Get_Device_Statistics reports whether it is in use.
+	static void					Set_Ray_Tracing_Request(bool request);
+	/// The running device is Vulkan and its card has what ray traced shadows need, whether or not ray tracing was asked
+	/// for at the start (options menu).
+	static bool					Ray_Tracing_Capable();
+	/// Runs the ray-tracing self-test once after the device is up and reports the result in the device statistics.
+	static void					Set_Ray_Tracing_Self_Test(bool run) { _RayTracingSelfTest = run; }
+	static bool					Ray_Tracing_Self_Test() { return _RayTracingSelfTest; }
 	/// The graphics cards of the active layer: the stored choice for each and its name (options menu).
 	static unsigned				Get_Graphics_Card_Count();
 	static bool					Get_Graphics_Card(unsigned index, char* choice, unsigned choice_size, char* name, unsigned name_size);
@@ -618,8 +674,8 @@ public:
 
 	static void Set_Vertex_Buffer(const VertexBufferClass* vb, unsigned stream=0);
 	static void Set_Vertex_Buffer(const DynamicVBAccessClass& vba);
-	static void Set_Index_Buffer(const IndexBufferClass* ib,unsigned short index_base_offset);
-	static void Set_Index_Buffer(const DynamicIBAccessClass& iba,unsigned short index_base_offset);
+	static void Set_Index_Buffer(const IndexBufferClass* ib,unsigned index_base_offset);
+	static void Set_Index_Buffer(const DynamicIBAccessClass& iba,unsigned index_base_offset);
 	static void Set_Index_Buffer_Index_Offset(unsigned offset);
 
 	static void Get_Render_State(RenderStateStruct& state);
@@ -668,6 +724,19 @@ public:
 	static void Set_Device_Texture(unsigned int stage, WW3DTextureHandle texture);
 	static void Set_Light_Environment(LightEnvironmentClass* light_env);
 	static LightEnvironmentClass* Get_Light_Environment() { return Light_Environment; }
+	// Lights, global ambient and the light environment pointer. A pass that renders with its own lighting
+	// outside the scene (shadow textures) saves them before and restores them afterwards, because
+	// Set_Light_Environment(nullptr) leaves the device lighting untouched and later draws without an environment
+	// of their own would inherit the pass's state.
+	struct LightingState
+	{
+		WW3DLight lights[4];
+		bool enable[4];
+		unsigned ambient;
+		LightEnvironmentClass* environment;
+	};
+	static void Save_Lighting(LightingState& state);
+	static void Restore_Lighting(const LightingState& state);
 	static void Set_Fog(bool enable, const Vector3 &color, float start, float end);
 
 	static WWINLINE const WW3DLight& Peek_Light(unsigned index);
@@ -688,20 +757,20 @@ public:
 
 	static void Draw_Triangles(
 		unsigned buffer_type,
-		unsigned short start_index,
-		unsigned short polygon_count,
-		unsigned short min_vertex_index,
-		unsigned short vertex_count);
+		unsigned start_index,
+		unsigned polygon_count,
+		unsigned min_vertex_index,
+		unsigned vertex_count);
 	static void Draw_Triangles(
-		unsigned short start_index,
-		unsigned short polygon_count,
-		unsigned short min_vertex_index,
-		unsigned short vertex_count);
+		unsigned start_index,
+		unsigned polygon_count,
+		unsigned min_vertex_index,
+		unsigned vertex_count);
 	static void Draw_Strip(
-		unsigned short start_index,
-		unsigned short index_count,
-		unsigned short min_vertex_index,
-		unsigned short vertex_count);
+		unsigned start_index,
+		unsigned index_count,
+		unsigned min_vertex_index,
+		unsigned vertex_count);
 
 	/*
 	** Resources
@@ -745,10 +814,13 @@ public:
 	static const RenderEffectSettings& Get_Effect_Settings();
 	static void Set_Soft_Particles(bool enable);			///< following draws are billboard particles
 	static void Scene_Opaque_Done();						///< opaque 3D scene done (before water/particles)
+	static void Scene_Effects_Begin();						///< water done (before tracers, translucent objects, particles)
 	static void Scene_3D_Done(int x, int y, int width, int height);	///< 3D scene done, 2D follows
 	static void Scene_3D_Begin(int x, int y, int width, int height);	///< 3D scene of the view begins (internal render resolution)
 	static void Request_Scene_Copies(unsigned flags);		///< RENDER_SCENE_COPY_* (for water etc.)
 	static void Set_Dynamic_Lights(const RenderDynamicLight* lights, unsigned count);	///< lights of the next 3D scene
+	static void Set_Shock_Waves(const RenderShockWave* waves, unsigned count);			///< pressure waves of the next 3D scene
+	static bool Lights_In_Scene_Pass();				///< the renderer puts them on the opaque scene itself (RenderBackend)
 	static WW3DTextureHandle Get_Scene_Depth_Copy();		///< depth copy of this frame or NULL
 	static WW3DTextureHandle Get_Scene_Color_Copy();		///< color copy of this frame or NULL
 	static void Get_Effect_Statistics(char* text, unsigned size);	///< statistics line for the runner log
@@ -757,9 +829,30 @@ public:
 	// Sun shadows via shadow map.
 	static void Shadow_Scene_Begin(RenderShadowParams& params);	///< sets view and projection itself
 	static bool Shadow_Maps_Active();						///< shadow maps instead of stencil/projected shadows
+	static bool Cloud_Field_Active();						///< the cloud field shades this frame: no cloud texture on the terrain
+	static void Set_Snow_Cover(bool on);						///< the next model draws take lying snow (Set_Light_Environment sets it too)
+	static bool Set_Snow_Tracks(bool on);						///< the next draws are track marks with ruts in snow; false: draw plain marks
+	static float Flat_Snow_Share();								///< share of snow on flat ground without snow of its own (0 = none)
+	/// Constants (cloudfield.hlsli: sun, shape, drift, color; 16 floats) for a draw after the opaque scene; binds the
+	/// noise for its pixel shader. All zeros and false while the field is off.
+	static bool Use_Cloud_Field(float* constants);
 	/// Following draws are only recorded as shadow casters, not drawn and not counted (geometry outside the
 	/// view that can still shadow the visible ground); only while Shadow_Maps_Active().
 	static void Set_Shadow_Caster_Only(bool enable);
+	/// Following draws with a water shader take the sun's shadow of this scene pass per pixel.
+	static void Set_Shadow_Receiver(bool enable);
+	// Shore of the map for the water, see RenderBackend.
+	static bool Ray_Reflections_Active();
+	static void Set_Ray_Reflections(const RenderRayReflections* reflections);
+	static void Set_Ground_Colors(const RenderGroundColors* colors);
+	static void Set_Water_Map(const RenderWaterMap* map);
+	static bool Bind_Water_Map(bool bind);
+	static void Set_Water_Waves(const RenderWaterWaves* waves);
+	static WW3DTextureHandle Bind_Water_Waves(bool bind);
+	static void Set_Water_Ripples(const RenderWaterRipples* ripples);
+	static bool Bind_Water_Ripples(bool bind);
+	static bool Bind_Water_Lights(bool bind);
+	static void Set_Shore_Wash(const RenderShoreWash* wash);
 	static void Scene_Terrain_Done();						///< terrain drawn, objects follow
 	/// GPU time of a part of the frame (GPUEFFECTS line); only measured with timing on. A part that runs more
 	/// than once per frame (the water mirror draws a scene too) is counted for its last run.
@@ -787,13 +880,23 @@ public:
 	// Terrain tessellation (see RenderBackend).
 	static void Set_Terrain_Tessellation(bool enable);		///< following draws: terrain geometry
 	static float Terrain_Tess_Max_Displacement();			///< largest move of the tessellated surface (world units), 0 when off
+	// Rock mantle (see RenderBackend).
+	static bool Terrain_Mantle_Available();
+	static void Set_Terrain_Mantle(RenderMantlePass pass);	///< following draws: this part of the rock mantle
+	static bool Terrain_Mantle_Rays();
+	static void Trace_Terrain_Mantle();
+	static void Set_Terrain_Ground_Cells(const RenderTerrainCellTexture* cells, int width, int height);
+	static bool Terrain_Ground_Cells_Missing();				///< not set yet, or gone with the device
 	static void Set_Terrain_Tess_Data(const RenderTerrainTessData& data, bool active);	///< false: drop it if it is this atlas
 	static void Set_Terrain_Tess_Mask(const unsigned char* mask, int width, int height);
 	// Dynamic terrain lights on the GPU (see RenderBackend).
 	static bool Terrain_Dynamic_Lights_On_GPU();
-	static void Set_Terrain_Dynamic_Lights(const RenderTerrainDynamicLight* lights, unsigned count);
+	static void Set_Terrain_Dynamic_Lights(const RenderTerrainDynamicLight* lights, unsigned count, unsigned terrain_count);
 	static void Enable_Terrain_Dynamic_Lights(bool enable);	///< following draws: terrain tiles
 	static void Set_Terrain_Static_Lighting(const RenderTerrainStaticLighting* lighting);	///< nullptr: prelit tiles
+	// Terrain in the ray traced scene (see RenderBackend).
+	static bool Terrain_Ray_Tiles_Wanted();
+	static bool Set_Terrain_Ray_Tiles(const RenderTerrainRayTiles* tiles);	///< nullptr: the terrain's tile draws are over
 	// Skinning on the GPU (see RenderBackend).
 	static unsigned Max_Skin_Bones();
 	static void Set_Skin_Bones(const float* rows, unsigned count);
@@ -805,6 +908,7 @@ public:
 	static void Begin_Mesh_Instances();
 	static void End_Mesh_Instances();
 	static void Set_Particle_Tables(const float* rotation, const float* ground);
+	static bool Draw_Snow(RenderSnowParams& params);		///< false: the caller draws the snow itself
 	static void Draw_Particles(const RenderParticleInstance* particles, unsigned count, const RenderParticleSetup& setup);
 	static bool Upload_Particle_Batch(const RenderParticleInstance* particles, unsigned count);
 	static void Draw_Particle_Batch(unsigned first, unsigned count, const RenderParticleSetup& setup);
@@ -1049,6 +1153,7 @@ protected:
 
 	static bool								_EnableTriangleDraw;
 	static bool								_ConstantBufferRing;
+	static bool								_RayTracingSelfTest;
 	static unsigned							_SimulatedDeviceLoss;
 	static unsigned							_DeviceResetCount;
 	static unsigned							_FailTextureEvery;
@@ -1164,7 +1269,7 @@ protected:
 WWINLINE void RenderDevice::Set_Index_Buffer_Index_Offset(unsigned offset)
 {
 	if (render_state.index_base_offset==offset) return;
-	render_state.index_base_offset=static_cast<unsigned short>(offset);
+	render_state.index_base_offset=offset;
 	render_state_changed|=INDEX_BUFFER_CHANGED;
 }
 

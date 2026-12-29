@@ -2,18 +2,18 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Baut Modell und Kern des neuen Babylon (Code/Tools/Editors/Babylon/Model, Core), die Tests
-# (Code/Tests/BabylonTests) und das Kommandozeilenwerkzeug BabylonTool unter Linux.
+# Builds model and core of the new Babylon (Code/Tools/Editors/Babylon/Model, Core), the tests
+# (Code/Tests/BabylonTests) and the command-line tool BabylonTool on Linux.
 #
-#   tools/babylon/linux_build.sh [--sanitize | --mingw] [Arbeitsordner]
+#   tools/babylon/linux_build.sh [--sanitize | --mingw] [work folder]
 #
-#   (ohne)      nativ mit g++ und strengen Warnungen (-Werror)
-#   --sanitize  nativ mit clang, AddressSanitizer und UBSan
-#   --mingw     Windows-Programme mit dem MinGW-Cross-Compiler (-static), zum Ausfuehren unter Wine
+#   (none)      native with g++ and strict warnings (-Werror)
+#   --sanitize  native with clang, AddressSanitizer and UBSan
+#   --mingw     Windows programs with the MinGW cross compiler (-static), to run under Wine
 #               (BabylonTests.exe, BabylonTool.exe)
 #
-# Aus der Engine kommen nur ZipArchive.cpp (ZIP lesen) und TextFiles.cpp (der .csf-/.str-Leser des
-# Spiels, gegen den die Tests pruefen). Rueckgabewert 0 bei Erfolg.
+# Only ZipArchive.cpp (reads ZIP) and TextFiles.cpp (the game's .csf/.str reader, which the tests
+# check against) come from the engine. Exit code 0 on success.
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -38,7 +38,7 @@ STRICT=(-std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -I "$B
 
 objs=()
 pids=()
-build() {	# Quelle, Objektname, Schalter...
+build() {	# source, object name, switches...
 	local src=$1 name=$2; shift 2
 	"$CXX" "${OPT[@]}" "$@" -c "$src" -o "$WORK/obj/$name.o" 2> "$WORK/obj/$name.log" &
 	pids+=($!)

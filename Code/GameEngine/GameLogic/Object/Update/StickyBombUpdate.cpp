@@ -44,6 +44,7 @@
 #include "GameLogic/ObjectIter.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Weapon.h"
+#include "GameLogic/Module/BridgeBehavior.h"
 #include "GameLogic/Module/LifetimeUpdate.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -255,6 +256,7 @@ void StickyBombUpdate::detonate()
 			SimpleObjectIterator *iter;
 			iter = ThePartitionManager->iterateObjectsInRange(boobyTrappedObject->getPosition(), radius, DistanceCalculationType::FROM_BOUNDINGSPHERE_3D);
 			MemoryPoolObjectHolder hold(iter);
+			BridgeBlastLimiter bridgeLimiter;
 			Real curVictimDistSqr;
 			Object *curVictim = iter->firstWithNumeric(&curVictimDistSqr);
 			DamageInfo damageInfo;
@@ -267,7 +269,8 @@ void StickyBombUpdate::detonate()
 			for (; curVictim != nullptr; curVictim = iter ? iter->nextWithNumeric(&curVictimDistSqr) : nullptr)
 			{
 				damageInfo.in.m_amount = (curVictimDistSqr <= primaryDamageRangeSqr) ? primaryDamage : secondaryDamage;
-				curVictim->attemptDamage(&damageInfo);
+				if( bridgeLimiter.limitDamage( curVictim, &damageInfo.in ) )
+					curVictim->attemptDamage(&damageInfo);
 			}
 
 			if( data->m_geometryBasedDamageFX )

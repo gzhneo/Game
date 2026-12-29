@@ -3,53 +3,53 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour (Electronic Arts).
 # Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Boden frei: Gelaendetexturen aus CC0-Fotoscans.
+"""Free ground: terrain textures from CC0 photo scans.
 
-Ersetzt EAs Gelaende-TGAs (art/terrain/<name>.tga, Namen aus Terrain.ini) durch frei weitergebbare Fassungen aus
-Poly-Haven- und ambientCG-Scans. Die Erzeugung (Befehl `bauen`) liest KEINE EA-Datei: Farbe, Helligkeitsspreizung,
-Bewuchsanteil und Groesse jeder Textur stehen als eigene Werte in den Tabellen unten (TOENE, FAMILIEN, ZUORDNUNG).
-EA-abhaengig sind nur die Schnittstellen: die Dateinamen (Terrain.ini verweist auf sie) und die Groesse in Kacheln
-(die Karten speichern Kachelnummern je Textur).
+Replaces EA's terrain TGAs (art/terrain/<name>.tga, names from Terrain.ini) by freely redistributable versions from
+Poly Haven and ambientCG scans. The generation (command `bauen`) reads NO EA file: colour, brightness spread,
+vegetation share and size of every texture are our own values in the tables below (TOENE, FAMILIEN, ZUORDNUNG).
+Only the interfaces depend on EA: the file names (Terrain.ini refers to them) and the size in tiles
+(the maps store tile numbers per texture).
 
-Verfahren je Textur:
-  1. Familie (Gras, Sand, Fels, ...) mit einem oder zwei Scans. Jeder Scan wird kachelnd ueber die Textur gelegt
-     (`wdh` Wiederholungen je 4 Kacheln), der zweite um 90 Grad gedreht und versetzt, beide nach einer periodischen,
-     weichen Rauschmaske plus Hoehenkarte gemischt -- nahtlos, weil alles ueber die Textur periodisch ist.
-  2. Schattierung aus Umgebungsverdeckung und Normalen (Licht von links oben): die Scans sind entlichtet.
-  3. Farbe: der Ton der Familie (eigener fester Wert, TOENE) ist die mittlere Farbe; die Helligkeitsstreuung wird
-     mit einem Exponenten auf die Spreizung der Familie gebracht (`streu`, eigener fester Wert).
-  4. Optional ein Bewuchs (zweite Familie mit eigenem Ton und Anteil), etwa braunes Gras auf grauem Fels oder Gras
-     auf Sand; gemischt nach einer eigenen periodischen Fleckenmaske plus Hoehenkarten.
-  5. Optional Einsprengsel (gerechnete Punkte: Kiesel im Sand, Punkte im Schnee) und Daempfung dunkler Scanflecken.
-  6. Aus EINER Berechnung in der groessten Stufe (Kachel 64*4 Pixel) werden die Stufen s = 1, 2, 4 gemittelt;
-     TGA wie EA (24 Bit, unkomprimiert), ab s = 2 mit Kennung "ZHTS<s>" im Bildkennungsfeld
-     (WorldHeightMap::readTileScaleId). Wahlweise DDS (BC1/BC7 ueber texconv); die Engine liest Gelaende-
-     kacheln als TGA oder DDS (DDS vor TGA, Kachelgroesse aus Breite und Kachelzahl).
+Procedure per texture:
+  1. Family (grass, sand, rock, ...) with one or two scans. Each scan is tiled over the texture
+     (`wdh` repetitions per 4 tiles), the second rotated by 90 degrees and offset, both blended by a periodic,
+     soft noise mask plus height map -- seamless, because everything is periodic over the texture.
+  2. Shading from ambient occlusion and normals (light from the top left): the scans are delit.
+  3. Colour: the tone of the family (own fixed value, TOENE) is the mean colour; the brightness spread is
+     brought to the spread of the family with an exponent (`streu`, own fixed value).
+  4. Optionally a vegetation layer (second family with its own tone and share), for example brown grass on grey rock or grass
+     on sand; blended by an own periodic blotch mask plus height maps.
+  5. Optionally specks (computed points: pebbles in sand, points in snow) and damping of dark scan blotches.
+  6. From ONE computation in the largest level (tile 64*4 pixels) the levels s = 1, 2, 4 are averaged;
+     TGA like EA (24 bit, uncompressed), from s = 2 with the ID "ZHTS<s>" in the image ID field
+     (WorldHeightMap::readTileScaleId). Optionally DDS (BC1/BC7 via texconv); the engine reads terrain
+     tiles as TGA or DDS (DDS before TGA, tile size from width and tile count).
 
-Ausgabe: <aus>/s<s>/BodenFrei.big (Eintraege Art\\Terrain\\<name>.tga). Geladen als Mod (-mod <absoluter Ordner>):
-Mods ueberlagern Grundarchive und Texturstufen, EAs Dateien bleiben unberuehrt.
+Output: <out>/s<s>/BodenFrei.big (entries Art\\Terrain\\<name>.tga). Loaded as a mod (-mod <absolute folder>):
+mods overlay base archives and texture levels, EA's files stay untouched.
 
-Befehle:
-  bauen       Texturen rechnen und BIG-Archive bauen (--stufen 1,2,4, --nur tmgras12a ..., --prozesse 4,
+Commands:
+  bauen       compute textures and build BIG archives (--stufen 1,2,4, --nur tmgras12a ..., --prozesse 4,
               --format tga|dds-bc1|dds-bc7)
-  packen      nur die Archive aus den gerechneten PNGs (etwa in einem anderen Format)
-  schaerfen   geschaerftes Paket aus den DDS im Repo (--ziel <eigener Ordner>, --staerke 0.5, --baender 4,
-              --abfall 0.75): Unscharfmaske je Mip-Stufe, eingerechnet in die Grundstufe (schaerfe_mips)
-  relief      Normalen, Glanz und Hoehe je Textur als Art/Terrain/<name>_n.dds (BC7, --stufe 2, --ziel), deckungsgleich
-              zur Farbe (gleiche Lagen und Mischmasken); die Engine nutzt sie mit -d3d11Effects terrainnormal
-  hoehe       Hoehe je Textur als Art/Terrain/<name>_h.dds (BC4, --stufe 1, --ziel), deckungsgleich zur Farbe; die Engine
-              verschiebt damit das tessellierte Gelaende (-d3d11Effects terraintess)
-  liste       Zuordnung, Groessen und geschaetzte Paketgroessen je Stufe und Format (ohne zu bauen)
-  vergleich   Messwerkzeug: Bogen EA | frei je Textur (liest EA-Texturen, nur zum Pruefen)
-  messen      Messwerkzeug: Kennzahlen der EA-Texturen (Mittel, Streuung, zwei Farbgruppen) -- Anhalt fuer die
-              eigenen Werte, geht nicht in den Bau ein
-  kandidaten  Vorschau mehrerer Scans in einer Familie (Kandidatenvergleich)
-  nachweis    Tabelle Herkunft/Lizenz der verwendeten Scans fuer ASSET_CREDITS.md
+  `packen`      only the archives from the computed PNGs (for example in another format)
+  schaerfen   sharpened package from the DDS in the repo (--ziel <own folder>, --staerke 0.5, --baender 4,
+              --abfall 0.75): unsharp mask per mip level, folded into the base level (schaerfe_mips)
+  relief      normals, gloss and height per texture as Art/Terrain/<name>_n.dds (BC7, --stufe 2, --ziel), congruent
+              with the colour (same layers and blend masks); the engine uses them with -d3d11Effects terrainnormal
+  hoehe       height per texture as Art/Terrain/<name>_h.dds (BC4, --stufe 1, --ziel), congruent with the colour; the engine
+              uses it to displace the tessellated terrain (-d3d11Effects terraintess)
+  `liste`       mapping, sizes and estimated package sizes per level and format (without building)
+  `vergleich`   measuring tool: sheet EA | free per texture (reads EA textures, for checking only)
+  `messen`      measuring tool: key figures of the EA textures (mean, spread, two colour groups) -- guide for
+              our own values, does not enter the build
+  kandidaten  preview of several scans in one family (candidate comparison)
+  `nachweis`    table of origin/licence of the scans used, for ASSET_CREDITS.md
 
-Beispiel:
-  python tools/assets/boden_detail.py laden polyhaven:sparse_grass ...      (Scans holen, samt meta.json)
+Example:
+  python tools/assets/boden_detail.py laden polyhaven:sparse_grass ...      (fetch scans, with meta.json)
   python tools/assets/boden_frei.py bauen --aus render-out/boden-detail3/frei
-Braucht numpy und Pillow.
+Needs numpy and Pillow.
 """
 import argparse
 import io
@@ -66,18 +66,18 @@ from PIL import Image
 HIER = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HIER))
 sys.path.insert(0, HIER)
-import boden_detail as bd  # noqa: E402  (Bildhilfen; der Bau ruft dort nichts auf, was EA-Daten liest)
+import boden_detail as bd  # noqa: E402  (image helpers; the build calls nothing there that reads EA data)
 
-FARBE = 0.6			# Anteil der Farbabweichung des Scans, der erhalten bleibt
-MAX_S = 4			# groesste Stufe: Kacheln zu 64*4 Pixeln; daraus werden die kleineren gemittelt
-# texconv aus DirectXTex: unter GZH_WERKZEUGE\directxtex, sonst aus dem Suchpfad
+FARBE = 0.6			# share of the scan's colour deviation that is kept
+MAX_S = 4			# largest level: tiles of 64*4 pixels; the smaller ones are averaged from it
+# texconv from DirectXTex: under GZH_WERKZEUGE\directxtex, otherwise from the search path
 TEXCONV = bd.pfade.werkzeuge("directxtex", "texconv.exe", pflicht=False) or "texconv.exe"
 
 # -------------------------------------------------------------------------------------------------
-# Eigene Werte (keine EA-Daten): Toene, Familien, Zuordnung
+# Own values (no EA data): tones, families, mapping
 # -------------------------------------------------------------------------------------------------
-# Toene: mittlere Farbe einer Textur (sRGB 0..255, Mittel der Pixelwerte je Kanal). Eigene Palette, je Familie
-# 1 bis 16 Toene, dazu die Bewuchstoene; gesetzt am Bild.
+# TOENE: mean colour of a texture (sRGB 0..255, mean of the pixel values per channel). Own palette, per family
+# 1 to 16 tones, plus the vegetation tones; set at the image.
 TOENE = {
     "acker_mittel_beige": (152, 132, 108),
     "asphalt_mittel_grau": (100, 108, 104),
@@ -255,19 +255,19 @@ TOENE = {
     "trockengras_mittel_oliv": (128, 132, 100),
 }
 
-# Familien: Scans (Quelle, Id) und Parameter.
-#   wdh     Wiederholungen eines Scans je 256 SD-Pixel (4 Kacheln, rund 80 Welteinheiten). 1 = ein 2-m-Scan
-#           ueber eine 4x4-Textur -- so gross wie die Fotos der EA-Texturen (Kiesel 3 bis 5 Pixel).
-#   anteil  Anteil des zweiten Scans in der Mischung (0..1), maske Frequenz der Mischmaske je Textur,
-#   hoehe   Gewicht der Hoehenkarten in der Mischung, weich Breite des Uebergangs
-#   ao, rel Schattierung (Exponent der Umgebungsverdeckung, der Reliefschattierung)
-#   glatt   Anteil der grossen Flecken des Scans, der entfernt wird (Vorgabe 0,7)
-#   streu   Helligkeitsspreizung: Standardabweichung der Helligkeit (0..1) in SD -- eigene feste Wahl je Familie
-#   flecken Frequenz der Fleckenmaske je 4 Kacheln, wenn die Familie als Bewuchs auf einer anderen liegt
-#   farbe   Anteil der Farbabweichung des Scans (Vorgabe FARBE); kleiner fuer Flaechen ohne Farbspiel (Asphalt)
-#   sprenkel  Gewicht einer feinen Rauschmaske (4-fache Frequenz) im Bewuchs: zerteilt die Flecken in Sprenkel
-#   flecken_weg  dunkle Flecken mittlerer Groesse des Scans aufhellen (0..1)
-#   punkte  Einsprengsel: Liste aus {dichte (je SD-Kachel), r (SD-Pixel), hell (Faktor), relief}
+# Families: scans (source, id) and parameters.
+#   wdh     repetitions of a scan per 256 SD pixels (4 tiles, about 80 world units). 1 = one 2 m scan
+#           over a 4x4 texture -- as large as the photos of the EA textures (pebbles 3 to 5 pixels).
+#   `anteil`  share of the second scan in the blend (0..1), `maske` frequency of the blend mask per texture,
+#   `hoehe`   weight of the height maps in the blend, `weich` width of the transition
+#   ao, rel shading (exponent of the ambient occlusion, of the relief shading)
+#   `glatt`   share of the large blotches of the scan that is removed (default 0.7)
+#   streu   brightness spread: standard deviation of the brightness (0..1) in SD -- own fixed choice per family
+#   `flecken` frequency of the blotch mask per 4 tiles, when the family lies as vegetation on another
+#   `farbe`   share of the scan's colour deviation (default FARBE); smaller for surfaces without colour play (asphalt)
+#   `sprenkel`  weight of a fine noise mask (4x frequency) in the vegetation: breaks the blotches into speckles
+#   flecken_weg  brighten dark blotches of medium size of the scan (0..1)
+#   `punkte`  specks: list of {`dichte` (per SD tile), r (SD pixels), `hell` (factor), `relief`}
 FAMILIEN = {
     # Pilot (Tournament Lake)
     "gras": {"scans": [("polyhaven", "sparse_grass"), ("polyhaven", "forrest_ground_01")],
@@ -285,11 +285,11 @@ FAMILIEN = {
     "erde_hell": {"scans": [("polyhaven", "dirt_floor"), ("polyhaven", "dry_ground_rocks")],
                   "wdh": 1, "anteil": 0.35, "maske": 2, "hoehe": 0.8, "weich": 0.12, "ao": 0.7, "rel": 0.45,
                   "streu": 0.09},
-    # Geroell am Boden (Pilot-Fels); auch Bewuchs aus Steinen auf Sand oder Gras
+    # rubble on the ground (pilot rock); also vegetation of stones on sand or grass
     "fels_boden": {"scans": [("polyhaven", "rock_ground"), ("polyhaven", "rocks_ground_03")],
                    "wdh": 1, "anteil": 0.4, "maske": 2, "hoehe": 1.0, "weich": 0.10, "ao": 0.8, "rel": 0.6,
                    "glatt": 0.2, "streu": 0.15, "flecken": 14, "sprenkel": 0.15},
-    # Fels und Klippen: Felswand-Scans mit grossen Formen
+    # rock and cliffs: rock wall scans with large shapes
     "fels": {"scans": [("polyhaven", "rock_face_03"), ("polyhaven", "rock_face")],
              "wdh": 1, "anteil": 0.4, "maske": 2, "hoehe": 1.0, "weich": 0.10, "ao": 1.0, "rel": 0.8,
              "glatt": 0.0, "streu": 0.19, "farbe": 0.3},
@@ -299,7 +299,7 @@ FAMILIEN = {
     "sand_stein": {"scans": [("polyhaven", "gravelly_sand"), ("polyhaven", "dirt_floor")],
                    "wdh": 1, "anteil": 0.4, "maske": 2, "hoehe": 0.8, "weich": 0.12, "ao": 0.7, "rel": 0.45,
                    "streu": 0.09},
-    # ein Scan zweimal (der zweite gedreht und versetzt): bricht die Wiederholung in grossen Texturen
+    # one scan twice (the second rotated and offset): breaks the repetition in large textures
     "schnee": {"scans": [("ambientcg", "Snow006"), ("ambientcg", "Snow006")],
                "wdh": 1, "anteil": 0.5, "maske": 2, "hoehe": 0.6, "weich": 0.12, "ao": 0.5, "rel": 0.5, "streu": 0.045,
                "flecken": 6, "sprenkel": 0.15, "farbe": 0.4, "punkte": [{"dichte": 12.0, "r": 0.8, "hell": 0.45}]},
@@ -318,19 +318,19 @@ FAMILIEN = {
     "rissboden": {"scans": [("polyhaven", "dry_ground_01"), ("polyhaven", "dry_ground_01")],
                   "wdh": 1, "anteil": 0.5, "maske": 2, "hoehe": 0.6, "weich": 0.12, "ao": 0.8, "rel": 0.5,
                   "streu": 0.12, "flecken_weg": 1.0},
-    # Stege: Planken waagrecht wie der Scan
+    # jetties: planks horizontal like the scan
     "holz": {"scans": [("polyhaven", "weathered_brown_planks")],
              "wdh": 2, "anteil": 0.0, "maske": 2, "hoehe": 0.4, "weich": 0.12, "ao": 0.8, "rel": 0.5,
              "glatt": 0.3, "streu": 0.12},
     "schnitzel": {"scans": [("polyhaven", "wood_chips"), ("polyhaven", "wood_chips")],
                   "wdh": 1, "anteil": 0.5, "maske": 2, "hoehe": 0.6, "weich": 0.12, "ao": 0.8, "rel": 0.5,
                   "streu": 0.18},
-    # Acker: gepfluegter Boden (farm_furrows zeigt Fahrspuren, die sich sichtbar wiederholen); die Pflanzenreihen legt
-# REIHEN als Bewuchs darueber
+    # field: ploughed ground (farm_furrows shows tracks that visibly repeat); the plant rows are laid by
+# REIHEN as vegetation on top
     "acker": {"scans": [("polyhaven", "farm_soil"), ("polyhaven", "farm_soil")],
               "wdh": 1, "anteil": 0.4, "maske": 2, "hoehe": 0.6, "weich": 0.12, "ao": 0.8, "rel": 0.5,
               "streu": 0.12},
-    # Verseuchter Boden: Sand mit Steinen in eigenen Giftfarben, dazu dunkle Krusten als Einsprengsel
+    # contaminated ground: sand with stones in own poison colours, plus dark crusts as specks
     "gift": {"scans": [("polyhaven", "gravelly_sand"), ("polyhaven", "burned_ground_01")],
              "wdh": 1, "anteil": 0.4, "maske": 3, "hoehe": 0.8, "weich": 0.10, "ao": 0.8, "rel": 0.5,
              "streu": 0.16, "farbe": 0.4,
@@ -340,8 +340,8 @@ FAMILIEN = {
                 "glatt": 0.2, "streu": 0.25},
 }
 
-# Zuordnung TGA (ohne .tga) -> (Familie, Kacheln, Ton[, (Bewuchsfamilie, Ton, Anteil)]).
-# Kacheln = Kantenlaenge in Kacheln zu 64 SD-Pixeln (Schnittstelle: die Karten speichern Kachelnummern).
+# ZUORDNUNG TGA (without .tga) -> (family, tiles, tone[, (vegetation family, tone, share)]).
+# Tiles = edge length in tiles of 64 SD pixels (interface: the maps store tile numbers).
 ZUORDNUNG = {
     "tgcobble01": ("platten", 4, "platten_mittel_beige"),
     "tggrass02": ("gras", 10, "gras_mittel_gruen_9"),
@@ -588,13 +588,13 @@ ZUORDNUNG = {
 
 
 # -------------------------------------------------------------------------------------------------
-# Scans und Mischung
+# Scans and blending
 # -------------------------------------------------------------------------------------------------
 _CACHE = {}
 
 
 def scan_karten(quelle, aid, download, n):
-    """Farbe (RGB 0..1), Hoehe (0..1, Mittel 0,5), Umgebungsverdeckung und Relief eines Scans, auf n x n Pixel."""
+    """Colour (RGB 0..1), height (0..1, mean 0.5), ambient occlusion and relief of a scan, on n x n pixels."""
     key = (quelle, aid, n)
     if key in _CACHE:
         return _CACHE[key]
@@ -637,8 +637,8 @@ def scan_karten(quelle, aid, download, n):
 
 
 def scan_relief(quelle, aid, download, n):
-    """Relief eines Scans auf n x n Pixel: (x, y, glanz) mit x, y der Normalen (OpenGL: y zeigt im Bild nach oben,
-    x = -dh/dx) und glanz = 1 - Rauheit (0 ohne Rauheitskarte). Ohne Normalenkarte flach."""
+    """Relief of a scan on n x n pixels: (x, y, `glanz`) with x, y of the normal (OpenGL: y points up in the image,
+    x = -dh/dx) and glanz = 1 - roughness (0 without a roughness map). Flat without a normal map."""
     key = ("relief", quelle, aid, n)
     if key in _CACHE:
         return _CACHE[key]
@@ -661,7 +661,7 @@ def scan_relief(quelle, aid, download, n):
 
 
 def rauschen_periodisch(n, frequenz, saat):
-    """Weiches, periodisches Rauschen (Mittel 0, Streuung 1) ueber n x n, Strukturen ~ n/frequenz."""
+    """Soft, periodic noise (mean 0, spread 1) over n x n, structures ~ n/frequency."""
     rng = np.random.default_rng(saat)
     x = rng.standard_normal((n, n))
     x = bd.gauss_periodisch(x, n / (frequenz * 4.0))
@@ -673,7 +673,7 @@ def lege_resize(x, n_x, n_y):
 
 
 def lege(karte, wdh_x, n_x, n_y, drehen, versatz):
-    """Scan-Karte (n x n) mit wdh Wiederholungen quer ueber eine n_x x n_y-Textur legen."""
+    """Lay the scan map (n x n) with wdh repetitions across an n_x x n_y texture."""
     k = np.rot90(karte, 1, axes=(0, 1)) if drehen else karte
     k = np.roll(k, (k.shape[0] * versatz[0]) // 4, axis=0)
     k = np.roll(k, (k.shape[1] * versatz[1]) // 4, axis=1)
@@ -687,9 +687,9 @@ def lege(karte, wdh_x, n_x, n_y, drehen, versatz):
 
 
 def normiert(farbe, glatt):
-    """Farbe einer Lage als Faktor um 1 je Kanal: grosse Flecken des Scans gedaempft (periodischer Tiefpass im
-    Logarithmus, Anteil `glatt` entfernt), Mittel je Kanal 1. Beide Lagen haben so dieselbe mittlere Farbe; die
-    Mischung wechselt nur die Struktur, nicht die Farbe (sonst entstehen Tarnflecken)."""
+    """Colour of a layer as a factor around 1 per channel: large blotches of the scan damped (periodic low pass in the
+    logarithm, share `glatt` removed), mean 1 per channel. Both layers thus have the same mean colour; the
+    blend changes only the structure, not the colour (otherwise camouflage blotches appear)."""
     lg = np.log(np.maximum(farbe, 1e-3))
     n = farbe.shape[0]
     for c in range(3):
@@ -699,8 +699,8 @@ def normiert(farbe, glatt):
 
 
 def dunkle_flecken_weg(farbe, staerke):
-    """Dunkle Flecken mittlerer Groesse (Flecken, Schatten von Einzelsteinen) aufhellen, feine Linien (Risse) und
-    grosse Formen bleiben: Bandpass der Log-Helligkeit zwischen n/150 und n/8, nur der dunkle Teil, Anteil `staerke`."""
+    """Brighten dark blotches of medium size (blotches, shadows of single stones), fine lines (cracks) and
+    large shapes stay: band pass of the log brightness between n/150 and n/8, only the dark part, share `staerke`."""
     n = farbe.shape[0]
     lg = np.log(np.maximum(lum601(farbe), 1e-3))
     band = bd.gauss_periodisch(lg, n / 150.0) - bd.gauss_periodisch(lg, n / 8.0)
@@ -708,25 +708,25 @@ def dunkle_flecken_weg(farbe, staerke):
 
 
 def einsprengsel(W, kacheln, arten, saat):
-    """Faktorbild (W x W) mit verstreuten Punkten: je Art Dichte (Punkte je SD-Kachel), Radius (SD-Pixel), Faktor
-    der Helligkeit im Punkt und wahlweise Relief (Licht links oben, Schatten rechts unten). Periodisch, eigene
-    Zufallszahlen."""
+    """Factor image (W x W) with scattered points: per kind density (points per SD tile), radius (SD pixels), factor
+    of the brightness in the point and optionally relief (light top left, shadow bottom right). Periodic, own
+    random numbers."""
     rng = np.random.default_rng(saat)
     log_f = np.zeros((W, W))
-    # unregelmaessige Raender: feines periodisches Rauschen verschiebt die Schwelle je Punkt
+    # irregular edges: fine periodic noise shifts the threshold per point
     rand = bd.gauss_periodisch(rng.standard_normal((W, W)), 0.6 * MAX_S)
     rand = rand / max(rand.std(), 1e-9)
     for art in arten:
         anzahl = int(round(art["dichte"] * kacheln * kacheln))
         sigma = art["r"] * MAX_S
-        for teil in range(3):					# drei Groessen je Art
+        for teil in range(3):					# three sizes per kind
             groesse = sigma * (0.7, 1.0, 1.4)[teil]
             impulse = np.zeros((W, W))
             ys = rng.integers(0, W, anzahl // 3 + 1)
             xs = rng.integers(0, W, anzahl // 3 + 1)
             np.add.at(impulse, (ys, xs), rng.uniform(0.6, 1.0, len(ys)))
             g = bd.gauss_periodisch(impulse, groesse) * (2 * np.pi * groesse ** 2)
-            # Scheibe mit weichem Rand von rund einem UHD-Pixel statt Gauss-Glocke
+            # disc with a soft edge of about one UHD pixel instead of a Gaussian bell
             fleck = np.clip((g + 0.08 * rand - 0.3) / 0.12, 0.0, 1.0)
             log_f += np.log(art["hell"]) * fleck
             if art.get("relief"):
@@ -737,7 +737,7 @@ def einsprengsel(W, kacheln, arten, saat):
 
 
 def maske_mit_anteil(roh, anteil, weich):
-    """Weiche Maske 0..1 aus einem Feld `roh`, Schwelle so gesucht, dass das Mittel `anteil` ist."""
+    """Soft mask 0..1 from a field `roh`, threshold searched so that the mean is `anteil`."""
     lo, hi = float(roh.min()) - 1.0, float(roh.max()) + 1.0
     s = max(weich * 0.25, 1e-3)
     for _ in range(40):
@@ -750,29 +750,29 @@ def maske_mit_anteil(roh, anteil, weich):
     return w
 
 
-# Parkplatzmarkierung: eigene Geometrie in handelsueblichen Massen (Stellplatz 2,5 x 5 m, eine Kachel ~ 5 m),
-# nicht aus den EA-Bildern. Je TGA die Seite der Randlinie; die Stelllinien stehen senkrecht darauf, um einen halben
-# Stellplatz gegen den Texturrand versetzt (so schliessen gleich ausgerichtete Kacheln nahtlos an).
-# Linienbild aus einem CC0-Scan (ambientCG RoadLines003, Farbe und Deckkraft einer abgefahrenen weissen Linie).
+# Parking lot marking: own geometry in commercial dimensions (parking space 2.5 x 5 m, one tile ~ 5 m),
+# not from the EA images. Per TGA the side of the edge line; the parking lines stand perpendicular to it, offset by half a
+# parking space against the texture edge (so equally aligned tiles connect seamlessly).
+# Line image from a CC0 scan (ambientCG RoadLines003, colour and opacity of a worn white line).
 KACHEL_M = 5.0
 LINIEN = {"txpklt01a": "oben", "txpklt01b": "rechts", "txpklt01c": "unten", "txpklt01d": "links"}
 LINIE = {"scan": ("ambientcg", "RoadLines003"), "breite_m": 0.15, "stand_m": 2.5, "laenge_m": 4.8, "rand_m": 0.12,
          "ton": "markierung_weiss", "glanz": 0.3}
 
-# Acker: Pflanzenreihen als gerechnete Streifenmaske (eigene Zahlen): Reihen je 4 Kacheln, Breite der Reihe als Anteil
-# der Periode, Welligkeit; der Bewuchs aus ZUORDNUNG folgt dieser Maske statt der Fleckenmaske.
+# Field: plant rows as a computed stripe mask (own numbers): rows per 4 tiles, width of the row as a share
+# of the period, waviness; the vegetation from ZUORDNUNG follows this mask instead of the blotch mask.
 REIHEN = {"tmcrops01a": {"reihen": 10, "breite": 0.5, "wellig": 0.04}}
 
 
 def linien_bild(name, W, kacheln, download):
-    """(Farbe W x W x 3, Deckkraft W x W) der Parkplatzlinien fuer `name` in der groessten Stufe."""
+    """(Colour W x W x 3, opacity W x W) of the parking lines for `name` in the largest level."""
     seite = LINIEN[name]
     d = os.path.join(download, *LINIE["scan"])
     farbe = bd.lies(os.path.join(d, "farbe.png"))
     deck = bd.lies(os.path.join(d, "deckkraft.png"), grau=True)
     px_m = W / (kacheln * KACHEL_M)
     breite = max(2, int(round(LINIE["breite_m"] * px_m)))
-    # Streifen (laenge senkrecht im Scan) auf Linienbreite bringen; Laenge im selben Massstab
+    # bring stripes (length perpendicular in the scan) to line width; length at the same scale
     sh, sw = deck.shape
     lang = max(4, int(round(sh * breite / sw)))
     streifen_f = np.stack([lege_resize(farbe[..., c], breite, lang) for c in range(3)], axis=-1)
@@ -781,9 +781,9 @@ def linien_bild(name, W, kacheln, download):
     out_d = np.zeros((W, W))
 
     def setze(x0, y0, laenge, senkrecht, versatz):
-        """Linie ab (x0, y0) mit `laenge` Pixeln; senkrecht = entlang y."""
+        """Line from (x0, y0) with `laenge` pixels; senkrecht = along y."""
         idx = (np.arange(laenge) + versatz) % lang
-        f = streifen_f[idx]			# laenge x breite x 3
+        f = streifen_f[idx]			# `laenge` x `breite` x 3
         dd = streifen_d[idx]
         if not senkrecht:
             f = np.transpose(f, (1, 0, 2))
@@ -801,7 +801,7 @@ def linien_bild(name, W, kacheln, download):
     laenge = int(round(LINIE["laenge_m"] * px_m))
     n = int(round(W / stand))
     rng = np.random.default_rng(saat_fuer(name) + 31)
-    # Randlinie entlang der Seite, ueber die ganze Breite
+    # edge line along the side, over the whole width
     if seite in ("oben", "unten"):
         y = rand if seite == "oben" else W - rand - breite
         setze(0, y, W, False, int(rng.integers(lang)))
@@ -820,27 +820,27 @@ def linien_bild(name, W, kacheln, download):
 
 
 def reihen_maske(name, W, kacheln, saat):
-    """Weiche Streifenmaske (0..1) der Pflanzenreihen, waagrecht, periodisch ueber die Textur."""
+    """Soft stripe mask (0..1) of the plant rows, horizontal, periodic over the texture."""
     p = REIHEN[name]
     n = max(1, int(round(p["reihen"] * kacheln / 4.0)))
     y = np.arange(W)[:, None] / W
     welle = p["wellig"] * rauschen_periodisch(W, 2, saat + 41) / n
     phase = (y + welle) * n % 1.0
-    abstand = np.abs(phase - 0.5) * 2.0		# 0 in der Reihenmitte, 1 zwischen den Reihen
+    abstand = np.abs(phase - 0.5) * 2.0		# 0 in the middle of the row, 1 between the rows
     roh = (p["breite"] - abstand) + 0.12 * rauschen_periodisch(W, 6 * kacheln, saat + 43)
     return 1.0 / (1.0 + np.exp(-roh / 0.04))
 
 
 def familie_bild(fam, W, H, kacheln, download, saat, scans=None, relief=False):
-    """(Faktorbild h x w x 3 mit Mittel je Kanal etwa 1, Hoehe h x w) einer Familie in der groessten Stufe.
-    relief: statt des Faktorbilds das Relief (x, y, glanz wie scan_relief), gelegt und gemischt wie die Farbe --
-    gleiche Lagen, Drehung, Versatz und Mischmaske, damit Relief und Farbe deckungsgleich sind."""
+    """(Factor image h x w x 3 with mean per channel about 1, height h x w) of a family in the largest level.
+    relief: instead of the factor image the relief (x, y, `glanz` like scan_relief), laid and blended like the colour --
+    same layers, rotation, offset and blend mask, so that relief and colour are congruent."""
     p = FAMILIEN[fam]
     wdh0 = max(1, int(round(p["wdh"] * kacheln / 4.0)))
     lagen = []
     for i, (quelle, aid) in enumerate(scans or p["scans"]):
-        # die zweite Lage eine Wiederholung weniger: in grossen Texturen (6 x 6 Kacheln) wiederholen sich die Lagen
-        # dann nicht im selben Takt
+        # the second layer one repetition fewer: in large textures (6 x 6 tiles) the layers would otherwise repeat
+        # in the same rhythm
         wdh = wdh0 if i == 0 or wdh0 < 2 else wdh0 - 1
         n = int(np.ceil(W / wdh))
         farbe, hoehe, ao, rel = scan_karten(quelle, aid, download, n)
@@ -849,7 +849,7 @@ def familie_bild(fam, W, H, kacheln, download, saat, scans=None, relief=False):
             vers = (i + saat % 3, 2 * i + (saat // 3) % 3)
             r = lege(scan_relief(quelle, aid, download, n), wdh, W, H, dreh, vers)
             if dreh:
-                # np.rot90 dreht das Bild gegen den Uhrzeigersinn; die Normale dreht mit: (x, y) -> (-y, x)
+                # np.rot90 rotates the image counter-clockwise; the normal rotates with it: (x, y) -> (-y, x)
                 r = np.stack([-r[..., 1], r[..., 0], r[..., 2]], axis=-1)
             lagen.append((r, lege(hoehe, wdh, W, H, dreh, vers)))
             continue
@@ -878,8 +878,8 @@ def lum601(x):
 
 
 def faerben(faktor, ton, streu, farbe=FARBE):
-    """Faktorbild auf mittlere Farbe `ton` (0..1 je Kanal) und Helligkeitsstreuung `streu` (in SD) bringen.
-    Im Logarithmus: Helligkeit des Faktors hoch k, Farbabweichung zu FARBE gedaempft."""
+    """Bring the factor image to mean colour `ton` (0..1 per channel) and brightness spread `streu` (in SD).
+    In the logarithm: brightness of the factor to the power k, colour deviation damped to FARBE."""
     ton = np.asarray(ton, dtype=np.float64)
     lg_l = np.log(np.maximum(lum601(faktor), 1e-4))[..., None]
     lg_c = np.log(np.maximum(faktor, 1e-4)) - lg_l
@@ -893,7 +893,7 @@ def faerben(faktor, ton, streu, farbe=FARBE):
             lo = k
         else:
             hi = k
-    for _ in range(3):					# Klemmung verschiebt das Mittel etwas: nachziehen
+    for _ in range(3):					# clamping shifts the mean a little: correct it
         out = np.clip(out, 0.0, 1.0)
         out = out * (ton / np.maximum(bd.box(out, MAX_S).reshape(-1, 3).mean(axis=0), 1e-6))
     return np.clip(out, 0.0, 1.0), k
@@ -908,9 +908,9 @@ def saat_fuer(name):
 
 
 def textur(name, download, scans=None, relief=False):
-    """Ersatztextur (UHD, float 0..1) aus den eigenen Werten der Zuordnung. Liest keine EA-Datei.
-    relief: statt der Farbe das Relief (x, y, glanz) und die gemischte Hoehe, deckungsgleich zur Farbe
-    (Rueckgabe bild, info, hoehe); Einsprengsel bleiben dort flach, Linien flach mit LINIE["glanz"]."""
+    """Substitute texture (UHD, float 0..1) from the own values of the mapping. Reads no EA file.
+    relief: instead of the colour the relief (x, y, `glanz`) and the blended height, congruent with the colour
+    (returns image, info, height); specks stay flat there, lines flat with LINIE["glanz"]."""
     e = ZUORDNUNG[name]
     fam, kacheln, ton = e[0], e[1], e[2]
     W = H = 64 * kacheln * MAX_S
@@ -929,7 +929,7 @@ def textur(name, download, scans=None, relief=False):
             bb, kb = fb, 0.0
         else:
             bb, kb = faerben(fb, ton_rgb(bton), pb["streu"], pb.get("farbe", FARBE))
-        # Flecken je 4 Kacheln wie die Familie sie vorgibt; die Hoehenkarten zerfransen die Raender
+        # blotches per 4 tiles as the family gives them; the height maps fray the edges
         maske = rauschen_periodisch(W, pb.get("flecken", 6) * kacheln / 4.0, saat + 13)
         fein = rauschen_periodisch(W, pb.get("flecken", 6) * kacheln, saat + 17)
         roh = maske * 0.25 + fein * pb.get("sprenkel", 0.0) + (hb - h) * 1.0
@@ -948,11 +948,11 @@ def textur(name, download, scans=None, relief=False):
     if FAMILIEN[fam].get("punkte"):
         mittel = bild.reshape(-1, 3).mean(axis=0)
         bild = np.clip(bild * einsprengsel(W, kacheln, FAMILIEN[fam]["punkte"], saat + 23)[..., None], 0.0, 1.0)
-        for _ in range(3):				# Mittel wie vor den Punkten
+        for _ in range(3):				# mean as before the points
             bild = np.clip(bild * (mittel / np.maximum(bild.reshape(-1, 3).mean(axis=0), 1e-6)), 0.0, 1.0)
     if name in LINIEN:
         lf, ld = linien_bild(name, W, kacheln, download)
-        # Linienfarbe: Helligkeitsverlauf des Scans um den eigenen Ton
+        # line colour: brightness profile of the scan around the own tone
         l = 0.299 * lf[..., 0] + 0.587 * lf[..., 1] + 0.114 * lf[..., 2]
         lm = l[ld > 0.5].mean() if (ld > 0.5).any() else 1.0
         farbe_l = np.clip(ton_rgb(LINIE["ton"]) * (l / max(lm, 1e-6))[..., None], 0.0, 1.0)
@@ -962,7 +962,7 @@ def textur(name, download, scans=None, relief=False):
 
 
 # -------------------------------------------------------------------------------------------------
-# Ausgabe
+# Output
 # -------------------------------------------------------------------------------------------------
 def tga_bytes(rgb8, s):
     buf = io.BytesIO()
@@ -972,18 +972,18 @@ def tga_bytes(rgb8, s):
 
 
 def dds_bytes(rgb8, fmt, tmp, s):
-    """DDS ohne Mip-Kette (die Engine baut den Atlas und seine Mips selbst) ueber texconv; gleiche Pixelgroesse wie
-    die TGA, Eintrag Art/Terrain/<name>.dds (im Archiv mit Rueckstrich)."""
+    """DDS without a mip chain (the engine builds the atlas and its mips itself) via texconv; same pixel size as
+    the TGA, entry Art/Terrain/<name>.dds (in the archive with a backslash)."""
     src = os.path.join(tmp, "k.png")
     Image.fromarray(np.ascontiguousarray(rgb8), "RGB" if rgb8.shape[2] == 3 else "RGBA").save(src)
     subprocess.run([TEXCONV, "-nologo", "-y", "-m", "1", "-f", fmt, "-o", tmp, src], check=True,
                    stdout=subprocess.DEVNULL)
     with open(os.path.join(tmp, "k.dds"), "rb") as f:
         daten = bytearray(f.read())
-    # Kachelgroesse wie bei der TGA (Kennung ZHTS<s>), hier im ersten Wort von dwReserved1 (Versatz 32);
-    # texconv laesst den Bereich leer
+    # tile size as with the TGA (ID ZHTS<s>), here in the first word of dwReserved1 (offset 32);
+    # texconv leaves the area empty
     if daten[32:76] != bytes(44):
-        raise SystemExit("DDS: dwReserved1 belegt")
+        raise SystemExit("DDS: dwReserved1 occupied")
     daten[32:37] = b"ZHTS" + str(s).encode("ascii")
     return bytes(daten)
 
@@ -992,12 +992,12 @@ def ziel_namen(a):
     namen = [n.lower().replace(".tga", "") for n in (a.nur or [])] or sorted(ZUORDNUNG)
     for n in namen:
         if n not in ZUORDNUNG:
-            raise SystemExit("nicht in ZUORDNUNG: " + n)
+            raise SystemExit("not in ZUORDNUNG: " + n)
     return namen
 
 
 def _rechne(arg):
-    """Eine Textur rechnen und als PNG (groesste Stufe und SD-Vorschau) ablegen; Arbeitsschritt fuer den Pool."""
+    """Compute one texture and store it as PNG (largest level and SD preview); work step for the pool."""
     name, aus, download = arg
     bild, info = textur(name, download)
     b8 = np.clip(np.rint(bild * 255.0), 0, 255).astype(np.uint8)
@@ -1030,14 +1030,14 @@ def cmd_bauen(a):
 
 
 def zeige(name, info):
-    print("%-14s %-12s %-24s %2d Kacheln  k %.2f%s" % (
+    print("%-14s %-12s %-24s %2d tiles  k %.2f%s" % (
         name, info["familie"], info["ton"], info["kacheln"], info["k"],
         ("  + %s %s %.2f" % (info["bewuchs"], info["bewuchs_ton"], info["anteil"]) if "bewuchs" in info else "")),
         flush=True)
 
 
 def cmd_packen(a):
-    """Mod-Archive je Stufe aus den gerechneten PNGs (alle Texturen der Zuordnung, die gerechnet vorliegen)."""
+    """Mod archives per level from the computed PNGs (all textures of the mapping that exist computed)."""
     import build_texture_tiers as btt
     stufen = [int(x) for x in a.stufen.split(",")]
     eintraege = {s: [] for s in stufen}
@@ -1065,30 +1065,30 @@ def cmd_packen(a):
         os.makedirs(d, exist_ok=True)
         datei = os.path.join(d, "BodenFrei.big" if a.format == "tga" else "BodenFrei_%s.big" % a.format)
         btt.write_big(datei, eintraege[s])
-        print("s%d: %s (%.1f MB, %d Texturen)" % (s, datei, os.path.getsize(datei) / 1e6, len(eintraege[s])))
+        print("s%d: %s (%.1f MB, %d textures)" % (s, datei, os.path.getsize(datei) / 1e6, len(eintraege[s])))
     with open(os.path.join(a.aus, "werte.json"), "w", encoding="utf-8") as f:
         json.dump(werte, f, indent=1)
 
 
 # -------------------------------------------------------------------------------------------------
-# Relief: Normalen, Glanz und Hoehe je Textur
+# Relief: normals, gloss and height per texture
 # -------------------------------------------------------------------------------------------------
-# Datei Art/Terrain/<name>_n.dds neben der Farbtextur, BC7, gleiche Kachelkennung ZHTS<s>. Kanaele (RGBA):
-#   R, G  Normale x, y in Bildachsen (OpenGL: G zeigt im Bild nach oben), Byte = 128 + 127 * Wert (128 = flach)
-#   B     Glanz = 1 - Rauheit des Scans (0 = matt), weichgezeichnet (RELIEF_GLANZ_WEICH)
-#   A     eingebackenes Licht: wie stark die Farbtextur auf das feste Licht von links oben (scan_karten) reagiert,
-#         Steigung s der Log-Helligkeit gegen dot(Normale, LICHT_GEBACKEN) / LICHT_GEBACKEN.z, Byte = 255 * s / 4
-#         (konstant je Textur). Der Shader rechnet dieses Licht heraus, bevor er mit der Sonne der Karte neu beleuchtet.
-# x und y sind je Textur mittelwertfrei: die Beleuchtung aendert die mittlere Helligkeit nicht.
-# BC7 mit vier unabhaengigen Kanaelen kostet Genauigkeit (mittlerer Fehler der Normalen rund 7 Stufen mit Hoehe
-# in A, 3,9 ohne Hoehe und mit weichem Glanz, BC5 nur Normalen 2,3; Kies tmdirt05a). Die Hoehe fuer eine spaetere
-# Tessellation gehoert deshalb in eine eigene Datei; der Glanz aendert sich ohnehin nur grossflaechig.
-RELIEF_GLANZ_WEICH = 4.0		# Gauss-Sigma des Glanzes in Pixeln der Ausgabestufe
-LICHT_GEBACKEN = (-0.45, 0.45, 0.77)	# Lichtrichtung der Schattierung in scan_karten (x rechts, y oben im Bild)
+# File Art/Terrain/<name>_n.dds next to the colour texture, BC7, same tile ID ZHTS<s>. Channels (RGBA):
+#   R, G  normal x, y in image axes (OpenGL: G points up in the image), byte = 128 + 127 * value (128 = flat)
+#   B     gloss = 1 - roughness of the scan (0 = matt), blurred (RELIEF_GLANZ_WEICH)
+#   A     baked light: how strongly the colour texture reacts to the fixed light from the top left (scan_karten),
+#         slope s of the log brightness against dot(normal, LICHT_GEBACKEN) / LICHT_GEBACKEN.z, byte = 255 * s / 4
+#         (constant per texture). The shader removes this light before it relights with the sun of the map.
+# x and y are mean-free per texture: the lighting does not change the mean brightness.
+# BC7 with four independent channels costs accuracy (mean error of the normals about 7 levels with height
+# in A, 3.9 without height and with soft gloss, BC5 normals only 2.3; gravel tmdirt05a). The height for a later
+# tessellation therefore belongs in a file of its own; the gloss changes only over large areas anyway.
+RELIEF_GLANZ_WEICH = 4.0		# Gaussian sigma of the gloss in pixels of the output level
+LICHT_GEBACKEN = (-0.45, 0.45, 0.77)	# light direction of the shading in scan_karten (x right, y up in the image)
 
 
 def gebackenes_licht(rgba, farbe):
-    """Steigung der hochpassgefilterten Log-Helligkeit der Farbe gegen den Lichtterm der Normalen (gleiche Groesse)."""
+    """Slope of the high-pass-filtered log brightness of the colour against the light term of the normals (same size)."""
     nx = (rgba[..., 0].astype(np.float64) - 128.0) / 127.0
     ny = (rgba[..., 1].astype(np.float64) - 128.0) / 127.0
     term = (LICHT_GEBACKEN[0] * nx + LICHT_GEBACKEN[1] * ny) / LICHT_GEBACKEN[2]
@@ -1123,7 +1123,7 @@ def _rechne_relief(arg):
     name, ziel, aus, download, s = arg
     rgba, werte = relief_rgba(name, download, s)
     tmp = tempfile.mkdtemp(prefix="bodenrelief_")
-    # eingebackenes Licht gegen die Farbtextur daneben (die ausgelieferte, geschaerfte Fassung)
+    # baked light against the colour texture next to it (the delivered, sharpened version)
     farbe_dds = os.path.join(ziel, name + ".dds")
     if os.path.exists(farbe_dds):
         farbe, _, fs = _dds_lesen(farbe_dds, tmp)
@@ -1134,7 +1134,7 @@ def _rechne_relief(arg):
     with open(os.path.join(ziel, name + "_n.dds"), "wb") as f:
         f.write(dds_bytes(rgba, "BC7_UNORM", tmp, s))
     if aus:
-        # Vorschau: Relief im Licht von links oben (wie die Schattierung der Farbe), SD
+        # preview: relief in light from the top left (like the shading of the colour), SD
         n = rgba[..., :2].astype(np.float64) - 128.0
         licht = np.clip(0.5 + (-0.45 * n[..., 0] + 0.45 * n[..., 1]) / 127.0 * 2.0, 0, 1)
         sd = bd.box(licht, s) if s > 1 else licht
@@ -1144,7 +1144,7 @@ def _rechne_relief(arg):
 
 
 def cmd_relief(a):
-    """Relief-Texturen (<name>_n.dds) fuer alle Texturen der Zuordnung oder --nur, Stufe --stufe."""
+    """Relief textures (<name>_n.dds) for all textures of the mapping or --nur, level --stufe."""
     namen = ziel_namen(a)
     os.makedirs(a.ziel, exist_ok=True)
     vorschau = os.path.join(a.aus, "relief")
@@ -1167,15 +1167,15 @@ def cmd_relief(a):
 
 
 # -------------------------------------------------------------------------------------------------
-# Hoehe fuer die Tessellation
+# Height for the tessellation
 # -------------------------------------------------------------------------------------------------
-# Datei Art/Terrain/<name>_h.dds neben der Farbtextur, BC4 (ein Kanal), Kachelkennung ZHTS<s> wie die Farbe. Byte =
-# 255 * (Hoehe - Mittel + 0,5): je Textur mittelwertfrei um 128, die Engine zieht 0,5 ab und skaliert mit der Amplitude
-# (TT_AMPLITUDE, Welteinheiten je Hoeheneinheit). Die Hoehe ist die der Relief-Rechnung (textur(..., relief=True)):
-# gleiche Lagen, Drehungen und Mischmasken wie Farbe und Normalen. Stufe 1 reicht (32 Pixel je Zelle, 0,3 Welteinheiten
-# je Pixel; der Tessellator teilt eine Zelle hoechstens in 16 Stuecke); leicht weichgezeichnet gegen Flimmern beim
-# Abtasten im Domain-Shader.
-HOEHE_WEICH = 1.0		# Gauss-Sigma der Hoehe in Pixeln der Ausgabestufe
+# File Art/Terrain/<name>_h.dds next to the colour texture, BC4 (one channel), tile ID ZHTS<s> like the colour. Byte =
+# 255 * (height - mean + 0.5): mean-free around 128 per texture, the engine subtracts 0.5 and scales with the amplitude
+# (TT_AMPLITUDE, world units per height unit). The height is that of the relief computation (textur(..., relief=True)):
+# same layers, rotations and blend masks as colour and normals. Level 1 is enough (32 pixels per cell, 0.3 world units
+# per pixel; the tessellator splits a cell into at most 16 pieces); slightly blurred against flicker when
+# sampling in the domain shader.
+HOEHE_WEICH = 1.0		# Gaussian sigma of the height in pixels of the output level
 
 
 def hoehe_bytes(name, download, s):
@@ -1203,7 +1203,7 @@ def _rechne_hoehe(arg):
 
 
 def cmd_hoehe(a):
-    """Hoehen-Texturen (<name>_h.dds) fuer alle Texturen der Zuordnung oder --nur, Stufe --stufe."""
+    """Height textures (<name>_h.dds) for all textures of the mapping or --nur, level --stufe."""
     namen = ziel_namen(a)
     os.makedirs(a.ziel, exist_ok=True)
     vorschau = os.path.join(a.aus, "hoehe")
@@ -1226,7 +1226,7 @@ def cmd_hoehe(a):
 
 
 def cmd_archiv(a):
-    """Archiv aus den DDS-Dateien im Repo (Data/FreierBoden/Art/Terrain), zum Laden mit -mod."""
+    """Archive from the DDS files in the repo (Data/FreierBoden/Art/Terrain), for loading with -mod."""
     import build_texture_tiers as btt
     quelle = os.path.join(a.ordner, "Art", "Terrain")
     eintraege = []
@@ -1236,14 +1236,14 @@ def cmd_archiv(a):
                 eintraege.append(("Art"+chr(92)+"Terrain"+chr(92) + name, f.read()))
     os.makedirs(os.path.dirname(os.path.abspath(a.ziel)), exist_ok=True)
     btt.write_big(a.ziel, eintraege)
-    print("%s (%.1f MB, %d Texturen)" % (a.ziel, os.path.getsize(a.ziel) / 1e6, len(eintraege)))
+    print("%s (%.1f MB, %d textures)" % (a.ziel, os.path.getsize(a.ziel) / 1e6, len(eintraege)))
 
 
 # -------------------------------------------------------------------------------------------------
-# Schaerfen je Mip-Stufe
+# Sharpening per mip level
 # -------------------------------------------------------------------------------------------------
 def _hoch2(x):
-    """Bilinear auf doppelte Groesse, periodischer Rand; Pixelmitten wie bei der 2x2-Mittelung (Gewichte 3/4, 1/4)."""
+    """Bilinear to double size, periodic edge; pixel centres as with the 2x2 averaging (weights 3/4, 1/4)."""
     for achse in (0, 1):
         vor = np.roll(x, 1, axis=achse)
         nach = np.roll(x, -1, axis=achse)
@@ -1261,14 +1261,14 @@ def _hoch2(x):
 
 
 def schaerfe_mips(bild, staerke, baender=4, abfall=0.75):
-    """Unscharfmaske je Mip-Stufe, eingerechnet in die Grundstufe (float 0..1, RGB, kachelnd).
+    """Unsharp mask per mip level, folded into the base level (float 0..1, RGB, tiling).
 
-    Die Engine baut den Gelaendeatlas und seine Mips beim Laden selbst (2x2-Mittelung, TerrainTex.cpp,
-    Generate_Mip_Levels mit FILTER_BOX); Mips aus der DDS liest sie nicht. Deshalb wirkt das Schaerfen ueber die
-    Grundstufe: Laplace-Pyramide mit derselben 2x2-Mittelung, Band k (die feinste Oktave der Mip-Stufe k) wird um
-    staerke * abfall**k verstaerkt. Die Mittelung loescht die feineren Baender, also sieht jede Mip-Stufe k ihre
-    eigene feinste Oktave am staerksten angehoben -- eine Unscharfmaske je Stufe ohne Laufzeitkosten. Nur die
-    Helligkeit wird geschaerft (keine Farbsaeume), der Mittelwert bleibt gleich (die Baender sind mittelwertfrei).
+    The engine builds the terrain atlas and its mips itself on loading (2x2 averaging, TerrainTex.cpp,
+    Generate_Mip_Levels with FILTER_BOX); it does not read mips from the DDS. Sharpening therefore works through the
+    base level: Laplace pyramid with the same 2x2 averaging, band k (the finest octave of mip level k) is boosted by
+    `staerke` * `abfall`**k. The averaging deletes the finer bands, so every mip level k sees its
+    own finest octave raised the most -- an unsharp mask per level without run-time cost. Only the
+    brightness is sharpened (no colour fringes), the mean stays the same (the bands are mean-free).
     """
     if staerke <= 0.0:
         return bild
@@ -1290,7 +1290,7 @@ def schaerfe_mips(bild, staerke, baender=4, abfall=0.75):
 
 
 def _dds_lesen(pfad, tmp):
-    """DDS ueber texconv nach PNG entpacken; liefert (float RGB 0..1, Format fuer texconv, Kachelkennung s)."""
+    """Unpack a DDS to PNG via texconv; returns (float RGB 0..1, format for texconv, tile ID s)."""
     with open(pfad, "rb") as f:
         kopf = f.read(148)
     s = int(kopf[36:37]) if kopf[32:36] == b"ZHTS" else 1
@@ -1300,7 +1300,7 @@ def _dds_lesen(pfad, tmp):
     else:
         fmt = {b"DXT1": "BC1_UNORM"}.get(kopf[84:88])
     if fmt is None:
-        raise SystemExit("%s: Format nicht unterstuetzt" % pfad)
+        raise SystemExit("%s: format not supported" % pfad)
     subprocess.run([TEXCONV, "-nologo", "-y", "-ft", "png", "-o", tmp, pfad], check=True, stdout=subprocess.DEVNULL)
     png = os.path.join(tmp, os.path.splitext(os.path.basename(pfad))[0] + ".png")
     bild = np.asarray(Image.open(png).convert("RGB"), dtype=np.float64) / 255.0
@@ -1309,17 +1309,17 @@ def _dds_lesen(pfad, tmp):
 
 
 def cmd_schaerfen(a):
-    """Geschaerftes Paket aus den DDS-Dateien im Repo: entpacken, je Mip-Stufe schaerfen, im selben Format neu packen.
-    Schreibt nur nach --ziel (Ordner Art/Terrain und BodenFrei.big); die Quelle bleibt unberuehrt."""
+    """Sharpened package from the DDS files in the repo: unpack, sharpen per mip level, repack in the same format.
+    Writes only to --ziel (folder Art/Terrain and BodenFrei.big); the source stays untouched."""
     import build_texture_tiers as btt
     quelle = os.path.join(a.ordner, "Art", "Terrain")
     ziel = os.path.abspath(a.ziel)
     ordner = os.path.abspath(a.ordner).lower()
     if os.path.commonpath([ziel.lower(), ordner]) == ordner:
-        raise SystemExit("--ziel liegt in der Quelle; bitte einen eigenen Ordner angeben")
+        raise SystemExit("--ziel is inside the source; please give a folder of its own")
     os.makedirs(os.path.join(ziel, "Art", "Terrain"), exist_ok=True)
     tmp = tempfile.mkdtemp(prefix="bodenscharf_")
-    # nur die Farbtexturen; das Relief (<name>_n.dds) wird nicht geschaerft
+    # only the colour textures; the relief (<name>_n.dds) is not sharpened
     namen = sorted(n for n in os.listdir(quelle) if n.lower().endswith(".dds") and not n.lower().endswith("_n.dds"))
     if a.nur:
         namen = [n for n in namen if n[:-4].lower() in {x.lower() for x in a.nur}]
@@ -1332,11 +1332,11 @@ def cmd_schaerfen(a):
         with open(os.path.join(ziel, "Art", "Terrain", name), "wb") as f:
             f.write(daten)
         eintraege.append(("Art" + chr(92) + "Terrain" + chr(92) + name, daten))
-        print("%-16s %s s%d  Streuung %.4f -> %.4f" % (name, fmt, s, lum601(bild).std(), lum601(scharf).std()),
+        print("%-16s %s s%d  spread %.4f -> %.4f" % (name, fmt, s, lum601(bild).std(), lum601(scharf).std()),
               flush=True)
     datei = os.path.join(ziel, "BodenFrei.big")
     btt.write_big(datei, eintraege)
-    print("%s (%.1f MB, %d Texturen, Staerke %.2f, %d Baender, Abfall %.2f)" % (
+    print("%s (%.1f MB, %d textures, strength %.2f, %d bands, falloff %.2f)" % (
         datei, os.path.getsize(datei) / 1e6, len(eintraege), a.staerke, a.baender, a.abfall))
 
 
@@ -1357,7 +1357,7 @@ def cmd_liste(a):
 
 
 # -------------------------------------------------------------------------------------------------
-# Messwerkzeuge (lesen EA-Texturen; nur zum Vergleichen, nicht fuer den Bau)
+# Measuring tools (read EA textures; for comparison only, not for the build)
 # -------------------------------------------------------------------------------------------------
 _EA = []
 
@@ -1376,7 +1376,7 @@ def ea_textur(tga):
 
 
 def zwei_gruppen(rgb):
-    """Zwei Farbgruppen (k-Mittel auf Farbart und Helligkeit): (Mittel 1, Mittel 2, Anteil 2, Abstand der Farbart)."""
+    """Two colour groups (k-means on chromaticity and brightness): (mean 1, mean 2, share 2, chromaticity distance)."""
     x = rgb.reshape(-1, 3)
     l = np.maximum(lum601(x), 1e-3)[:, None]
     merk = np.concatenate([x / l, 0.5 * l], axis=1)
@@ -1423,7 +1423,7 @@ def cmd_messen(a):
 
 
 def naht(x):
-    """Sprung ueber den Kachelrand (umlaufend) im Verhaeltnis zum mittleren Nachbarsprung innen; 1 = nahtlos."""
+    """Jump across the tile edge (wrapping) relative to the mean neighbour jump inside; 1 = seamless."""
     l = lum601(x.astype(np.float64))
     innen = 0.5 * (np.abs(np.diff(l, axis=0)).mean() + np.abs(np.diff(l, axis=1)).mean())
     rand = 0.5 * (np.abs(l[0] - l[-1]).mean() + np.abs(l[:, 0] - l[:, -1]).mean())
@@ -1431,8 +1431,8 @@ def naht(x):
 
 
 def wiederholung(x):
-    """Groesste Autokorrelation der Helligkeit (Hochpass) bei Versaetzen ab 1/8 der Texturbreite: Mass fuer ein
-    Muster, das sich innerhalb einer Textur wiederholt (0 = keins, 1 = exakte Wiederholung)."""
+    """Largest autocorrelation of the brightness (high pass) at offsets from 1/8 of the texture width: measure of a
+    pattern that repeats within a texture (0 = none, 1 = exact repetition)."""
     l = lum601(x.astype(np.float64))
     l = l - bd.gauss_periodisch(l, l.shape[0] / 16.0)
     f = np.fft.fft2(l - l.mean())
@@ -1461,7 +1461,7 @@ def cmd_vergleich(a):
         zeilen.append(np.full((8, paar.shape[1], 3), 30, np.uint8))
         le, lf = float(lum601(ea).mean() * 255), float(lum601(frei / 255.0).mean() * 255)
         werte.append((name, le, lf))
-        print("%-14s Helligkeit EA %6.1f frei %6.1f  (%+5.1f)  Naht EA %.2f frei %.2f  Wiederholung EA %.2f frei %.2f" % (
+        print("%-14s brightness EA %6.1f free %6.1f  (%+5.1f)  seam EA %.2f free %.2f  repetition EA %.2f free %.2f" % (
             name, le, lf, lf - le, naht(e8), naht(frei), wiederholung(e8), wiederholung(frei)))
     breite = max(z.shape[1] for z in zeilen)
     zeilen = [np.pad(z, ((0, 0), (0, breite - z.shape[1]), (0, 0)), constant_values=30) for z in zeilen]
@@ -1474,7 +1474,7 @@ def cmd_vergleich(a):
 
 
 def cmd_kandidaten(a):
-    """Je Kandidat-Scan eine Vorschau der Familie mit nur diesem Scan, gefaerbt mit dem Ton, neben der EA-Textur."""
+    """Per candidate scan a preview of the family with only this scan, coloured with the tone, next to the EA texture."""
     os.makedirs(a.aus, exist_ok=True)
     for name in a.tga:
         name = name.lower().replace(".tga", "")
@@ -1482,7 +1482,7 @@ def cmd_kandidaten(a):
         spalten = [np.tile((ea * 255).astype(np.uint8), (2, 2, 1))]
         teile = [np.asarray(Image.fromarray(spalten[0]).resize((256, 256), Image.LANCZOS))]
         nah = []
-        # Vorschau ohne festen Ton: mittlere Farbe der EA-Textur (nur in dieser Vorschau, nicht im Bau)
+    # preview without a fixed tone: mean colour of the EA texture (only in this preview, not in the build)
         TOENE["_ea"] = tuple(float(v) * 255 for v in ea.reshape(-1, 3).mean(0))
         for sc in a.scans:
             q, i = sc.split(":")
@@ -1496,15 +1496,15 @@ def cmd_kandidaten(a):
         ea_nah = np.asarray(Image.fromarray((ea[:64, :64] * 255).astype(np.uint8)).resize((256, 256), Image.LANCZOS))
         reihe2 = np.concatenate([np.pad(t, ((0, 4), (0, 4), (0, 0)), constant_values=30) for t in [ea_nah] + nah], axis=1)
         Image.fromarray(np.concatenate([reihe, reihe2], axis=0)).save(os.path.join(a.aus, "k_%s_%s.png" % (a.familie, name)))
-    print("Spalten: EA, " + ", ".join(a.scans))
+    print("Columns: EA, " + ", ".join(a.scans))
 
 
 def cmd_nachweis(a):
     gesehen = set()
-    print("| Familie | Scan | Quelle | Autoren | Masse | Lizenz |")
+    print("| Family | Scan | Source | Authors | Dimensions | Licence |")
     print("|---|---|---|---|---|---|")
     liste = [(fam, sc) for fam, p in FAMILIEN.items() for sc in dict.fromkeys(p["scans"])]
-    liste.append(("parkplatz (Linien)", LINIE["scan"]))
+    liste.append(("parking lot (lines)", LINIE["scan"]))
     for fam, (quelle, aid) in liste:
         if True:
             with open(os.path.join(a.download, quelle, aid, "meta.json"), encoding="utf-8") as f:
@@ -1527,30 +1527,30 @@ def main():
     s.add_argument("--nur", nargs="*")
     s.add_argument("--format", choices=("tga", "dds-bc1", "dds-bc7"), default="tga")
     s.add_argument("--prozesse", type=int, default=1)
-    s.add_argument("--ziel", help="Ordner der Archive (Vorgabe --aus)")
-    s.add_argument("--ohne-paket", action="store_true", help="nur rechnen (PNG), keine Archive")
-    s = sub.add_parser("packen", help="Archive aus bereits gerechneten PNGs")
-    s.add_argument("--ziel", help="Ordner der Archive (Vorgabe --aus); DDS getrennt von TGA ablegen")
+    s.add_argument("--ziel", help="folder of the archives (default --aus)")
+    s.add_argument("--ohne-paket", action="store_true", help="compute only (PNG), no archives")
+    s = sub.add_parser("packen", help="archives from already computed PNGs")
+    s.add_argument("--ziel", help="folder of the archives (default --aus); store DDS separately from TGA")
     s.add_argument("--stufen", default="1,2,4")
     s.add_argument("--format", choices=("tga", "dds-bc1", "dds-bc7"), default="tga")
-    s = sub.add_parser("archiv", help="Archiv aus den DDS-Dateien im Repo (Data/FreierBoden)")
+    s = sub.add_parser("archiv", help="archive from the DDS files in the repo (Data/FreierBoden)")
     s.add_argument("--ordner", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Data", "FreierBoden"))
     s.add_argument("--ziel", required=True, help="Zieldatei .big")
-    s = sub.add_parser("schaerfen", help="geschaerftes Paket (je Mip-Stufe) aus den DDS-Dateien im Repo")
+    s = sub.add_parser("schaerfen", help="sharpened package (per mip level) from the DDS files in the repo")
     s.add_argument("--ordner", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Data", "FreierBoden"))
-    s.add_argument("--ziel", required=True, help="eigener Ordner (nicht in --ordner)")
-    s.add_argument("--staerke", type=float, default=0.5, help="Verstaerkung der feinsten Oktave (0 = aus)")
-    s.add_argument("--baender", type=int, default=4, help="Anzahl geschaerfter Mip-Stufen")
-    s.add_argument("--abfall", type=float, default=0.75, help="Faktor der Staerke je groebere Stufe")
+    s.add_argument("--ziel", required=True, help="own folder (not inside --ordner)")
+    s.add_argument("--staerke", type=float, default=0.5, help="boost of the finest octave (0 = off)")
+    s.add_argument("--baender", type=int, default=4, help="number of sharpened mip levels")
+    s.add_argument("--abfall", type=float, default=0.75, help="factor of the strength per coarser level")
     s.add_argument("--nur", nargs="*")
-    s = sub.add_parser("relief", help="Normalen, Glanz und Hoehe je Textur als <name>_n.dds (BC7)")
+    s = sub.add_parser("relief", help="normals, gloss and height per texture as <name>_n.dds (BC7)")
     s.add_argument("--ziel", default=os.path.join(REPO, "Data", "FreierBoden", "Art", "Terrain"))
     s.add_argument("--stufe", type=int, default=2, help="Kachelstufe s (1, 2, 4); das Farbpaket ist HD (2)")
     s.add_argument("--nur", nargs="*")
     s.add_argument("--prozesse", type=int, default=1)
-    s = sub.add_parser("hoehe", help="Hoehe je Textur als <name>_h.dds (BC4) fuer die Tessellation")
+    s = sub.add_parser("hoehe", help="height per texture as <name>_h.dds (BC4) for the tessellation")
     s.add_argument("--ziel", default=os.path.join(REPO, "Data", "FreierBoden", "Art", "Terrain"))
-    s.add_argument("--stufe", type=int, default=1, help="Kachelstufe s (1, 2, 4); 1 reicht fuer die Verschiebung")
+    s.add_argument("--stufe", type=int, default=1, help="tile level s (1, 2, 4); 1 is enough for the displacement")
     s.add_argument("--nur", nargs="*")
     s.add_argument("--prozesse", type=int, default=1)
     sub.add_parser("liste")
@@ -1561,7 +1561,7 @@ def main():
     s = sub.add_parser("kandidaten")
     s.add_argument("--familie", required=True)
     s.add_argument("--ton")
-    s.add_argument("--einzeln", action="store_true", help="nur der Kandidat, ohne den zweiten Scan der Familie")
+    s.add_argument("--einzeln", action="store_true", help="only the candidate, without the second scan of the family")
     s.add_argument("--tga", nargs="+", required=True)
     s.add_argument("--scans", nargs="+", required=True)
     sub.add_parser("nachweis")

@@ -90,10 +90,12 @@ int TerrainTextureClass::update(WorldHeightMap *htMap)
 {
 	// D3DTexture is our texture;
 
-	WW3DSurfaceHandle surface_level;
+	WW3DSurfaceHandle surface_level = nullptr;
 	WW3DSurfaceDesc surface_desc;
 	WW3DLockedRect locked_rect;
 	Device_ErrorCode(RenderDevice::Get_Texture_Surface_Level(Peek_D3D_Texture(), 0, &surface_level));
+	if (surface_level == nullptr)	// the device could not create the atlas
+		return 0;
 	Device_ErrorCode(RenderDevice::Get_Surface_Desc(surface_level, &surface_desc));
 	if (surface_desc.Width < TEXTURE_WIDTH) {
 		// release the surface in the error path too
@@ -189,7 +191,7 @@ int TerrainTextureClass::update(WorldHeightMap *htMap)
 	RenderDevice::Unlock_Surface(surface_level);
 	RenderDevice::Release_Resource(surface_level);
 	Device_ErrorCode(TexUtil::Generate_Mip_Levels(Peek_D3D_Texture(), TexUtil::FILTER_BOX));	
-	if (TheWritableGlobalData->m_textureReductionFactor) {
+	if (TheWritableGlobalData->m_textureReductionFactor > 0) {	// -1: not set
 		RenderDevice::Set_Texture_LOD(Peek_D3D_Texture(), TheWritableGlobalData->m_textureReductionFactor);
 	}
 	return(surface_desc.Height);
@@ -446,10 +448,12 @@ int AlphaEdgeTextureClass::update(WorldHeightMap *htMap)
 {
 	// D3DTexture is our texture;
 
-	WW3DSurfaceHandle surface_level;
+	WW3DSurfaceHandle surface_level = nullptr;
 	WW3DSurfaceDesc surface_desc;
 	WW3DLockedRect locked_rect;
 	Device_ErrorCode(RenderDevice::Get_Texture_Surface_Level(Peek_D3D_Texture(), 0, &surface_level));
+	if (surface_level == nullptr)	// the device could not create the atlas
+		return 0;
 	Device_ErrorCode(RenderDevice::Lock_Surface(surface_level, &locked_rect, nullptr, 0));
 	Device_ErrorCode(RenderDevice::Get_Surface_Desc(surface_level, &surface_desc));
 
@@ -570,10 +574,12 @@ static void copyTileScaled(UnsignedByte *bits, Int pitch, TileData *pTile, Int x
 
 int TerrainTextureClass::updateScaled(WorldHeightMap *htMap, int scale)
 {
-	WW3DSurfaceHandle surface_level;
+	WW3DSurfaceHandle surface_level = nullptr;
 	WW3DSurfaceDesc surface_desc;
 	WW3DLockedRect locked_rect;
 	Device_ErrorCode(RenderDevice::Get_Texture_Surface_Level(Peek_D3D_Texture(), 0, &surface_level));
+	if (surface_level == nullptr)	// the device could not create the atlas
+		return 0;
 	Device_ErrorCode(RenderDevice::Get_Surface_Desc(surface_level, &surface_desc));
 	if (surface_desc.Width < (UnsignedInt)(TEXTURE_WIDTH*scale) || surface_desc.Format != WW3D_FMT_A8R8G8B8) {
 		RenderDevice::Release_Resource(surface_level);
@@ -618,7 +624,7 @@ int TerrainTextureClass::updateScaled(WorldHeightMap *htMap, int scale)
 	RenderDevice::Unlock_Surface(surface_level);
 	RenderDevice::Release_Resource(surface_level);
 	Device_ErrorCode(TexUtil::Generate_Mip_Levels(Peek_D3D_Texture(), TexUtil::FILTER_BOX));
-	if (TheWritableGlobalData->m_textureReductionFactor) {
+	if (TheWritableGlobalData->m_textureReductionFactor > 0) {	// -1: not set
 		RenderDevice::Set_Texture_LOD(Peek_D3D_Texture(), TheWritableGlobalData->m_textureReductionFactor);
 	}
 	return(surface_desc.Height/scale);
@@ -643,10 +649,12 @@ int TerrainTextureClass::updateHeights(WorldHeightMap *htMap, int scale)
 
 int TerrainTextureClass::updateTiles(WorldHeightMap *htMap, TileData **tiles, int scale, const UnsignedByte flat[4])
 {
-	WW3DSurfaceHandle surface_level;
+	WW3DSurfaceHandle surface_level = nullptr;
 	WW3DSurfaceDesc surface_desc;
 	WW3DLockedRect locked_rect;
 	Device_ErrorCode(RenderDevice::Get_Texture_Surface_Level(Peek_D3D_Texture(), 0, &surface_level));
+	if (surface_level == nullptr)	// the device could not create the atlas
+		return 0;
 	Device_ErrorCode(RenderDevice::Get_Surface_Desc(surface_level, &surface_desc));
 	if (surface_desc.Width < (UnsignedInt)(TEXTURE_WIDTH*scale) || surface_desc.Format != WW3D_FMT_A8R8G8B8) {
 		RenderDevice::Release_Resource(surface_level);
@@ -704,7 +712,7 @@ int TerrainTextureClass::updateTiles(WorldHeightMap *htMap, TileData **tiles, in
 	RenderDevice::Unlock_Surface(surface_level);
 	RenderDevice::Release_Resource(surface_level);
 	Device_ErrorCode(TexUtil::Generate_Mip_Levels(Peek_D3D_Texture(), TexUtil::FILTER_BOX));
-	if (TheWritableGlobalData->m_textureReductionFactor) {
+	if (TheWritableGlobalData->m_textureReductionFactor > 0) {	// -1: not set
 		RenderDevice::Set_Texture_LOD(Peek_D3D_Texture(), TheWritableGlobalData->m_textureReductionFactor);
 	}
 	return(surface_desc.Height/scale);
@@ -717,10 +725,12 @@ AlphaEdgeTextureClass::AlphaEdgeTextureClass( int height, int scale) :
 
 int AlphaEdgeTextureClass::updateScaled(WorldHeightMap *htMap, int scale)
 {
-	WW3DSurfaceHandle surface_level;
+	WW3DSurfaceHandle surface_level = nullptr;
 	WW3DSurfaceDesc surface_desc;
 	WW3DLockedRect locked_rect;
 	Device_ErrorCode(RenderDevice::Get_Texture_Surface_Level(Peek_D3D_Texture(), 0, &surface_level));
+	if (surface_level == nullptr)	// the device could not create the atlas
+		return 0;
 	Device_ErrorCode(RenderDevice::Lock_Surface(surface_level, &locked_rect, nullptr, 0));
 	Device_ErrorCode(RenderDevice::Get_Surface_Desc(surface_level, &surface_desc));
 

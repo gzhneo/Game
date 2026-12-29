@@ -44,6 +44,11 @@ struct SealKeyPair
 	std::uint8_t secretKey[SEAL_KEY_SIZE] = {};
 	std::uint8_t publicKey[SEAL_KEY_SIZE] = {};
 
+	SealKeyPair() = default;
+	SealKeyPair(const SealKeyPair &) = default;
+	SealKeyPair &operator=(const SealKeyPair &) = default;
+	~SealKeyPair() { wipe(); }
+
 	/// New key pair from secureRandom(). False (and all zero) if no randomness is available.
 	bool generate();
 	/// Key pair of a given secret (tests and tools that need the same keys every run).
@@ -55,6 +60,11 @@ struct SealSessionKeys
 {
 	std::uint8_t send[SEAL_KEY_SIZE] = {};
 	std::uint8_t receive[SEAL_KEY_SIZE] = {};
+
+	SealSessionKeys() = default;
+	SealSessionKeys(const SealSessionKeys &) = default;
+	SealSessionKeys &operator=(const SealSessionKeys &) = default;
+	~SealSessionKeys() { wipe(); }
 
 	void wipe();
 };
@@ -99,6 +109,19 @@ public:
 	void setKeys(const SealSessionKeys &keys);
 	void clear();
 	bool hasKeys() const { return m_hasKeys; }
+
+	/// How far a channel got under its keys. A channel that gets the same keys again must go on from
+	/// there: from the start it would use nonces a second time and accept old packets again.
+	struct Progress
+	{
+		std::uint8_t keyId[16] = {};		///< hash of both keys
+		std::uint64_t sendCounter = 0;
+		std::uint64_t receiveHighest = 0;
+		std::uint64_t receiveWindow = 0;
+	};
+	Progress progress() const;
+	/// Continues at `progress` if it belongs to the keys set; false otherwise.
+	bool resume(const Progress &progress);
 
 	/// Writes size + SEAL_OVERHEAD bytes to out (must not overlap plain). Returns that size, 0
 	/// without keys or when the counter is exhausted.

@@ -22,6 +22,11 @@
 // light of the terrain normal), like the rock layer. The normal maps are mean free per texture, so the mean
 // brightness stays the same; the vertex color (point lights, night mood) is kept. Highlights only where the scan is
 // glossy, added after the vertex light.
+//
+// With TERRAIN_LIGHT (light per pixel) the relief does not scale the colour by a light ratio: the slope goes to
+// tn_slope, and Terrain_Pixel_Light adds it to the terrain normal, so the relief shapes every light of the sum
+// (map lights, global lights, dynamic lights). Only the removal of the light baked into the colour texture stays
+// a ratio.
 // ------------------------------------------------------------------------------------------------
 
 #ifndef TERRAIN_NORMAL_HLSLI
@@ -45,6 +50,11 @@ Texture2D		tNormalHeight	: register(SLOT_T_TERRAIN_HEIGHT);
 SamplerState	sNormalHeight	: register(SLOT_S_TERRAIN_HEIGHT);	///< CLAMP, linear
 #endif
 Texture2D		tRelief			: register(SLOT_T_RELIEF);
+
+#ifdef TERRAIN_LIGHT
+/// Relief slope of the pixel in world axes, set by Terrain_Normal for Terrain_Pixel_Light.
+static float3 tn_slope = float3(0, 0, 0);
+#endif
 
 float Tn_Height(float2 uv)
 {
@@ -101,14 +111,20 @@ void Terrain_Normal(float3 p, float2 uv0, float2 uv1, float a, SamplerState s0, 
 
 	const float g = saturate((glanz - tn_gloss.x) * tn_gloss.y);
 	const float exponent = lerp(8.0, tn_gloss.w, g);
+#ifdef TERRAIN_LIGHT
+	tn_slope = stoer;
+#else
 	float3 licht = f_ambient.rgb;
 	float3 aenderung = float3(0, 0, 0);
+#endif
 	highlight = float3(0, 0, 0);
 	[unroll] for (int k = 0; k < 3; ++k) {
 		const float3 l = f_sunRay[k].xyz;
+#ifndef TERRAIN_LIGHT
 		const float nl = dot(l, n);
 		licht += f_sunRay[k].w * saturate(nl) * f_sunDiffuse[k].rgb;
 		aenderung += f_sunRay[k].w * saturate(nl * 4.0) * dot(l, stoer) * f_sunDiffuse[k].rgb;
+#endif
 		const float3 ln = l * rsqrt(max(dot(l, l), 1e-12));	// inactive lights are zero
 		const float3 h = normalize(ln + v);
 		highlight += f_sunRay[k].w * pow(saturate(dot(nr, h)), exponent) * saturate(dot(nr, ln) * 4.0) * f_sunDiffuse[k].rgb;
@@ -117,7 +133,11 @@ void Terrain_Normal(float3 p, float2 uv0, float2 uv1, float a, SamplerState s0, 
 	// them, log brightness about slope * term); divide it out so only the light of the map shapes the relief. The
 	// exponential keeps the mean within about 1.5 % even on the strongest textures (a linear factor: up to 8 %).
 	const float gebacken = lerp(r0.w * dot(r0.xy, tn_baked.xy), r1.w * dot(r1.xy, tn_baked.xy), a) * tn_baked.z;
+#ifdef TERRAIN_LIGHT
+	ratio = clamp(exp(-gebacken), tn_light.z, tn_light.w);
+#else
 	ratio = clamp((1.0 + aenderung / max(saturate(licht), 0.05)) * exp(-gebacken), tn_light.z, tn_light.w);
+#endif
 	highlight *= g * tn_gloss.z;
 }
 

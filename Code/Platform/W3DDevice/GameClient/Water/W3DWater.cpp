@@ -180,6 +180,9 @@ WaterRenderObjClass::~WaterRenderObjClass(void)
 	REF_PTR_RELEASE (m_waveNormalTexture);
 	releaseWater2Textures();
 	releaseFreeWaterTextures();
+	releaseShore();
+	releaseWaves();
+	releaseRipples();
 
 	Int i;
 
@@ -1046,6 +1049,8 @@ void WaterRenderObjClass::updateMapOverrides(void)
 // ------------------------------------------------------------------------------------------------
 void WaterRenderObjClass::reset( void )
 {
+	// the shore belongs to the map; kept into the next game it would count as growth in the leak search
+	releaseShore();
 
 	// for vertex animated water mesh reset the values
 	if( m_meshData)

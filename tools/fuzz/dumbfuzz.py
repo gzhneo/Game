@@ -2,20 +2,20 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Einfacher Mutations-Fuzzer.
+"""Simple mutation fuzzer.
 
-Braucht weder libFuzzer noch Windows: nimmt Saatdateien, veraendert sie zufaellig und ruft damit
-ein Fuzzing-Ziel auf (die Ziele aus `tools/fuzz/` sind auch als normale Programme benutzbar).
-Jeder Absturz -- Rueckgabecode ungleich 0, Signal oder Zeitlimit -- landet als Datei im
-Fundordner, zusammen mit der Ausgabe.
+Needs neither libFuzzer nor Windows: takes seed files, alters them randomly and calls a
+fuzz target with them (the targets from `tools/fuzz/` are also usable as ordinary programs).
+Every crash -- return code other than 0, signal or time limit -- ends up as a file in the
+findings folder, together with the output.
 
     python tools/fuzz/dumbfuzz.py --target build/FuzzCompression --seeds tools/fuzz/seeds/compression \\
-        --runs 20000 --out fuzz-funde
+        --runs 20000 --out fuzz-findings
 
-Mit einem ASan-Build des Ziels (`-fsanitize=address` bzw. `/fsanitize=address`) findet der Lauf
-auch Zugriffe ueber Puffergrenzen, die sonst unbemerkt bleiben.
+With an ASan build of the target (`-fsanitize=address` or `/fsanitize=address`) the run also
+finds accesses beyond buffer limits that would otherwise go unnoticed.
 
-Exit-Code 0 = keine Funde, 1 = Funde, 2 = Aufruffehler.
+Exit code 0 = no findings, 1 = findings, 2 = usage error.
 """
 import argparse
 import os
@@ -42,13 +42,13 @@ def load_seeds(paths):
 
 
 def mutate(data, rng):
-    """Ein paar einfache, wirksame Mutationen -- Bits kippen, Bytes ersetzen, kuerzen, anhaengen."""
+    """A few simple, effective mutations -- flip bits, replace bytes, shorten, append."""
     out = bytearray(data)
     if not out:
         out = bytearray(rng.randbytes(16))
     for _ in range(rng.randint(1, 8)):
         choice = rng.randint(0, 4)
-        if choice == 0 and out:                      # Bit kippen
+        if choice == 0 and out:                      # flip a bit
             i = rng.randrange(len(out))
             out[i] ^= 1 << rng.randrange(8)
         elif choice == 1 and out:                    # Byte ersetzen
@@ -57,7 +57,7 @@ def mutate(data, rng):
             del out[rng.randrange(len(out)):]
         elif choice == 3:                            # anhaengen
             out += rng.randbytes(rng.randint(1, 32))
-        elif choice == 4 and len(out) >= 4:          # interessante Zahl einsetzen
+        elif choice == 4 and len(out) >= 4:          # insert an interesting number
             i = rng.randrange(len(out) - 3)
             value = rng.choice([0, 1, 0x7FFFFFFF, 0xFFFFFFFF, 0x10FB, 0x11FB, 0x90FB, 0x91FB])
             out[i:i + 4] = value.to_bytes(4, rng.choice(["little", "big"]))
@@ -67,21 +67,21 @@ def mutate(data, rng):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--target", required=True, help="Fuzzing-Ziel (nimmt Dateinamen als Argumente)")
-    ap.add_argument("--seeds", nargs="+", required=True, help="Saatdateien oder -ordner")
-    ap.add_argument("--runs", type=int, default=5000, help="Anzahl Aufrufe")
-    ap.add_argument("--minutes", type=float, help="alternativ: so lange laufen")
-    ap.add_argument("--out", default="fuzz-funde", help="Ordner fuer Funde")
-    ap.add_argument("--timeout", type=float, default=10.0, help="Sekunden je Aufruf")
-    ap.add_argument("--seed", type=int, default=0, help="Zufalls-Seed (0 = Zeit)")
+    ap.add_argument("--target", required=True, help="fuzz target (takes file names as arguments)")
+    ap.add_argument("--seeds", nargs="+", required=True, help="seed files or folders")
+    ap.add_argument("--runs", type=int, default=5000, help="number of calls")
+    ap.add_argument("--minutes", type=float, help="alternatively: run this long")
+    ap.add_argument("--out", default="fuzz-findings", help="folder for findings")
+    ap.add_argument("--timeout", type=float, default=10.0, help="seconds per call")
+    ap.add_argument("--seed", type=int, default=0, help="random seed (0 = time)")
     a = ap.parse_args()
 
     if not os.path.isfile(a.target):
-        print(f"FEHLER: Ziel {a.target} nicht gefunden")
+        print(f"ERROR: target {a.target} not found")
         return 2
     seeds = load_seeds(a.seeds)
     if not seeds:
-        print("FEHLER: keine Saatdateien gefunden")
+        print("ERROR: no seed files found")
         return 2
 
     os.makedirs(a.out, exist_ok=True)
@@ -119,9 +119,9 @@ def main():
         os.remove(path)
 
         if run % 1000 == 0:
-            print(f"[{run}] {findings} Funde, {time.time() - started:.0f} s")
+            print(f"[{run}] {findings} findings, {time.time() - started:.0f} s")
 
-    print(f"\n{run} Aufrufe, {findings} Funde in {time.time() - started:.0f} s -- Ordner {a.out}")
+    print(f"\n{run} calls, {findings} findings in {time.time() - started:.0f} s -- folder {a.out}")
     return 1 if findings else 0
 
 

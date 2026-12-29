@@ -10,6 +10,7 @@
 // select its objects. Groups: Ctrl+G joins the selection, a click on a member picks the whole group.
 
 #include "App/MainWindow.h"
+#include "App/Common.h"
 
 #include "App/Language.h"
 #include "App/MapOverview.h"
@@ -56,20 +57,20 @@ void MainWindow::showLayers()
 		connect(tree, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem *item, int column) {
 			if (column != 0)
 				return;
-			const std::string layer = item->data(0, ROLE_LAYER).toString().toStdString();
+			const std::string layer = ascii(item->data(0, ROLE_LAYER).toString());
 			const bool hidden = item->checkState(0) == Qt::Unchecked;
 			if (hidden != (m_hiddenLayers.count(layer) != 0))
 			{
 				QTimer::singleShot(0, this, [this, layer, hidden] { setLayerHidden(layer, hidden); });
 				return;
 			}
-			const std::string name = item->text(0).trimmed().toStdString();
-			if (!layer.empty() && !name.empty() && name != layer && item->text(0) != T("%1 (active)").arg(QString::fromStdString(layer)))
+			const std::string name = ascii(item->text(0).trimmed());
+			if (!layer.empty() && !name.empty() && name != layer && item->text(0) != T("%1 (active)").arg(latin(layer)))
 				QTimer::singleShot(0, this, [this, layer, name] { renameLayer(layer, name); });
 		});
 		const auto current = [tree]() -> std::string {
 			QTreeWidgetItem *item = tree->currentItem();
-			return item ? item->data(0, ROLE_LAYER).toString().toStdString() : std::string();
+			return item ? ascii(item->data(0, ROLE_LAYER).toString()) : std::string();
 		};
 		auto *row = new QHBoxLayout;
 		const auto button = [&](const QString &text, const char *name, const std::function<void()> &action) {
@@ -125,11 +126,11 @@ void MainWindow::refreshLayers()
 	}
 	for (const MapEditorCore::LayerInfo &layer : layers)
 	{
-		QString shown = layer.name.empty() ? T("Default layer") : QString::fromStdString(layer.name);
+		QString shown = layer.name.empty() ? T("Default layer") : latin(layer.name);
 		if (layer.name == m_activeLayer && !layer.name.empty())
 			shown = T("%1 (active)").arg(shown);
 		auto *item = new QTreeWidgetItem(tree, {shown, QString::number(layer.objects), QString::number(layer.areas)});
-		item->setData(0, ROLE_LAYER, QString::fromStdString(layer.name));
+		item->setData(0, ROLE_LAYER, latin(layer.name));
 		item->setFlags(item->flags() | Qt::ItemIsUserCheckable | (layer.name.empty() ? Qt::NoItemFlags : Qt::ItemIsEditable));
 		item->setCheckState(0, m_hiddenLayers.count(layer.name) ? Qt::Unchecked : Qt::Checked);
 		if (layer.name == m_activeLayer)
@@ -138,7 +139,7 @@ void MainWindow::refreshLayers()
 			font.setBold(true);
 			item->setFont(0, font);
 		}
-		if (QString::fromStdString(layer.name) == selected)
+		if (latin(layer.name) == selected)
 			tree->setCurrentItem(item);
 	}
 }
@@ -174,7 +175,7 @@ void MainWindow::setActiveLayer(const std::string &layer)
 	m_activeLayer = layer == m_activeLayer ? std::string() : layer;
 	if (!m_activeLayer.empty() && m_hiddenLayers.count(m_activeLayer))
 		setLayerHidden(m_activeLayer, false);
-	toast(m_activeLayer.empty() ? T("New objects go into the default layer") : T("New objects go into %1").arg(QString::fromStdString(m_activeLayer)));
+	toast(m_activeLayer.empty() ? T("New objects go into the default layer") : T("New objects go into %1").arg(latin(m_activeLayer)));
 	refreshLayers();
 	updateSelectionStatus();
 }
@@ -203,7 +204,7 @@ void MainWindow::renameLayer(const std::string &from, const std::string &to)
 	{
 		if (layer.name == to)
 		{
-			toast(T("A layer %1 exists already.").arg(QString::fromStdString(to)));
+			toast(T("A layer %1 exists already.").arg(latin(to)));
 			refreshLayers();
 			return;
 		}

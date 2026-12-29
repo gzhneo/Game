@@ -49,6 +49,7 @@
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Weapon.h"
+#include "LogicMath/LogicMath.h"
 
 const Real BIGNUM = 99999.0f;
 
@@ -316,7 +317,15 @@ protected:
 	// snapshot interface	 STUBBED.
 	// The state will check immediately after a load game, but I think that's ok.  jba.
 	virtual void crc( Xfer *xfer ) override {};
-	virtual void xfer( Xfer *xfer ) override {XferVersion cv = 1;	XferVersion v = cv; xfer->xferVersion( &v, cv );}
+	// 2: the countdown to the next search for an airfield
+	virtual void xfer( Xfer *xfer ) override
+	{
+		XferVersion cv = 2;
+		XferVersion v = cv;
+		xfer->xferVersion( &v, cv );
+		if (v >= 2)
+			xfer->xferInt(&m_checkAirfield);
+	}
 	virtual void loadPostProcess() override {};
 
 private:
@@ -518,7 +527,7 @@ public:
 		
 		Coord3D intermedPt;
 		Bool intermed = false;
-		Real orient = atan2(ppinfo.runwayPrep.y - ppinfo.parkingSpace.y, ppinfo.runwayPrep.x - ppinfo.parkingSpace.x);
+		Real orient = LogicMath::atan2f(ppinfo.runwayPrep.y - ppinfo.parkingSpace.y, ppinfo.runwayPrep.x - ppinfo.parkingSpace.x);
 		if (fabs(stdAngleDiff(orient, ppinfo.parkingOrientation)) > PI/128)
 		{
 			intermedPt.z = (ppinfo.parkingSpace.z + ppinfo.runwayPrep.z) * 0.5f;
@@ -708,6 +717,15 @@ private:
 	Bool			m_landing;
 	Bool			m_landingSoundPlayed;
 
+protected:
+	// Set on entering only: a loaded jet would lift by undefined amounts without them.
+	virtual void xferDerived( Xfer *xfer ) override
+	{
+		xfer->xferReal(&m_maxLift);
+		xfer->xferReal(&m_maxSpeed);
+		xfer->xferBool(&m_landingSoundPlayed);
+	}
+
 public:
 	JetTakeoffOrLandingState( StateMachine *machine, Bool landing ) : m_landing(landing), AIFollowPathState( machine, "JetTakeoffOrLandingState" ) { }
 
@@ -852,7 +870,7 @@ public:
 				if (ratio > 1.0f) ratio = 1.0f;
 				jetAI->getCurLocomotor()->setMaxLift(m_maxLift * ratio);
 			}
-			else
+			else if (pp)
 			{
 				//Calculate the distance of the jet from the end of the runway as a ratio from the start.
 				//As it approaches the end of the runway, the plane will gain more lift, even if it's already
@@ -1209,7 +1227,8 @@ protected:
 	virtual void xfer( Xfer *xfer ) override
 	{
 		// version
-		XferVersion currentVersion = 1;
+		// 2: the facing state, which says whether the jet turns in place
+		XferVersion currentVersion = 2;
 		XferVersion version = currentVersion;
 		xfer->xferVersion( &version, currentVersion );
 
@@ -1219,6 +1238,8 @@ protected:
 		xfer->xferBool(&m_afterburners);
 		xfer->xferBool(&m_resetTimer);
 		xfer->xferObjectID(&m_waitedForTaxiID);
+		if (version >= 2)
+			AIFaceState::xfer( xfer );
 	}
 	virtual void loadPostProcess() override
 	{
@@ -2116,7 +2137,7 @@ void JetAIUpdate::positionLockon()
 	Real dx = getObject()->getPosition()->x - pos.x;
 	Real dy = getObject()->getPosition()->y - pos.y;
 	if (dx || dy)
-		lockon->setOrientation(atan2(dy, dx));
+		lockon->setOrientation(LogicMath::atan2f(dy, dx));
 
 	// the Gaussian sum, to avoid keeping a running total:
 	//
@@ -2596,4 +2617,12 @@ void JetAIUpdate::loadPostProcess( void )
 
 	// extend base class
 	AIUpdateInterface::loadPostProcess();
+
+	// sounds are not part of a saved game
+	const Drawable *jetDraw = getObject()->getDrawable();
+	if( jetDraw && jetDraw->getModelConditionFlags().test( MODELCONDITION_JETAFTERBURNER ) )
+	{
+		m_afterburnerSound.setObjectID( getObject()->getID() );
+		m_afterburnerSound.setPlayingHandle( TheLogicAudio->addAudioEvent( &m_afterburnerSound ) );
+	}
 }  // end loadPostProcess

@@ -10,6 +10,8 @@
 
 #include "GameNetwork/SecuritySoftware.h"
 
+#if defined(_WIN32)
+
 #include <objbase.h>
 #include <oleauto.h>
 #include <netfw.h>
@@ -262,3 +264,14 @@ std::vector<std::string> DescribeSecuritySoftware()
 		com.uninitialize();
 	return out;
 }
+
+#else // !_WIN32
+
+// Linux has no central registry of firewalls, and reading the packet filter rules needs root: nothing
+// is determined, and the router log says so.
+std::vector<std::string> DescribeSecuritySoftware()
+{
+	return { "Firewall of this computer: not determined on Linux" };
+}
+
+#endif // _WIN32

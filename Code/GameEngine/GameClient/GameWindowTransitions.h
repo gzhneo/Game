@@ -121,6 +121,8 @@ public:
 	virtual ~Transition( void );
 
 	virtual void init( GameWindow *win ) = 0;
+	/// TRUE if the transition keeps a pointer to this window
+	virtual Bool usesWindow( const GameWindow *win ) const { return m_win == win; }
 	virtual void update( Int frame ) = 0;
 	virtual void reverse( void ) = 0;
 	virtual void draw( void ) = 0;
@@ -331,6 +333,7 @@ public:
 	virtual ~MainMenuScaleUpTransition( void ) override;
 
 	virtual void init( GameWindow *win ) override;
+	virtual Bool usesWindow( const GameWindow *win ) const override { return m_win == win || m_growWin == win; }
 	virtual void update( Int frame ) override;
 	virtual void reverse( void ) override;
 	virtual void draw( void ) override;
@@ -361,6 +364,7 @@ public:
 	virtual ~MainMenuMediumScaleUpTransition( void ) override;
 
 	virtual void init( GameWindow *win ) override;
+	virtual Bool usesWindow( const GameWindow *win ) const override { return m_win == win || m_growWin == win; }
 	virtual void update( Int frame ) override;
 	virtual void reverse( void ) override;
 	virtual void draw( void ) override;
@@ -389,6 +393,7 @@ public:
 	virtual ~MainMenuSmallScaleDownTransition( void ) override;
 
 	virtual void init( GameWindow *win ) override;
+	virtual Bool usesWindow( const GameWindow *win ) const override { return m_win == win || m_growWin == win; }
 	virtual void update( Int frame ) override;
 	virtual void reverse( void ) override;
 	virtual void draw( void ) override;
@@ -611,6 +616,7 @@ public:
 	void reverse( Int totalFrames );
 	Int  getTotalFrames( void );
 	void skip( void );
+	void forgetWindow( const GameWindow *win );	///< the window is being destroyed
 		void draw( void );
 
 // INI parsed vars
@@ -639,6 +645,7 @@ public:
 	void draw( void );
 	
 	void skip ( void );
+	void forgetWindow( const GameWindow *win );
 	AsciiString getName( void ) { return m_name; }
 	void setName( AsciiString name){ m_name = name;	}
 	void addWindow( std::unique_ptr<TransitionWindow> transWin );
@@ -666,6 +673,7 @@ public:
 	void update( void ) override;
 	void draw( void ) override;
 	Bool isFinished( void );
+	void forgetWindow( const GameWindow *win );	///< the window manager destroys this window
 	const FieldParse *getFieldParse() const { return m_gameWindowTransitionsFieldParseTable; }								///< returns the parsing fields
 	static const FieldParse m_gameWindowTransitionsFieldParseTable[];																				///< the parse table
 	static void parseWindow( INI* ini, void *instance, void *store, const void *userData );

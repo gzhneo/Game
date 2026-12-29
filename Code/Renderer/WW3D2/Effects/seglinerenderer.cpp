@@ -781,7 +781,7 @@ void SegLineRendererClass::Render
 							unsigned int new_count = curr_int->PointCount + next_int->PointCount;
 							float oo_new_count = 1.0f / static_cast<float>(new_count);
 							float curr_factor = oo_new_count * static_cast<float>(curr_int->PointCount);
-							float next_factor = oo_new_count * static_cast<float>(curr_int->PointCount);
+							float next_factor = oo_new_count * static_cast<float>(next_int->PointCount);
 							Vector3 new_point = curr_int->Point * curr_factor + next_int->Point * next_factor;
 							float new_tex_v = curr_int->TexV * curr_factor + next_int->TexV * next_factor;
 							Vector4 new_diffuse = curr_int->RGBA * curr_factor + next_int->RGBA * next_factor;
@@ -820,7 +820,7 @@ void SegLineRendererClass::Render
 								pl.Normalize();
 
 								if (curr_int->Parallel) {
-									new_direction = new_direction - pl * Vector3::Dot_Product(pl, new_direction);
+									new_direction = curr_int->Direction - pl * Vector3::Dot_Product(pl, curr_int->Direction);
 									new_direction.Normalize();
 								} else {
 									Vector3::Cross_Product(curr_seg->EdgePlane[edge], pl, &new_direction);
@@ -880,6 +880,7 @@ void SegLineRendererClass::Render
 						write_int->TexV				= curr_int->TexV;
 						write_int->RGBA				= curr_int->RGBA;
 						write_int->Direction			= curr_int->Direction;
+						write_int->Parallel			= curr_int->Parallel;
 						write_int->Fold				= curr_int->Fold;
 
 					}	// for iidx
@@ -896,6 +897,7 @@ void SegLineRendererClass::Render
 						write_int->TexV				= curr_int->TexV;
 						write_int->RGBA				= curr_int->RGBA;
 						write_int->Direction			= curr_int->Direction;
+						write_int->Parallel			= curr_int->Parallel;
 						write_int->Fold				= curr_int->Fold;
 					}
 
@@ -1119,7 +1121,7 @@ void SegLineRendererClass::Render
 		** Render
 		*/		
 		
-		DynamicVBAccessClass Verts((sorting?BUFFER_TYPE_DYNAMIC_SORTING:BUFFER_TYPE_DYNAMIC_DEVICE),dynamic_fvf_type,static_cast<unsigned short>(vnum));
+		DynamicVBAccessClass Verts((sorting?BUFFER_TYPE_DYNAMIC_SORTING:BUFFER_TYPE_DYNAMIC_DEVICE),dynamic_fvf_type,static_cast<unsigned>(vnum));
 		// Copy in the data to the  VB
 		{
 			DynamicVBAccessClass::WriteLockClass Lock(&Verts);
@@ -1147,7 +1149,7 @@ void SegLineRendererClass::Render
 			}			
 		} // copy
 		
-		DynamicIBAccessClass ib_access(static_cast<unsigned short>(sorting?BUFFER_TYPE_DYNAMIC_SORTING:BUFFER_TYPE_DYNAMIC_DEVICE),static_cast<unsigned short>(tidx*3));
+		DynamicIBAccessClass ib_access(static_cast<unsigned>(sorting?BUFFER_TYPE_DYNAMIC_SORTING:BUFFER_TYPE_DYNAMIC_DEVICE),static_cast<unsigned>(tidx*3));
 		{
 			unsigned int i;
 			DynamicIBAccessClass::WriteLockClass lock(&ib_access);
@@ -1173,9 +1175,9 @@ void SegLineRendererClass::Render
 		RenderDevice::Set_Shader(shader);
 
 		if (sorting) {	
-			SortingRendererClass::Insert_Triangles(obj_sphere,0,static_cast<unsigned short>(tidx),0,static_cast<unsigned short>(vnum));
+			SortingRendererClass::Insert_Triangles(obj_sphere,0,static_cast<unsigned>(tidx),0,static_cast<unsigned>(vnum));
 		} else {
-			RenderDevice::Draw_Triangles(0,static_cast<unsigned short>(tidx),0,static_cast<unsigned short>(vnum));
+			RenderDevice::Draw_Triangles(0,static_cast<unsigned>(tidx),0,static_cast<unsigned>(vnum));
 		}
 		
 		REF_PTR_RELEASE(mat);
@@ -1264,6 +1266,7 @@ void SegLineRendererClass::subdivision_util(unsigned int point_cnt, const Vector
 				stack[tos].StartPos = stack[tos + 1].EndPos;
 				// stack[tos].EndPos already has the right value
 				stack[tos].StartTexV = stack[tos + 1].EndTexV;
+				stack[tos].StartDiffuse = stack[tos + 1].EndDiffuse;
 				// stack[tos].EndTexV already has the right value
 				stack[tos].Rand = stack[tos + 1].Rand;
 				stack[tos].Level = stack[tos + 1].Level;

@@ -52,14 +52,13 @@
 //-------------------------------------------------------------------------------------------------
 AssaultTransportAIUpdate::AssaultTransportAIUpdate( Thing *thing, const ModuleData* moduleData ) : AIUpdateInterface( thing, moduleData )
 {
-	m_currentMembers = MAX_TRANSPORT_SLOTS; //First time, max it out, to ensure clearing arrays in reset.
 	reset();
 } 
 
 //-------------------------------------------------------------------------------------------------
 void AssaultTransportAIUpdate::reset()
 {
-	for( int i = 0; i < m_currentMembers; i++ )
+	for( int i = 0; i < MAX_TRANSPORT_SLOTS; i++ )
 	{
 		m_memberIDs[ i ] = INVALID_ID;
 		m_memberHealing[ i ] = FALSE;
@@ -161,23 +160,21 @@ UpdateSleepTime AssaultTransportAIUpdate::update( void )
 		{
 			Object *member = TheGameLogic->findObjectByID( m_memberIDs[ i ] );
 			AIUpdateInterface *ai = member ? member->getAI() : nullptr;
-			if( !member || member->isEffectivelyDead() || ai->getLastCommandSource() != CMD_FROM_AI )
+			if( !member || member->isEffectivelyDead() || ( ai && ai->getLastCommandSource() != CMD_FROM_AI ) )
 			{
 				//Member is toast -- so remove him from our list!
-				if( m_currentMembers - 1 > i )
+				const Int last = m_currentMembers - 1;
+				if( last > i )
 				{
 					//Move the last slot to this slot to keep array contiguous.
-					m_memberIDs[ i ]			= m_memberIDs[ m_currentMembers - 1 ];
-					m_memberHealing[ i ]	= m_memberHealing[ m_currentMembers - 1 ];
-					m_newMember[ i ]			= m_newMember[ m_currentMembers - 1 ];
+					m_memberIDs[ i ]			= m_memberIDs[ last ];
+					m_memberHealing[ i ]	= m_memberHealing[ last ];
+					m_newMember[ i ]			= m_newMember[ last ];
 				}
-				else
-				{
-					//Just clean out last slot.
-					m_memberIDs[ i ]			= INVALID_ID;
-					m_memberHealing[ i ]	= FALSE;
-					m_newMember[ i ]			= FALSE;
-				}
+				//The next passenger gets the freed slot and must not inherit its flags.
+				m_memberIDs[ last ]			= INVALID_ID;
+				m_memberHealing[ last ]	= FALSE;
+				m_newMember[ last ]			= FALSE;
 				if( ai )
 				{
 					//Important! Members of our assault transport must be allowed to chase down designated enemies.
@@ -186,6 +183,7 @@ UpdateSleepTime AssaultTransportAIUpdate::update( void )
 					ai->setAllowedToChase( FALSE );
 				}
 				m_currentMembers--;
+				i--;	//this slot holds another member now
 			}
 		}
 	}
@@ -493,12 +491,13 @@ void AssaultTransportAIUpdate::crc( Xfer *xfer )
 //-------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: m_newMember, m_newOccupantsAreNewMembers */
 //-------------------------------------------------------------------------------------------------
 void AssaultTransportAIUpdate::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
  
@@ -517,6 +516,8 @@ void AssaultTransportAIUpdate::xfer( Xfer *xfer )
 	{
 		xfer->xferObjectID( &(m_memberIDs[ i ]) );
 		xfer->xferBool( &(m_memberHealing[ i ]) );
+		if( version >= 2 )
+			xfer->xferBool( &(m_newMember[ i ]) );
 	}
 
 	xfer->xferCoord3D( &m_attackMoveGoalPos );
@@ -529,6 +530,8 @@ void AssaultTransportAIUpdate::xfer( Xfer *xfer )
 	xfer->xferUnsignedInt( &m_framesRemaining );
 	xfer->xferBool( &m_isAttackMove );
 	xfer->xferBool( &m_isAttackObject );
+	if( version >= 2 )
+		xfer->xferBool( &m_newOccupantsAreNewMembers );
 
 }  // end xfer
 

@@ -34,6 +34,9 @@
 #include "Common/GameAudio.h"
 #include <xaudio2.h>
 #include <x3daudio.h>
+#if !defined(_WIN32)
+#include <atomic>
+#endif
 
 class AudioEventRTS;
 struct PlayingAudio;
@@ -132,13 +135,22 @@ struct PlayingAudio
 {
 	IXAudio2SourceVoice *m_voice;
 	PlayingAudioType m_type;
+#if defined(_WIN32)
 	volatile PlayingStatus m_status;	// set from the XAudio2 callback thread, read on the main thread
+#else
+	std::atomic<PlayingStatus> m_status;	// set from the audio thread, read on the main thread
+#endif
 	AudioEventRTS *m_audioEventRTS;
 	void *m_file;				// pointer returned by AudioFileCache::openFile(), used for refcounting/lookup
 	Bool m_requestStop;
 	Bool m_cleanupAudioEventRTS;
+	Bool m_counted;				// among the playing samples of the SoundManager until released
 	Int m_framesFaded;
+#if defined(_WIN32)
 	volatile LONG m_loopsCompleted;	// full passes of a looping music buffer, counted on the XAudio2 thread
+#else
+	std::atomic<LONG> m_loopsCompleted;	// full passes of a looping music buffer, counted on the audio thread
+#endif
 	LONG m_loopsLogged;				// last m_loopsCompleted written to the -audioLog
 
 	PlayingAudio() :
@@ -149,6 +161,7 @@ struct PlayingAudio
 		m_file(nullptr),
 		m_requestStop(false),
 		m_cleanupAudioEventRTS(true),
+		m_counted(false),
 		m_framesFaded(0),
 		m_loopsCompleted(0),
 		m_loopsLogged(0)
@@ -179,6 +192,7 @@ class XAudio2AudioManager : public AudioManager
 		virtual Bool has3DSensitiveStreamsPlaying( void ) const override;
 
 		virtual void openDevice( void ) override;
+		virtual void setOn( Bool turnOn, AudioAffect whichToAffect ) override;
 		virtual void closeDevice( void ) override;
 		virtual void *getDevice( void ) override { return m_xaudio2; }
 
@@ -256,7 +270,7 @@ class XAudio2AudioManager : public AudioManager
 		// Looping/portion-chaining (attack -> sound -> decay, or repeated loops, possibly with a
 		// freshly-randomized filename each time -- see AudioEventInfo's AC_RANDOM control flag)
 		Bool startNextLoop( PlayingAudio *looping );
-		void advanceAudioPortion( PlayingAudio *playing );
+		Bool advanceAudioPortion( PlayingAudio *playing );	///< FALSE when nothing follows and playing is to be released
 
 		void playStream( AudioEventRTS *event, PlayingAudio *audio );
 		void *playSample( AudioEventRTS *event, PlayingAudio *audio );
@@ -275,6 +289,7 @@ class XAudio2AudioManager : public AudioManager
 
 		PlayingAudio *allocatePlayingAudio( void );
 		void destroyVoice( PlayingAudio *release );
+		void releaseFinishedPortion( PlayingAudio *playing );
 		void releasePlayingAudio( PlayingAudio *release );
 
 		void stopAllAudioImmediately( void );

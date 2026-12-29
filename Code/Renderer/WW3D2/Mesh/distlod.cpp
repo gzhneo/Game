@@ -87,6 +87,7 @@
 #include "wwdebug.h"
 #include "chunkio.h"
 #include "hlod.h"
+#include "nullrobj.h"
 #include "rinfo.h"
 #include "coltest.h"
 #include "inttest.h"
@@ -400,7 +401,9 @@ DistLODClass::DistLODClass(const DistLODDefClass & def)
 	for (int i=0; i<LodCount; i++) {
 		// create a render object
 		Lods[i].Model = WW3DAssetManager::Get_Instance()->Create_Render_Obj(def.Lods[i].Name);
-		assert(Lods[i].Model != nullptr);
+		if (Lods[i].Model == nullptr) {	// missing, or nested too deeply; every level needs a model
+			Lods[i].Model = NEW_REF(Null3DObjClass,(def.Lods[i].Name));
+		}
       Lods[i].Model->Set_Container(this);
 
 		// copy the distances

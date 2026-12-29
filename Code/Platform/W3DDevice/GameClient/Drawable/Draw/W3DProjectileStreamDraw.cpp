@@ -125,6 +125,18 @@ void W3DProjectileStreamDraw::setFullyObscuredByShroud(Bool fullyObscured)
 //-------------------------------------------------------------------------------------------------
 void W3DProjectileStreamDraw::doDrawModule(const Matrix3D* )
 {
+	updateLines( FALSE );
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DProjectileStreamDraw::showInterpolated(const Matrix3D* , Real )
+{
+	updateLines( TRUE );
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DProjectileStreamDraw::updateLines( Bool interpolated )
+{
 	// get object from logic
 	Object *me = getDrawable()->getObject();
 	if (me == nullptr)
@@ -132,13 +144,15 @@ void W3DProjectileStreamDraw::doDrawModule(const Matrix3D* )
 
 	static NameKeyType key_ProjectileStreamUpdate = NAMEKEY("ProjectileStreamUpdate");
 	ProjectileStreamUpdate* update = static_cast<ProjectileStreamUpdate*>(me->findUpdateModule(key_ProjectileStreamUpdate));
+	if (update == nullptr)
+		return;
 
 	const W3DProjectileStreamDrawModuleData *data = getW3DProjectileStreamDrawModuleData();
 
 	Vector3 allPoints[MAX_PROJECTILE_STREAM];
 	Int pointsUsed;
 
-	update->getAllPoints( allPoints, &pointsUsed );
+	update->getAllPoints( allPoints, &pointsUsed, interpolated );
 
 	Vector3 stagingPoints[MAX_PROJECTILE_STREAM];
 	Vector3 zeroVector(0, 0, 0);

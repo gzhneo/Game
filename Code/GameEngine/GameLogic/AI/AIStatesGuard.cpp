@@ -331,7 +331,10 @@ StateReturnType AIGuardRetaliateState::update()
 		return STATE_FAILURE;
 	}
 
+	// Leaving this state from inside the sub machine would free the machine and the attack state that are still running.
+	getMachine()->lock("AIGuardRetaliateState::update");
 	StateReturnType ret = m_guardRetaliateMachine->updateStateMachine();
+	getMachine()->unlock();
 	return ret;
 }
 

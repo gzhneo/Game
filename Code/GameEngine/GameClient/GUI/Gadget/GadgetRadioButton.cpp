@@ -444,7 +444,7 @@ void GadgetRadioSetSelection( GameWindow *g, Bool sendMsg )
 	if( g == nullptr )
 		return;
 
-	TheWindowManager->winSendSystemMsg( g, GBM_SET_SELECTION, reinterpret_cast<WindowMsgData>(&sendMsg), 0 );
+	TheWindowManager->winSendSystemMsg( g, GBM_SET_SELECTION, static_cast<WindowMsgData>(sendMsg), 0 );
 
 }  // end GadgetRadioSetText
 

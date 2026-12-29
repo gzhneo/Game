@@ -3,29 +3,29 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Pruefung der Spiel-Ordner (Phase 8 Schritt 7, Entscheidung P8-8).
+"""Check of the game folders (phase 8 step 7, decision P8-8).
 
-Der gesamte Code liegt einmal unter Code/. Je Spiel bleibt nur ein
-kleiner Ordner (Code/Games/Generals, Code/Games/ZeroHour) mit genau drei Dateien:
+All code lives once under Code/. Per game only a
+small folder (Code/Games/Generals, Code/Games/ZeroHour) stays with exactly three files:
 
     CMakeLists.txt    Parameter des Spiels (GAME_SUFFIX, GAME_EXE_NAME, ...)
-    GameEdition.cpp   legt das Spiel fest (getGameEdition())
-    Generals.ico      Programmsymbol (RTS.RC)
+    GameEdition.cpp   fixes the game (getGameEdition())
+    Generals.ico      program icon (RTS.RC)
 
-(Bis 2026-10-02 lag dort auch WorldBuilder.bmp, das Startbild des alten WorldBuilder; der ist entfernt.)
+(Until 2026-10-02 WorldBuilder.bmp was also there, the start image of the old WorldBuilder; it is removed.)
 
-Die Pruefung haelt das so: Jede weitere Datei in einem Spiel-Ordner ist ein Fehler, ebenso ein
-wiederbelebter Ordner Generals/ oder GeneralsMD/ im Hauptverzeichnis (alter Baum <Baum>/Code oder
-alter Spiel-Ordner <Baum>/Spiel). Der Spiel-Ordner ist Suchpfad des Spiels
-(Symbol); ein dort abgelegter Header wuerde also womoeglich einen unter Code/ verdecken, und
-neuer Code gehoert ohnehin unter Code/.
+The check keeps it so: every further file in a game folder is an error, as is a
+revived folder Generals/ or GeneralsMD/ in the root directory (old tree <tree>/Code or
+old game folder <tree>/Spiel). The game folder is a search path of the game
+(symbol); a header put there would possibly hide one under Code/, and
+new code belongs under Code/ anyway.
 
-Frueher (bis Phase 8 Schritt 6) verglich das Werkzeug Generals/Code gegen GeneralsMD/Code und lieferte die
-Kennzahl der Angleichung; beides hat keinen Gegenstand mehr (Fassung davor in der Git-Historie).
+Formerly (until phase 8 step 6) the tool compared Generals/Code against GeneralsMD/Code and delivered the
+alignment figure; both no longer have a purpose (earlier version in the Git history).
 
-Aufruf:  python tools/mdsync/treediff.py              pruefen (Rueckgabe 0 gut, 1 Befund)
-         python tools/mdsync/treediff.py --overlap    dasselbe (Name aus der Zeit der Baeume; tools/gate.sh)
-Liest nur, schreibt nichts.
+Usage:  python tools/mdsync/treediff.py              check (return 0 good, 1 finding)
+         python tools/mdsync/treediff.py --overlap    the same (name from the time of the trees; tools/gate.sh)
+Only reads, writes nothing.
 """
 import argparse, os, sys
 
@@ -40,39 +40,39 @@ def befunde():
     for name in SPIELE:
         spiel = os.path.join(ROOT, *name.split("/"))
         if not os.path.isdir(spiel):
-            out.append(f"{name} fehlt")
+            out.append(f"{name} missing")
             continue
         gefunden = set()
         for dp, dn, fn in os.walk(spiel):
             for d in dn:
-                out.append(f"Unterordner {os.path.relpath(os.path.join(dp, d), ROOT)} (Spiel-Ordner ist flach)")
+                out.append(f"subfolder {os.path.relpath(os.path.join(dp, d), ROOT)} (game folder is flat)")
             for f in fn:
                 if f.lower() in ERLAUBT and dp == spiel:
                     gefunden.add(f.lower())
                 else:
-                    out.append(f"unerwartete Datei {os.path.relpath(os.path.join(dp, f), ROOT)}")
+                    out.append(f"unexpected file {os.path.relpath(os.path.join(dp, f), ROOT)}")
             dn[:] = []
         for f in sorted(ERLAUBT - gefunden):
-            out.append(f"{name}: {f} fehlt")
+            out.append(f"{name}: {f} missing")
     for baum in ALTE_BAEUME:
         if os.path.exists(os.path.join(ROOT, baum)):
-            out.append(f"{baum}/ gibt es wieder im Hauptverzeichnis (Code gehoert unter Code/, die Spiel-Ordner "
-                       "liegen unter Code/Games/)")
+            out.append(f"{baum}/ exists again in the root directory (code belongs under Code/, the game folders "
+                       "are under Code/Games/)")
     return [b.replace("\\", "/") for b in out]
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--overlap", action="store_true", help="wie ohne Schalter (fuer tools/gate.sh)")
+    ap.add_argument("--overlap", action="store_true", help="like without a switch (for tools/gate.sh)")
     ap.parse_args()
     b = befunde()
     for z in b:
         print(z)
     if b:
-        print(f"{len(b)} Befunde in den Spiel-Ordnern")
+        print(f"{len(b)} findings in the game folders")
         return 1
-    print(f"Spiel-Ordner sauber: {', '.join(SPIELE)} mit je {len(ERLAUBT)} Dateien, "
-          "kein Generals/ oder GeneralsMD/ im Hauptverzeichnis")
+    print(f"Game folders clean: {', '.join(SPIELE)} with {len(ERLAUBT)} files each, "
+          "no Generals/ or GeneralsMD/ in the root directory")
     return 0
 
 

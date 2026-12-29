@@ -42,6 +42,9 @@
 #include "GameClient/MapUtil.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/GameInfo.h"
+#ifndef _WIN32
+#include "Engine/LocalFiles.h"
+#endif
 #include "Engine/UserDataFiles.h"
 
 #include <cstring>
@@ -194,7 +197,12 @@ static void extractAndSaveMap( AsciiString mapToSave, Xfer *xfer )
 		xfer->xferUser( buffer.data(), dataSize );
 	xfer->endBlock();
 
+#ifdef _WIN32
 	FILE *fp = ::Engine::openNarrowFile( mapToSave.str(), "w+b" );
+#else
+	// the name in the save game is lower case, the folders of the user data need not be
+	FILE *fp = ::Engine::openNarrowFile( ::Engine::LocalFiles::spellingForWrite( mapToSave.str() ), "w+b" );
+#endif
 	if( fp == nullptr )
 	{
 
@@ -307,7 +315,7 @@ void GameStateMap::xfer( Xfer *xfer )
 			xfer->xferAsciiString( &tmp );
 		}
 
-		if (currentVersion >= 2) 
+		if (version >= 2) 
 		{
 			// save the game mode.
 			Int gameMode = TheGameLogic->getGameMode();
@@ -338,7 +346,7 @@ void GameStateMap::xfer( Xfer *xfer )
 		xfer->xferAsciiString( &saveGameInfo->pristineMapName );
 		saveGameInfo->pristineMapName = TheGameState->portableMapPathToRealMapPath(saveGameInfo->pristineMapName);
 
-		if (currentVersion >= 2) 
+		if (version >= 2) 
 		{
 			// get the game mode.
 			Int gameMode;
@@ -454,7 +462,8 @@ void GameStateMap::clearScratchPadMaps( void )
 {
 
 	// the list is complete before the first file is deleted
-	const std::filesystem::path saveDirectory = ::Engine::pathFromNarrow( TheGameState->getSaveDirectory().str() );
+	// static call: at shutdown TheGameState is gone before this subsystem
+	const std::filesystem::path saveDirectory = ::Engine::pathFromNarrow( GameState::getSaveDirectory().str() );
 	for( const ::Engine::UserDataEntry &item : ::Engine::UserDataFiles::list( saveDirectory, "*" ) )
 	{
 

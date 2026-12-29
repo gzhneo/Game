@@ -30,6 +30,7 @@ class RendezvousServerList
 public:
 	static constexpr std::size_t MAX_SERVERS = 128;
 	static constexpr std::size_t MAX_FOUND = 64;
+	static constexpr long FOUND_DAYS = 14;
 
 	/// An address or host name with an optional port that fits a rendezvous message.
 	static bool isServerText(std::string_view text);
@@ -49,9 +50,15 @@ public:
 	bool empty() const { return m_servers.empty(); }
 	void clear() { m_servers.clear(); }
 
-	/// The found-servers file after adding `added`: its old entries and the new ones, the newest
-	/// MAX_FOUND, below a comment line.
-	static std::string foundFile(std::string_view oldText, const std::vector<std::string> &added);
+	/// The found-servers file after a server named `named`, of which `added` were new: the old entries
+	/// that have not expired and the new ones, the newest MAX_FOUND, below a comment line. Each entry
+	/// carries the day (since 1970) it was last named.
+	static std::string foundFile(std::string_view oldText, const std::vector<std::string> &added,
+		const std::vector<std::string> &named, long today);
+
+	/// The entries of a found-servers file named within the last FOUND_DAYS days (or without a day), one
+	/// per line.
+	static std::string currentFound(std::string_view fileText, long today);
 
 	/// The player's own server file with `server` appended (unchanged if listed already); comments stay.
 	static std::string withServer(std::string_view fileText, std::string_view server);

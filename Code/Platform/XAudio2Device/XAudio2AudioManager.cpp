@@ -296,6 +296,12 @@ XAudio2AudioManager::~XAudio2AudioManager()
 	::Engine::context().audio = nullptr;
 }
 
+// The options and the game start switch groups on again; without a device they stay off.
+void XAudio2AudioManager::setOn( Bool turnOn, AudioAffect whichToAffect )
+{
+	AudioManager::setOn(turnOn && m_masteringVoice != nullptr, whichToAffect);
+}
+
 void XAudio2AudioManager::openDevice(void)
 {
 	if (!TheGlobalData->m_audioOn) {
@@ -303,7 +309,7 @@ void XAudio2AudioManager::openDevice(void)
 	}
 
 	HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-	m_comInitialized = SUCCEEDED(hr) || hr == RPC_E_CHANGED_MODE;
+	m_comInitialized = SUCCEEDED(hr);	// RPC_E_CHANGED_MODE took no reference that closeDevice could give back
 
 	if (FAILED(XAudio2Create(&m_xaudio2, 0, XAUDIO2_DEFAULT_PROCESSOR))) {
 		setOn(false, AudioAffect_All);
@@ -613,6 +619,7 @@ void XAudio2AudioManager::pauseAudio(AudioAffect which)
 	for (ait = m_audioRequests.begin(); ait != m_audioRequests.end(); /* empty */) {
 		AudioRequest *req = (*ait).get();
 		if (req && req->m_request == RequestType::AR_Play) {
+			if (req->m_usePendingEvent) releaseAudioEventRTS(req->m_pendingEvent);	// owned by the request
 			ait = m_audioRequests.erase(ait);
 		} else {
 			++ait;
@@ -668,18 +675,29 @@ void XAudio2AudioManager::destroyVoice(PlayingAudio *release)
 	}
 }
 
+// The voice goes first: it reads its samples from the file, which the cache may free once closed.
+void XAudio2AudioManager::releaseFinishedPortion(PlayingAudio *playing)
+{
+	destroyVoice(playing);
+	closeFile(playing->m_file);
+	playing->m_file = nullptr;
+}
+
 void XAudio2AudioManager::releasePlayingAudio(PlayingAudio *release)
 {
 	if (release->m_audioEventRTS->getAudioEventInfo()->m_soundType == AudioType::AT_SoundEffect) {
 		if (release->m_type == PlayingAudioType::PAT_Sample) {
-			if (release->m_voice) m_sound->notifyOf2DSampleCompletion();
+			if (release->m_counted) m_sound->notifyOf2DSampleCompletion();
 		} else if (release->m_type == PlayingAudioType::PAT_3DSample) {
-			if (release->m_voice) m_sound->notifyOf3DSampleCompletion();
+			if (release->m_counted) m_sound->notifyOf3DSampleCompletion();
 		}
 	}
-	destroyVoice(release);
-	closeFile(release->m_file);
-	release->m_file = nullptr;
+	// Speech that must not be interrupted blocks the rest only as long as it exists.
+	if (release->m_type == PlayingAudioType::PAT_Stream && release->m_audioEventRTS->getUninterruptable()
+		&& release->m_audioEventRTS->getAudioEventInfo()->m_soundType == AudioType::AT_Streaming) {
+		setDisallowSpeech(FALSE);
+	}
+	releaseFinishedPortion(release);
 	if (release->m_cleanupAudioEventRTS) {
 		releaseAudioEventRTS(release->m_audioEventRTS);
 	}
@@ -755,6 +773,12 @@ static void FillWaveFormat(WAVEFORMATEX &wfx, const WaveFormatInfo &info)
 	wfx.cbSize = 0;
 }
 
+// FALSE if XAudio2 takes no samples (device lost, bad format): such a voice never reports its end.
+static Bool startVoice(IXAudio2SourceVoice *voice, const XAUDIO2_BUFFER &buffer)
+{
+	return SUCCEEDED(voice->SubmitSourceBuffer(&buffer)) && SUCCEEDED(voice->Start(0));
+}
+
 void *XAudio2AudioManager::playSample(AudioEventRTS *event, PlayingAudio *audio)
 {
 	void *fileBuffer = loadFileForRead(event);
@@ -785,13 +809,16 @@ void *XAudio2AudioManager::playSample(AudioEventRTS *event, PlayingAudio *audio)
 
 	XAUDIO2_BUFFER buffer;
 	memset(&buffer, 0, sizeof(buffer));
-	buffer.AudioBytes = info->dataLen;
+	buffer.AudioBytes = info->dataLen - info->dataLen % wfx.nBlockAlign;	// XAudio2 refuses a torn last sample
 	buffer.pAudioData = static_cast<const BYTE*>(info->data);
 	buffer.Flags = XAUDIO2_END_OF_STREAM;
 	buffer.pContext = audio;
 
-	audio->m_voice->SubmitSourceBuffer(&buffer);
-	audio->m_voice->Start(0);
+	if (!startVoice(audio->m_voice, buffer)) {
+		destroyVoice(audio);
+		closeFile(fileBuffer);
+		return nullptr;
+	}
 
 	return fileBuffer;
 }
@@ -844,6 +871,14 @@ void XAudio2AudioManager::apply3DAudioSettings(PlayingAudio *audio, const Coord3
 	emitter.CurveDistanceScaler = 1.0f;
 	emitter.DopplerScaler = 0.0f;
 	emitter.pVolumeCurve = &flatCurve;
+
+#if !defined(_WIN32)
+	// X3DAudio's coordinates are left-handed, the game's world is right-handed (z up). Mirrored in y, a
+	// sound on the right of the screen is heard on the right.
+	listener.OrientFront.y = -listener.OrientFront.y;
+	listener.Position.y = -listener.Position.y;
+	emitter.Position.y = -emitter.Position.y;
+#endif
 
 	// Sized for XAUDIO2_MAX_AUDIO_CHANNELS per source/destination; covers multichannel sources and
 	// mastering voices with many channels (m_masterChannels is clamped in openDevice()).
@@ -906,13 +941,16 @@ void *XAudio2AudioManager::playSample3D(AudioEventRTS *event, PlayingAudio *audi
 
 	XAUDIO2_BUFFER buffer;
 	memset(&buffer, 0, sizeof(buffer));
-	buffer.AudioBytes = info->dataLen;
+	buffer.AudioBytes = info->dataLen - info->dataLen % wfx.nBlockAlign;	// XAudio2 refuses a torn last sample
 	buffer.pAudioData = static_cast<const BYTE*>(info->data);
 	buffer.Flags = XAUDIO2_END_OF_STREAM;
 	buffer.pContext = audio;
 
-	audio->m_voice->SubmitSourceBuffer(&buffer);
-	audio->m_voice->Start(0);
+	if (!startVoice(audio->m_voice, buffer)) {
+		destroyVoice(audio);
+		closeFile(fileBuffer);
+		return nullptr;
+	}
 
 	return fileBuffer;
 }
@@ -943,7 +981,7 @@ void XAudio2AudioManager::playStream(AudioEventRTS *event, PlayingAudio *audio)
 
 	XAUDIO2_BUFFER buffer;
 	memset(&buffer, 0, sizeof(buffer));
-	buffer.AudioBytes = info->dataLen;
+	buffer.AudioBytes = info->dataLen - info->dataLen % wfx.nBlockAlign;	// XAudio2 refuses a torn last sample
 	buffer.pAudioData = static_cast<const BYTE*>(info->data);
 	buffer.Flags = XAUDIO2_END_OF_STREAM;
 	buffer.pContext = audio;
@@ -951,9 +989,12 @@ void XAudio2AudioManager::playStream(AudioEventRTS *event, PlayingAudio *audio)
 		buffer.LoopCount = XAUDIO2_LOOP_INFINITE;
 	}
 
+	if (!startVoice(audio->m_voice, buffer)) {
+		destroyVoice(audio);
+		closeFile(fileBuffer);
+		return;
+	}
 	audio->m_file = fileBuffer;
-	audio->m_voice->SubmitSourceBuffer(&buffer);
-	audio->m_voice->Start(0);
 }
 
 //===================================================================================================
@@ -993,10 +1034,10 @@ void XAudio2AudioManager::playAudioEvent(AudioEventRTS *event)
 			audio->m_type = PlayingAudioType::PAT_Stream;
 
 			if (!handleToKill || foundSoundToReplace) {
-				if (info->m_soundType == AudioType::AT_Streaming && event->getUninterruptable()) {
+				playStream(event, audio);
+				if (audio->m_voice && info->m_soundType == AudioType::AT_Streaming && event->getUninterruptable()) {
 					setDisallowSpeech(TRUE);
 				}
-				playStream(event, audio);
 			}
 
 			if (audio->m_voice) {
@@ -1040,6 +1081,7 @@ void XAudio2AudioManager::playAudioEvent(AudioEventRTS *event)
 						AudioLog("plays %s 3D file=%s", event->getEventName().str(),
 						event->getNextPlayPortion() == PortionToPlay::PP_Attack ? event->getAttackFilename().str() : event->getFilename().str());
 						m_sound->notifyOf3DSampleStart();
+						audio->m_counted = true;
 						audio = nullptr;
 					} else {
 						AudioLog("no voice %s 3D", event->getEventName().str());
@@ -1074,6 +1116,7 @@ void XAudio2AudioManager::playAudioEvent(AudioEventRTS *event)
 						AudioLog("plays %s 2D file=%s", event->getEventName().str(),
 					event->getNextPlayPortion() == PortionToPlay::PP_Attack ? event->getAttackFilename().str() : event->getFilename().str());
 						m_sound->notifyOf2DSampleStart();
+						audio->m_counted = true;
 						audio = nullptr;
 					} else {
 						AudioLog("no voice %s 2D", event->getEventName().str());
@@ -1141,7 +1184,8 @@ void XAudio2AudioManager::killAudioEventImmediately(AudioHandle audioEvent)
 	std::list<PoolPtr<AudioRequest>>::iterator ait;
 	for (ait = m_audioRequests.begin(); ait != m_audioRequests.end(); ++ait) {
 		AudioRequest *req = (*ait).get();
-		if (req && req->m_request == RequestType::AR_Play && req->m_handleToInteractOn == audioEvent) {
+		if (req && req->m_request == RequestType::AR_Play && req->m_usePendingEvent && req->m_pendingEvent->getPlayingHandle() == audioEvent) {
+			releaseAudioEventRTS(req->m_pendingEvent);
 			m_audioRequests.erase(ait);
 			return;
 		}
@@ -1183,8 +1227,7 @@ void XAudio2AudioManager::onVoiceBufferEnd(PlayingAudio *playing)
 
 Bool XAudio2AudioManager::startNextLoop(PlayingAudio *looping)
 {
-	closeFile(looping->m_file);
-	looping->m_file = nullptr;
+	releaseFinishedPortion(looping);
 
 	if (looping->m_requestStop) return false;
 
@@ -1203,20 +1246,22 @@ Bool XAudio2AudioManager::startNextLoop(PlayingAudio *looping)
 			return true;
 		}
 
+		// Before the voice starts: a very short sample can end, and its callback set PS_Stopped, before the start returns.
+		looping->m_status = PlayingStatus::PS_Playing;
 		if (looping->m_type == PlayingAudioType::PAT_3DSample) {
 			looping->m_file = playSample3D(looping->m_audioEventRTS, looping);
 		} else {
 			looping->m_file = playSample(looping->m_audioEventRTS, looping);
 		}
-		if (looping->m_file) {
-			looping->m_status = PlayingStatus::PS_Playing;
+		if (!looping->m_file) {
+			looping->m_status = PlayingStatus::PS_Stopped;
 		}
 		return looping->m_file != nullptr;
 	}
 	return false;
 }
 
-void XAudio2AudioManager::advanceAudioPortion(PlayingAudio *playing)
+Bool XAudio2AudioManager::advanceAudioPortion(PlayingAudio *playing)
 {
 	if (getDisallowSpeech() && playing->m_audioEventRTS->getAudioEventInfo()->m_soundType == AudioType::AT_Streaming) {
 		setDisallowSpeech(FALSE);
@@ -1229,14 +1274,15 @@ void XAudio2AudioManager::advanceAudioPortion(PlayingAudio *playing)
 		if (playing->m_audioEventRTS->getNextPlayPortion() == PortionToPlay::PP_Sound) {
 			playing->m_audioEventRTS->decreaseLoopCount();
 			if (startNextLoop(playing)) {
-				return;
+				return !playing->m_requestStop;	// set when the next loop is a request of its own, after a delay
 			}
 		}
 	}
 
 	playing->m_audioEventRTS->advanceNextPlayPortion();
 	if (playing->m_audioEventRTS->getNextPlayPortion() != PortionToPlay::PP_Done) {
-		closeFile(playing->m_file);
+		releaseFinishedPortion(playing);
+		playing->m_status = PlayingStatus::PS_Playing;	// before the voice starts, see startNextLoop
 		playing->m_file = (playing->m_type == PlayingAudioType::PAT_3DSample) ?
 			playSample3D(playing->m_audioEventRTS, playing) :
 			playSample(playing->m_audioEventRTS, playing);
@@ -1247,8 +1293,7 @@ void XAudio2AudioManager::advanceAudioPortion(PlayingAudio *playing)
 				ev->getEventName().str(), file.str(), playing->m_file ? "" : " no voice");
 		}
 		if (playing->m_file) {
-			playing->m_status = PlayingStatus::PS_Playing;
-			return;
+			return TRUE;
 		}
 	}
 
@@ -1258,6 +1303,7 @@ void XAudio2AudioManager::advanceAudioPortion(PlayingAudio *playing)
 	}
 
 	playing->m_status = PlayingStatus::PS_Stopped;
+	return FALSE;
 }
 
 //===================================================================================================
@@ -1280,6 +1326,7 @@ void XAudio2AudioManager::processRequestList(void)
 			processRequest(req);
 		} else if (req->m_usePendingEvent) {
 			AudioLog("rejected after delay %s", req->m_pendingEvent->getEventName().str());
+			releaseAudioEventRTS(req->m_pendingEvent);
 		}
 		it = m_audioRequests.erase(it);
 	}
@@ -1324,8 +1371,8 @@ void XAudio2AudioManager::processPlayingList(void)
 		PlayingAudio *playing = *it;
 		if (!playing) { it = m_playingSounds.erase(it); continue; }
 		if (playing->m_status == PlayingStatus::PS_Stopped) {
-			advanceAudioPortion(playing);
-			if (playing->m_status == PlayingStatus::PS_Stopped) {
+			// Not asked of m_status: the callback can already have stopped the portion just started.
+			if (!advanceAudioPortion(playing)) {
 				releasePlayingAudio(playing);
 				it = m_playingSounds.erase(it);
 				continue;
@@ -1340,8 +1387,8 @@ void XAudio2AudioManager::processPlayingList(void)
 		if (!playing) { it = m_playing3DSounds.erase(it); continue; }
 
 		if (playing->m_status == PlayingStatus::PS_Stopped) {
-			advanceAudioPortion(playing);
-			if (playing->m_status == PlayingStatus::PS_Stopped) {
+			// Not asked of m_status: the callback can already have stopped the portion just started.
+			if (!advanceAudioPortion(playing)) {
 				releasePlayingAudio(playing);
 				it = m_playing3DSounds.erase(it);
 				continue;
@@ -1380,8 +1427,8 @@ void XAudio2AudioManager::processPlayingList(void)
 		PlayingAudio *playing = *it;
 		if (!playing) { it = m_playingStreams.erase(it); continue; }
 		if (playing->m_status == PlayingStatus::PS_Stopped) {
-			advanceAudioPortion(playing);
-			if (playing->m_status == PlayingStatus::PS_Stopped) {
+			// Not asked of m_status: the callback can already have stopped the portion just started.
+			if (!advanceAudioPortion(playing)) {
 				AudioLog("stream ended %s", playing->m_audioEventRTS->getEventName().str());
 				releasePlayingAudio(playing);
 				it = m_playingStreams.erase(it);
@@ -1801,12 +1848,15 @@ void XAudio2AudioManager::friend_forcePlayAudioEventRTS(const AudioEventRTS* eve
 
 	XAUDIO2_BUFFER buffer;
 	memset(&buffer, 0, sizeof(buffer));
-	buffer.AudioBytes = info->dataLen;
+	buffer.AudioBytes = info->dataLen - info->dataLen % wfx.nBlockAlign;	// XAudio2 refuses a torn last sample
 	buffer.pAudioData = static_cast<const BYTE*>(info->data);
 	buffer.Flags = XAUDIO2_END_OF_STREAM;
 
-	voice->SubmitSourceBuffer(&buffer);
-	voice->Start(0);
+	if (!startVoice(voice, buffer)) {
+		voice->DestroyVoice();
+		m_audioCache->closeFile(fileBuffer);
+		return;
+	}
 	// The file stays open while the voice plays; processForcePlayedList() closes it afterwards.
 	ForcePlayed played = { voice, fileBuffer };
 	m_audioForcePlayed.push_back(played);

@@ -12,11 +12,17 @@
 #include "vulkanbackend.h"
 #include "vulkandxc.h"
 #include "WW3D2/Common/gpulayers.h"
+#if !defined(_WIN32)
+#include "WW3D2/Common/renderwindow.h"
+#endif
 #include "WW3D2/Common/gpuadapter.h"
 #include "wwdebug.h"
 
 #include <algorithm>
 #include <cstdio>
+#if !defined(_WIN32)
+#include <cstdlib>
+#endif
 #include <cstring>
 #include <cwctype>
 #include <string>
@@ -87,6 +93,14 @@ MessageStore*		Messages = nullptr;
 VKAPI_ATTR VkBool32 VKAPI_CALL Debug_Callback(VkDebugUtilsMessageSeverityFlagBitsEXT severity, VkDebugUtilsMessageTypeFlagsEXT,
 											  const VkDebugUtilsMessengerCallbackDataEXT* data, void*)
 {
+#if !defined(_WIN32)
+	// Also to the terminal: a build without a log file would lose the message, and the destruction of
+	// the device comes after the last frame that drains the store.
+	if (data && (severity & (VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT))) {
+		std::fprintf(stderr, "Vulkan-Validation [%s]: %s\n", data->pMessageIdName ? data->pMessageIdName : "?",
+			data->pMessage ? data->pMessage : "");
+	}
+#endif
 	if (!data || !Message_Lock_Ready) return VK_FALSE;
 	EnterCriticalSection(&Message_Lock);
 	std::vector<int32_t>* ids = Messages ? &Messages->reported_ids : nullptr;
@@ -217,6 +231,14 @@ Gpu::Gpu()
 	m_open_statistics = nullptr;
 	m_lost = false;
 	m_orphaned = false;
+	m_rt_device = false;
+	m_rt_enabled = false;
+	m_rt_buffer_usage = 0;
+	m_rt_reason[0] = 0;
+	m_rt.scratch_alignment = 256;
+	m_rt.max_instances = 0;
+	m_rt.max_primitives = 0;
+	m_rt.empty_top = nullptr;
 	m_hwnd = nullptr;
 	m_surface = VK_NULL_HANDLE;
 	m_swapchain = VK_NULL_HANDLE;
@@ -234,6 +256,7 @@ Gpu::Gpu()
 		f.fence = VK_NULL_HANDLE;
 		f.acquired = VK_NULL_HANDLE;
 		f.serial = 0;
+		f.submitted = false;
 		f.descriptor_pool = 0;
 	}
 	m_frame = 0;
@@ -242,6 +265,9 @@ Gpu::Gpu()
 	m_next_id = 0;
 	m_live_objects = 0;
 	m_serialized = false;
+	m_prebuild_enabled = true;
+	m_keys_loaded = 0;
+	m_parts_changed = false;
 	for (VkDescriptorSetLayout& l : m_set_layouts) l = VK_NULL_HANDLE;
 	m_pipeline_layout = VK_NULL_HANDLE;
 	m_pipeline_cache = VK_NULL_HANDLE;
@@ -268,6 +294,7 @@ Gpu::Gpu()
 	m_rendering = false;
 	m_barrier_pending = false;
 	m_draw_since_barrier = false;
+	m_attachments_written = true;
 	m_bound_pipeline = VK_NULL_HANDLE;
 	m_bound_topology = VK_PRIMITIVE_TOPOLOGY_MAX_ENUM;
 	m_dynamic_dirty = true;
@@ -300,6 +327,7 @@ bool Gpu::Create(VkInstance instance, VkPhysicalDevice physical, HWND hwnd, unsi
 	m_hwnd = hwnd;
 	m_debug = debug;
 	m_serialized = Has_Command_Line_Switch("-vulkanSeriell");
+	m_prebuild_enabled = !Has_Command_Line_Switch("-noPipelinePrebuild");
 	if (m_serialized) { WWDEBUG_SAY(("Vulkan: serialized (-vulkanSeriell): a barrier before every draw, uploads in the frame, wait after every submission\n")); }
 	vkGetPhysicalDeviceProperties(physical, &m_properties);
 
@@ -310,7 +338,11 @@ bool Gpu::Create(VkInstance instance, VkPhysicalDevice physical, HWND hwnd, unsi
 	if (families) vkGetPhysicalDeviceQueueFamilyProperties(physical, &families, family.data());
 	bool found = false;
 	for (uint32_t i = 0; i < families; ++i) {
+#if defined(_WIN32)
 		if ((family[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && vkGetPhysicalDeviceWin32PresentationSupportKHR(physical, i)) {
+#else
+		if ((family[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && Vulkan_Queue_Presents(physical, i)) {
+#endif
 			m_queue_family = i;
 			found = true;
 			break;
@@ -330,6 +362,33 @@ bool Gpu::Create(VkInstance instance, VkPhysicalDevice physical, HWND hwnd, unsi
 	m_memory_budget = Has_Name(available, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
 	if (m_memory_budget) extensions.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
 
+	// Ray tracing only when the program asked for it and the device has all of it.
+	m_rt_device = false;
+	m_rt_buffer_usage = 0;
+	m_rt_reason[0] = 0;
+	{
+		VulkanDeviceInfo info;
+		Vulkan_Describe_Device(physical, info);
+		const unsigned missing = Vulkan_Missing_Ray_Tracing(info);
+		// whether the card could do it, also when nobody asked (the options menu offers the entry then)
+		Gpu_Set_Ray_Tracing_Capable(missing == 0);
+		if (Gpu_Ray_Tracing_Requested()) {
+			if (missing == 0) {
+				m_rt_device = true;
+			}
+			else {
+				Vulkan_Describe_Ray_Tracing(missing, m_rt_reason, sizeof(m_rt_reason));
+				WWDEBUG_SAY(("Vulkan: ray tracing not used (%s)\n", m_rt_reason));
+			}
+		}
+	}
+	const size_t extensions_without_rt = extensions.size();
+	if (m_rt_device) {
+		extensions.push_back(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
+		extensions.push_back(VK_KHR_RAY_QUERY_EXTENSION_NAME);
+		extensions.push_back(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
+	}
+
 	VkPhysicalDeviceFeatures2 supported = {};
 	supported.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 	VkPhysicalDeviceVulkan12Features supported12 = {};
@@ -347,6 +406,18 @@ bool Gpu::Create(VkInstance instance, VkPhysicalDevice physical, HWND hwnd, unsi
 	features12.hostQueryReset = supported12.hostQueryReset;
 	m_host_query_reset = supported12.hostQueryReset != VK_FALSE;
 	features12.pNext = &features13;
+	VkPhysicalDeviceAccelerationStructureFeaturesKHR as_features = {};
+	as_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
+	as_features.accelerationStructure = VK_TRUE;
+	VkPhysicalDeviceRayQueryFeaturesKHR rq_features = {};
+	rq_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
+	rq_features.rayQuery = VK_TRUE;
+	rq_features.pNext = &as_features;
+	if (m_rt_device) {
+		features12.bufferDeviceAddress = VK_TRUE;
+		features13.pNext = &rq_features;
+	}
+	m_shader_int64 = m_rt_device && supported.features.shaderInt64;
 	VkPhysicalDeviceFeatures2 features = {};
 	features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 	features.pNext = &features12;
@@ -357,6 +428,7 @@ bool Gpu::Create(VkInstance instance, VkPhysicalDevice physical, HWND hwnd, unsi
 	features.features.depthBiasClamp = VK_TRUE;
 	features.features.fillModeNonSolid = supported.features.fillModeNonSolid;
 	features.features.independentBlend = supported.features.independentBlend;
+	features.features.shaderInt64 = m_shader_int64 ? VK_TRUE : VK_FALSE;		// addresses in shaders
 	features.features.pipelineStatisticsQuery = supported.features.pipelineStatisticsQuery;
 	m_pipeline_statistics = supported.features.pipelineStatisticsQuery != VK_FALSE;
 	m_fill_mode_non_solid = supported.features.fillModeNonSolid != VK_FALSE;
@@ -374,7 +446,21 @@ bool Gpu::Create(VkInstance instance, VkPhysicalDevice physical, HWND hwnd, unsi
 	create.pQueueCreateInfos = &queue;
 	create.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
 	create.ppEnabledExtensionNames = extensions.data();
-	const VkResult created = vkCreateDevice(physical, &create, nullptr, &m_device);
+	VkResult created = vkCreateDevice(physical, &create, nullptr, &m_device);
+	if (created != VK_SUCCESS && m_rt_device) {
+		// The card promised more than the driver gives: go on without ray tracing.
+		std::snprintf(m_rt_reason, sizeof(m_rt_reason), "vkCreateDevice failed with the ray tracing extensions (%d)", static_cast<int>(created));
+		WWDEBUG_SAY(("Vulkan: ray tracing not used (%s)\n", m_rt_reason));
+		m_rt_device = false;
+		Gpu_Set_Ray_Tracing_Capable(false);
+		extensions.resize(extensions_without_rt);
+		features12.bufferDeviceAddress = VK_FALSE;
+		features.features.shaderInt64 = VK_FALSE;
+		m_shader_int64 = false;
+		features13.pNext = nullptr;
+		create.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
+		created = vkCreateDevice(physical, &create, nullptr, &m_device);
+	}
 	if (created != VK_SUCCESS) {
 		Fail("vkCreateDevice failed", static_cast<int>(created));
 		m_device = VK_NULL_HANDLE;
@@ -393,6 +479,7 @@ bool Gpu::Create(VkInstance instance, VkPhysicalDevice physical, HWND hwnd, unsi
 	allocator.vulkanApiVersion = VK_API_VERSION_1_3;
 	allocator.pVulkanFunctions = &functions;
 	if (m_memory_budget) allocator.flags |= VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT;
+	if (m_rt_device) allocator.flags |= VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;
 	if (vmaCreateAllocator(&allocator, &m_allocator) != VK_SUCCESS) {
 		Fail("vmaCreateAllocator failed");
 		m_allocator = nullptr;
@@ -407,14 +494,13 @@ bool Gpu::Create(VkInstance instance, VkPhysicalDevice physical, HWND hwnd, unsi
 	FormatD24S8.format = m_depth_format;
 	FormatD24S8.block_bytes = (m_depth_format == VK_FORMAT_D24_UNORM_S8_UINT) ? 4 : 8;
 
-	VkWin32SurfaceCreateInfoKHR surface = {};
-	surface.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
-	surface.hinstance = GetModuleHandleA(nullptr);
-	surface.hwnd = hwnd;
-	const VkResult surfaced = vkCreateWin32SurfaceKHR(instance, &surface, nullptr, &m_surface);
+	const VkResult surfaced = Create_Surface();
 	if (surfaced != VK_SUCCESS) {
+#if defined(_WIN32)
 		Fail("no Vulkan surface for the window (vkCreateWin32SurfaceKHR)", static_cast<int>(surfaced));
-		m_surface = VK_NULL_HANDLE;
+#else
+		Fail("no Vulkan surface for the window", static_cast<int>(surfaced));
+#endif
 		return false;
 	}
 	VkBool32 presentable = VK_FALSE;
@@ -449,10 +535,15 @@ bool Gpu::Create(VkInstance instance, VkPhysicalDevice physical, HWND hwnd, unsi
 
 	m_frame = 0;
 	Begin_Frame();
+	if (m_rt_device) {
+		// Vertex and index buffers made from here on can feed a bottom-level build.
+		m_rt_buffer_usage = VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
+	}
 	if (!Create_Layouts()) {
 		Fail("descriptor layouts or default objects could not be created");
 		return false;
 	}
+	Create_Ray_Tracing();
 	if (!Create_Back_Buffer(width, height)) return false;
 	Create_Swap_Chain(width, height);		// a minimized window has none yet; Present retries
 
@@ -469,6 +560,7 @@ void Gpu::Destroy()
 	if (!m_device) return;
 	vkDeviceWaitIdle(m_device);
 	ClearState();
+	Destroy_Ray_Tracing();
 	for (std::vector<uint32_t>* v : { &m_frame_barriers, &m_frame_transitions, &m_frame_renderings }) {
 		v->clear();
 		v->shrink_to_fit();
@@ -590,7 +682,7 @@ bool Gpu::Allocate_Buffer(VkDeviceSize size, VkBufferUsageFlags usage, bool host
 	if (!m_allocator) return false;
 	VkBufferCreateInfo buffer = {};
 	buffer.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	buffer.size = size ? size : 16;
+	buffer.size = size ? (size + 3) & ~static_cast<VkDeviceSize>(3) : 16;	// vkCmdFillBuffer leaves out a tail below 4 bytes
 	buffer.usage = usage;
 	buffer.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	VmaAllocationCreateInfo alloc = {};
@@ -666,6 +758,9 @@ void Gpu::Destroy_Garbage(std::vector<Garbage>& list)
 		case VK_OBJECT_TYPE_SHADER_MODULE:	vkDestroyShaderModule(m_device, reinterpret_cast<VkShaderModule>(g.handle), nullptr); break;
 		case VK_OBJECT_TYPE_QUERY_POOL:		vkDestroyQueryPool(m_device, reinterpret_cast<VkQueryPool>(g.handle), nullptr); break;
 		case VK_OBJECT_TYPE_PIPELINE:		vkDestroyPipeline(m_device, reinterpret_cast<VkPipeline>(g.handle), nullptr); break;
+		case VK_OBJECT_TYPE_ACCELERATION_STRUCTURE_KHR:
+			vkDestroyAccelerationStructureKHR(m_device, reinterpret_cast<VkAccelerationStructureKHR>(g.handle), nullptr);
+			break;
 		default: break;
 		}
 	}
@@ -687,13 +782,22 @@ void Gpu::Recycle(Frame& f)
 		f.upload_chunks.pop_back();
 	}
 	for (UploadChunk& c : f.upload_chunks) c.used = 0;
+	Recycle_Ray_Tracing(static_cast<unsigned>(&f - m_frames));
+}
+
+// A submission that failed never signals its fence. The resources of its frame may still be used by earlier ones,
+// so wait for the whole queue then.
+void Gpu::Wait_For_Submission(Frame& f)
+{
+	const VkResult waited = f.submitted ? vkWaitForFences(m_device, 1, &f.fence, VK_TRUE, UINT64_MAX) : vkDeviceWaitIdle(m_device);
+	if (waited != VK_SUCCESS) m_lost = true;
+	f.submitted = false;
 }
 
 void Gpu::Begin_Frame()
 {
 	Frame& f = m_frames[m_frame];
-	const VkResult waited = vkWaitForFences(m_device, 1, &f.fence, VK_TRUE, UINT64_MAX);
-	if (waited == VK_ERROR_DEVICE_LOST) m_lost = true;
+	Wait_For_Submission(f);
 	if (f.serial > m_completed) m_completed = f.serial;
 	Recycle(f);
 	vkResetFences(m_device, 1, &f.fence);
@@ -719,14 +823,28 @@ void Gpu::Submit(bool present_wait)
 	}
 	VkCommandBufferSubmitInfo buffers[2] = {};
 	uint32_t count = 0;
+	VkResult result = VK_SUCCESS;
 	if (f.upload_open) {
 		Barrier_All(f.upload);
-		vkEndCommandBuffer(f.upload);
+		result = vkEndCommandBuffer(f.upload);
 		buffers[count].sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
 		buffers[count++].commandBuffer = f.upload;
 		f.upload_open = false;
 	}
-	vkEndCommandBuffer(f.cmd);
+	// Copies into staging memory: the fence alone does not make them visible to the CPU.
+	VkMemoryBarrier2 to_host = {};
+	to_host.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+	to_host.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+	to_host.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+	to_host.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT;
+	to_host.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+	VkDependencyInfo host_dep = {};
+	host_dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+	host_dep.memoryBarrierCount = 1;
+	host_dep.pMemoryBarriers = &to_host;
+	vkCmdPipelineBarrier2(f.cmd, &host_dep);
+	const VkResult ended = vkEndCommandBuffer(f.cmd);
+	if (result == VK_SUCCESS) result = ended;
 	buffers[count].sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
 	buffers[count++].commandBuffer = f.cmd;
 
@@ -739,7 +857,8 @@ void Gpu::Submit(bool present_wait)
 	if (present_wait) {
 		wait.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
 		wait.semaphore = f.acquired;
-		wait.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+		// Only the final blit writes the swap chain image; the scene need not wait for the display.
+		wait.stageMask = VK_PIPELINE_STAGE_2_BLIT_BIT;
 		submit.waitSemaphoreInfoCount = 1;
 		submit.pWaitSemaphoreInfos = &wait;
 	}
@@ -750,10 +869,16 @@ void Gpu::Submit(bool present_wait)
 		submit.signalSemaphoreInfoCount = 1;
 		submit.pSignalSemaphoreInfos = &signal;
 	}
-	const VkResult result = vkQueueSubmit2(m_queue, 1, &submit, f.fence);
-	if (m_serialized && result == VK_SUCCESS) vkQueueWaitIdle(m_queue);
-	if (result == VK_ERROR_DEVICE_LOST) m_lost = true;
-	else if (result != VK_SUCCESS) { WWDEBUG_SAY(("Vulkan: vkQueueSubmit2 failed (%d)\n", static_cast<int>(result))); }
+	if (result == VK_SUCCESS) result = vkQueueSubmit2(m_queue, 1, &submit, f.fence);
+	f.submitted = result == VK_SUCCESS;
+	if (f.submitted) {
+		if (m_serialized) vkQueueWaitIdle(m_queue);
+	} else {
+		// Out of memory as well: the frame and its uploads are missing and nothing signals its semaphores. Only a
+		// new device gets out of that.
+		WWDEBUG_SAY(("Vulkan: submission failed (%d), the device counts as lost\n", static_cast<int>(result)));
+		m_lost = true;
+	}
 	f.serial = m_serial++;
 }
 
@@ -761,8 +886,7 @@ void Gpu::Flush_And_Wait()
 {
 	Frame& f = m_frames[m_frame];
 	Submit(false);
-	const VkResult waited = vkWaitForFences(m_device, 1, &f.fence, VK_TRUE, UINT64_MAX);
-	if (waited == VK_ERROR_DEVICE_LOST) m_lost = true;
+	Wait_For_Submission(f);
 	m_completed = f.serial;
 	Recycle(f);
 	vkResetFences(m_device, 1, &f.fence);
@@ -809,10 +933,43 @@ void Gpu::Destroy_Swap_Chain()
 	m_swapchain = VK_NULL_HANDLE;
 }
 
+VkResult Gpu::Create_Surface()
+{
+#if defined(_WIN32)
+	VkWin32SurfaceCreateInfoKHR surface = {};
+	surface.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
+	surface.hinstance = GetModuleHandleA(nullptr);
+	surface.hwnd = m_hwnd;
+	const VkResult result = vkCreateWin32SurfaceKHR(m_instance, &surface, nullptr, &m_surface);
+	if (result != VK_SUCCESS) m_surface = VK_NULL_HANDLE;
+	return result;
+#else
+	RenderWindowSystem* system = Render_Window_System();
+	m_surface = system ? static_cast<VkSurfaceKHR>(system->Vulkan_Create_Surface(m_hwnd, m_instance)) : VK_NULL_HANDLE;
+	return m_surface ? VK_SUCCESS : VK_ERROR_INITIALIZATION_FAILED;
+#endif
+}
+
 bool Gpu::Create_Swap_Chain(unsigned width, unsigned height)
 {
 	VkSurfaceCapabilitiesKHR caps = {};
-	if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_physical, m_surface, &caps) != VK_SUCCESS) return false;
+	VkResult queried = m_surface ? vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_physical, m_surface, &caps) : VK_ERROR_SURFACE_LOST_KHR;
+	if (queried == VK_ERROR_SURFACE_LOST_KHR) {
+		// A lost surface never comes back; its swap chain goes before it.
+		WWDEBUG_SAY(("Vulkan: surface lost, created anew\n"));
+		for (VkSemaphore s : m_rendered) vkDestroySemaphore(m_device, s, nullptr);
+		m_rendered.clear();
+		m_swapchain_images.clear();
+		if (m_swapchain) vkDestroySwapchainKHR(m_device, m_swapchain, nullptr);
+		m_swapchain = VK_NULL_HANDLE;
+		if (m_surface) vkDestroySurfaceKHR(m_instance, m_surface, nullptr);
+		if (Create_Surface() != VK_SUCCESS) return false;
+		// Also required before a swap chain may be created on the new surface.
+		VkBool32 presentable = VK_FALSE;
+		if (vkGetPhysicalDeviceSurfaceSupportKHR(m_physical, m_queue_family, m_surface, &presentable) != VK_SUCCESS || !presentable) return false;
+		queried = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_physical, m_surface, &caps);
+	}
+	if (queried != VK_SUCCESS) return false;
 	VkExtent2D extent;
 	if (caps.currentExtent.width != 0xFFFFFFFFu) extent = caps.currentExtent;
 	else {
@@ -924,7 +1081,16 @@ HRESULT Gpu::Resize(unsigned width, unsigned height)
 HRESULT Gpu::Present(int swap_interval)
 {
 	if (!m_device) return E_FAIL;
-	if (m_lost) return HR_DEVICE_REMOVED;
+	if (m_lost) {
+		Flush_And_Wait();	// else uploads and retired resources pile up until the device is replaced
+		return HR_DEVICE_REMOVED;
+	}
+	if (!m_back_buffer) {
+		// Resize ran out of memory and nobody resized again: only a new device helps.
+		m_lost = true;
+		Flush_And_Wait();
+		return HR_DEVICE_REMOVED;
+	}
 	Frame& f = m_frames[m_frame];
 
 	// Swap interval 0: no waiting for the display (tearing where possible), else FIFO. Every second or
@@ -943,7 +1109,7 @@ HRESULT Gpu::Present(int swap_interval)
 	bool acquired = false;
 	if (m_swapchain) {
 		VkResult result = vkAcquireNextImageKHR(m_device, m_swapchain, UINT64_MAX, f.acquired, VK_NULL_HANDLE, &m_present_image);
-		if (result == VK_ERROR_OUT_OF_DATE_KHR) {
+		if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR) {
 			End_Rendering();
 			vkDeviceWaitIdle(m_device);
 			if (Create_Swap_Chain(m_back_buffer->m_desc.Width, m_back_buffer->m_desc.Height))
@@ -962,8 +1128,9 @@ HRESULT Gpu::Present(int swap_interval)
 		VkImage target = m_swapchain_images[m_present_image];
 		VkImageMemoryBarrier2 to_dst = {};
 		to_dst.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
-		to_dst.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-		to_dst.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+		// The stage the acquire semaphore is waited for in (Submit): the layout change must come after it.
+		to_dst.srcStageMask = VK_PIPELINE_STAGE_2_BLIT_BIT;
+		to_dst.dstStageMask = VK_PIPELINE_STAGE_2_BLIT_BIT;
 		to_dst.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
 		to_dst.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 		to_dst.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
@@ -993,6 +1160,7 @@ HRESULT Gpu::Present(int swap_interval)
 			1, &blit, same ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
 
 		VkImageMemoryBarrier2 to_present = to_dst;
+		to_present.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
 		to_present.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
 		to_present.dstAccessMask = 0;
 		to_present.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
@@ -1003,7 +1171,7 @@ HRESULT Gpu::Present(int swap_interval)
 
 	Submit(acquired);
 	HRESULT hr = S_OK;
-	if (acquired) {
+	if (acquired && f.submitted) {
 		VkPresentInfoKHR present = {};
 		present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
 		present.waitSemaphoreCount = 1;
@@ -1012,7 +1180,7 @@ HRESULT Gpu::Present(int swap_interval)
 		present.pSwapchains = &m_swapchain;
 		present.pImageIndices = &m_present_image;
 		const VkResult result = vkQueuePresentKHR(m_queue, &present);
-		if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
+		if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR || result == VK_ERROR_SURFACE_LOST_KHR) {
 			vkDeviceWaitIdle(m_device);
 			Create_Swap_Chain(m_back_buffer->m_desc.Width, m_back_buffer->m_desc.Height);
 		}
@@ -1023,6 +1191,7 @@ HRESULT Gpu::Present(int swap_interval)
 	End_Frame_Statistics();
 	m_frame = (m_frame + 1) % FRAMES_IN_FLIGHT;
 	Begin_Frame();
+	if (!m_lost) Prebuild_Pipelines();
 	return hr;
 }
 
@@ -1087,10 +1256,24 @@ public:
 		std::vector<VkExtensionProperties> available(count);
 		if (count) vkEnumerateInstanceExtensionProperties(nullptr, &count, available.data());
 		std::vector<const char*> extensions;
+#if defined(_WIN32)
 		extensions.push_back(VK_KHR_SURFACE_EXTENSION_NAME);
 		extensions.push_back(VK_KHR_WIN32_SURFACE_EXTENSION_NAME);
+#else
+		if (!Vulkan_Window_Extensions(extensions)) {
+			WWDEBUG_SAY(("Vulkan: no window for Vulkan\n"));
+			return false;
+		}
+#endif
 		std::vector<const char*> layers;
-#ifdef _DEBUG
+#if defined(_DEBUG) || !defined(_WIN32)
+#if !defined(_WIN32)
+		// Without _DEBUG only on request, for checks of an optimised build.
+#if !defined(_DEBUG)
+		if (std::getenv("GZH_VULKAN_VALIDATION") != nullptr)
+#endif
+		{
+#endif
 		// Validation where installed; its messages go to the game log (Drain_Debug_Messages).
 		m_debug = Has_Name(available, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
 		if (m_debug) extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
@@ -1101,6 +1284,9 @@ public:
 		for (const VkLayerProperties& l : layer_list) {
 			if (strcmp(l.layerName, "VK_LAYER_KHRONOS_validation") == 0) layers.push_back("VK_LAYER_KHRONOS_validation");
 		}
+#if !defined(_WIN32)
+		}
+#endif
 #endif
 		VkApplicationInfo app = {};
 		app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;

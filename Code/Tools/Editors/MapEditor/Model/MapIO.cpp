@@ -30,6 +30,8 @@ constexpr std::int32_t BLEND_TILE_FLAG = 0x7ADA0000;
 // column stay clear.
 constexpr float HEIGHT_SCALE = 10.0f / 16.0f;		// MAP_HEIGHT_SCALE
 constexpr float CLIFF_RANGE = 9.8f;					// PATHFIND_CLIFF_SLOPE_LIMIT_F
+constexpr std::int32_t MAX_MAP_EXTENT = 16384;		// as in WorldHeightMap.cpp
+constexpr std::int32_t MAX_BITMAP_TILES = 65536;	// the game clamps to 1024; more than this is damage
 constexpr std::uint16_t CONDITION_NAME_VERSION = 4;
 constexpr std::uint16_t ACTION_NAME_VERSION = 2;
 
@@ -171,6 +173,12 @@ std::optional<HeightMap> Reader::heightMap(const ChunkView &c)
 	hm.width = r.i32();
 	hm.height = r.i32();
 	hm.borderSize = c.version >= 3 ? r.i32() : 0;
+	// The same limits as the game's reader: the previews and checks index the grid with these values.
+	if (r.ok() && (hm.width <= 0 || hm.height <= 0 || hm.width > MAX_MAP_EXTENT || hm.height > MAX_MAP_EXTENT || hm.borderSize < 0 || hm.borderSize > MAX_MAP_EXTENT))
+	{
+		fail(CHUNK_HEIGHT_MAP, "size " + std::to_string(hm.width) + " x " + std::to_string(hm.height) + " with border " + std::to_string(hm.borderSize) + " is not valid");
+		return std::nullopt;
+	}
 	if (c.version >= 4)
 	{
 		const std::size_t n = r.count(r.i32(), 8, "boundaries");
@@ -185,7 +193,7 @@ std::optional<HeightMap> Reader::heightMap(const ChunkView &c)
 	else
 	{
 		// Before version 4 the boundary is the map without its border; a border wider than half the map is corrupt.
-		if (r.ok() && (hm.borderSize < 0 || hm.borderSize > hm.width / 2 || hm.borderSize > hm.height / 2))
+		if (r.ok() && (hm.borderSize > hm.width / 2 || hm.borderSize > hm.height / 2))
 		{
 			fail(CHUNK_HEIGHT_MAP, "border " + std::to_string(hm.borderSize) + " does not fit " + std::to_string(hm.width) + " x " + std::to_string(hm.height));
 			return std::nullopt;
@@ -271,6 +279,11 @@ std::optional<BlendTiles> Reader::blendTiles(const ChunkView &c, const HeightMap
 	bt.numBitmapTiles = r.i32();
 	const std::int32_t numBlended = r.i32();
 	const std::int32_t numCliff = c.version >= 5 ? r.i32() : 1;
+	if (r.ok() && (bt.numBitmapTiles < 0 || bt.numBitmapTiles > MAX_BITMAP_TILES))
+	{
+		fail(CHUNK_BLEND_TILES, std::to_string(bt.numBitmapTiles) + " bitmap tiles are not valid");
+		return std::nullopt;
+	}
 
 	const std::size_t numClasses = r.count(r.i32(), 4 * 4 + 2, "texture classes");
 	for (std::size_t i = 0; i < numClasses && r.ok(); ++i)
@@ -281,6 +294,11 @@ std::optional<BlendTiles> Reader::blendTiles(const ChunkView &c, const HeightMap
 		tc.width = r.i32();
 		tc.unused = r.i32();
 		tc.name = readAscii(r);
+		if (r.ok() && (tc.firstTile < 0 || tc.numTiles < 0 || tc.firstTile > MAX_BITMAP_TILES || tc.numTiles > MAX_BITMAP_TILES))
+		{
+			fail(CHUNK_BLEND_TILES, "texture class " + std::to_string(i + 1) + " has an invalid tile range");
+			return std::nullopt;
+		}
 		bt.textureClasses.push_back(std::move(tc));
 	}
 	if (c.version >= 4)
@@ -951,7 +969,10 @@ void Writer::sides(const Sides &s)
 	o.i32(static_cast<std::int32_t>(s.teams.size()));
 	for (const PropertyMap &team : s.teams)
 		m_w.dict(team);
-	if (s.hasScripts)
+	// A map read without the script chunk gets one as soon as a player has scripts.
+	const bool hasScripts = s.hasScripts || std::any_of(s.sides.begin(), s.sides.end(),
+		[](const Side &side) { return !side.scripts.scripts.empty() || !side.scripts.groups.empty(); });
+	if (hasScripts)
 	{
 		std::vector<const ScriptList *> lists;
 		for (const Side &side : s.sides)

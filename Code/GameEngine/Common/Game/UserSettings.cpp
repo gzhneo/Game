@@ -34,6 +34,7 @@
 #include "Common/QuotedPrintable.h"
 #include "Engine/Settings.h"
 #include "Engine/TextureTier.h"
+#include "Engine/UserDataFiles.h"
 #include "GameClient/MapUtil.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameNetwork/GameInfo.h"
@@ -52,6 +53,9 @@ struct SettingsFiles
 {
 	Engine::Settings::Store store;
 	AsciiString folder;
+	/// By Engine::Settings::File: the file (or an old one to import) is there but could not be read. The values are
+	/// defaults then, and saving them would replace what the user has.
+	Bool unreadable[2] = { FALSE, FALSE };
 	/// Settings that apply at the next start, with the value this run started with.
 	std::vector<std::pair<const char *, std::string>> started;
 };
@@ -90,20 +94,12 @@ struct PendingCommandLine
 PendingCommandLine s_pending[8];
 Int s_pendingCount = 0;
 
-std::string readWholeFile(const AsciiString &path, Bool *found = nullptr)
+using Engine::UserDataFiles::ReadResult;
+
+// folder is a narrow path that ends with a separator.
+std::filesystem::path filePath(const AsciiString &folder, const char *name)
 {
-	std::string text;
-	FILE *fp = fopen(path.str(), "rb");
-	if (found != nullptr)
-		*found = fp != nullptr;
-	if (fp == nullptr)
-		return text;
-	char buffer[4096];
-	size_t got;
-	while ((got = fread(buffer, 1, sizeof(buffer), fp)) > 0)
-		text.append(buffer, got);
-	fclose(fp);
-	return text;
+	return Engine::pathFromNarrow(folder.str()) / name;
 }
 
 // Test runs and several local instances leave the user's files alone; the values still change
@@ -116,28 +112,6 @@ Bool settingsWritable()
 	return g.m_netLocalInstance == 0 && !g.m_settingsReadOnly && !g.m_runnerMode && g.m_maxFrames == 0
 		&& g.m_quitAfterFrames == 0 && g.m_shotAfterCount == 0 && g.m_shotEvery == 0 && g.m_shotEveryDraw == 0
 		&& g.m_cameraPathFile.isEmpty() && g.m_testScriptFile.isEmpty();
-}
-
-// Writes a temporary file and moves it over the old one, so a crash never leaves half a file.
-Bool writeAtomically(const AsciiString &path, const std::string &text)
-{
-	AsciiString temporary = path;
-	temporary.concat(".tmp");
-	FILE *fp = fopen(temporary.str(), "wb");
-	if (fp == nullptr)
-		return FALSE;
-	const Bool written = fwrite(text.data(), 1, text.size(), fp) == text.size();
-	if (fclose(fp) != 0 || !written)
-	{
-		DeleteFileA(temporary.str());
-		return FALSE;
-	}
-	if (!MoveFileExA(temporary.str(), path.str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-	{
-		DeleteFileA(temporary.str());
-		return FALSE;
-	}
-	return TRUE;
 }
 
 void logReport(const Engine::Settings::Report &report)
@@ -154,39 +128,36 @@ SettingsFiles &files()
 	s_settings->folder = TheGlobalData->getPath_UserData();
 
 	Engine::Settings::Report report;
-	AsciiString settingsPath = s_settings->folder;
-	settingsPath.concat(SETTINGS_FILE);
-	AsciiString statePath = s_settings->folder;
-	statePath.concat(STATE_FILE);
-	Bool haveSettings = FALSE;
-	const std::string settingsText = readWholeFile(settingsPath, &haveSettings);
-	s_settings->store.loadFile(Engine::Settings::File::Settings, settingsText, &report);
-	s_settings->store.loadFile(Engine::Settings::File::State, readWholeFile(statePath), &report);
-	if (!haveSettings)
+	const AsciiString &folder = s_settings->folder;
+	std::string text;
+	const ReadResult settingsRead = Engine::UserDataFiles::readExisting(filePath(folder, SETTINGS_FILE), text);
+	s_settings->store.loadFile(Engine::Settings::File::Settings, text, &report);
+	const ReadResult stateRead = Engine::UserDataFiles::readExisting(filePath(folder, STATE_FILE), text);
+	s_settings->store.loadFile(Engine::Settings::File::State, text, &report);
+	Bool &settingsUnreadable = s_settings->unreadable[static_cast<int>(Engine::Settings::File::Settings)];
+	settingsUnreadable = settingsRead == ReadResult::Failed;
+	s_settings->unreadable[static_cast<int>(Engine::Settings::File::State)] = stateRead == ReadResult::Failed;
+	if (settingsRead == ReadResult::Missing)
 	{
 		// First start with the new files: take over the old ones. Saved with the first save() or at
-		// exit, once the command line says whether this run may write.
+		// exit, once the command line says whether this run may write. If an old file cannot be read,
+		// Settings.ini is not written, so the next start imports again.
 		Engine::Settings::LegacyFiles legacy;
-		AsciiString path = s_settings->folder;
-		path.concat("Options.ini");
-		Bool haveOptions = FALSE;
-		legacy.options = readWholeFile(path, &haveOptions);
-		if (!haveOptions && TheGlobalData->getPath_EAUserData().isNotEmpty())
+		const ReadResult optionsRead = Engine::UserDataFiles::readExisting(filePath(folder, "Options.ini"), legacy.options);
+		if (optionsRead == ReadResult::Missing && TheGlobalData->getPath_EAUserData().isNotEmpty())
 		{
 			// A new user folder starts from the settings of EA's original game; nothing else is taken over.
-			path = TheGlobalData->getPath_EAUserData();
-			path.concat("Options.ini");
-			legacy.options = readWholeFile(path);
+			Engine::UserDataFiles::readExisting(filePath(TheGlobalData->getPath_EAUserData(), "Options.ini"), legacy.options);
 		}
-		path = s_settings->folder;
-		path.concat("Network.ini");
-		legacy.network = readWholeFile(path);
-		path = s_settings->folder;
-		path.concat("Skirmish.ini");
-		legacy.skirmish = readWholeFile(path);
+		const ReadResult networkRead = Engine::UserDataFiles::readExisting(filePath(folder, "Network.ini"), legacy.network);
+		const ReadResult skirmishRead = Engine::UserDataFiles::readExisting(filePath(folder, "Skirmish.ini"), legacy.skirmish);
+		settingsUnreadable = optionsRead == ReadResult::Failed || networkRead == ReadResult::Failed
+			|| skirmishRead == ReadResult::Failed;
 		Engine::Settings::importLegacy(s_settings->store, legacy, report);
-		DEBUG_LOG(("Settings: %s not found, old preference files imported\n", settingsPath.str()));
+		DEBUG_LOG(("Settings: %s%s not found, old preference files imported\n", folder.str(), SETTINGS_FILE));
 	}
+	if (s_settings->unreadable[0] || s_settings->unreadable[1])
+		DEBUG_LOG(("Settings: a file in %s cannot be read, changes of this run are not saved to it\n", folder.str()));
 	for (Int i = 0; i < s_pendingCount; ++i)
 		s_settings->store.setCommandLine(s_pending[i].id, s_pending[i].value, &report);
 	s_pendingCount = 0;
@@ -339,18 +310,26 @@ Bool save()
 		return TRUE;
 	const Engine::Settings::File kinds[2] = { Engine::Settings::File::Settings, Engine::Settings::File::State };
 	const char *const names[2] = { SETTINGS_FILE, STATE_FILE };
+	Bool saved = TRUE;
 	for (int i = 0; i < 2; ++i)
 	{
 		if (!s_settings->store.dirty(kinds[i]))
 			continue;
-		AsciiString path = s_settings->folder;
-		path.concat(names[i]);
-		if (writeAtomically(path, s_settings->store.fileText(kinds[i])))
+		if (s_settings->unreadable[static_cast<int>(kinds[i])])
+		{
+			saved = FALSE;
+			continue;
+		}
+		std::string error;
+		if (Engine::UserDataFiles::writeAtomically(filePath(s_settings->folder, names[i]), s_settings->store.fileText(kinds[i]), &error))
 			s_settings->store.markSaved(kinds[i]);
 		else
-			DEBUG_LOG(("Settings: cannot write %s\n", path.str()));
+		{
+			saved = FALSE;
+			DEBUG_LOG(("Settings: cannot write %s: %s\n", names[i], error.c_str()));
+		}
 	}
-	return TRUE;
+	return saved;
 }
 
 void release()
@@ -625,6 +604,17 @@ Bool getHardwareHintShown()
 void setHardwareHintShown()
 {
 	setBool("Hints.HardwareHintShown", TRUE);
+	save();
+}
+
+Bool getShortcutBarCollapsed()
+{
+	return getBool("Interface.ShortcutBarCollapsed", FALSE);
+}
+
+void setShortcutBarCollapsed(Bool collapsed)
+{
+	setBool("Interface.ShortcutBarCollapsed", collapsed);
 	save();
 }
 

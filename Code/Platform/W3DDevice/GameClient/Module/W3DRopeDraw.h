@@ -52,6 +52,7 @@ public:
 	// virtual destructor prototype provided by memory pool declaration
 
 	virtual void doDrawModule(const Matrix3D* transformMtx) override;
+	virtual void showInterpolated(const Matrix3D* transformMtx, Real alpha) override;
 	virtual void setShadowsEnabled(Bool enable) override { }
 	virtual void releaseShadows(void) override {};	///< we don't care about preserving temporary shadows.	
 	virtual void allocateShadows(void) override {};	///< we don't care about preserving temporary shadows.
@@ -89,9 +90,15 @@ private:
 	Real m_wobbleRate;
 	Real m_curWobblePhase;
 	Real m_curZOffset;
+	Real m_prevWobblePhase;				///< phase, offset and length one tick earlier, for the frames between two ticks (not saved)
+	Real m_prevZOffset;
+	Real m_prevLen;
+	Real m_tickLen;								///< length at the last tick (not saved)
 
 	void tossSegments();
 	void buildSegments();
+	void resetInterpolation();
+	void placeSegments(const Vector3& top, Real phase, Real zOffset, Real len);
 
 };
 

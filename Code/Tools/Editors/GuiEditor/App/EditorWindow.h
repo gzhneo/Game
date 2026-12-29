@@ -275,6 +275,10 @@ private:
 
 	// Editing helpers.
 	bool edit(const QString &description, const std::function<void(WndModel::Layout &)> &change);
+	// Leaves out of the selection, the hidden and the locked windows those that share their name with another:
+	// their keys can mean another window once windows move, go or are renamed. For before and after such a change.
+	void forgetSharedKeys();
+	void selectPaths(const std::vector<WndModel::WindowPath> &paths);
 	[[nodiscard]] std::vector<WndModel::WindowPath> selectedPaths() const;	// outermost selected windows, in file order
 	[[nodiscard]] WndModel::WindowPath insertParent(std::size_t *index) const;
 	QStringList pasteWindows(std::vector<WndModel::Window> windows, bool offset);
@@ -296,6 +300,7 @@ private:
 	[[nodiscard]] QString gameText(const QString &key, bool *exists);
 
 	QApplication &m_app;
+	QString m_lastCopied;
 	Game m_game;
 	ThemeKind m_theme = ThemeKind::Dark;
 	bool m_interactive = true;
@@ -313,6 +318,7 @@ private:
 	QDockWidget *m_testDock = nullptr;
 	QDockWidget *m_historyDock = nullptr;
 	QTimer *m_autosave = nullptr;
+	QString m_autosaveFile;		// the copy written for the current layout, empty without one
 	WindowTree *m_tree = nullptr;
 	QTreeWidget *m_properties = nullptr;
 	QLabel *m_statusLeft = nullptr;

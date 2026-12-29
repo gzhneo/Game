@@ -12,7 +12,7 @@ Usage:
   python tools/render/all_camera_paths.py                      all paths (about two hours)
   python tools/render/all_camera_paths.py --group short        the paths of the acceptance run (five without, two with multisampling)
   python tools/render/all_camera_paths.py --group combat       battle paths (see_kampf, lawine_kampf, tundra_nacht)
-  python tools/render/all_camera_paths.py --only quer,zoom     single paths
+  python tools/render/all_camera_paths.py --only quer,zoom     selected paths
   python tools/render/all_camera_paths.py --group tess_wide --resolution 1920x1080 --switches-text "-effects ... -logCamera"
                                                            terrain tessellation across the maps, evaluate with
                                                            tools/render/tess_attribution.py
@@ -43,7 +43,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools", "abnahme"))
 from slot import wait_free  # noqa: E402
 
-BUILD = os.environ.get("GZH_BUILD", "build-x64")  # Build-Ordner, etwa build-x64-vulkan-only
+BUILD = os.environ.get("GZH_BUILD", "build-x64")  # build folder, for example build-x64-vulkan-only
 G = os.path.join(ROOT, BUILD, "Generals", "Code", "Main", "Release", "GZHNeo.exe")
 Z = os.path.join(ROOT, BUILD, "GeneralsMD", "Code", "Main", "Release", "GZHNeoZH.exe")
 REP_G = os.path.join(ROOT, "tests", "replays", "x64")

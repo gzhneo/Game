@@ -43,6 +43,8 @@
 #include "WorldHeightMap.h"
 #include "BaseHeightMap.h"
 
+#include <vector>
+
 #define VERTEX_BUFFER_TILE_LENGTH	32		//tiles of side length 32 (grid of 33x33 vertices).
 
 // Adjust the triangles to make cliff sides most attractive.  jba.
@@ -58,6 +60,7 @@ scorchmarks and intersection tests.
 
 
 
+class RockMantleTiles;
 class TerrainTessMask;
 
 class HeightMapRenderObjClass : public BaseHeightMapRenderObjClass
@@ -119,6 +122,14 @@ protected:
 	Bool m_gpuStaticLightingWanted;	///< mode for the next full rebuild of the tile vertex buffers
 	RenderTerrainStaticLighting m_staticLighting;	///< prelighting for the vertex shader, gathered each frame
 	TerrainTessMask *m_tessMask = nullptr;	///< displacement mask of the terrain tessellation (only with the effect)
+	RockMantleTiles *m_rockMantle = nullptr;	///< finer mesh over the steep terrain (only with the effect)
+	std::vector<unsigned> m_rayTileVersions;	///< version of each ray tracing tile of the map (empty: all made anew), row by row
+	std::vector<RenderTerrainRayTile> m_rayTiles;	///< tiles reported in the current frame
+
+	Bool reportRayTiles(void);	///< hands the ray traced scene the tiles the window touches; true if it took them
+	void invalidateRayTiles(Int x0, Int y0, Int x1, Int y1);	///< the heights of these map cells (inclusive) changed
+	void fillRayTile(Int originX, Int originY, float *positions);	///< the positions of the tile as the tile draws have them
+	static void fillRayTileCallback(void *user, int originX, int originY, float *positions);
 
 	Bool canLightOnGpu(void);	///< the vertex shader can compute the prelighting (device, switches, debug views)
 	Bool isTileVisible(Int tile, CameraClass *camera);	///< tile bounds against the camera frustum

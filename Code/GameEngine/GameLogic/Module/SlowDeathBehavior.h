@@ -96,17 +96,12 @@ public:
 		//flags used by m_maskOfLoadedEffects
 		HAS_FX							= 1,
 		HAS_OCL							= 2,
-		HAS_WEAPON					= 4,
-		HAS_NON_LOD_EFFECTS = (HAS_OCL | HAS_WEAPON)
+		HAS_WEAPON					= 4
 	};
 	Byte							m_maskOfLoadedEffects;	///<used to keep track of whether m_fx,m_ocls,m_weapons actually contain anything.
 
 	SlowDeathBehaviorModuleData();
 	static void buildFieldParse(MultiIniFieldParse& p);
-	inline Bool hasNonLodEffects() const
-	{
-		return (m_maskOfLoadedEffects & SlowDeathBehaviorModuleData::HAS_NON_LOD_EFFECTS) != 0;
-	}
 
 private:
 
@@ -175,7 +170,7 @@ private:
 	UnsignedInt m_sinkFrame;							///< Frame to be sunken into the ground on
 	UnsignedInt m_midpointFrame;					///< The midpoint is between .25 through life and .75 through life (eg)
 	UnsignedInt m_destructionFrame;	
-	Real				m_acceleratedTimeScale;		///<used to speedup deaths when needed to improve game performance.
+	Real				m_acceleratedTimeScale;		///< 1 for every new death; saved games can hold a smaller value
 	UnsignedInt	m_flags;
 };
 

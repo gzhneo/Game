@@ -619,7 +619,7 @@ Bool PartitionFilterStealthedAndUndetected::allow( Object *objOther )
 				//Check if the first object inside is detected (if one is detected, all are detected).
 				ContainedItemsList::const_iterator it = contain->getContainedItemsList()->begin();
 				Object *member = (*it);
-				if( member && !(*it)->getStatusBits().test( OBJECT_STATUS_DETECTED ) )
+				if( member && TheGameLogic->isObjectPointerLive( member ) && !member->getStatusBits().test( OBJECT_STATUS_DETECTED ) )
 				{
 					//Finally check the relationship!
 					if( victimApparentController && m_obj->getTeam()->getRelationship( victimApparentController->getDefaultTeam() ) == ENEMIES )

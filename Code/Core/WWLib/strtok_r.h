@@ -43,6 +43,11 @@
 #ifndef __STRTOK_R_H__
 #define __STRTOK_R_H__
 
+// POSIX systems have strtok_r in <string.h>.
+#if defined(_WIN32)
 char *strtok_r(char *strptr, const char *delimiters, char **lasts);
+#else
+#include <string.h>
+#endif
 
 #endif

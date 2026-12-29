@@ -520,17 +520,40 @@ Int ScriptEngine::allocateFlag( const AsciiString& name)
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Counter index of a parameter, cached in its int. The parameter comes from the map file, so any
+		cached value outside the allocated counters is looked up again by name. */
+//-------------------------------------------------------------------------------------------------
+Int ScriptEngine::counterIndexFromParam( Parameter *pParm )
+{
+	Int counterNdx = pParm->getInt();
+	if (counterNdx <= 0 || counterNdx >= m_numCounters || counterNdx >= MAX_COUNTERS) {
+		counterNdx = allocateCounter(pParm->getString());
+		pParm->friend_setInt(counterNdx);
+	}
+	return counterNdx;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Flag index of a parameter, see counterIndexFromParam. */
+//-------------------------------------------------------------------------------------------------
+Int ScriptEngine::flagIndexFromParam( Parameter *pParm )
+{
+	Int flagNdx = pParm->getInt();
+	if (flagNdx <= 0 || flagNdx >= m_numFlags || flagNdx >= MAX_FLAGS) {
+		flagNdx = allocateFlag(pParm->getString());
+		pParm->friend_setInt(flagNdx);
+	}
+	return flagNdx;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Evaluates a counter condition */
 //-------------------------------------------------------------------------------------------------
 Bool ScriptEngine::evaluateCounter( Condition *pCondition )
 {
 	DEBUG_ASSERTCRASH(pCondition->getNumParameters() >= 3, ("Not enough parameters.\n"));
 	DEBUG_ASSERTCRASH(pCondition->getConditionType() == Condition::COUNTER, ("Wrong condition.\n"));
-	Int counterNdx = pCondition->getParameter(0)->getInt();
-	if (counterNdx == 0) {
-		counterNdx = allocateCounter(pCondition->getParameter(0)->getString());
-		pCondition->getParameter(0)->friend_setInt(counterNdx);
-	}
+	const Int counterNdx = counterIndexFromParam(pCondition->getParameter(0));
 	Int value = pCondition->getParameter(2)->getInt();
 	switch (pCondition->getParameter(1)->getInt()) {
 		case Parameter::LESS_THAN: return m_counters[counterNdx].value < value;
@@ -549,11 +572,7 @@ Bool ScriptEngine::evaluateCounter( Condition *pCondition )
 void ScriptEngine::setCounter( ScriptAction *pAction )
 {
 	DEBUG_ASSERTCRASH(pAction->getNumParameters() >= 2, ("Not enough parameters.\n"));
-	Int counterNdx = pAction->getParameter(0)->getInt();
-	if (counterNdx == 0) {
-		counterNdx = allocateCounter(pAction->getParameter(0)->getString());
-		pAction->getParameter(0)->friend_setInt(counterNdx);
-	}
+	const Int counterNdx = counterIndexFromParam(pAction->getParameter(0));
 	Int value = pAction->getParameter(1)->getInt();
 	m_counters[counterNdx].value = value;
 }
@@ -565,11 +584,7 @@ void ScriptEngine::addCounter( ScriptAction *pAction )
 {
 	DEBUG_ASSERTCRASH(pAction->getNumParameters() >= 2, ("Not enough parameters.\n"));
 	Int value = pAction->getParameter(0)->getInt();
-	Int counterNdx = pAction->getParameter(1)->getInt();
-	if (counterNdx == 0) {
-		counterNdx = allocateCounter(pAction->getParameter(1)->getString());
-		pAction->getParameter(1)->friend_setInt(counterNdx);
-	}
+	const Int counterNdx = counterIndexFromParam(pAction->getParameter(1));
 	m_counters[counterNdx].value += value;
 }
 
@@ -580,11 +595,7 @@ void ScriptEngine::subCounter( ScriptAction *pAction )
 {
 	DEBUG_ASSERTCRASH(pAction->getNumParameters() >= 2, ("Not enough parameters.\n"));
 	Int value = pAction->getParameter(0)->getInt();
-	Int counterNdx = pAction->getParameter(1)->getInt();
-	if (counterNdx == 0) {
-		counterNdx = allocateCounter(pAction->getParameter(1)->getString());
-		pAction->getParameter(1)->friend_setInt(counterNdx);
-	}
+	const Int counterNdx = counterIndexFromParam(pAction->getParameter(1));
 	m_counters[counterNdx].value -= value;
 }
 
@@ -595,11 +606,7 @@ Bool ScriptEngine::evaluateFlag( Condition *pCondition )
 {
 	DEBUG_ASSERTCRASH(pCondition->getNumParameters() >= 2, ("Not enough parameters.\n"));
 	DEBUG_ASSERTCRASH(pCondition->getConditionType() == Condition::FLAG, ("Wrong condition.\n"));
-	Int flagNdx = pCondition->getParameter(0)->getInt();
-	if (flagNdx == 0) {
-		flagNdx = allocateFlag(pCondition->getParameter(0)->getString());
-		pCondition->getParameter(0)->friend_setInt(flagNdx);
-	}
+	const Int flagNdx = flagIndexFromParam(pCondition->getParameter(0));
 	Int value = pCondition->getParameter(1)->getInt();
 	Bool boolVal = (value!=0);
 	Bool boolFlag = (m_flags[flagNdx].value != 0);
@@ -623,11 +630,7 @@ Bool ScriptEngine::evaluateFlag( Condition *pCondition )
 void ScriptEngine::setFlag( ScriptAction *pAction )
 {
 	DEBUG_ASSERTCRASH(pAction->getNumParameters() >= 2, ("Not enough parameters.\n"));
-	Int flagNdx = pAction->getParameter(0)->getInt();
-	if (flagNdx == 0) {
-		flagNdx = allocateFlag(pAction->getParameter(0)->getString());
-		pAction->getParameter(0)->friend_setInt(flagNdx);
-	}
+	const Int flagNdx = flagIndexFromParam(pAction->getParameter(0));
 	Bool value = pAction->getParameter(1)->getInt();
 	m_flags[flagNdx].value = value;
 }
@@ -850,11 +853,7 @@ Bool ScriptEngine::evaluateTimer( Condition *pCondition )
 {
 	DEBUG_ASSERTCRASH(pCondition->getNumParameters() >= 1, ("Not enough parameters.\n"));
 	DEBUG_ASSERTCRASH(pCondition->getConditionType() == Condition::TIMER_EXPIRED, ("Wrong condition.\n"));
-	Int counterNdx = pCondition->getParameter(0)->getInt();
-	if (counterNdx == 0) {
-		counterNdx = allocateCounter(pCondition->getParameter(0)->getString());
-		pCondition->getParameter(0)->friend_setInt(counterNdx);
-	}
+	const Int counterNdx = counterIndexFromParam(pCondition->getParameter(0));
 	if (!m_counters[counterNdx].isCountdownTimer) {
 		return false; // Timer hasn't been started yet.
 	}
@@ -869,11 +868,7 @@ Bool ScriptEngine::evaluateTimer( Condition *pCondition )
 void ScriptEngine::setTimer( ScriptAction *pAction, Bool millisecondTimer, Bool random )
 {
 	DEBUG_ASSERTCRASH(pAction->getNumParameters() >= 2, ("Not enough parameters.\n"));
-	Int counterNdx = pAction->getParameter(0)->getInt();
-	if (counterNdx == 0) {
-		counterNdx = allocateCounter(pAction->getParameter(0)->getString());
-		pAction->getParameter(0)->friend_setInt(counterNdx);
-	}
+	const Int counterNdx = counterIndexFromParam(pAction->getParameter(0));
 	if (millisecondTimer) {
 		Real value = pAction->getParameter(1)->getReal();
 		if (random) {
@@ -898,11 +893,7 @@ void ScriptEngine::setTimer( ScriptAction *pAction, Bool millisecondTimer, Bool 
 void ScriptEngine::pauseTimer( ScriptAction *pAction )
 {
 	DEBUG_ASSERTCRASH(pAction->getNumParameters() >= 1, ("Not enough parameters.\n"));
-	Int counterNdx = pAction->getParameter(0)->getInt();
-	if (counterNdx == 0) {
-		counterNdx = allocateCounter(pAction->getParameter(0)->getString());
-		pAction->getParameter(0)->friend_setInt(counterNdx);
-	}
+	const Int counterNdx = counterIndexFromParam(pAction->getParameter(0));
 	m_counters[counterNdx].isCountdownTimer = false;
 }
 
@@ -912,11 +903,7 @@ void ScriptEngine::pauseTimer( ScriptAction *pAction )
 void ScriptEngine::restartTimer( ScriptAction *pAction )
 {
 	DEBUG_ASSERTCRASH(pAction->getNumParameters() >= 1, ("Not enough parameters.\n"));
-	Int counterNdx = pAction->getParameter(0)->getInt();
-	if (counterNdx == 0) {
-		counterNdx = allocateCounter(pAction->getParameter(0)->getString());
-		pAction->getParameter(0)->friend_setInt(counterNdx);
-	}
+	const Int counterNdx = counterIndexFromParam(pAction->getParameter(0));
 	if (m_counters[counterNdx].value > 0) {
 		m_counters[counterNdx].isCountdownTimer = true;
 	}
@@ -928,11 +915,7 @@ void ScriptEngine::restartTimer( ScriptAction *pAction )
 void ScriptEngine::adjustTimer( ScriptAction *pAction, Bool millisecondTimer, Bool add)
 {
 	DEBUG_ASSERTCRASH(pAction->getNumParameters() >= 2, ("Not enough parameters.\n"));
-	Int counterNdx = pAction->getParameter(1)->getInt();
-	if (counterNdx == 0) {
-		counterNdx = allocateCounter(pAction->getParameter(1)->getString());
-		pAction->getParameter(1)->friend_setInt(counterNdx);
-	}
+	const Int counterNdx = counterIndexFromParam(pAction->getParameter(1));
 	if (millisecondTimer) {
 		Real value = pAction->getParameter(0)->getReal();
 		if (!add)

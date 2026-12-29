@@ -1,4 +1,4 @@
-# Die Kartenraender abfahren -- Randbehandlung und Kameraklemmung. Karte beliebig.
+# Drive along the map edges -- edge handling and camera clamping. Any map.
 0       0.02  0.02  standard  0    standard
 450     0.98  0.02  standard  0    standard
 900     0.98  0.98  standard  0    standard

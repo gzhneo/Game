@@ -33,7 +33,13 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#if defined(_WIN32)
 #include <windows.h>	// HWND, HRESULT, RECT, POINT, DWORD
+#else
+#include "Lib/GzhTypes.h"	// the Windows value types
+#include "Lib/GzhSystem.h"	// time, threads and the other system calls under their Windows names
+#include "Lib/GzhFile.h"	// file functions under their Windows names
+#endif
 // windows.h/winnt.h defines its own "BitTest" (bit test intrinsic taking a pointer), which would
 // override Lib/BaseType.h's "BitTest" (plain bitwise AND) when included after it.
 #undef BitTest

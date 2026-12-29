@@ -51,6 +51,7 @@
 #include "thread.h"
 #include "wwtracy.h"	// thread name
 #include "formatinto.h"
+#include "LogicMath/LogicMath.h"
 
 //Since there can't be more than 1 mouse, might as well keep these static.
 static CriticalSectionClass mutex;
@@ -640,7 +641,7 @@ void W3DMouse::draw(void)
 				{
 					offset = TheInGameUI->getScrollAmount();
 					offset.normalize();
-					Real theta = atan2(-offset.y, offset.x);
+					Real theta = LogicMath::atan2f(-offset.y, offset.x);
 					theta -= static_cast<Real>(M_PI)/2;
 					tm.Rotate_Z(theta);
 				}
@@ -744,7 +745,7 @@ void W3DMouse::setCursorDirection(MouseCursor cursor)
 		if (offset.x || offset.y)
 		{
 			offset.normalize();
-			Real theta = atan2(offset.y, offset.x);
+			Real theta = LogicMath::atan2f(offset.y, offset.x);
 			theta = static_cast<Real>(fmod(theta+M_PI*2,M_PI*2));
 			Int numDirections=m_cursorInfo[m_currentCursor].numDirections;
 			//Figure out which of our predrawn cursor orientations best matches the

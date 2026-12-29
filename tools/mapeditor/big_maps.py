@@ -1,13 +1,13 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Alle Karten (.map) aus .big-Archiven in einen Ordner kopieren; die Archive werden nur gelesen.
+"""Copy all maps (.map) from .big archives into one folder; the archives are only read.
 
-Aufruf: python tools/mapeditor/big_maps.py <zielordner> <ordner oder archiv.big> ...
+Usage: python tools/mapeditor/big_maps.py <target folder> <folder or archive.big> ...
 
-Ordner werden rekursiv nach .big durchsucht. Jede Karte landet unter
-<zielordner>/<archivname>/<pfad im archiv>. Ausgabe: je Archiv eine Zeile mit der Anzahl, am Ende
-die Summe. Rueckgabewert 0, auch wenn keine Karte gefunden wurde (das steht dann im Bericht).
+Folders are searched recursively for .big. Each map ends up under
+<target folder>/<archive name>/<path in archive>. Output: one line per archive with the count, the
+total at the end. Exit code 0 even if no map was found (the report says so).
 """
 import os
 import struct
@@ -57,7 +57,7 @@ def main():
             try:
                 maps = [e for e in entries(big) if e[0].lower().endswith(".map")]
             except OSError as err:
-                print(f"{big}: nicht lesbar ({err})")
+                print(f"{big}: not readable ({err})")
                 continue
             if not maps:
                 continue
@@ -71,7 +71,7 @@ def main():
                         o.write(f.read(size))
             print(f"{big}: {len(maps)} Karten")
             total += len(maps)
-    print(f"zusammen {total} Karten")
+    print(f"{total} maps in total")
     return 0
 
 

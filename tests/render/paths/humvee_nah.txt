@@ -1,9 +1,9 @@
 # Humvee-Pilot: Replay e0zh-tournament-lake-3ai-seed2 (Zero Hour x64).
-# Orte aus Deep-CRC-Abzügen (-deepCRCFrames): Frame 7000 bis 7450 stehen fünf Humvees an der Basis von
-# Player_2 (USA), zwei davon (ID 263, 272) parken dort bis mindestens Frame 9000.
-# Bilder alle 50 Frames: 7000 Spielsicht (Standardzoom), 7050/7100 näher, ab 7150 Nahaufnahme der beiden
-# geparkten Humvees mit Drehung der Kamera um 0/90/180/270 Grad, 7350 bis 7450 steil von oben.
-# frame   x      y      zoom       drehung   neigung
+# Places from deep CRC dumps (-deepCRCFrames): frame 7000 to 7450 five Humvees stand at the base of
+# Player_2 (USA), two of them (ID 263, 272) park there until at least frame 9000.
+# Images every 50 frames: 7000 game view (default zoom), 7050/7100 closer, from 7150 close-up of the two
+# parked Humvees with camera rotation by 0/90/180/270 degrees, 7350 to 7450 steeply from above.
+# frame   x      y      zoom       rotation   pitch
 7000      0.812  0.843  standard   0         standard
 7049      0.812  0.843  standard   0         standard
 7050      0.812  0.843  0.55       0         standard

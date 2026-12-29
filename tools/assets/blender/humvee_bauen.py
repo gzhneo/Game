@@ -1,23 +1,23 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Humvee aus einem KI-3D-Modell (Meshy) auf das EA-Gerüst AvHummer.w3d bringen.
+# Bring the Humvee from an AI 3D model (Meshy) onto the EA skeleton AvHummer.w3d.
 #
-# Blender ohne Oberfläche (5.2, Add-on io_mesh_w3d):
-#   blender --background --factory-startup --python humvee_bauen.py -- <schritt> <arbeitsordner> [optionen]
+# Blender headless (5.2, add-on io_mesh_w3d):
+#   blender --background --factory-startup --python humvee_bauen.py -- <step> <work folder> [options]
 #
-# Schritte (jeder liest das Ergebnis des vorigen aus dem Arbeitsordner):
-#   vorbereiten  EA-Modell (ea/avhummer.w3d) und Meshy-GLB laden, GLB auf EA-Maß bringen, in Teile schneiden
-#                (Karosserie, Turm, vier Räder), Turm auf den TURRET-Drehpunkt und das Rohr auf MUZZLE01 legen,
-#                Niedrigpoly-Teile bauen (Karosserie/Turm: Voxel-Remesh + Decimate, Räder und Rohr: Zylinder),
-#                Teamfarben-Flächen HOUSECOLOR01 auf die neue Karosserie legen, UV-Atlas -> szene.blend
-#   backen       je Teil aus dem feinen Modell backen: Grundfarbe, Umgebungsverdeckung, Normalen (fein und grob),
-#                Abdeckung -> backen/<teil>_<pass>.exr
-#   export       Texturen zusammensetzen (tools/assets/blender/humvee_textur.py rechnet außerhalb von Blender),
-#                Teile unter den EA-Namen in das EA-Gerüst setzen, AVHUMMER.w3d schreiben
-#   pruefen      exportierte Datei gegen das EA-Modell prüfen (Knochen auf 5 Nachkommastellen, Namen, Hierarchie)
+# Steps (each reads the result of the previous one from the work folder):
+#   vorbereiten  load the EA model (ea/avhummer.w3d) and the Meshy GLB, bring the GLB to EA size, cut it into parts
+#                (body, turret, four wheels), put the turret on the TURRET pivot and the barrel on MUZZLE01,
+#                build low-poly parts (body/turret: voxel remesh + decimate, wheels and barrel: cylinders),
+#                put the team colour areas HOUSECOLOR01 on the new body, UV atlas -> szene.blend
+#   backen       bake per part from the fine model: base colour, ambient occlusion, normals (fine and coarse),
+#                coverage -> backen/<part>_<pass>.exr
+#   export       assemble the textures (tools/assets/blender/humvee_textur.py computes outside Blender),
+#                put the parts under the EA names into the EA skeleton, write AVHUMMER.w3d
+#   pruefen      check the exported file against the EA model (bones to 5 decimals, names, hierarchy)
 #
-# Die EA-Datei liegt nur im Arbeitsordner (entpackt mit big_werkzeug.py), nie im Repo.
+# The EA file lives only in the work folder (unpacked with big_werkzeug.py), never in the repo.
 import os
 import sys
 import json
@@ -37,24 +37,24 @@ for a in ARGV[2:]:
     OPT[k.lstrip('-')] = v
 
 # ------------------------------------------------------------------------------------------------
-# Einstellungen für den Humvee (Meshy-Koordinaten: vorne = -x, oben = +z; EA: vorne = +x, links = +y)
+# Settings for the Humvee (Meshy coordinates: front = -x, up = +z; EA: front = +x, left = +y)
 # ------------------------------------------------------------------------------------------------
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 import pfade  # noqa: E402
-GLB = OPT.get('glb') or pfade.werkzeuge('meshy', 'Meshy_AI_Desert_Guardian_0925215852_texture.glb', hinweis='oder --glb=')
+GLB = OPT.get('glb') or pfade.werkzeuge('meshy', 'Meshy_AI_Desert_Guardian_0925215852_texture.glb', hinweis='or --glb=')
 EA_W3D = os.path.join(ARBEIT, 'ea', 'avhummer.w3d')
-# ZHCA-Präfix: die Engine färbt Pixel mit Alpha < 255 in der Teamfarbe um (W3DAssetManager, Recolor)
-TEXTUR_NAME = OPT.get('textur', 'ZHCA_AvHummerKI')   # Name im Modell (.tga, 32 Bit unkomprimiert)
+# ZHCA prefix: the engine recolours pixels with alpha < 255 to the team colour (W3DAssetManager, Recolor)
+TEXTUR_NAME = OPT.get('textur', 'ZHCA_AvHummerKI')   # name in the model (.tga, 32 bit uncompressed)
 ATLAS = int(OPT.get('atlas', '1024'))
 ZIEL_DR = {'CHASSIS': int(OPT.get('karosserie', '1900')), 'TURRET': int(OPT.get('turm', '340'))}
 RAD_SEGMENTE = int(OPT.get('rad_segmente', '14'))
-DACH_Z = 11.3246               # EA: Höhe des TURRET-Knochens = Dachoberkante
-RAD_R_EA = 2.82                # EA: Radhalbmesser (Reifen z 0.08..5.72 um 2.9)
-TURM_STAUCHUNG = 0.62          # Turm über dem Dach in z gestaucht (EA-Proportion: flacher Turm)
-ROHR_DICKE = 2.0               # Rohrquerschnitt vergrößert (Lesbarkeit aus der RTS-Sicht)
-RING_MESHY = (0.015, 0.058)    # Mitte des Turmrings in Meshy-Koordinaten (aus der Draufsicht gemessen)
+DACH_Z = 11.3246               # EA: height of the TURRET bone = roof top edge
+RAD_R_EA = 2.82                # EA: wheel radius (tyre z 0.08..5.72 about 2.9)
+TURM_STAUCHUNG = 0.62          # turret above the roof squashed in z (EA proportion: flat turret)
+ROHR_DICKE = 2.0               # barrel cross-section enlarged (legibility from the RTS view)
+RING_MESHY = (0.015, 0.058)    # centre of the turret ring in Meshy coordinates (measured from the top view)
 TEILE = ('CHASSIS', 'TURRET', 'TIRE01', 'TIRE02', 'TIRE03', 'TIRE04', 'HOUSECOLOR01')
-# Teile, die aus dem EA-Modell unverändert bleiben
+# Parts that stay unchanged from the EA model
 EA_BLEIBT = ('TURRETUP01', 'HOUSECOLOR02', 'HOUSECOLOR03', 'MUZZLEFX01', 'MUZZLEFXUP01', 'HEADLIGHT01')
 
 
@@ -99,7 +99,7 @@ def dreiecke(o):
 
 
 def flaechen_behalten(o, maske):
-    """Löscht alle Flächen, deren Maske False ist (und lose Ecken)."""
+    """Deletes all faces whose mask is False (and loose vertices)."""
     bm = bmesh.new()
     bm.from_mesh(o.data)
     bm.faces.ensure_lookup_table()
@@ -135,10 +135,10 @@ def ea_knochen():
 
 
 # ------------------------------------------------------------------------------------------------
-# Schritt 1: vorbereiten
+# Step 1: vorbereiten
 # ------------------------------------------------------------------------------------------------
 def meshy_mass(co):
-    """Radmitten und Halbmesser im Meshy-Modell messen, daraus die Abbildung auf das EA-Maß."""
+    """Measure wheel centres and radii in the Meshy model, from them the mapping to EA size."""
     zmin = co[:, 2].min()
     mitten = {}
     for sx in (-1, 1):
@@ -147,15 +147,15 @@ def meshy_mass(co):
             tief = q[q[:, 2] < q[:, 2].min() + 0.01]
             xm = tief[:, 0].mean()
             ym = (tief[:, 1].min() + tief[:, 1].max()) / 2
-            # Reifenoberkante: äußere Flanke auf der senkrechten Linie durch die Radmitte
+            # tyre top edge: outer flank on the vertical line through the wheel centre
             flanke = q[(np.abs(q[:, 0] - xm) < 0.012) & (np.abs(q[:, 1]) > abs(ym) + 0.02) & (q[:, 2] < zmin + 0.5)]
             oben = flanke[:, 2].max() if len(flanke) else zmin + 0.37
             mitten[(sx, sy)] = (xm, ym, zmin, oben)
     vorne = np.mean([mitten[(-1, s)][0] for s in (-1, 1)])
     hinten = np.mean([mitten[(1, s)][0] for s in (-1, 1)])
     spur = np.mean([abs(m[1]) for m in mitten.values()])
-    # Halbmesser: die Reifenoberkante liegt im Radkasten und ist nicht sauber zu trennen -> aus der
-    # Seitenansicht gemessen (Reifen z -0.524..-0.150), überschreibbar
+    # radius: the tyre top edge lies in the wheel arch and cannot be separated cleanly -> measured from the
+    # side view (tyre z -0.524..-0.150), overridable
     r = float(OPT.get('rad_meshy', '0.187'))
     return dict(vorne=vorne, hinten=hinten, spur=spur, r=r, zmin=zmin, mitten=mitten)
 
@@ -181,10 +181,10 @@ def vorbereiten():
     zc = m['zmin'] + m['r']
     sz = (DACH_Z - tire['TIRE01'].z) / (OPT_DACH_MESHY - zc)
     x_off = tire['TIRE01'].x - sx * (-m['vorne'])
-    log('MESHY Raeder vorne %.4f hinten %.4f Spur %.4f r %.4f zmin %.4f' % (m['vorne'], m['hinten'], m['spur'], m['r'], m['zmin']))
+    log('MESHY wheels front %.4f rear %.4f track %.4f r %.4f zmin %.4f' % (m['vorne'], m['hinten'], m['spur'], m['r'], m['zmin']))
     log('MASS sx %.3f sy %.3f sz %.3f x_off %.3f (Rad r im EA-Mass x %.2f z %.2f, EA %.2f)' % (
         sx, sy, sz, x_off, m['r'] * sx, m['r'] * sz, RAD_R_EA))
-    # Abbildung: um z gedreht (vorne +x), EA-Maß, Radmitten auf die TIRE-Knochen
+    # mapping: rotated about z (front +x), EA size, wheel centres onto the TIRE bones
     neu = np.empty_like(co)
     neu[:, 0] = x_off - sx * co[:, 0]
     neu[:, 1] = -sy * co[:, 1]
@@ -193,10 +193,10 @@ def vorbereiten():
     ecken_setzen(hp, neu)
     co = neu
 
-    # --- Flächen einteilen (Mittelpunkte) ---
+    # --- divide faces (centres) ---
     nf = len(hp.data.polygons)
     fc = np.empty(nf * 3); hp.data.polygons.foreach_get('center', fc); fc = fc.reshape(-1, 3)
-    teil = np.zeros(nf, dtype=np.int8)                      # 0 Karosserie, 1 Turm, 2..5 Räder, 9 weg
+    teil = np.zeros(nf, dtype=np.int8)                      # 0 body, 1 turret, 2..5 wheels, 9 gone
     rx, rz = m['r'] * sx, m['r'] * sz
     for i, n in enumerate(('TIRE01', 'TIRE02', 'TIRE03', 'TIRE04')):
         t = tire[n]
@@ -207,13 +207,13 @@ def vorbereiten():
     ring_y = -sy * RING_MESHY[1]
     ueber = fc[:, 2] > DACH_Z + 0.05
     turm = ueber & (fc[:, 0] > -4.3) & (fc[:, 0] < 6.2) & (np.abs(fc[:, 1]) < 5.0)
-    # Rohr (dünn, vor dem Turm über der Haube)
+    # barrel (thin, in front of the turret above the bonnet)
     rohr_f = ueber & (fc[:, 0] >= 6.2) & (np.abs(fc[:, 1]) < 0.8) & (fc[:, 2] > DACH_Z + 1.5)
     teil[turm | rohr_f] = 1
-    # aufgeklappter Lukendeckel hinter dem Turm: dünne Platte, die der drehende Turm schneiden würde
+    # opened hatch cover behind the turret: thin plate that the rotating turret would cut
     luke = ueber & (fc[:, 0] <= -4.3) & (fc[:, 0] > -8.0) & (fc[:, 2] > DACH_Z + 0.45) & (np.abs(fc[:, 1]) < 3.5)
     teil[luke] = 9
-    log('FLAECHEN Karosserie %d Turm %d Raeder %s entfernt %d' % (
+    log('FACES body %d turret %d wheels %s removed %d' % (
         (teil == 0).sum(), (teil == 1).sum(), [int((teil == k).sum()) for k in range(2, 6)], (teil == 9).sum()))
 
     teile_hp = {}
@@ -221,8 +221,8 @@ def vorbereiten():
         o = kopie(hp, name)
         flaechen_behalten(o, teil == k)
         teile_hp[name] = o
-        # UV-Nähte zuschweißen (das GLB trennt die Ecken an jeder Naht): sonst liefert die Krümmung (Pointiness)
-        # an jeder Naht eine helle Linie; die UV je Ecke bleiben erhalten
+        # weld UV seams (the GLB separates vertices at every seam): otherwise the curvature (pointiness) gives
+        # a light line at every seam; the UV per vertex stay
         bm = bmesh.new(); bm.from_mesh(o.data)
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=float(OPT.get('schweissen', '0.004')))
         bm.to_mesh(o.data); bm.free()
@@ -232,7 +232,7 @@ def vorbereiten():
             bm.to_mesh(o.data); bm.free()
     bpy.data.objects.remove(hp, do_unlink=True)
 
-    # --- Räder: um die Knochenmitte rund machen und auf den EA-Halbmesser bringen ---
+    # --- wheels: make round about the bone centre and bring to the EA radius ---
     for n in ('TIRE01', 'TIRE02', 'TIRE03', 'TIRE04'):
         o = teile_hp['hp_' + n]
         c = ecken(o)
@@ -245,19 +245,19 @@ def vorbereiten():
         c[:, 1] += np.sign(t.y) * (abs(t.y) - mitte_y)
         ecken_setzen(o, c)
     rad_y = [np.percentile(np.abs(ecken(teile_hp['hp_TIRE01'])[:, 1]), q) for q in (2, 99.5)]
-    log('RAD Breite |y| %.2f..%.2f' % tuple(rad_y))
+    log('WHEEL width |y| %.2f..%.2f' % tuple(rad_y))
 
-    # --- Turm: Ring auf den Drehpunkt, flacher, Rohr auf die Mündung ---
+    # --- turret: ring onto the pivot, flatter, barrel onto the muzzle ---
     o = teile_hp['hp_TURRET']
     c = ecken(o)
     c[:, 0] += turret.x - ring_x
     scheibe = (np.hypot(c[:, 0] - turret.x, c[:, 1] - ring_y) < 2.9) & (c[:, 2] < DACH_Z + 0.55)
-    c[scheibe, 1] -= ring_y                       # nur die Ringscheibe mittig, Schilde bleiben symmetrisch
+    c[scheibe, 1] -= ring_y                       # only the ring disc centred, shields stay symmetric
     c[:, 2] = DACH_Z + (c[:, 2] - DACH_Z) * TURM_STAUCHUNG
-    # Rohr: dünner Teil vor dem Verschluss (x > Wurzel), wird verlängert/verkürzt, geschert und dicker
+    # barrel: thin part in front of the breech (x > root), is lengthened/shortened, sheared and made thicker
     kand = (np.abs(c[:, 1] - muzzle.y) < 0.9) & (c[:, 2] > DACH_Z + 1.0)
     xs = c[kand, 0]
-    # Wurzel: ab hier nach vorn ist der Querschnitt klein (Halbhöhe < 0.45)
+    # root: from here forwards the cross-section is small (half height < 0.45)
     wurzel = None
     for x in np.arange(xs.max(), xs.min(), -0.1):
         s = c[kand & (c[:, 0] > x - 0.1) & (c[:, 0] <= x)]
@@ -273,11 +273,11 @@ def vorbereiten():
     c[rohr, 2] = za + (c[rohr, 2] - za) * ROHR_DICKE + u * (muzzle.z - za)
     ecken_setzen(o, c)
     rohr_r = float(np.median(np.hypot(c[rohr, 1] - (ya + u * (muzzle.y - ya)), c[rohr, 2] - (za + u * (muzzle.z - za)))))
-    log('TURM Ring x %.2f y %.2f -> Drehpunkt %.2f; Rohr Wurzel x %.2f Achse y %.2f z %.2f Spitze %.2f -> %.2f r %.3f' % (
+    log('TURRET ring x %.2f y %.2f -> pivot %.2f; barrel root x %.2f axis y %.2f z %.2f tip %.2f -> %.2f r %.3f' % (
         ring_x, ring_y, turret.x, wurzel, ya, za, spitze, muzzle.x, rohr_r))
     rohr_info = dict(wurzel=[float(wurzel), float(ya), float(za)], spitze=[muzzle.x, muzzle.y, muzzle.z], r=rohr_r * 1.15)
 
-    # --- Dachflicken unter dem alten Ringplatz (der Turm sitzt jetzt weiter hinten) ---
+    # --- roof patch under the old ring place (the turret now sits further back) ---
     dach = teile_hp['hp_CHASSIS']
     flicken = dach_flicken(dach, ring_x, ring_y)
 
@@ -290,13 +290,13 @@ def vorbereiten():
     fcx = fcx.reshape(-1, 3)
     fnz = np.empty(len(t_ohne_rohr.data.polygons) * 3); t_ohne_rohr.data.polygons.foreach_get('normal', fnz)
     fnz = fnz.reshape(-1, 3)
-    # Ringscheibe: flacher Zylinder um den Drehpunkt; als Drehkörper gebaut (dreht sauber, rund), nicht reduziert
+    # ring disc: flat cylinder about the pivot; built as a body of revolution (rotates cleanly, round), not reduced
     rr = np.hypot(fcx[:, 0] - turret.x, fcx[:, 1] - turret.y)
     deckel = (rr > 1.6) & (rr < 2.6) & (fnz[:, 2] > 0.9) & (fcx[:, 2] < DACH_Z + 0.8)
     scheibe_z = float(np.median(fcx[deckel, 2])) if deckel.any() else DACH_Z + 0.25
     scheibe_r = float(OPT.get('ring_r', '2.75'))
     im_ring = (rr < scheibe_r + 0.2) & (fcx[:, 2] < scheibe_z + 0.08)
-    log('TURM Ringscheibe r %.2f Oberkante z %.3f (%.3f ueber dem Dach), %d Flaechen' % (
+    log('TURRET ring disc r %.2f top edge z %.3f (%.3f above the roof), %d faces' % (
         scheibe_r, scheibe_z, scheibe_z - DACH_Z, im_ring.sum()))
     flaechen_behalten(t_ohne_rohr, ~(((fcx[:, 0] > wurzel + 0.15) & (np.abs(fcx[:, 1] - ya) < 1.5) &
                                       (fcx[:, 2] > DACH_Z + 0.6)) | im_ring))
@@ -309,12 +309,12 @@ def vorbereiten():
     verbinden(lp['TURRET'], rohr_lp, ring_lp)
     lp['TIRE01'] = rad('TIRE01', tire['TIRE01'], rad_y)
     lp['HOUSECOLOR01'] = teamfarbe_auflegen(lp['CHASSIS'])
-    # erst UV (auf dem zusammenhängenden Netz, sonst zerfällt der Atlas in Splitter), dann harte Kanten trennen
+    # first UV (on the connected mesh, otherwise the atlas falls apart into slivers), then separate hard edges
     uv_atlas(lp)
     for n, o in lp.items():
         kanten_trennen(o, float(OPT.get('kantenwinkel', '65')))
-        log('NIEDRIG %-12s %5d Dreiecke' % (n, dreiecke(o)))
-    # die anderen Räder: Kopie von TIRE01 samt UV, verschoben bzw. gespiegelt (Knochen symmetrisch)
+        log('LOW %-12s %5d triangles' % (n, dreiecke(o)))
+    # the other wheels: copy of TIRE01 with UV, moved or mirrored (bones symmetric)
     for n in ('TIRE02', 'TIRE03', 'TIRE04'):
         o = kopie(lp['TIRE01'], 'lp_' + n)
         d = tire[n] - tire['TIRE01']
@@ -327,7 +327,7 @@ def vorbereiten():
         bm.to_mesh(o.data); bm.free()
         o.data.update()
         lp[n] = o
-    # Material für die feinen Teile: Original und Emission (Grundfarbe) als Variante
+    # material for the fine parts: original and emission (base colour) as a variant
     hp_materialien(list(teile_hp.values()) + [flicken])
     info = dict(rohr=rohr_info, sx=sx, sy=sy, sz=sz, x_off=x_off, rad_y=rad_y, scheibe_z=scheibe_z,
                 tire01=list(tire['TIRE01']))
@@ -336,11 +336,11 @@ def vorbereiten():
     log('GESPEICHERT szene.blend')
 
 
-OPT_DACH_MESHY = float(OPT.get('dach_meshy', '0.239'))   # Dachoberkante im Meshy-Modell (Höhenprofil)
+OPT_DACH_MESHY = float(OPT.get('dach_meshy', '0.239'))   # roof top edge in the Meshy model (height profile)
 
 
 def dach_flicken(dach, ring_x, ring_y):
-    """Flache Platte auf Dachhöhe über der Fläche, die vorher unter der Turmscheibe lag; Farbe: Dach daneben."""
+    """Flat plate at roof height over the area that previously lay under the turret disc; colour: roof next to it."""
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     for v in bm.verts:
@@ -350,14 +350,14 @@ def dach_flicken(dach, ring_x, ring_y):
     bm.free()
     o = bpy.data.objects.new('hp_flicken', me)
     bpy.context.scene.collection.objects.link(o)
-    # UV: alle Ecken auf die UV einer Dachfläche neben dem Ring (gleiches Material wie das Meshy-Modell)
+    # UV: all vertices onto the UV of a roof face next to the ring (same material as the Meshy model)
     fc = np.empty(len(dach.data.polygons) * 3); dach.data.polygons.foreach_get('center', fc); fc = fc.reshape(-1, 3)
     nz = np.empty(len(dach.data.polygons) * 3); dach.data.polygons.foreach_get('normal', nz); nz = nz.reshape(-1, 3)
     kand = np.where((np.abs(fc[:, 2] - DACH_Z) < 0.15) & (nz[:, 2] > 0.95) & (np.abs(fc[:, 1]) < 3.5) &
                     (np.abs(fc[:, 0] - ring_x) > 3.2) & (np.abs(fc[:, 0] - ring_x) < 5.5))[0]
     uvl = dach.data.uv_layers.active.data
-    # je Kandidat die UV-Mitte und die Farbe dort; genommen wird die Fläche mit der typischsten Dachfarbe
-    # (Median über alle Kandidaten) -- eine beliebige UV kann auf einen Schmutzfleck zeigen
+    # per candidate the UV centre and the colour there; the face with the most typical roof colour is taken
+    # (median over all candidates) -- an arbitrary UV may point at a dirt spot
     bild = [n.image for n in dach.data.materials[0].node_tree.nodes
             if n.type == 'TEX_IMAGE' and n.image and n.image.colorspace_settings.name == 'sRGB'][0]
     bw, bh = bild.size
@@ -399,10 +399,10 @@ def niedrig(quelle, name, ziel, voxel, extra=()):
         o.data.remesh_voxel_adaptivity = 0.0
         bpy.ops.object.voxel_remesh()
     else:
-        # Nähte der UV-Inseln schließen (das GLB trennt Ecken an jeder Naht), dann direkt reduzieren
+        # close the seams of the UV islands (the GLB separates vertices at every seam), then reduce directly
         bm = bmesh.new(); bm.from_mesh(o.data)
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=float(OPT.get('schweissen', '0.004')))
-        # kleine lose Teile (Schrauben, Griffe, Splitter) weg: sie werden beim Reduzieren zu Zacken
+        # remove small loose parts (screws, handles, slivers): they turn into spikes when reduced
         klein = int(OPT.get('klein', '150'))
         bm.faces.ensure_lookup_table()
         gesehen, weg = set(), []
@@ -422,15 +422,15 @@ def niedrig(quelle, name, ziel, voxel, extra=()):
             if len(komp) < klein:
                 weg += komp
         bmesh.ops.delete(bm, geom=weg, context='FACES')
-        # ebene Flächen vorab zusammenfassen, damit die Dreiecke in Kanten und Formen gehen, nicht ins Rauschen
+        # merge flat faces beforehand, so that the triangles go into edges and shapes, not into noise
         winkel = float(OPT.get('planar', '2.0'))
         if winkel > 0:
             bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(winkel), verts=bm.verts, edges=bm.edges)
             bmesh.ops.triangulate(bm, faces=bm.faces, quad_method='BEAUTY', ngon_method='BEAUTY')
-        log('  %s: %d kleine Flaechen entfernt, nach Planar %d Dreiecke' % (name, len(weg), len(bm.faces)))
+        log('  %s: %d small faces removed, after planar %d triangles' % (name, len(weg), len(bm.faces)))
         bm.to_mesh(o.data); bm.free()
     n0 = dreiecke(o)
-    # Decimate erreicht das Ziel bei so großen Sprüngen nicht in einem Zug -> wiederholen
+    # decimate does not reach the target in one go at such large jumps -> repeat
     for _ in range(8):
         n = dreiecke(o)
         if n <= ziel * 1.03:
@@ -440,14 +440,14 @@ def niedrig(quelle, name, ziel, voxel, extra=()):
         mod.use_collapse_triangulate = True
         mod.ratio = max(0.02, ziel / n)
         r = bpy.ops.object.modifier_apply(modifier=mod.name)
-        log('  Decimate %s: %d -> %d (%s, Nutzer %d)' % (name, n, dreiecke(o), r, o.data.users))
-    # kleine lose Reste weg
+        log('  Decimate %s: %d -> %d (%s, users %d)' % (name, n, dreiecke(o), r, o.data.users))
+    # remove small loose remains
     bm = bmesh.new(); bm.from_mesh(o.data)
     bmesh.ops.triangulate(bm, faces=bm.faces)
-    # Flächen nach außen richten (das KI-Netz ist nicht überall gleich orientiert; die Engine blendet Rückseiten aus)
+    # orient faces outwards (the AI mesh is not oriented the same everywhere; the engine hides back faces)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(o.data); bm.free()
-    log('REMESH %s: Voxel %.2f -> %d Dreiecke -> %d' % (name, voxel, n0, dreiecke(o)))
+    log('REMESH %s: voxel %.2f -> %d triangles -> %d' % (name, voxel, n0, dreiecke(o)))
     return o
 
 
@@ -483,10 +483,10 @@ def verbinden(ziel, *andere):
 
 
 def rad(name, mitte, rad_y):
-    """Rad als Drehkörper um die y-Achse durch den Knochen: Nabe, Flanke, Fase, Lauffläche."""
+    """Wheel as a body of revolution about the y axis through the bone: hub, flank, chamfer, tread."""
     innen, aussen = rad_y
     b = (aussen - innen) / 2
-    # Profil (Halbmesser, y relativ zur Radmitte nach außen)
+    # profile (radius, y relative to the wheel centre outwards)
     prof = [(0.0, b - 0.25), (1.45, b - 0.25), (2.45, b), (RAD_R_EA, b - 0.35), (RAD_R_EA, -b + 0.35),
             (2.45, -b), (0.0, -b)]
     s = 1 if mitte.y > 0 else -1
@@ -505,7 +505,7 @@ def rad(name, mitte, rad_y):
             if prof[k][0] == 0.0:
                 continue
             bm.faces.new((a, bb, c, d))
-    # Deckel: Mitte außen (Ring 0 ist r=0 -> zu einem Punkt verschmelzen)
+    # cap: centre outside (ring 0 is r=0 -> merge into one point)
     for idx, nxt in ((0, 1), (len(prof) - 1, len(prof) - 2)):
         c = bm.verts.new((mitte.x, mitte.y + s * prof[idx][1], mitte.z))
         for i in range(RAD_SEGMENTE):
@@ -523,7 +523,7 @@ def rad(name, mitte, rad_y):
 
 
 def teamfarbe_auflegen(karosserie):
-    """EA-Teamfarbenflächen HOUSECOLOR01 (einmal unterteilt) auf die neue Karosserie projizieren."""
+    """EA team colour areas HOUSECOLOR01 (subdivided once) projected onto the new body."""
     ea = bpy.data.objects['HOUSECOLOR01']
     o = kopie(ea, 'lp_HOUSECOLOR01')
     o.parent = None
@@ -531,21 +531,21 @@ def teamfarbe_auflegen(karosserie):
     aktiv(o)
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     bm = bmesh.new(); bm.from_mesh(o.data)
-    # Stoßstangen-Balken weg (vorn und hinten, tief, nach vorn/hinten gerichtet): an der neuen, schwarzen
-    # Meshy-Stoßstange liegen sie nicht auf; Haube, Schweller und Heckstreifen bleiben
+    # remove bumper bars (front and rear, deep, pointing forwards/backwards): on the new, black
+    # Meshy bumper they do not fit; bonnet, sill and rear stripe stay
     weg = [f for f in bm.faces if abs(f.normal.x) > 0.7 and f.calc_center_median().z < 5.5]
     bmesh.ops.delete(bm, geom=weg, context='FACES')
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
     bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=1, use_grid_fill=True)
     bmesh.ops.triangulate(bm, faces=bm.faces)
-    # EA-UV zeigen auf gemalte Details des EA-Modells (Griff, Punkte) -> alle Ecken auf eine rein weiße Stelle
-    # von Housecolor2 (Pixel 176/56): die Streifen werden gleichmäßig in der Teamfarbe
+    # EA UV point at painted details of the EA model (handle, dots) -> all vertices onto a pure white spot
+    # of Housecolor2 (pixel 176/56): the stripes become uniformly the team colour
     uv = bm.loops.layers.uv.active
     for f in bm.faces:
         for l in f.loops:
             l[uv].uv = (176.5 / 256, 1 - 56.5 / 256)
     bm.to_mesh(o.data); bm.free()
-    log('TEAMFARBE: %d Stossstangen-Flaechen entfernt' % len(weg))
+    log('TEAM COLOUR: %d bumper faces removed' % len(weg))
     bvh = BVHTree.FromObject(karosserie, bpy.context.evaluated_depsgraph_get())
     weit = 0
     for v in o.data.vertices:
@@ -556,7 +556,7 @@ def teamfarbe_auflegen(karosserie):
             weit += 1
         v.co = loc + nrm * 0.07
     o.data.update()
-    log('TEAMFARBE HOUSECOLOR01: %d Ecken projiziert, %d davon weiter als 1.5 entfernt' % (len(o.data.vertices), weit))
+    log('TEAM COLOUR HOUSECOLOR01: %d vertices projected, %d of them further than 1.5 away' % (len(o.data.vertices), weit))
     return o
 
 
@@ -575,9 +575,9 @@ ACHSEN = [Vector(a) for a in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 
 
 
 def uv_kasten(o):
-    """Kastenprojektion nach geglätteten Normalen: Das reduzierte Netz ist verrauscht, Smart-UV zerlegt es in
-    tausende Splitter. Hier bekommt jede Fläche eine der sechs Achsen nach ihrer über die Nachbarschaft
-    geglätteten Normalen; zusammenhängende Flächen einer Achse bilden eine Insel, orthografisch projiziert."""
+    """Box projection by smoothed normals: the reduced mesh is noisy, Smart UV splits it into
+    thousands of slivers. Here every face gets one of the six axes by its normal smoothed over the
+    neighbourhood; connected faces of an axis form an island, projected orthographically."""
     bm = bmesh.new(); bm.from_mesh(o.data)
     bm.faces.ensure_lookup_table()
     n = len(bm.faces)
@@ -590,7 +590,7 @@ def uv_kasten(o):
                 neu[i] += nrm[j]
         nrm = neu
     achse = np.argmax(nrm @ np.array([tuple(a) for a in ACHSEN]).T, axis=1)
-    for _ in range(2):          # einzelne Ausreißer an die Mehrheit der Nachbarn
+    for _ in range(2):          # single outliers to the majority of the neighbours
         for i, nb in enumerate(nachbarn):
             if nb and all(achse[j] != achse[i] for j in nb):
                 werte, anz = np.unique([achse[j] for j in nb], return_counts=True)
@@ -601,22 +601,22 @@ def uv_kasten(o):
         for l in f.loops:
             x, y, z = l.vert.co
             u, v = {0: (-y, z), 1: (y, z), 2: (x, z), 3: (-x, z), 4: (x, y), 5: (x, -y)}[int(a)]
-            # Unterseite sieht man aus der RTS-Sicht nie -> wenig Texturfläche
+            # the underside is never seen from the RTS view -> little texture area
             f_ = float(OPT.get('uv_unten', '0.3')) if a == 5 else 1.0
             l[uv].uv = (u * f_, v * f_)
     bm.to_mesh(o.data); bm.free()
     o.data.update()
     werte, anz = np.unique(achse, return_counts=True)
-    log('UV %s: Flaechen je Achse %s' % (o.name, dict(zip(werte.tolist(), anz.tolist()))))
+    log('UV %s: faces per axis %s' % (o.name, dict(zip(werte.tolist(), anz.tolist()))))
 
 
 def uv_atlas(lp):
-    """Ein gemeinsamer Atlas: Smart-UV über alle Niedrigpoly-Teile (gleiche Dichte), Turm und Rad dichter,
-    alle vier Räder auf dieselben UV (TIRE01 wird gebacken), Teamfarbenflächen behalten die EA-UV."""
+    """One common atlas: Smart UV over all low-poly parts (same density), turret and wheel denser,
+    all four wheels on the same UV (TIRE01 is baked), team colour areas keep the EA UV."""
     teile = [lp[n] for n in ('CHASSIS', 'TURRET', 'TIRE01')]
     for o in teile:
         uv_kasten(o)
-    # Dichte je Teil (Faktor auf die UV-Größe)
+    # density per part (factor on the UV size)
     for o, f in ((lp['TURRET'], float(OPT.get('dichte_turm', '1.5'))), (lp['TIRE01'], float(OPT.get('dichte_rad', '1.3')))):
         uv = o.data.uv_layers[0].data
         for l in uv:
@@ -627,11 +627,11 @@ def uv_atlas(lp):
     bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.pack_islands(rotate=True, margin=float(OPT.get('uv_rand', '0.006')), shape_method='CONCAVE')
     bpy.ops.object.mode_set(mode='OBJECT')
-    # Teamfarbe: EA-UV (Housecolor2) bleibt, liegt schon in der Kopie
+    # team colour: EA UV (Housecolor2) stays, already in the copy
 
 
 def hp_materialien(objekte):
-    """Meshy-Material: Emission aus der Grundfarbe als Variante 'emit' (fürs Backen der Grundfarbe)."""
+    """Meshy material: emission from the base colour as variant 'emit' (for baking the base colour)."""
     orig = objekte[0].data.materials[0]
     emit = orig.copy()
     emit.name = 'hp_emit'
@@ -646,7 +646,7 @@ def hp_materialien(objekte):
 
 
 # ------------------------------------------------------------------------------------------------
-# Schritt 2: backen
+# Step 2: backen
 # ------------------------------------------------------------------------------------------------
 BAKE_TEILE = {'CHASSIS': ['hp_CHASSIS', 'hp_flicken'], 'TURRET': ['hp_TURRET'], 'TIRE01': ['hp_TIRE01']}
 
@@ -699,13 +699,13 @@ def backen():
                 aktiv(lp, hps); sc.render.bake.use_selected_to_active = True
                 bpy.ops.object.bake(type='EMIT')
             elif pas == 'ao':
-                # Umgebungsverdeckung auf dem groben Modell selbst (alle groben Teile sichtbar, feines Modell aus):
-                # vom feinen Modell aus verdeckt das grobe (liegt darüber) bzw. zeigen Innenflächen falsch.
-                # Feine Verdeckung steckt schon in der Meshy-Farbe.
-                # der Turm dreht sich: er soll keinen festen Schatten in die Karosserie backen
+                # ambient occlusion on the coarse model itself (all coarse parts visible, fine model off):
+                # from the fine model the coarse one (lying above) occludes or inner faces show wrongly.
+                # Fine occlusion is already in the Meshy colour.
+                # the turret rotates: it must not bake a fixed shadow into the body
                 grob = [o for o in bpy.data.objects if o.name.startswith('lp_') and 'HOUSECOLOR' not in o.name
                         and (teil == 'TURRET' or o.name != 'lp_TURRET')]
-                for o in bpy.data.objects:          # auch das EA-Modell (liegt am selben Ort) ausblenden
+                for o in bpy.data.objects:          # hide the EA model too (it lies at the same place)
                     if o.type == 'MESH':
                         o.hide_render = o not in grob
                 for o in grob:
@@ -728,14 +728,14 @@ def backen():
                 aktiv(lp); sc.render.bake.use_selected_to_active = False
                 bpy.ops.object.bake(type='NORMAL', normal_space='OBJECT', use_selected_to_active=False)
             elif pas == 'kanten':
-                # Krümmung des feinen Modells (Cycles-Pointiness je Ecke): Kanten hell, Fugen und Vertiefungen dunkel
+                # curvature of the fine model (Cycles pointiness per vertex): edges light, joints and recesses dark
                 for o in alle_hp:
                     o.data.materials[0] = hp_material_kanten()
                 sc.cycles.samples = 4
                 aktiv(lp, hps); sc.render.bake.use_selected_to_active = True
                 bpy.ops.object.bake(type='EMIT')
             elif pas == 'position':
-                # Weltlage je Texel (für Teamfarbenflächen, Felgen, Brandspuren): (Lage + 50) / 100
+                # world position per texel (for team colour areas, rims, burn marks): (position + 50) / 100
                 pm = bpy.data.materials.new('position'); pm.use_nodes = True
                 nt = pm.node_tree
                 geo = nt.nodes.new('ShaderNodeNewGeometry')
@@ -772,7 +772,7 @@ def backen():
 
 
 # ------------------------------------------------------------------------------------------------
-# Schritt 3: Textur zusammensetzen (Farbe x Umgebungsverdeckung x Relief, Farbangleichung an EA)
+# Step 3: assemble the texture (colour x ambient occlusion x relief, colour matching to EA)
 # ------------------------------------------------------------------------------------------------
 def bild_lesen(pfad):
     img = bpy.data.images.load(pfad)
@@ -803,7 +803,7 @@ def lin_zu_srgb(x):
 
 
 def auffuellen(rgb, maske, schritte=24):
-    """Farbe über die Inselränder hinaus fortsetzen (gegen Säume in Mip-Stufen)."""
+    """Continue colour beyond the island edges (against fringes in mip levels)."""
     rgb = rgb.copy()
     m = maske.astype(np.float32)
     for _ in range(schritte):
@@ -838,7 +838,7 @@ def hp_material_kanten():
 
 
 def unschaerf(x, r):
-    """Kastenfilter zweimal (etwa Gauß), getrennt nach Achsen, Rand wiederholt."""
+    """Box filter twice (about Gaussian), separated by axes, edge repeated."""
     for _ in range(2):
         k = 2 * r + 1
         pad = [(r + 1, r), (0, 0)] + [(0, 0)] * (x.ndim - 2)
@@ -863,7 +863,7 @@ def hsv_zu_rgb(h, s, v):
 
 
 def wertrauschen(p, zelle, saat):
-    """Glattes 3D-Wertrauschen an den Weltlagen p (N x 3): Zufallswerte am Gitter, trilinear."""
+    """Smooth 3D value noise at the world positions p (N x 3): random values on the grid, trilinear."""
     q = p / zelle
     i = np.floor(q).astype(np.int64)
     t = q - i
@@ -884,9 +884,9 @@ def wertrauschen(p, zelle, saat):
 
 
 def textur():
-    """Farbtextur zusammensetzen (Nachbesserung 2026-09-26): Farbe x Verdeckung x Relief x Krümmung, lokaler
-    Kontrast, Farbton zum hellen Sand der EA-Fahrzeuge, helle Felgen, Teamfarbe großflächig über die
-    ZHCA-Mechanik der Engine (Alpha < 255 = Teamfarbe, W3DAssetManager Recolor), dazu die beschädigte Fassung."""
+    """Assemble the colour texture (rework 2026-09-26): colour x occlusion x relief x curvature, local
+    contrast, hue towards the light sand of the EA vehicles, light rims, team colour over large areas through the
+    ZHCA mechanism of the engine (alpha < 255 = team colour, W3DAssetManager Recolor), plus the damaged version."""
     ordner = os.path.join(ARBEIT, 'backen')
     aus = os.path.join(ARBEIT, 'textur')
     os.makedirs(aus, exist_ok=True)
@@ -918,7 +918,7 @@ def textur():
         pos[cov] = lies('position')[cov, :3] * 100 - 50
         teil_id[cov] = k
         treffer_alle |= ok
-        log('TEIL %s: Abdeckung %d Pixel (%dx%d), ohne Treffer %d' % (teil, cov.sum(), N, N, leer.sum()))
+        log('PART %s: coverage %d pixels (%dx%d), without hit %d' % (teil, cov.sum(), N, N, leer.sum()))
     maske = teil_id > 0
     kar, turm, rad_ = teil_id == 1, teil_id == 2, teil_id == 3
     srgb = lin_zu_srgb(farbe)
@@ -931,20 +931,20 @@ def textur():
     ao_f = 1 - float(OPT.get('ao_staerke', '0.8')) * (1 - np.clip(ao, 0, 1))
     kant = 1 + float(OPT.get('kruemmung', '0.3')) * kr
     rgb = srgb * (ao_f * relief * kant)[..., None]
-    # lokaler Kontrast (Unscharfmaskierung der Helligkeit, Radius ~ 2 Texel bei 512)
+    # local contrast (unsharp masking of the brightness, radius ~ 2 texels at 512)
     voll = auffuellen(np.clip(rgb, 0, 1), maske & treffer_alle, 12)
     l = helligkeit(voll)
     lb = unschaerf(l, max(1, int(OPT.get('scharf_r', '2'))))
     rgb = rgb * np.clip(1 + float(OPT.get('scharf', '1.2')) * (l - lb) / np.maximum(lb, 0.05), 0.5, 1.6)[..., None]
-    # Farbton und Helligkeit: Lack (sichtbare Karosserie, helle Hälfte) auf hellen Sand wie EA, leicht wärmer
+    # hue and brightness: paint (visible body, light half) onto light sand like EA, slightly warmer
     l = helligkeit(rgb)
     sicht = kar & treffer_alle & (ngz[..., 2] > -0.2)
     lack = sicht & (l > np.percentile(l[sicht], 50))
     ziel = hsv_zu_rgb(float(OPT.get('ton', '0.125')), float(OPT.get('saettigung', '0.19')), float(OPT.get('wert', '0.80')))
     ist = rgb[lack].mean(axis=0)
     rgb = rgb * (ziel / ist)[None, None, :]
-    log('FARBE Lack vorher %s -> Ziel %s (EA-Lack 0.785 0.768 0.701)' % (np.round(ist, 3), np.round(ziel, 3)))
-    # Felgen hell (wie EA): Außenseite der Radscheibe innerhalb der Nabe
+    log('COLOUR paint before %s -> target %s (EA paint 0.785 0.768 0.701)' % (np.round(ist, 3), np.round(ziel, 3)))
+    # rims light (like EA): outside of the wheel disc within the hub
     t = info['tire01']
     r_achse = np.hypot(pos[..., 0] - t[0], pos[..., 2] - t[2])
     felge = rad_ & (r_achse < float(OPT.get('felge_r', '1.6'))) & (pos[..., 1] > t[1] + 0.2)
@@ -954,16 +954,16 @@ def textur():
         rgb[felge] = ziel[None, :] * float(OPT.get('felge_hell', '0.95')) * detail[:, None]
     log('FELGE %d Texel' % felge.sum())
     rgb = np.clip(rgb, 0, 1)
-    # Teamfarbe: Haube, Türen/Seiten, Turmschilde (ohne Scheiben, Waffe, Schwarzes)
+    # team colour: bonnet, doors/sides, turret shields (without windows, weapon, black)
     hell = albedo_l > float(OPT.get('team_min_hell', '0.3'))
     haube = kar & (pos[..., 0] > 8.4) & (ngz[..., 2] > 0.5) & (np.abs(pos[..., 1]) < 6.2) & (pos[..., 2] > 6.0)
     seite = kar & (np.abs(ngz[..., 1]) > 0.75) & (pos[..., 0] > -4.8) & (pos[..., 0] < 6.9) & \
         (pos[..., 2] > 5.2) & (pos[..., 2] < 9.9)
     schilde = turm & (pos[..., 2] > info['scheibe_z'] + 0.3) & (pos[..., 0] < info['rohr']['wurzel'][0] - 0.3)
     team = (haube | seite | schilde) & hell & treffer_alle
-    team = unschaerf(team.astype(np.float32), 1) > 0.5          # Einzelpixel und Ausfransen glätten
+    team = unschaerf(team.astype(np.float32), 1) > 0.5          # smooth single pixels and fraying
     team &= maske
-    log('TEAM Haube %d Seiten %d Schilde %d -> %d Texel (%.1f %% von Karosserie und Turm)' % (
+    log('TEAM bonnet %d sides %d shields %d -> %d texels (%.1f %% of body and turret)' % (
         (haube & hell).sum(), (seite & hell).sum(), (schilde & hell).sum(), team.sum(),
         100.0 * team.sum() / max(1, (kar | turm).sum())))
 
@@ -978,7 +978,7 @@ def textur():
         rgba = auffuellen(rgba, maske, 24)
         rgba[maske & ~team_m, 3] = 1
         schreibe_rgba(os.path.join(aus, name + '.png'), rgba)
-        # Vorschau mit Teamfarbe (so färbt die Engine: Farbton und Sättigung der Teamfarbe, Helligkeit der Textur)
+        # preview with team colour (this is how the engine recolours: hue and saturation of the team colour, brightness of the texture)
         import colorsys
         th, ts, _ = colorsys.rgb_to_hsv(*vorschau_farbe)
         v = rgba[..., 3] < 1
@@ -989,7 +989,7 @@ def textur():
 
     team_v = np.clip(helligkeit(rgb) * float(OPT.get('team_hell', '1.1')), 0.12, 1.0)
     ausgeben(TEXTUR_NAME, rgb, team, team_v)
-    # beschädigte Fassung: dunkler, entsättigt, Ruß in Flecken (3D-Rauschen über die Weltlage, oben stärker)
+    # damaged version: darker, desaturated, soot in patches (3D noise over the world position, stronger at the top)
     l = helligkeit(rgb)
     grau = l[..., None] + (rgb - l[..., None]) * 0.5
     dunkel = grau * float(OPT.get('d_dunkel', '0.78'))
@@ -999,7 +999,7 @@ def textur():
     russ = (np.clip(russ, 0, 1) * maske).astype(np.float32)
     braun = np.array([0.20, 0.13, 0.08], np.float32)
     schwarz = np.array([0.045, 0.04, 0.035], np.float32)
-    rand = np.clip(1 - np.abs(russ - 0.35) / 0.2, 0, 1)[..., None]      # angesengter Rand um die Rußflecken
+    rand = np.clip(1 - np.abs(russ - 0.35) / 0.2, 0, 1)[..., None]      # singed edge around the soot patches
     d_rgb = dunkel * (1 - rand * 0.4) + braun * rand * 0.4
     d_rgb = d_rgb * (1 - russ[..., None] * 0.9) + schwarz * russ[..., None] * 0.9
     ausgeben(TEXTUR_NAME + 'D', d_rgb, team & (russ < 0.5), np.clip(team_v * 0.6 * (1 - russ), 0.08, 1.0))
@@ -1020,9 +1020,9 @@ def schreibe_rgba(pfad, rgba):
 
 
 # ------------------------------------------------------------------------------------------------
-# Schritt 4: export (Textur liegt fertig als PNG vor)
+# Step 4: export (texture is ready as a PNG)
 # ------------------------------------------------------------------------------------------------
-FASSUNG = OPT.get('fassung', '').upper()        # '' = AvHummer, 'D' = AvHummer_D (beschädigt)
+FASSUNG = OPT.get('fassung', '').upper()        # '' = AvHummer, 'D' = AvHummer_D (damaged)
 MODELL = 'AVHUMMER' + ('_' + FASSUNG if FASSUNG else '')
 
 
@@ -1032,11 +1032,11 @@ def ea_datei():
 
 def export():
     bpy.ops.wm.open_mainfile(filepath=os.path.join(ARBEIT, 'szene.blend'))
-    # Lage der Teile im normalen EA-Modell: die neuen Netze liegen relativ zu diesen Knochen (bei der beschädigten
-    # Fassung sitzen TURRET/MUZZLE01 3,5 Hundertstel tiefer -- der Turm folgt so seinem Knochen, nicht der Welt)
+    # position of the parts in the normal EA model: the new meshes lie relative to these bones (in the damaged
+    # version TURRET/MUZZLE01 sit 3.5 hundredths lower -- so the turret follows its bone, not the world)
     lage = {n: bpy.data.objects[n].matrix_world.copy() for n in TEILE}
     if FASSUNG:
-        # EA-Gerüst der Fassung laden statt des normalen
+        # load the EA skeleton of the version instead of the normal one
         for o in list(bpy.data.objects):
             if not o.name.startswith(('lp_', 'hp_', 'tmp_')):
                 bpy.data.objects.remove(o, do_unlink=True)
@@ -1057,7 +1057,7 @@ def export():
     for n in mat.node_tree.nodes:
         if n.type == 'TEX_IMAGE':
             n.image = img
-    img.filepath_raw = textur_name + '.tga'      # das Add-on schreibt den Dateinamen ins Modell
+    img.filepath_raw = textur_name + '.tga'      # the add-on writes the file name into the model
     for name in TEILE:
         ea = bpy.data.objects[name]
         lp = bpy.data.objects['lp_' + name]
@@ -1066,7 +1066,7 @@ def export():
         bm = bmesh.new(); bm.from_mesh(me)
         bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
         bm.to_mesh(me); bm.free()
-        # Weltkoordinaten -> lokale Koordinaten des EA-Teils (am Knochen)
+        # world coordinates -> local coordinates of the EA part (at the bone)
         inv = lage[name].inverted()
         me.transform(inv)
         me.name = name
@@ -1082,8 +1082,8 @@ def export():
             me.materials.append(mat)
         ea.data = me
         bpy.data.meshes.remove(alt)
-        log('TEIL %-12s %5d Dreiecke %5d Ecken' % (name, dreiecke(ea), len(me.vertices)))
-    # alles außer dem EA-Gerüst entfernen (das Add-on exportiert jedes Mesh der Szene)
+        log('PART %-12s %5d triangles %5d vertices' % (name, dreiecke(ea), len(me.vertices)))
+    # remove everything except the EA skeleton (the add-on exports every mesh of the scene)
     for o in list(bpy.data.objects):
         if o.name.startswith(('lp_', 'hp_', 'tmp_')) or o.type not in ('MESH', 'ARMATURE'):
             bpy.data.objects.remove(o, do_unlink=True)
@@ -1094,13 +1094,13 @@ def export():
     log('DREIECKE gesamt', gesamt)
     ziel = os.path.join(ARBEIT, 'export', MODELL + '.w3d')
     os.makedirs(os.path.dirname(ziel), exist_ok=True)
-    # Texturnamen wie im EA-Modell (.tga; die Engine lädt die gleichnamige .dds). Das Add-on schreibt den Dateinamen
-    # des Bildes -- für die übernommenen EA-Teile sonst ohne Endung.
+    # texture names as in the EA model (.tga; the engine loads the .dds of the same name). The add-on writes the file name
+    # of the image -- for the adopted EA parts otherwise without an extension.
     for bild in bpy.data.images:
         if bild.name in ('Render Result', 'Viewer Node'):
             continue
         stamm = os.path.splitext(os.path.basename(bild.filepath_raw or bild.name))[0] or bild.name.split('.')[0]
-        # ohne '//': unter Windows hielte os.path.basename '//x.tga' für einen UNC-Pfad und lieferte ''
+        # without '//': under Windows os.path.basename would take '//x.tga' for a UNC path and return ''
         bild.filepath_raw = stamm + '.tga'
         bild.name = stamm + '.tga'
     addon_utils.enable('io_mesh_w3d', default_set=True, persistent=False)
@@ -1110,7 +1110,7 @@ def export():
 
 
 # ------------------------------------------------------------------------------------------------
-# Schritt 4: prüfen
+# Step 4: pruefen
 # ------------------------------------------------------------------------------------------------
 def lesen(pfad):
     leeren()
@@ -1133,16 +1133,16 @@ def pruefen():
     k2, m2 = lesen(os.path.join(ARBEIT, 'export', MODELL + '.w3d'))
     print('PRUEFUNG', MODELL)
     abw = [n for n in k1 if k1[n] != k2.get(n)]
-    print('PRUEFUNG Knochen', len(k1), 'EA /', len(k2), 'neu:', 'gleich (Lage 5 Nachkommastellen, Eltern)'
-          if not abw and set(k1) == set(k2) else 'ABWEICHEND %s' % abw)
-    print('PRUEFUNG Teile', 'gleiche Namen' if set(m1) == set(m2) else 'ABWEICHEND %s / %s' % (sorted(m1), sorted(m2)))
+    print('CHECK bones', len(k1), 'EA /', len(k2), 'new:', 'equal (position to 5 decimals, parents)'
+          if not abw and set(k1) == set(k2) else 'DIFFERENT %s' % abw)
+    print('CHECK parts', 'same names' if set(m1) == set(m2) else 'DIFFERENT %s / %s' % (sorted(m1), sorted(m2)))
     for n in sorted(m1):
-        print('  %-14s EA Knochen %-12s %4d Dr %s | neu %s' % (n, m1[n][0], m1[n][1], m1[n][2], m2.get(n)))
+        print('  %-14s EA bone %-12s %4d tris %s | new %s' % (n, m1[n][0], m1[n][1], m1[n][2], m2.get(n)))
 
 
 def ansicht():
-    """Kontrollbilder: --satz=hp (feine Teile, Textur), lp (Niedrigpoly, Farbe je Teil), ea (EA-Modell),
-    export (fertiges W3D mit Textur); dazu --blend=<datei> (Vorgabe szene.blend)."""
+    """Control images: --satz=hp (fine parts, texture), lp (low poly, colour per part), ea (EA model),
+    export (finished W3D with texture); plus --blend=<file> (default szene.blend)."""
     satz = OPT.get('satz', 'lp')
     if satz in ('ea', 'export'):
         leeren()

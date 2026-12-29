@@ -103,13 +103,22 @@
 
 
 #if (OPTIMIZE_PLANEEQ_RAM)
-static SimpleVecClass<Vector4> _PlaneEQArray(1024);
+// Work array of get_planes(); freed by Free_Work_Memory().
+static SimpleVecClass<Vector4> _PlaneEQArray;
 #endif
 
 
 #if (OPTIMIZE_VNORM_RAM)
 static SimpleVecClass<Vector3> _VNormArray(1024);
 #endif
+
+
+void MeshGeometryClass::Free_Work_Memory()
+{
+#if (OPTIMIZE_PLANEEQ_RAM)
+	_PlaneEQArray.Resize(0);
+#endif
+}
 
 
 /***********************************************************************************************

@@ -165,6 +165,9 @@ public:
 	// Do old .w3d mesh files get fog turned on or off?
 	static bool						Legacy_Meshes_Fogged;
 
+	/// Frees the scratch memory all meshes share (WW3D::Shutdown).
+	static void						Free_Shared_Memory(void);
+
 	void								Replace_Texture(TextureClass* texture,TextureClass* new_texture);
 	void								Replace_VertexMaterial(VertexMaterialClass* vmat,VertexMaterialClass* new_vmat);
 

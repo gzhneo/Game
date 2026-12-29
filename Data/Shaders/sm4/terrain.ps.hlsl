@@ -39,6 +39,10 @@
 // rock layer permutation
 #include "terrainrock.hlsli"
 #endif
+#if defined(TERRAIN_MANTLE) || defined(TERRAIN_FOOT)
+// rock mantle and the ground around it
+#include "rockmaterial.hlsli"
+#endif
 #ifdef TERRAIN_NORMAL
 // relief permutation (normal maps and gloss)
 #include "terrainnormal.hlsli"
@@ -76,6 +80,10 @@ float4 main(VS_OUT i) : SV_Target
 	float4 t3 = tex3.Sample(samp3, i.uv3.xy);
 #endif
 	float4 r0 = lerp(t0, t1, i.color0.a);
+#ifdef TERRAIN_MANTLE
+	// rock mantle: the normal of its mesh lies in the unused parts of the texture coordinates
+	Tm_Begin(i.fog.yzw, float3(i.uv0.zw, i.uv1.z), i.uv1.w);
+#endif
 #ifdef TERRAIN_ROCK
 	// rock layer on steep slopes; the detail layer fades out there
 	float3 fels;
@@ -90,6 +98,12 @@ float4 main(VS_OUT i) : SV_Target
 #endif
 #ifdef TERRAIN_ROCK
 	r0.rgb = Terrain_Rock_Mix(r0.rgb, rock, fels);
+#ifdef TERRAIN_MANTLE
+	r0.rgb = Rm_Rock(r0.rgb, rock.a, i.fog.yzw, tm_normal, i.color0.rgb, tm_height, tm_bump);
+#endif
+#ifdef TERRAIN_FOOT
+	r0.rgb = Rm_Foot(r0.rgb, i.fog.yzw, i.uv0.xy, i.uv1.xy, i.color0.a);
+#endif
 	r0.rgb = Terrain_Snow(r0.rgb, i.fog.yzw, i.uv0.xy, i.uv1.xy, i.color0.a, rock.a);
 #endif
 #ifdef TERRAIN_NORMAL
@@ -99,11 +113,20 @@ float4 main(VS_OUT i) : SV_Target
 #ifdef TERRAIN_ROCK
 	tn_ratio = lerp(tn_ratio, 1.0, rock.a);
 	tn_highlight *= 1.0 - rock.a;
+#ifdef TERRAIN_LIGHT
+	tn_slope *= 1.0 - rock.a;
+#endif
 #endif
 	r0.rgb *= tn_ratio;
 #endif
+#ifdef TERRAIN_MANTLE
+	r0.a *= i.color0.a;			// the color of the mantle's vertices is the look of the rock
+#else
 	r0 *= i.color0;
-#ifdef TERRAIN_LIGHT
+#endif
+#if defined(MANTLE_LIGHT)
+	r0.rgb *= Mantle_Light(i.fog.yzw, int2(i.pos.xy));
+#elif defined(TERRAIN_LIGHT)
 	r0.rgb *= Terrain_Pixel_Light(i.fog.yzw);
 #endif
 #ifdef TERRAIN_NORMAL

@@ -3,29 +3,29 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Boden-Detail: Detailtexturen aus fotografischen CC0-Scans.
+"""Ground detail: detail textures from photographic CC0 scans.
 
-Der D3D11-Gelaendeshader legt je Bodenart eine feine, kachelnde Detailstruktur ueber die Originaltextur
-(Helligkeit, Mittelwert 1, multiplikativ; beim Heranzoomen eingeblendet). Dieses Werkzeug holt die Scans,
-baut daraus die beiden Detailtexturen und die Zuordnung Gelaendetextur -> Detailmaterial.
+The D3D11 terrain shader lays a fine, tiling detail structure per ground kind over the original texture
+(brightness, mean 1, multiplicative; faded in when zooming in). This tool fetches the scans,
+builds the two detail textures from them and the mapping terrain texture -> detail material.
 
-Befehle:
-  laden       CC0-Scans (Farbe, Umgebungsverdeckung, Normalen) von Poly Haven und ambientCG nach
-              <GZH_WERKZEUGE>/cc0/download/<quelle>/<id>/ laden, samt meta.json (Autor, Lizenz, URL)
-  bauen       Detailtexturen Data/Textures/BodenDetail/detail_a.dds und detail_b.dds (256x256, RGBA =
-              vier Materialien je Datei, volle Mip-Kette) und Vorschaubilder nach --arbeit
-  zuordnung   Data/INI/BodenDetail.ini: alle Gelaendetexturen aus Terrain.ini (Zero Hour und Generals) mit
-              ihrem Detailmaterial -- nach Namen, Klasse und Farbstatistik der TGA
-  kacheln     Vorschau: Originaltextur, Detail und beides zusammen (3x3 gekachelt) fuer einige TGAs
+Commands:
+  laden       load CC0 scans (colour, ambient occlusion, normals) from Poly Haven and ambientCG to
+              <GZH_WERKZEUGE>/cc0/download/<source>/<id>/, with meta.json (author, licence, URL)
+  bauen       detail textures Data/Textures/BodenDetail/detail_a.dds and detail_b.dds (256x256, RGBA =
+              four materials per file, full mip chain) and preview images to --arbeit
+  zuordnung   Data/INI/BodenDetail.ini: all terrain textures from Terrain.ini (Zero Hour and Generals) with
+              their detail material -- by name, class and colour statistics of the TGA
+  kacheln     preview: original texture, detail and both together (3x3 tiled) for some TGAs
 
-Kodierung der Detailtexturen: Byte b steht fuer den Faktor b/128 (128 = 1,0, neutral). Der Mittelwert jeder
-Mip-Stufe und jedes Kanals ist auf 128 gezogen -- die Detailebene aendert die mittlere Helligkeit nicht.
+Encoding of the detail textures: byte b stands for the factor b/128 (128 = 1.0, neutral). The mean of every
+mip level and every channel is pulled to 128 -- the detail layer does not change the mean brightness.
 
-Beispiel:
+Example:
   python tools/assets/boden_detail.py laden
   python tools/assets/boden_detail.py bauen --arbeit render-out/boden-detail/arbeit
   python tools/assets/boden_detail.py zuordnung
-Braucht numpy und Pillow.
+Needs numpy and Pillow.
 """
 import argparse
 import io
@@ -55,28 +55,28 @@ def root_zh():
 
 def root_g():
     return pfade.assets("generals")
-UA = {"User-Agent": "Mozilla/5.0 (CnC-Generals-Modernisierung; Boden-Detail)"}
+UA = {"User-Agent": "Mozilla/5.0 (CnC-Generals-Modernization; Boden-Detail)"}
 
-GROESSE = 512			# Kantenlaenge der Detailtextur; sie deckt eine Kachel (64 Atlaspixel = 20 Welteinheiten)
-AUSGABE_STUFE = 1		# geschrieben wird ab dieser Mip-Stufe der Berechnung: 256 Pixel Kantenlaenge fuer alle Texturstufen
+GROESSE = 512			# edge length of the detail texture; it covers one tile (64 atlas pixels = 20 world units)
+AUSGABE_STUFE = 1		# written from this mip level of the computation: 256 pixels edge length for all texture levels
 
-# Materialien: Nummer (1..8), Name, Quelle, Id, Parameter.
-#   n        Wiederholungen des Scans je Kachel (1, 2 oder 4). Eine Kachel sind 20 Welteinheiten, rund 5 m
-#            (Panzer ~ 25 Einheiten ~ 7 m); ein 2-m-Scan bei n = 1 erscheint also rund 2,5-fach vergroessert --
-#            so grob sind auch die Fotos der EA-Texturen (Grashalme mehrere Texel lang). Mit n = 2 lag die
-#            Struktur so fein, dass die Mip-Stufen sie in der Nahansicht wegmittelten.
-#   streu    Streuung des Faktors (Standardabweichung um 1,0), gemessen in Mip-Stufe MIP_NORM (128 Texel je
-#            Kachel -- so dicht liest die nahe Kamera, 150 bis 220 Bildpunkte je Kachel)
-#   ao, rel  Anteil Umgebungsverdeckung (Exponent) und Reliefschattierung aus der Normalenkarte
-#   grenze   Hochpass: Strukturen groesser als Kachel/(n*grenze) werden entfernt
+# Materials: number (1..8), name, source, id, parameters.
+#   n        repetitions of the scan per tile (1, 2 or 4). A tile is 20 world units, about 5 m
+#            (tank ~ 25 units ~ 7 m); a 2 m scan at n = 1 thus appears enlarged about 2.5 times --
+#            the photos of the EA textures are that coarse too (blades of grass several texels long). With n = 2 the
+#            structure was so fine that the mip levels averaged it away in the close-up view.
+#   streu    spread of the factor (standard deviation around 1.0), measured at mip level MIP_NORM (128 texels per
+#            tile -- the close camera reads that densely, 150 to 220 pixels per tile)
+#   ao, rel  share of ambient occlusion (exponent) and relief shading from the normal map
+#   `grenze`   high pass: structures larger than tile/(n*`grenze`) are removed
 # Kanaele: detail_a.dds RGBA = Material 1..4, detail_b.dds RGBA = Material 5..8.
 MIP_NORM = 2
 MATERIALIEN = [
     (1, "gras",        "polyhaven", "leafy_grass",     {"n": 1, "streu": 0.14, "ao": 0.6, "rel": 0.3, "grenze": 4}),
     (2, "trockengras", "polyhaven", "withered_grass",  {"n": 1, "streu": 0.14, "ao": 0.6, "rel": 0.35, "grenze": 6}),
-    # Erde: trockener, fein gerissener Boden; traegt vor allem die Rissboeden (RISSBODEN), brown_mud_dry bis 2026-10-01
+    # earth: dry, finely cracked ground; carries mainly the cracked grounds (RISSBODEN), brown_mud_dry until 2026-10-01
     (3, "erde",        "polyhaven", "dry_ground_01",   {"n": 1, "streu": 0.13, "ao": 0.8, "rel": 0.5, "grenze": 3}),
-    # Kies: einzelne Steine verschiedener Groesse auf Erde; gravel_floor war feines Rauschen ueber den EA-Steinen
+    # gravel: single stones of different sizes on earth; gravel_floor was fine noise over the EA stones
     (4, "kies",        "polyhaven", "rocky_trail",     {"n": 1, "streu": 0.13, "ao": 0.8, "rel": 0.5, "grenze": 3}),
     (5, "sand",        "polyhaven", "sandy_gravel_02", {"n": 1, "streu": 0.10, "ao": 0.6, "rel": 0.5, "grenze": 3}),
     (6, "fels",        "polyhaven", "rock_face",       {"n": 1, "streu": 0.18, "ao": 0.8, "rel": 0.6, "grenze": 3}),
@@ -177,7 +177,7 @@ def box(x, f):
 
 
 def gauss_periodisch(x, sigma):
-    """Gauss-Weichzeichner mit periodischem Rand (ueber die FFT)."""
+    """Gaussian blur with a periodic edge (via the FFT)."""
     h, w = x.shape
     fy = np.fft.fftfreq(h)[:, None]
     fx = np.fft.fftfreq(w)[None, :]
@@ -186,7 +186,7 @@ def gauss_periodisch(x, sigma):
 
 
 def material_detail(quelle, aid, p, download):
-    """Faktorbild (Mittel 1) einer Kachel in GROESSE x GROESSE."""
+    """Factor image (mean 1) of a tile in GROESSE x GROESSE."""
     d = os.path.join(download, quelle, aid)
     farbe = lies(os.path.join(d, "farbe.png"))
     lum = 0.299 * farbe[..., 0] + 0.587 * farbe[..., 1] + 0.114 * farbe[..., 2]
@@ -197,14 +197,14 @@ def material_detail(quelle, aid, p, download):
     if p.get("rel", 0) > 0 and os.path.exists(os.path.join(d, "normal.png")):
         n = lies(os.path.join(d, "normal.png")) * 2.0 - 1.0
         n = n / np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-6)
-        licht = np.array([-0.45, 0.45, 0.77])		# von links oben (OpenGL-Normalen: +y oben)
+        licht = np.array([-0.45, 0.45, 0.77])		# from the top left (OpenGL normals: +y up)
         licht = licht / np.linalg.norm(licht)
         nl = np.clip((n * licht).sum(axis=2), 0.0, 1.0) / licht[2]
         roh = roh * np.power(np.clip(nl, 0.05, 2.0), p["rel"])
     kante = GROESSE // p["n"]
     f = roh.shape[0] // kante
     klein = box(roh[:f * kante, :f * kante], f)
-    # Hochpass im Logarithmus: Verhaeltnis zum weichgezeichneten Bild, nahtlos (periodisch)
+    # high pass in the logarithm: ratio to the blurred image, seamless (periodic)
     lg = np.log(klein)
     hp = lg - gauss_periodisch(lg, kante / (p["grenze"] * 2.0))
     fak = np.exp(hp)
@@ -217,7 +217,7 @@ def material_detail(quelle, aid, p, download):
 
 
 def quantisiere(x):
-    """Faktor -> Byte (b/128), Mittel exakt 128 (Rundungsfehler ueber die haeufigsten Werte verteilt)."""
+    """Factor -> byte (b/128), mean exactly 128 (rounding errors distributed over the most frequent values)."""
     b = np.clip(np.rint(x * 128.0), 1, 255).astype(np.int64)
     diff = int(round(128.0 * b.size - b.sum()))
     if diff:
@@ -237,7 +237,7 @@ def quantisiere(x):
 
 
 def mipkette(ebene0):
-    """Liste der Mip-Stufen (float), je Stufe Mittel 1 -- bis 1x1."""
+    """List of the mip levels (float), mean 1 per level -- down to 1x1."""
     out = [ebene0]
     x = ebene0
     while x.shape[0] > 1:
@@ -247,7 +247,7 @@ def mipkette(ebene0):
 
 
 def schreibe_dds(pfad, stufen_rgba):
-    """Unkomprimiertes 32-Bit-DDS (R8G8B8A8, Masken wie DXGI_FORMAT_R8G8B8A8_UNORM) mit Mip-Kette."""
+    """Uncompressed 32-bit DDS (R8G8B8A8, masks like DXGI_FORMAT_R8G8B8A8_UNORM) with mip chain."""
     h, w = stufen_rgba[0].shape[:2]
     DDSD = 0x1 | 0x2 | 0x4 | 0x8 | 0x1000 | 0x20000
     kopf = struct.pack("<4sIIIIIII", b"DDS ", 124, DDSD, h, w, w * 4, 0, len(stufen_rgba))
@@ -269,7 +269,7 @@ def cmd_bauen(a):
         kanaele[nr] = mipkette(fak)
         vor = np.clip(fak * 128.0, 0, 255).astype(np.uint8)
         Image.fromarray(np.tile(vor, (2, 2))).save(os.path.join(a.arbeit, "detail_%d_%s.png" % (nr, name)))
-        print("%d %-12s %-16s Streuung %.3f  Min %.2f Max %.2f" % (nr, name, aid, fak.std(), fak.min(), fak.max()))
+        print("%d %-12s %-16s spread %.3f  min %.2f max %.2f" % (nr, name, aid, fak.std(), fak.min(), fak.max()))
     for datei, nrs in (("detail_a.dds", (1, 2, 3, 4)), ("detail_b.dds", (5, 6, 7, 8))):
         stufen = []
         for lvl in range(AUSGABE_STUFE, len(kanaele[nrs[0]])):
@@ -277,7 +277,7 @@ def cmd_bauen(a):
             stufen.append(s)
         schreibe_dds(os.path.join(ZIEL_TEX, datei), stufen)
         m = [float(stufen[0][..., c].mean()) for c in range(4)]
-        print("geschrieben", datei, "Mittel je Kanal", ["%.3f" % v for v in m])
+        print("written", datei, "mean per channel", ["%.3f" % v for v in m])
 
 
 # -------------------------------------------------------------------------------------------------
@@ -311,18 +311,18 @@ def statistik(files, tga):
     return {"mittel": rgb.reshape(-1, 3).mean(axis=0), "lum": float(lum.mean()), "fein": float(fein.std()), "sat": sat}
 
 
-# Texturen mit deutlichem Rissnetz (trockener Lehm); die Farbstatistik trennt sie nicht von hellem Sand mit Steinchen
+# Textures with a clear crack network (dry loam); the colour statistics do not separate them from light sand with pebbles
 RISSBODEN = {"tmdirt07a.tga", "tmdirt07b.tga", "tmdirt07d.tga", "tmdirt07e.tga"}
 
 
 def material_fuer(tga, klasse, typ, st):
-    """(Material, Begruendung) nach Name, Klasse und Farbstatistik."""
-    # Reihenfolge: zuerst der Dateiname (TM = Medium, TL = Light, TX = Extra ... + Gras/Dirt/Sand/Cliff ...), er
-    # beschreibt das Motiv; die INI-Klasse (Class = MOUNTAIN_RUGGED ...) ist nur die Gruppe im WorldBuilder und
-    # passt oft nicht (TMGras12a steht in MOUNTAIN_RUGGED). Innerhalb einer Namensgruppe entscheidet die
-    # Farbstatistik der TGA. Schwellen geeicht an Tournament Lake: TMDirt05a (Kies)
-    # fein 0,138, TMDirt03a (Sand mit wenig Steinen) 0,082; TMGras12a (gruenes Gras) 0,48/0,48/0,25,
-    # TMGras12b (trocken) 0,44/0,39/0,30.
+    """(material, reason) by name, class and colour statistics."""
+    # Order: first the file name (TM = medium, TL = light, TX = extra ... + grass/dirt/sand/cliff ...), it
+    # describes the motif; the INI class (Class = MOUNTAIN_RUGGED ...) is only the group in the WorldBuilder and
+    # often does not fit (TMGras12a is in MOUNTAIN_RUGGED). Within a name group the
+    # colour statistics of the TGA decide. Thresholds calibrated on Tournament Lake: TMDirt05a (gravel)
+    # fine 0.138, TMDirt03a (sand with few stones) 0.082; TMGras12a (green grass) 0.48/0.48/0.25,
+    # TMGras12b (dry) 0.44/0.39/0.30.
     n = tga.lower()
     t = typ.upper()
     r, g, b = st["mittel"] if st else (0.5, 0.5, 0.5)
@@ -335,7 +335,7 @@ def material_fuer(tga, klasse, typ, st):
         return "schnee", "snow"
     if "wood" in n:
         return "keins", "wood (jetties, planks)"
-    # verschneite Varianten anderer Boeden (DirtMediumType15Snow = TMDirt15a, 70 % von Whiteout): hell und grau
+    # snowy variants of other grounds (DirtMediumType15Snow = TMDirt15a, 70 % of Whiteout): light and grey
     if "snow" in klasse.lower() and "cliff" not in n and "rock" not in n and st and hell > 0.7 and st["sat"] < 0.12:
         return "schnee", "class snowy, texture light and grey"
     if any(k in n for k in ("asph", "asflt", "pklt", "conc", "road")):
@@ -368,7 +368,7 @@ def material_fuer(tga, klasse, typ, st):
         if fein > 0.12:
             return "kies", "sand with much fine structure (scree)"
         return "sand", "sand/desert"
-    # Name ohne Hinweis: INI-Klasse, dann Farbe
+    # name without a hint: INI class, then colour
     if t.startswith("SNOW"):
         return ("schnee", "class snow") if hell >= 0.5 else ("fels", "class snow, dark")
     if t in ("ASPHALT", "CONCRETE", "RESIDENTIAL"):
@@ -414,7 +414,7 @@ def cmd_zuordnung(a):
 
 
 # -------------------------------------------------------------------------------------------------
-# bestand (Zellenanteile je Gelaendetextur ueber alle Karten)
+# stock (cell shares per terrain texture over all maps)
 # -------------------------------------------------------------------------------------------------
 def klassen_tga(root):
     """Terrain.ini: Klassenname (klein) -> TGA (klein)."""
@@ -431,7 +431,7 @@ def klassen_tga(root):
 
 
 def karten_zellen(daten):
-    """Zellen je Texturklasse (Grundlage der Zelle, ohne Rand) aus BlendTileData einer Karte."""
+    """Cells per texture class (base of the cell, without border) from the BlendTileData of a map."""
     sys.path.insert(0, os.path.join(REPO, "tools", "render"))
     import map_props
     names, top = map_props.parse_chunks(map_props.unpack_map(daten))
@@ -447,10 +447,10 @@ def karten_zellen(daten):
     if ver >= 6:
         p += 2 * n						# Dreifach-Ueberblendung
     if ver >= 5:
-        p += 2 * n						# Klippen
+        p += 2 * n						# cliffs
     if ver >= 7:
         p += h * ((w + 1) // 8 if ver == 7 else (w + 7) // 8)
-    p += 4 + 4							# Kacheln, Ueberblendungen
+    p += 4 + 4							# tiles, blends
     if ver >= 5:
         p += 4
     ncls, = struct.unpack("<i", b[p:p + 4]); p += 4
@@ -477,7 +477,7 @@ def cmd_bestand(a):
         if "=" in z:
             k, v = [s.strip() for s in z.split("=", 1)]
             zuo[k.lower()] = v
-    gesamt = {}				# tga -> [Summe der Kartenanteile, Zellen, Karten]
+    gesamt = {}				# tga -> [sum of the map shares, cells, maps]
     karten = 0
     zeilen_karte = []
     for spiel, archiv, root in (("zh", "ZeroHour", root_zh()), ("generals", "Generals", root_g())):
@@ -517,16 +517,16 @@ def cmd_bestand(a):
             fo.write("%s;%s;%.3f;%d;%d\n" % (tga, zuo.get(tga, "-"), 100 * s / karten, c, len(ks)))
     with open(os.path.join(a.arbeit, "bestand_karten.csv"), "w", encoding="utf-8") as fo:
         fo.write("\n".join(zeilen_karte) + "\n")
-    print(karten, "Karten. Mittlerer Zellenanteil je Material:")
+    print(karten, "maps. Mean cell share per material:")
     for m, s in sorted(proMat.items(), key=lambda kv: -kv[1]):
         print("  %-12s %5.1f %%" % (m, 100 * s / karten))
-    print("Haeufigste Texturen:")
+    print("Most frequent textures:")
     for tga, (s, c, ks) in zeilen[:a.anzahl]:
         print("  %-22s %-12s %5.2f %%  in %3d Karten" % (tga, zuo.get(tga, "-"), 100 * s / karten, len(ks)))
 
 
 # -------------------------------------------------------------------------------------------------
-# kacheln (Vorschau)
+# kacheln (preview)
 # -------------------------------------------------------------------------------------------------
 def lies_dds(pfad):
     with open(pfad, "rb") as f:
@@ -555,7 +555,7 @@ def cmd_kacheln(a):
         s = a.vergr
         gross = np.asarray(Image.fromarray((rgb * 255).astype(np.uint8)).resize((rgb.shape[1] * s, rgb.shape[0] * s),
                                                                                   Image.BICUBIC), dtype=np.float64) / 255.0
-        # Detail: eine Kachel (64 px Original) = GROESSE px Detail
+        # detail: one tile (64 px original) = GROESSE px detail
         kachelpx = 64 * s
         d = np.ones(gross.shape[:2])
         if mat:
@@ -566,16 +566,16 @@ def cmd_kacheln(a):
         mit = np.clip(gross * (1.0 + (d[..., None] - 1.0) * a.staerke), 0, 1)
         bild = np.concatenate([gross, mit], axis=1)
         Image.fromarray((bild * 255).astype(np.uint8)).save(os.path.join(a.arbeit, "kachel_%s.png" % tga.lower().replace(".tga", "")))
-        print(tga, "Material", mat, "Helligkeit ohne/mit %.4f %.4f" % (gross.mean(), mit.mean()))
+        print(tga, "material", mat, "brightness without/with %.4f %.4f" % (gross.mean(), mit.mean()))
 
 
 # -------------------------------------------------------------------------------------------------
-# seite (Vergleichsseite und Einzelbilder aus den Spielaufnahmen)
+# seite (comparison page and single images from the game captures)
 # -------------------------------------------------------------------------------------------------
-# alt = Filter und Boden wie bisher; _af = Gelaendefilter anisotrop 16x (-terrainAnisotropy 16); _det = Detailebene
-FASSUNGEN = [("sd", "SD alt"), ("sd_af", "SD nur Filter"), ("sd_af_det", "SD Filter + Detail"), ("sd_det", "SD nur Detail"),
-             ("hd", "HD-KI2 alt"), ("hd_af", "HD-KI2 nur Filter"), ("hd_af_det", "HD-KI2 Filter + Detail"),
-             ("hd_det", "HD-KI2 nur Detail")]
+# alt = filter and ground as before; _af = terrain filter anisotropic 16x (-terrainAnisotropy 16); _det = detail layer
+FASSUNGEN = [("sd", "SD old"), ("sd_af", "SD filter only"), ("sd_af_det", "SD filter + detail"), ("sd_det", "SD detail only"),
+             ("hd", "HD-AI2 old"), ("hd_af", "HD-AI2 filter only"), ("hd_af_det", "HD-AI2 filter + detail"),
+             ("hd_det", "HD-AI2 detail only")]
 SZENEN_TITEL = {
     "lake": "Tournament Lake, Skirmish, Standardansicht",
     "lake_nah": "Tournament Lake, Bodenfahrt boden_nah.txt (Zoom 0,35)",
@@ -584,7 +584,7 @@ SZENEN_TITEL = {
     "wueste": "Tournament Desert, boden_detail.txt",
     "schnee": "Winter Wolf (Schnee), boden_detail.txt",
 }
-LEISTE = 0.68		# Bildanteil oberhalb der Befehlsleiste (1080p: die Leiste beginnt bei rund 745 px)
+LEISTE = 0.68		# image share above the command bar (1080p: the bar starts at about 745 px)
 
 
 def luminanz709(img):
@@ -596,7 +596,7 @@ def cmd_seite(a):
     roh = a.roh
     ziel = a.aus
     os.makedirs(os.path.join(ziel, "bilder"), exist_ok=True)
-    daten = {"fassungen": FASSUNGEN, "szenen": [], "fuss": a.fuss or ""}
+    daten = {"versions": FASSUNGEN, "scenes": [], "foot": a.fuss or ""}
     tabelle = []
     for szene in [s for s in SZENEN_TITEL if os.path.isdir(os.path.join(roh, s))]:
         basis = os.path.join(roh, szene, "sd")
@@ -617,11 +617,11 @@ def cmd_seite(a):
                 vorh.append(key)
                 os.makedirs(os.path.join(ziel, "bilder", szene), exist_ok=True)
                 Image.fromarray(img).save(os.path.join(ziel, "bilder", szene, "%s_%s.jpg" % (stem, key)), quality=94)
-            eintraege.append({"shot": stem, "fassungen": vorh, "hell": hell})
+            eintraege.append({"shot": stem, "versions": vorh, "bright": hell})
             for k in ("sd", "hd", "sd_af", "hd_af"):
                 if k in hell and k + "_det" in hell:
                     tabelle.append((szene, stem, k, hell[k][0], hell[k + "_det"][0], hell[k][1], hell[k + "_det"][1]))
-        daten["szenen"].append({"name": szene, "titel": SZENEN_TITEL[szene], "beschreibung": SZENEN_TITEL[szene],
+        daten["scenes"].append({"name": szene, "title": SZENEN_TITEL[szene], "description": SZENEN_TITEL[szene],
                                 "shots": eintraege})
     tpl = open(os.path.join(HIER, "boden_detail_seite.html"), encoding="utf-8").read()
     open(os.path.join(ziel, "index.html"), "w", encoding="utf-8").write(
@@ -630,7 +630,7 @@ def cmd_seite(a):
         f.write("szene;bild;stufe;ohne;mit;ohne_leiste;mit_leiste;abweichung_prozent\n")
         for s, b, k, o, m, ol, ml in tabelle:
             f.write("%s;%s;%s;%.2f;%.2f;%.2f;%.2f;%.2f\n" % (s, b, k, o, m, ol, ml, (ml / ol - 1) * 100 if ol else 0))
-    # Einzelbilder: die wichtigsten Paare als verlustfreie PNG, Dateinamen so, dass A und B nebeneinander liegen
+    # single images: the most important pairs as lossless PNG, file names such that A and B lie next to each other
     einzeln = os.path.join(ziel, "einzelbilder")
     os.makedirs(einzeln, exist_ok=True)
     for eintrag in a.einzeln or []:
@@ -640,15 +640,15 @@ def cmd_seite(a):
             if os.path.exists(pfad):
                 Image.open(pfad).convert("RGB").save(os.path.join(einzeln, "%s_%s_%s.png" % (szene, stem.replace("shot_", ""), k)))
     werte = [(ml / ol - 1) * 100 for *_x, ol, ml in tabelle if ol]
-    print("Seite:", os.path.join(ziel, "index.html"), "--", len(tabelle), "Paare, Helligkeit mit/ohne Detail (ohne Leiste):",
-          "min %.2f %% max %.2f %% Mittel %.2f %%" % (min(werte), max(werte), sum(werte) / len(werte)) if werte else "-")
+    print("page:", os.path.join(ziel, "index.html"), "--", len(tabelle), "pairs, brightness with/without detail (without bar):",
+          "min %.2f %% max %.2f %% mean %.2f %%" % (min(werte), max(werte), sum(werte) / len(werte)) if werte else "-")
 
 
 # -------------------------------------------------------------------------------------------------
-# nachweis (Zeilen fuer ASSET_CREDITS.md)
+# nachweis (lines for ASSET_CREDITS.md)
 # -------------------------------------------------------------------------------------------------
 def cmd_nachweis(a):
-    print("| Nr. | Material | Kanal | Scan | Quelle | Autoren | Masse | Lizenz |")
+    print("| No. | Material | Channel | Scan | Source | Authors | Dimensions | Licence |")
     print("|---|---|---|---|---|---|---|---|")
     for nr, name, quelle, aid, p in MATERIALIEN:
         with open(os.path.join(a.download, quelle, aid, "meta.json"), encoding="utf-8") as f:
@@ -666,18 +666,18 @@ def main():
     ap.add_argument("--download", default=DOWNLOAD, required=DOWNLOAD is None)
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("laden")
-    s.add_argument("ids", nargs="*", help="quelle:id (polyhaven:gravel_floor, ambientcg:Snow006); leer = alle Materialien")
+    s.add_argument("ids", nargs="*", help="source:id (polyhaven:gravel_floor, ambientcg:Snow006); empty = all materials")
     s = sub.add_parser("bauen")
     s.add_argument("--arbeit", default=os.path.join(REPO, "render-out", "boden-detail", "arbeit"))
     sub.add_parser("zuordnung")
-    s = sub.add_parser("bestand", help="Zellenanteile je Gelaendetextur ueber alle Karten beider Spiele")
+    s = sub.add_parser("bestand", help="cell shares per terrain texture over all maps of both games")
     s.add_argument("--arbeit", default=os.path.join(REPO, "render-out", "boden-detail2"))
     s.add_argument("--anzahl", type=int, default=60)
-    sub.add_parser("nachweis", help="Tabelle Herkunft/Lizenz der Scans fuer ASSET_CREDITS.md")
-    s = sub.add_parser("seite", help="Vergleichsseite aus <roh>/<szene>/<fassung>/shot_*.bmp")
+    sub.add_parser("nachweis", help="table of origin/licence of the scans for ASSET_CREDITS.md")
+    s = sub.add_parser("seite", help="comparison page from <raw>/<scene>/<version>/shot_*.bmp")
     s.add_argument("--roh", default=os.path.join(REPO, "render-out", "boden-detail", "raw"))
     s.add_argument("--aus", default=os.path.join(REPO, "render-out", "boden-detail"))
-    s.add_argument("--einzeln", nargs="*", help="szene:shot_000240 ... als PNG-Einzelbilder")
+    s.add_argument("--einzeln", nargs="*", help="scene:shot_000240 ... as single PNG images")
     s.add_argument("--fuss", help="Hinweistext unter der Tabelle")
     s = sub.add_parser("kacheln")
     s.add_argument("tga", nargs="+")

@@ -2,14 +2,14 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Baut die Oberfläche von Babylon (Code/Tools/Editors/Babylon/App, Qt 6 Widgets) nativ unter Linux mit dem Qt
-# des Systems (Pakete qt6-base-dev, qt6-svg-dev) und führt ihren Selbsttest ohne Bildschirm aus
-# (QT_QPA_PLATFORM=offscreen). Die Bilder des Selbsttests (Fenster deutsch und englisch, jeder Dialog)
-# liegen danach in <Arbeitsordner>/selftest.
+# Builds the Babylon user interface (Code/Tools/Editors/Babylon/App, Qt 6 Widgets) natively on Linux with the system
+# Qt (packages qt6-base-dev, qt6-svg-dev) and runs its self-test without a display
+# (QT_QPA_PLATFORM=offscreen). The self-test images (window in German and English, every dialog)
+# end up in <work folder>/selftest.
 #
-#   tools/babylon/gui_linux.sh [Arbeitsordner]
+#   tools/babylon/gui_linux.sh [work folder]
 #
-# Rückgabewert 0, wenn Bau und Selbsttest bestehen; 2, wenn kein Qt 6 installiert ist.
+# Exit code 0 if build and self-test pass; 2 if Qt 6 is not installed.
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -17,7 +17,7 @@ WORK="${1:-${TMPDIR:-/tmp}/cnc-babylon-gui}"
 mkdir -p "$WORK/obj"
 
 if ! pkg-config --exists Qt6Widgets Qt6Svg 2> /dev/null; then
-	echo "Qt 6 (Widgets, Svg) nicht installiert: apt-get install qt6-base-dev qt6-svg-dev"
+	echo "Qt 6 (Widgets, Svg) not installed: apt-get install qt6-base-dev qt6-svg-dev"
 	exit 2
 fi
 RCC=$(pkg-config --variable=libexecdir Qt6Core 2> /dev/null)/rcc
@@ -31,7 +31,7 @@ STRICT=(-std=c++20 -fPIC -Wall -Wextra -Wpedantic -Wshadow -Werror -I "$B" -I "$
 
 objs=()
 pids=()
-build() {	# Quelle, Objektname, Schalter...
+build() {	# source, object name, switches...
 	local src=$1 name=$2; shift 2
 	g++ -O1 -g "$@" -c "$src" -o "$WORK/obj/$name.o" 2> "$WORK/obj/$name.log" &
 	pids+=($!)
@@ -46,7 +46,7 @@ done
 for f in "$B"/App/*.cpp; do
 	build "$f" "app_$(basename "$f" .cpp)" "${STRICT[@]}" "${QT[@]}"
 done
-# Gemeinsame Teile der Editoren; fremde Warnstufe, wie im Windows-Bau.
+# Parts shared by the editors; third-party warning level, as in the Windows build.
 for f in "$ROOT"/Code/Tools/Editors/EditorCommon/*.cpp; do
 	build "$f" "common_$(basename "$f" .cpp)" -std=c++20 -fPIC -I "$ROOT/Code/Tools/Editors" "${QT[@]}"
 done

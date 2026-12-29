@@ -11,22 +11,33 @@
 //   - flow direction from the river geometry: the river texture runs along v, the direction is the gradient
 //     of v in world coordinates (from ddx/ddy), i.e. a flow map without its own texture;
 //   - waves (wellen.dds) offset along that direction in two phases (flow map method, against distortion);
-//   - environment map reflection by Fresnel and sun glint as for still water;
+//   - environment map reflection by Fresnel and sun glint as for still water, from quality level 2 on also what stands
+//     at the banks (waterreflection.hlsli);
 //   - foam at shores and obstacles from the depth copy.
 // Constants as in realwater.ps.hlsl (mode 2, RenderWater2PS), plus w2DiagFlow: x river texture speed (v per second),
 // y flow map phase (0..1), z seconds per flow map cycle.
+// SCENE_SHADOW: the sun's shadow as in realwater.ps.hlsl. REFLECTION_RAYQUERY (with SCENE_SHADOW): traced reflections.
 // ------------------------------------------------------------------------------------------------
 
 #include "common.hlsli"
+#include "cloudfield.hlsli"
+#if SCENE_SHADOW
+#include "sunshadow.hlsli"
+#endif
+#if REFLECTION_RAYQUERY
+#include "shorewaves.hlsli"
+#include "reflection.hlsli"
+#endif
 
 // constants of water version 2 (renderpieces.h)
 cbuffer RenderWater2PS : register(SLOT_CB_PIECE_PS)
 {
-	float4 unused0[5];
+	float4 w2Band[3];
+	float4 w2WaveLight;
+	float4 w2Ripple;
+	float4 w2Cloud[4];
 	float4 w2Screen;
-	float4 w2AxisZ;
-	float4 w2AxisX;
-	float4 w2AxisY;
+	float4 w2Surface;
 	float4 w2Sigma;
 	float4 w2Scroll;
 	float4 w2Wave;
@@ -46,27 +57,39 @@ cbuffer RenderWater2PS : register(SLOT_CB_PIECE_PS)
 	float4 w2DiagFlow;
 	float4 w2Wind;
 	float4 w2Wind2;
+	float4 w2Map;
+	float4 w2Surf;
 };
 
 Texture2D    texRiver   : register(t0);
 Texture2D    texFoam    : register(t1);
 Texture2D    texEnv     : register(t2);
 Texture2D    texEdge    : register(t3);
+Texture2D    texScene   : register(t4);
 Texture2D    texWaves   : register(t5);
 Texture2D    texWind    : register(t6);
 Texture2D    texDepth   : register(t7);
+BIND_T16 Texture2D<float> texClouds : register(SLOT_T_WATER_CLOUDS);
 SamplerState samp0 : register(s0);
 SamplerState samp1 : register(s1);
 SamplerState samp2 : register(s2);
 SamplerState samp3 : register(s3);
+SamplerState samp4 : register(s4);
 SamplerState samp5 : register(s5);
 SamplerState samp6 : register(s6);
+#if REFLECTION_RAYQUERY
+Texture2D    texShroud  : register(SLOT_T_RIVER_SHROUD);
+#endif
+#include "waterreflection.hlsli"
+#include "waterlights.hlsli"
+#include "waterripples.hlsli"
 
-float2 Slope(float2 world, float2 flow, float phase, float4 cScale, float4 cMove, float4 cAmp)
+float2 Slope(float2 world, float2 flow, float phase, float4 cScale, float4 cMove, float4 cAmp, out float2 ripple)
 {
 	float2 w = world - flow * phase;
 	float2 a = (texWaves.Sample(samp5, w * cScale.x + cMove.xy).rg - 0.5) * 6.0;
 	float2 b = (texWaves.Sample(samp5, w * cScale.y + cMove.zw).ba - 0.5) * 6.0;
+	ripple = b * cAmp.y;
 	return a * cAmp.x + b * cAmp.y;
 }
 
@@ -74,9 +97,9 @@ float4 main(VS_OUT i) : SV_Target
 {
 	const float4 cProj2  = f_proj[2];
 	const float4 cProj3  = f_proj[3];
-	const float4 cUp     = float4(f_view[2].xyz, w2AxisZ.w);	// world axes in camera space (view matrix rows)
-	const float4 cAxisX  = float4(f_view[0].xyz, w2AxisX.w);
-	const float4 cAxisY  = float4(f_view[1].xyz, w2AxisY.w);
+	const float4 cUp     = float4(f_view[2].xyz, w2Surface.x);	// world axes in camera space (view matrix rows)
+	const float4 cAxisX  = float4(f_view[0].xyz, w2Surface.y);
+	const float4 cAxisY  = float4(f_view[1].xyz, w2Surface.z);
 	const float4 cSun    = w2Sun;
 	const float4 cSunCol = w2SunColor;
 	const float4 cEnv    = w2Env;
@@ -96,6 +119,10 @@ float4 main(VS_OUT i) : SV_Target
 	float4 body = i.color0 * t0;				// as riverwater.ps.hlsl
 	body.rgb += t3.rgb;
 	body.a *= t3.a;
+	// Clouds: share of the sun light they take here, and the factor on what the sun lights.
+	const float cloud = (w2Cloud[0].w > 0.0) ? Cloud_Shade(texClouds, samp5, i.fog.yzw, w2Cloud[0], w2Cloud[1], w2Cloud[2]) : 0.0;
+	const float3 cloudLight = lerp(float3(1.0, 1.0, 1.0), w2Cloud[3].rgb, cloud);
+	body.rgb *= cloudLight;
 
 	float2 world = (i.uv2.xy - cMove2.z) * 16.0;
 
@@ -112,13 +139,17 @@ float4 main(VS_OUT i) : SV_Target
 	float dist = (glen > 1e-6) ? min(cFlow.x / glen * cFlow.z, 40.0) : 0.0;
 	float2 flowOff = flow * dist;
 	float p0 = cFlow.y, p1 = frac(cFlow.y + 0.5);
-	float2 s0 = Slope(world, flowOff, p0, cScale, cMove, cAmp);
-	float2 s1 = Slope(world + 17.3, flowOff, p1, cScale, cMove, cAmp);
+	float2 ripple0, ripple1;
+	float2 s0 = Slope(world, flowOff, p0, cScale, cMove, cAmp, ripple0);
+	float2 s1 = Slope(world + 17.3, flowOff, p1, cScale, cMove, cAmp, ripple1);
 	float wgt = abs(1.0 - 2.0 * p0);
 	float2 slope = lerp(s1, s0, wgt) * 1.2;
 	// uneven on rivers too (gust fields as for still water, weaker)
 	float4 wf = texWind.Sample(samp6, world * w2Wind.z + w2Wind2.xy);
-	slope *= lerp(0.55, 1.2, smoothstep(0.3, 0.75, wf.r));
+	const float rough = lerp(0.55, 1.2, smoothstep(0.3, 0.75, wf.r));
+	slope *= rough;
+	const float3 ripples = Water_Ripples(world);
+	slope += ripples.xy;
 
 	float3 V = normalize(-posView);
 	float3 N = normalize(cUp.xyz - slope.x * cAxisX.xyz - slope.y * cAxisY.xyz);
@@ -154,14 +185,33 @@ float4 main(VS_OUT i) : SV_Target
 	float2 grad = (abs(wdet) > 1e-6) ? float2(gdx * wdy.y - gdy * wdx.y, wdx.x * gdy - wdy.x * gdx) / wdet : float2(0.0, 0.0);
 	float shoreDist = depthF / clamp(length(grad), 0.08, 1.5);
 
-	float3 col = lerp(body.rgb, sky, saturate(fresnel * w2Sigma.w * w2Ssr.w * saturate(depthF * 2.0)));
+	float lit = 1.0;
+	float3 shade = float3(1.0, 1.0, 1.0);
+#if SCENE_SHADOW
+	const float shadow = Sun_Shadow(posView, posView.z * cProj2.w + cProj3.w, cUp.xyz, int2(i.pos.xy));
+	lit = 1.0 - shadow;
+	shade = lerp(float3(1.0, 1.0, 1.0), sa_color.rgb, shadow);
+#endif
+
+	const float refl = saturate(fresnel * w2Sigma.w * w2Ssr.w * saturate(depthF * 2.0));
+	float missed = 1.0;			// share of the reflection that the rays leave to the image and the sky
+	float3 reflected = float3(0.0, 0.0, 0.0);
+#if REFLECTION_RAYQUERY
+	uint dw, dh;
+	texDepth.GetDimensions(dw, dh);
+	const float2 slopeFine = lerp(ripple1, ripple0, wgt) * (1.2 * rough);
+	Trace_Water(posView, slope - REFLECTION_SMOOTH * slopeFine, rough, refl, cEnv.w > 0.5, float2(dw, dh), reflected, missed);
+#endif
+	if (missed > 0.01) sky = Search_Image(posView, R, sky);
+	float3 col = lerp(body.rgb * shade, reflected + sky * missed, refl);
 	float3 L = cSun.xyz;
 	float3 H = normalize(L + V);
 	float nh = saturate(dot(N, H));
 	float fh = 1.0 - saturate(dot(H, V));
 	float fH = 0.02 + 0.98 * fh * fh * fh * fh * fh;
 	float spec = (pow(nh, 900.0) * 115.0 + pow(nh, 90.0) * 12.0 * cSunCol.w) * fH;
-	col += cSunCol.rgb * (spec * cSun.w * saturate(depthF / cShade.y));
+	col += cSunCol.rgb * (lit * spec * cSun.w * (1.0 - cloud) * saturate(depthF / cShade.y));
+	col += Light_Glints(posView, N, V, cUp.xyz) * saturate(depthF / cShade.y);
 
 	// Foam: only sparse at obstacles and shores (white water patchy, calm shores without a fringe), pattern moved
 	// with the current, large gaps from the wind field
@@ -175,8 +225,9 @@ float4 main(VS_OUT i) : SV_Target
 		float pat = lerp(pat1, pat0, wgt);
 		pat *= smoothstep(0.4, 0.7, wf.b);
 		float foam = smoothstep(1.0 - edge * 0.45 - 0.1, 1.0 - edge * 0.45 + 0.25, pat) * cLight.w * saturate(shoreDist * 1.5) * 0.8;
-		float3 foamCol = saturate(cSunCol.rgb * 0.55 + cLight.rgb * 0.45) * 0.92;
-		col = lerp(col, foamCol, foam);
+		foam = max(foam, smoothstep(1.0 - ripples.z * 0.75, 1.35 - ripples.z * 0.75, lerp(pat1, pat0, wgt) + 0.3 * ripples.z) * cLight.w * saturate(shoreDist * 1.5) * saturate(ripples.z * 8.0));
+		float3 foamCol = saturate(cSunCol.rgb * 0.55 + cLight.rgb * 0.45) * 0.92 * shade;
+		col = lerp(col, foamCol * cloudLight, foam);
 		body.a = max(body.a, foam * t3.a);
 	}
 	return Scene_Out(float4(col, body.a));

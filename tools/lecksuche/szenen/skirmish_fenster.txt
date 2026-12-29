@@ -1,5 +1,5 @@
-# Skirmish im Fenster mit Zeichnen und Ton (USA gegen eine KI), Sieg per Strg+W, Punkteanzeige, zurueck ins
-# Hauptmenue, dort das Fenster schliessen (WM_CLOSE).
+# Skirmish in a window with drawing and sound (USA against an AI), win with Ctrl+W, score screen, back to the
+# main menu, close the window there (WM_CLOSE).
 mainMenu
 click MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonSkirmish
@@ -18,5 +18,5 @@ mainMenu
 wait 60
 close
 wait 600
-log WM_CLOSE ohne Wirkung
+log WM_CLOSE without effect
 quit

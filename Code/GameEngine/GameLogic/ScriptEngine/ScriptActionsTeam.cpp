@@ -1207,7 +1207,7 @@ void ScriptActions::doTeamRemoveOverrideRelationToTeam(const AsciiString& teamNa
 void ScriptActions::doTeamSetOverrideRelationToPlayer(const AsciiString& teamName, const AsciiString& otherPlayer, Int relation)
 {
 	Team *theTeam = TheScriptEngine->getTeamNamed( teamName );
-	Player *theOtherPlayer = ThePlayerList->findPlayerWithNameKey(NAMEKEY(otherPlayer));
+	Player *theOtherPlayer = TheScriptEngine->getPlayerFromAsciiString(otherPlayer);
 	if (theTeam && theOtherPlayer) {
 		theTeam->setOverridePlayerRelationship(theOtherPlayer->getPlayerIndex(), static_cast<Relationship>(relation));
 	}
@@ -1219,7 +1219,7 @@ void ScriptActions::doTeamSetOverrideRelationToPlayer(const AsciiString& teamNam
 void ScriptActions::doTeamRemoveOverrideRelationToPlayer(const AsciiString& teamName, const AsciiString& otherPlayer)
 {
 	Team *theTeam = TheScriptEngine->getTeamNamed( teamName );
-	Player *theOtherPlayer = ThePlayerList->findPlayerWithNameKey(NAMEKEY(otherPlayer));
+	Player *theOtherPlayer = TheScriptEngine->getPlayerFromAsciiString(otherPlayer);
 	if (theTeam && theOtherPlayer) {
 		theTeam->removeOverridePlayerRelationship(theOtherPlayer->getPlayerIndex());
 	}
@@ -1233,8 +1233,8 @@ void ScriptActions::doTeamRemoveAllOverrideRelations(const AsciiString& teamName
 	Team *theTeam = TheScriptEngine->getTeamNamed( teamName );
 	if (theTeam) {
 		// invalid ID is OK -- it removes all relationships
-		theTeam->removeOverrideTeamRelationship( NULL );
-		theTeam->removeOverridePlayerRelationship( NULL );
+		theTeam->removeOverrideTeamRelationship( TEAM_ID_INVALID );
+		theTeam->removeOverridePlayerRelationship( PLAYER_INDEX_INVALID );
 	}
 }
 
@@ -1715,7 +1715,11 @@ void ScriptActions::doTeamUseCommandButtonOnNearestObjectType( const AsciiString
 		}
 	}
 
-	// already been checked for validity
+	// neither a type nor an object list, or nothing of it is left
+	if( !bestObj )
+	{
+		return;
+	}
 	theGroup->groupDoCommandButtonAtObject(commandButton, bestObj, CMD_FROM_SCRIPT);
 }
 

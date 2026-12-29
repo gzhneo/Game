@@ -199,7 +199,7 @@ class Check:
                 if not self.read_window(t, depth, window_name):
                     return False
 
-    # ---------------------------------------------------------------- Felder
+    # ---------------------------------------------------------------- Fields
     def feld(self, w, section, typ, name):
         if w in DATA_FIELDS and typ not in DATA_FIELDS[w]:
             self.report('%s (%s): field %s does not belong to this window type' % (name, typ, w))
@@ -243,7 +243,7 @@ class Check:
                 self.empty_texts += 1
 
     # ---------------------------------------------------------------- File
-    def datei(self, data):
+    def file(self, data):
         t = Text(data)
         # FILE_VERSION = n
         t.p = min(len('FILE_VERSION = '), len(data))
@@ -314,7 +314,7 @@ def main(argv):
     all_messages = []
     for name, data in sorted(seen.items()):
         p = Check(name)
-        p.datei(data)
+        p.file(data)
         files += 1
         windows += p.windows
         depth = max(depth, p.depth_max)

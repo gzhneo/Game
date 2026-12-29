@@ -135,6 +135,14 @@ UpdateSleepTime SpyVisionUpdate::update( void )
 	const SpyVisionUpdateModuleData *data = getSpyVisionUpdateModuleData();
 	UnsignedInt now = TheGameLogic->getFrame();
 
+	// Without its upgrade the vision stays off, also after the end of a sabotage or power failure;
+	// upgradeImplementation wakes the module.
+	if( data->m_needsUpgrade && !isAlreadyUpgraded() )
+	{
+		m_resetTimersNextUpdate = FALSE;
+		return UPDATE_SLEEP_FOREVER;
+	}
+
 	//Once disable has complete and we are waking up from it, then reset the interval so
 	//it has to wait before going on again. If it doesn't have an interval, we turn it on
 	//immediately, but only for self powered objects. 
@@ -191,11 +199,16 @@ void SpyVisionUpdate::doActivationWork( Player *playerToSetFor, Bool setting )
 	const SpyVisionUpdateModuleData *data = getSpyVisionUpdateModuleData();
 	if( playerToSetFor == nullptr  ||  ThePlayerList == nullptr )
 		return;
+
+	// The units count their spies, so each switch must happen only once.
+	if( m_currentlyActive == setting )
+		return;
 	
 	for (Int i=0; i < ThePlayerList->getPlayerCount(); ++i)
 	{
 		Player *player = ThePlayerList->getNthPlayer(i);
-		if( playerToSetFor->getRelationship(player->getDefaultTeam()) == ENEMIES )
+		// Turn off for everybody: units may have changed sides, or players their alliance, since we turned on.
+		if( !setting || playerToSetFor->getRelationship(player->getDefaultTeam()) == ENEMIES )
 		{
 			player->setUnitsVisionSpied( setting, data->m_spyOnKindof, playerToSetFor->getPlayerIndex() );
 		}
@@ -238,13 +251,15 @@ void SpyVisionUpdate::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: sabotage timers
+	* 3: whether the upgrade is executed */
 // ------------------------------------------------------------------------------------------------
 void SpyVisionUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 2;
+	XferVersion currentVersion = 3;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -262,6 +277,9 @@ void SpyVisionUpdate::xfer( Xfer *xfer )
 		xfer->xferUnsignedInt( &m_disabledUntilFrame );
 	}
 
+	if( version >= 3 )
+		upgradeMuxXfer( xfer );
+
 }  // end xfer
 
 // ------------------------------------------------------------------------------------------------
@@ -272,5 +290,17 @@ void SpyVisionUpdate::loadPostProcess( void )
 
 	// extend base class
 	UpdateModule::loadPostProcess();
+
+	// Saved games up to version 2 do not say whether the upgrade is executed.
+	const Object *obj = getObject();
+	const Player *player = obj->getControllingPlayer();
+	if( getSpyVisionUpdateModuleData()->m_needsUpgrade && !isAlreadyUpgraded() && player != nullptr
+			&& !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
+	{
+		UpgradeMaskType completed = player->getCompletedUpgradeMask();
+		completed.set( obj->getObjectCompletedUpgradeMask() );
+		if( testUpgradeConditions( completed ) )
+			setUpgradeExecuted( TRUE );
+	}
 
 }  // end loadPostProcess

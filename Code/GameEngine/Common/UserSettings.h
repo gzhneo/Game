@@ -74,7 +74,8 @@ void unset(const char *id);
 /// Command line layer: overrides the file, never written. May be called before the files are read.
 void setCommandLine(const char *id, const char *value);
 
-/// Writes Settings.ini and State.ini if they changed and the run may write; false if it may not.
+/// Writes Settings.ini and State.ini if they changed and the run may write; false if it may not, if
+/// writing fails, or if a changed file was there at the start but could not be read (it is left alone).
 Bool save();
 /// Frees the settings before the engine's leak check at exit.
 void release();
@@ -117,6 +118,8 @@ Int getWorkerThreads();				///< -1: automatic, 0: serial
 Bool getHardwareHint();
 Bool getHardwareHintShown();
 void setHardwareHintShown();
+Bool getShortcutBarCollapsed();
+void setShortcutBarCollapsed(Bool collapsed);
 Bool getTestAids();
 Bool getPrefetchArchives();
 Int getRenderFpsLimit();			///< 0: none

@@ -212,20 +212,20 @@ def evaluate(sd_root, stages, jobs=1, names=None, limit=None, common=False):
 
 def write_markdown(report, path):
     labels = list(report["stufen"])
-    lines = ["# Kennzahlen der Texturstufen gegen SD", "", f"SD: `{report['sd']}`", ""]
+    lines = ["# Key figures of the texture levels against SD", "", f"SD: `{report['sd']}`", ""]
     lines.append("| | " + " | ".join(labels) + " |")
     lines.append("|---|" + "---|" * len(labels))
 
     def row(title, fn):
         lines.append(f"| {title} | " + " | ".join(fn(report["stufen"][l]) for l in labels) + " |")
 
-    row("Stufe / Format", lambda s: f"{s['stufe']} / {s['format']}")
-    row("Farbangleichung, KI-Schwelle", lambda s: f"{'ja' if s['ai_match_color'] else 'nein'}, {s['ai_min_psnr']} dB")
-    row("Texturen ok / KI / klassisch", lambda s: f"{s['anzahl']['ok']} / {s['anzahl']['ki']} / {s['anzahl']['klassisch']}")
-    row("KI je Art", lambda s: ", ".join(f"{k} {n}" for k, n in s["anzahl"]["ki_je_art"].items()) or "-")
-    row("KI im Rueckvergleich verworfen", lambda s: f"{s['anzahl']['ki_verworfen']} ("
+    row("Level / format", lambda s: f"{s['stufe']} / {s['format']}")
+    row("Colour matching, AI threshold", lambda s: f"{'yes' if s['ai_match_color'] else 'no'}, {s['ai_min_psnr']} dB")
+    row("Textures ok / AI / classic", lambda s: f"{s['anzahl']['ok']} / {s['anzahl']['ki']} / {s['anzahl']['klassisch']}")
+    row("AI per kind", lambda s: ", ".join(f"{k} {n}" for k, n in s["anzahl"]["ki_je_art"].items()) or "-")
+    row("AI discarded in the comparison back", lambda s: f"{s['anzahl']['ki_verworfen']} ("
         + (", ".join(f"{k} {n}" for k, n in s["anzahl"]["ki_verworfen_je_art"].items()) or "-") + ")")
-    row("Rueckfall auf SD", lambda s: str(s["anzahl"]["rueckfall"]))
+    row("Fallback to SD", lambda s: str(s["anzahl"]["rueckfall"]))
 
     def fmt(g, key):
         return lambda s: ("-" if not s["gruppen"].get(g, {}).get("texturen")
@@ -233,9 +233,9 @@ def write_markdown(report, path):
                           if key.endswith("prozent") else f"{s['gruppen'][g][key]:.1f}")
 
     for g in ("alle", "ki", "klassisch"):
-        row(f"Helligkeit gegen SD ({g})", fmt(g, "helligkeit_prozent"))
-        row(f"Saettigung gegen SD ({g})", fmt(g, "saettigung_prozent"))
-        row(f"PSNR-Median gegen SD ({g}), dB", fmt(g, "psnr_median"))
+        row(f"Brightness against SD ({g})", fmt(g, "helligkeit_prozent"))
+        row(f"Saturation against SD ({g})", fmt(g, "saettigung_prozent"))
+        row(f"PSNR median against SD ({g}), dB", fmt(g, "psnr_median"))
     kinds = sorted({g for s in report["stufen"].values() for g in s["gruppen"] if g.startswith("ki|")})
     for g in kinds:
         row(f"Saettigung {g.replace('|', ' ')}", fmt(g, "saettigung_prozent"))
@@ -292,7 +292,7 @@ def write_page(report, results, sd_root, stages, out, count):
     html = ("<!doctype html><meta charset='utf-8'><title>Texturstufen</title>"
             "<style>body{background:#222;color:#ddd;font:13px sans-serif}td{vertical-align:top;padding:4px}"
             "th{text-align:left;padding-top:12px}img{image-rendering:auto;max-width:512px}</style>"
-            f"<h1>Texturstufen gegen SD</h1><p>{len(pick)} KI-Texturen mit der groessten Saettigungsabweichung in "
+            f"<h1>Texture levels against SD</h1><p>{len(pick)} AI textures with the largest saturation deviation in "
             f"'{first}'.</p><table>{''.join(rows)}</table>")
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
         f.write(html)
@@ -306,7 +306,7 @@ def selftest():
     def check(cond, what):
         if not cond:
             fails.append(what)
-            print("  FEHLGESCHLAGEN:", what)
+            print("  FAILED:", what)
 
     rng = np.random.default_rng(3)
     with tempfile.TemporaryDirectory() as tmp:
@@ -354,21 +354,21 @@ def selftest():
         report, results = evaluate(sd_root, [("alt", alt), ("neu", neu)], jobs=1)
         a, n = report["stufen"]["alt"], report["stufen"]["neu"]
         check(a["anzahl"]["ok"] == 6 and a["anzahl"]["ki"] == 4 and a["anzahl"]["rueckfall"] == 1,
-              f"Kennzahlen: Zaehlung {a['anzahl']}")
+              f"Figures: count {a['anzahl']}")
         ga, gn = a["gruppen"]["ki"], n["gruppen"]["ki"]
         check(ga["saettigung_prozent"] < -10 and ga["helligkeit_prozent"] < -1.5,
-              f"Kennzahlen: grauere Stufe erkannt ({ga['helligkeit_prozent']} %, {ga['saettigung_prozent']} %)")
+              f"Figures: greyer level detected ({ga['helligkeit_prozent']} %, {ga['saettigung_prozent']} %)")
         check(abs(gn["saettigung_prozent"]) < 2.0 and abs(gn["helligkeit_prozent"]) < 1.0,
-              f"Kennzahlen: angeglichene Stufe wie SD ({gn['helligkeit_prozent']} %, {gn['saettigung_prozent']} %)")
-        check(gn["psnr_median"] > ga["psnr_median"], "Kennzahlen: PSNR steigt mit der Angleichung")
-        check(n["gruppen"]["alle"]["texturen"] == 6 and "ki|Modell" in n["gruppen"], "Kennzahlen: Gruppen")
+              f"Figures: matched level like SD ({gn['helligkeit_prozent']} %, {gn['saettigung_prozent']} %)")
+        check(gn["psnr_median"] > ga["psnr_median"], "Figures: PSNR rises with the matching")
+        check(n["gruppen"]["alle"]["texturen"] == 6 and "ki|Modell" in n["gruppen"], "Figures: groups")
         out = os.path.join(tmp, "aus")
         os.makedirs(out)
         write_markdown(report, os.path.join(out, "kennzahlen.md"))
         md = open(os.path.join(out, "kennzahlen.md"), encoding="utf-8").read()
-        check("| Texturen ok / KI / klassisch | 6 / 4 / 2 | 6 / 4 / 2 |" in md, "Kennzahlen: Tabelle")
+        check("| Textures ok / AI / classic | 6 / 4 / 2 | 6 / 4 / 2 |" in md, "Figures: table")
         shown = write_page(report, results, sd_root, [("alt", alt), ("neu", neu)], out, 3)
-        check(shown == 3 and os.path.exists(os.path.join(out, "bilder", "000_neu.png")), "Kennzahlen: Vergleichsseite")
+        check(shown == 3 and os.path.exists(os.path.join(out, "bilder", "000_neu.png")), "Figures: comparison page")
         r2, _ = evaluate(sd_root, [("alt", alt)], jobs=2)
         part = os.path.join(tmp, "probe")
         os.makedirs(part)
@@ -378,29 +378,29 @@ def selftest():
             json.dump(man, f)
         shutil.copy(os.path.join(neu, "TexturesHD.big"), part)
         r3, _ = evaluate(sd_root, [("alt", alt), ("probe", part)], common=True)
-        check(r3["stufen"]["alt"]["gruppen"]["alle"]["texturen"] == 2, "Kennzahlen: nur gemeinsame Texturen")
-        check(r2["stufen"]["alt"]["gruppen"]["ki"] == ga, "Kennzahlen: parallel gleich")
-    print(f"Selbsttest: {'bestanden' if not fails else str(len(fails)) + ' Fehler'}")
+        check(r3["stufen"]["alt"]["gruppen"]["alle"]["texturen"] == 2, "Figures: only common textures")
+        check(r2["stufen"]["alt"]["gruppen"]["ki"] == ga, "Figures: parallel equal")
+    print(f"Self-test: {'passed' if not fails else str(len(fails)) + ' errors'}")
     return 0 if not fails else 1
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--sd", help="Asset-Verzeichnis des Spiels (SD-Texturen)")
-    ap.add_argument("--stufe", action="append", default=[], help="NAME=Ordner mit manifest.json (mehrfach, Reihenfolge der Spalten)")
+    ap.add_argument("--sd", help="asset folder of the game (SD textures)")
+    ap.add_argument("--stufe", action="append", default=[], help="NAME=folder with manifest.json (repeatable, order of the columns)")
     ap.add_argument("--aus", help="Ausgabeordner")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
-    ap.add_argument("--names", help="nur Texturen, deren Pfad einen dieser Teile enthaelt (kommagetrennt)")
+    ap.add_argument("--names", help="only textures whose path contains one of these parts (comma-separated)")
     ap.add_argument("--limit", type=int)
-    ap.add_argument("--bilder", type=int, default=0, help="Vergleichsseite mit N KI-Texturen")
+    ap.add_argument("--bilder", type=int, default=0, help="comparison page with N AI textures")
     ap.add_argument("--gemeinsam", action="store_true",
-                    help="nur Texturen, die jede Stufe hat (Probelauf gegen einen vollen Satz)")
+                    help="only textures that every level has (dry run against a full set)")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
         return selftest()
     if not a.sd or not a.stufe or not a.aus:
-        ap.error("--sd, --stufe und --aus sind noetig")
+        ap.error("--sd, --stufe and --aus are required")
     stages = []
     for s in a.stufe:
         label, _, folder = s.partition("=")

@@ -14,7 +14,9 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#if defined(_WIN32)
 #include <windows.h>
+#endif
 #include <DirectXTex.h>
 
 #include "W3DDevice/GameClient/TerrainTileImage.h"

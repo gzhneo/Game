@@ -240,20 +240,22 @@ using DeathTypeFlags = UnsignedInt;
 const DeathTypeFlags DEATH_TYPE_FLAGS_ALL = 0xffffffff;
 const DeathTypeFlags DEATH_TYPE_FLAGS_NONE = 0x00000000;
 
-inline Bool getDeathTypeFlag(DeathTypeFlags flags, DeathType dt)
+// The first value (0) uses bit 31: the shift count wraps at 32 bits, whatever the size of long.
+constexpr Bool getDeathTypeFlag(DeathTypeFlags flags, DeathType dt)
 {
-	return (flags & (1UL << (dt - 1))) != 0;
+	return (flags & (1U << ((dt - 1) & 31))) != 0;
 }
 
-inline DeathTypeFlags setDeathTypeFlag(DeathTypeFlags flags, DeathType dt)
+constexpr DeathTypeFlags setDeathTypeFlag(DeathTypeFlags flags, DeathType dt)
 {
-	return (flags | (1UL << (dt - 1)));
+	return (flags | (1U << ((dt - 1) & 31)));
 }
 
-inline DeathTypeFlags clearDeathTypeFlag(DeathTypeFlags flags, DeathType dt)
+constexpr DeathTypeFlags clearDeathTypeFlag(DeathTypeFlags flags, DeathType dt)
 {
-	return (flags & ~(1UL << (dt - 1)));
+	return (flags & ~(1U << ((dt - 1) & 31)));
 }
+static_assert(getDeathTypeFlag(DEATH_TYPE_FLAGS_ALL, DEATH_NORMAL));
 
 //-------------------------------------------------------------------------------------------------
 /** Damage info inputs */

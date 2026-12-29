@@ -47,6 +47,10 @@
 
 #include "renderdevice.h"
 #include "formatinto.h"
+#if !defined(_WIN32)
+#include "renderwindow.h"
+#include "Lib/GzhCompat.h"
+#endif
 #include "renderbackend.h"
 #include "renderfvf.h"
 #include "vertexbuffer.h"
@@ -107,6 +111,7 @@ static int						_FullscreenAreaHeight							= 0;
 bool								RenderDevice::IsInitted									= false;
 bool								RenderDevice::_EnableTriangleDraw						= true;
 bool								RenderDevice::_ConstantBufferRing						= true;
+bool								RenderDevice::_RayTracingSelfTest						= false;
 unsigned							RenderDevice::_SimulatedDeviceLoss						= 0;
 unsigned							RenderDevice::_DeviceResetCount							= 0;
 unsigned							RenderDevice::_FailTextureEvery							= 0;
@@ -231,13 +236,13 @@ static const char* Device_Error_Code_Name(unsigned res)
 {
 	switch (res) {
 		case WW3D_OK:						return "WW3D_OK";
-		case WW3D_ERR_INVALIDCALL:			return "WW3D_ERR_INVALIDCALL";
-		case WW3D_ERR_DEVICELOST:			return "WW3D_ERR_DEVICELOST";
-		case WW3D_ERR_DEVICENOTRESET:		return "WW3D_ERR_DEVICENOTRESET";
-		case WW3D_ERR_DRIVERINTERNALERROR:	return "WW3D_ERR_DRIVERINTERNALERROR";
-		case WW3D_ERR_OUTOFVIDEOMEMORY:		return "WW3D_ERR_OUTOFVIDEOMEMORY";
-		case WW3D_ERR_NOTAVAILABLE:			return "WW3D_ERR_NOTAVAILABLE";
-		case WW3D_ERR_WASSTILLDRAWING:		return "WW3D_ERR_WASSTILLDRAWING";
+		case static_cast<unsigned>(WW3D_ERR_INVALIDCALL):	return "WW3D_ERR_INVALIDCALL";
+		case static_cast<unsigned>(WW3D_ERR_DEVICELOST):	return "WW3D_ERR_DEVICELOST";
+		case static_cast<unsigned>(WW3D_ERR_DEVICENOTRESET):	return "WW3D_ERR_DEVICENOTRESET";
+		case static_cast<unsigned>(WW3D_ERR_DRIVERINTERNALERROR):	return "WW3D_ERR_DRIVERINTERNALERROR";
+		case static_cast<unsigned>(WW3D_ERR_OUTOFVIDEOMEMORY):	return "WW3D_ERR_OUTOFVIDEOMEMORY";
+		case static_cast<unsigned>(WW3D_ERR_NOTAVAILABLE):	return "WW3D_ERR_NOTAVAILABLE";
+		case static_cast<unsigned>(WW3D_ERR_WASSTILLDRAWING):	return "WW3D_ERR_WASSTILLDRAWING";
 		case static_cast<unsigned>(E_OUTOFMEMORY):		return "E_OUTOFMEMORY";
 		case static_cast<unsigned>(E_INVALIDARG):		return "E_INVALIDARG";
 		case static_cast<unsigned>(E_FAIL):				return "E_FAIL";
@@ -578,6 +583,16 @@ void RenderDevice::Set_Preferred_Adapter(const char* choice)
 	Gpu_Set_Preferred_Adapter(choice);
 }
 
+void RenderDevice::Set_Ray_Tracing_Request(bool request)
+{
+	Gpu_Set_Ray_Tracing_Request(request);
+}
+
+bool RenderDevice::Ray_Tracing_Capable()
+{
+	return Is_Backend("vulkan") && Gpu_Ray_Tracing_Capable();
+}
+
 unsigned RenderDevice::Get_Graphics_Card_Count()
 {
 	return Backend ? Backend->Get_Adapter_Count() : 0;
@@ -869,7 +884,7 @@ void RenderDevice::Draw_Screen_Quad_UP(const void* vertices, UINT stride, DWORD 
 	// world matrix would end up behind the camera.
 	_Set_Device_Transform(WW3D_TS_WORLD, render_state.world);
 	_Set_Device_Transform(WW3D_TS_VIEW, render_state.view);
-	render_state_changed |= WORLD_CHANGED | VIEW_CHANGED;
+	render_state_changed |= WORLD_CHANGED | VIEW_CHANGED | VERTEX_BUFFER_CHANGED;	// the draw bound the ring buffer
 }
 
 HRESULT RenderDevice::Create_Vertex_Shader_From_HLSL(const char* source, unsigned length, const char* debug_name, WW3DVertexShaderHandle * out)
@@ -1108,6 +1123,16 @@ void RenderDevice::Fit_Window_To_Resolution(bool windowed)
 					 rect.right-rect.left,
 					 rect.bottom-rect.top,
 					 SWP_NOZORDER | SWP_NOMOVE);
+#elif !defined(_WIN32)
+	RenderWindowSystem* system = Render_Window_System();
+	if (!_Hwnd || !system) return;
+	// A part of the monitor (_FullscreenArea) is not supported: a full screen window covers its monitor.
+	const bool fitted = windowed
+		? system->Set_Client_Size(_Hwnd, static_cast<unsigned>(ResolutionWidth), static_cast<unsigned>(ResolutionHeight))
+		: system->Cover_Monitor(_Hwnd);
+	if (!fitted) {
+		WWRELEASE_SAY(("Render: the window could not be fitted to %dx%d\n", ResolutionWidth, ResolutionHeight));
+	}
 #endif
 }
 
@@ -1124,6 +1149,11 @@ void RenderDevice::Window_To_Render(int & x, int & y)
 	RECT client = { 0, 0, 0, 0 };
 	if (!::GetClientRect(_Hwnd, &client)) return;
 	Present_Window_To_Render(Backend->Get_Present_Layout(), client.right, client.bottom, x, y);
+#elif !defined(_WIN32)
+	RenderWindowSystem* system = Render_Window_System();
+	unsigned width = 0, height = 0;
+	if (!_Hwnd || !Backend || !system || !system->Client_Size(_Hwnd, &width, &height)) return;
+	Present_Window_To_Render(Backend->Get_Present_Layout(), static_cast<int>(width), static_cast<int>(height), x, y);
 #endif
 }
 
@@ -1161,7 +1191,7 @@ bool RenderDevice::Set_Render_Device(int dev, int width, int height, int bits, i
 		_RenderDeviceNameTable[CurRenderDevice].Peek_Buffer(),_RenderDeviceDescriptionTable[CurRenderDevice].Get_Driver_Name(),
 		_RenderDeviceDescriptionTable[CurRenderDevice].Get_Driver_Version(),ResolutionWidth,ResolutionHeight,(IsWindowed ? 1 : 0)));
 
-#ifdef _WINDOWS
+#if defined(_WINDOWS) || !defined(_WIN32)
 	if (resize_window)
 		Fit_Window_To_Resolution(IsWindowed);
 #endif
@@ -1439,6 +1469,11 @@ void RenderDevice::Scene_Opaque_Done()
 	if (Backend) Backend->Scene_Opaque_Done();
 }
 
+void RenderDevice::Scene_Effects_Begin()
+{
+	if (Backend) Backend->Scene_Effects_Begin();
+}
+
 void RenderDevice::Scene_3D_Begin(int x, int y, int width, int height)
 {
 	if (Backend) Backend->Scene_3D_Begin(x, y, width, height);
@@ -1452,6 +1487,16 @@ void RenderDevice::Scene_3D_Done(int x, int y, int width, int height)
 void RenderDevice::Set_Dynamic_Lights(const RenderDynamicLight* lights, unsigned count)
 {
 	if (Backend) Backend->Set_Dynamic_Lights(lights, count);
+}
+
+void RenderDevice::Set_Shock_Waves(const RenderShockWave* waves, unsigned count)
+{
+	if (Backend) Backend->Set_Shock_Waves(waves, count);
+}
+
+bool RenderDevice::Lights_In_Scene_Pass()
+{
+	return Backend && Backend->Lights_In_Scene_Pass();
 }
 
 void RenderDevice::Request_Scene_Copies(unsigned flags)
@@ -1489,11 +1534,19 @@ void RenderDevice::Get_Device_Statistics(char* text, unsigned size)
 void RenderDevice::Shadow_Scene_Begin(RenderShadowParams& params)
 {
 	if (!Backend) return;
-	if (!(_EffectSettings.flags & RENDER_EFFECT_SHADOW_MAP)) return;
+	if (!(_EffectSettings.flags & RENDER_EFFECT_SHADOW_MAP) && !_EffectSettings.rt_lights) return;
 	static_assert(sizeof(params.view) == sizeof(render_state.view), "Sichtmatrix: 4x4 float");
 	::memcpy(&params.view, &render_state.view, sizeof(params.view));
 	Backend->Get_Transform(WW3D_TS_PROJECTION, &params.projection);
 	Backend->Shadow_Scene_Begin(params);
+}
+
+bool RenderDevice::Draw_Snow(RenderSnowParams& params)
+{
+	if (!Backend || !(_EffectSettings.snowfall > 0.0f)) return false;
+	static_assert(sizeof(params.view) == sizeof(render_state.view), "view matrix: 4x4 float");
+	::memcpy(&params.view, &render_state.view, sizeof(params.view));
+	return Backend->Draw_Snow(params);
 }
 
 bool RenderDevice::Shadow_Maps_Active()
@@ -1501,10 +1554,97 @@ bool RenderDevice::Shadow_Maps_Active()
 	return Backend ? Backend->Shadow_Maps_Active() : false;
 }
 
+bool RenderDevice::Cloud_Field_Active()
+{
+	return Backend ? Backend->Cloud_Field_Active() : false;
+}
+
+void RenderDevice::Set_Snow_Cover(bool on)
+{
+	if (Backend) Backend->Set_Snow_Cover(on);
+}
+
+bool RenderDevice::Set_Snow_Tracks(bool on)
+{
+	return Backend ? Backend->Set_Snow_Tracks(on) : false;
+}
+
+float RenderDevice::Flat_Snow_Share()
+{
+	return Backend ? Backend->Flat_Snow_Share() : 0.0f;
+}
+
+bool RenderDevice::Use_Cloud_Field(float* constants)
+{
+	if (Backend && Backend->Use_Cloud_Field(constants)) return true;
+	::memset(constants, 0, 16 * sizeof(float));
+	return false;
+}
+
 void RenderDevice::Set_Shadow_Caster_Only(bool enable)
 {
 	_ShadowCasterOnly = enable && Backend && Backend->Shadow_Maps_Active();
 	if (Backend) Backend->Set_Shadow_Caster_Only(_ShadowCasterOnly);
+}
+
+void RenderDevice::Set_Shadow_Receiver(bool enable)
+{
+	if (Backend) Backend->Set_Shadow_Receiver(enable);
+}
+
+bool RenderDevice::Ray_Reflections_Active()
+{
+	return Backend ? Backend->Ray_Reflections_Active() : false;
+}
+
+void RenderDevice::Set_Ray_Reflections(const RenderRayReflections* reflections)
+{
+	if (Backend) Backend->Set_Ray_Reflections(reflections);
+}
+
+void RenderDevice::Set_Ground_Colors(const RenderGroundColors* colors)
+{
+	if (Backend) Backend->Set_Ground_Colors(colors);
+}
+
+void RenderDevice::Set_Water_Map(const RenderWaterMap* map)
+{
+	if (Backend) Backend->Set_Water_Map(map);
+}
+
+bool RenderDevice::Bind_Water_Map(bool bind)
+{
+	return Backend ? Backend->Bind_Water_Map(bind) : false;
+}
+
+void RenderDevice::Set_Water_Waves(const RenderWaterWaves* waves)
+{
+	if (Backend) Backend->Set_Water_Waves(waves);
+}
+
+WW3DTextureHandle RenderDevice::Bind_Water_Waves(bool bind)
+{
+	return Backend ? Backend->Bind_Water_Waves(bind) : nullptr;
+}
+
+void RenderDevice::Set_Water_Ripples(const RenderWaterRipples* ripples)
+{
+	if (Backend) Backend->Set_Water_Ripples(ripples);
+}
+
+bool RenderDevice::Bind_Water_Ripples(bool bind)
+{
+	return Backend ? Backend->Bind_Water_Ripples(bind) : false;
+}
+
+bool RenderDevice::Bind_Water_Lights(bool bind)
+{
+	return Backend ? Backend->Bind_Water_Lights(bind) : false;
+}
+
+void RenderDevice::Set_Shore_Wash(const RenderShoreWash* wash)
+{
+	if (Backend) Backend->Set_Shore_Wash(wash);
 }
 
 // Terrain is drawn, objects follow.
@@ -1594,6 +1734,36 @@ void RenderDevice::Set_Terrain_Tessellation(bool enable)
 	if (Backend && (_EffectSettings.flags & RENDER_EFFECT_TERRAIN_TESS)) Backend->Set_Terrain_Tessellation(enable);
 }
 
+bool RenderDevice::Terrain_Mantle_Available()
+{
+	return Backend && Backend->Terrain_Mantle_Available();
+}
+
+void RenderDevice::Set_Terrain_Mantle(RenderMantlePass pass)
+{
+	if (Backend) Backend->Set_Terrain_Mantle(pass);
+}
+
+bool RenderDevice::Terrain_Mantle_Rays()
+{
+	return Backend && Backend->Terrain_Mantle_Rays();
+}
+
+void RenderDevice::Trace_Terrain_Mantle()
+{
+	if (Backend) Backend->Trace_Terrain_Mantle();
+}
+
+void RenderDevice::Set_Terrain_Ground_Cells(const RenderTerrainCellTexture* cells, int width, int height)
+{
+	if (Backend) Backend->Set_Terrain_Ground_Cells(cells, width, height);
+}
+
+bool RenderDevice::Terrain_Ground_Cells_Missing()
+{
+	return Backend && Backend->Terrain_Ground_Cells_Missing();
+}
+
 float RenderDevice::Terrain_Tess_Max_Displacement()
 {
 	return (Backend && (_EffectSettings.flags & RENDER_EFFECT_TERRAIN_TESS)) ? Backend->Terrain_Tess_Max_Displacement() : 0.0f;
@@ -1614,14 +1784,24 @@ bool RenderDevice::Terrain_Dynamic_Lights_On_GPU()
 	return Backend && Backend->Supports_Terrain_Dynamic_Lights();
 }
 
-void RenderDevice::Set_Terrain_Dynamic_Lights(const RenderTerrainDynamicLight* lights, unsigned count)
+void RenderDevice::Set_Terrain_Dynamic_Lights(const RenderTerrainDynamicLight* lights, unsigned count, unsigned terrain_count)
 {
-	if (Backend) Backend->Set_Terrain_Dynamic_Lights(lights, count);
+	if (Backend) Backend->Set_Terrain_Dynamic_Lights(lights, count, terrain_count);
 }
 
 void RenderDevice::Enable_Terrain_Dynamic_Lights(bool enable)
 {
 	if (Backend) Backend->Enable_Terrain_Dynamic_Lights(enable);
+}
+
+bool RenderDevice::Terrain_Ray_Tiles_Wanted()
+{
+	return Backend && Backend->Wants_Terrain_Ray_Tiles();
+}
+
+bool RenderDevice::Set_Terrain_Ray_Tiles(const RenderTerrainRayTiles* tiles)
+{
+	return Backend && Backend->Set_Terrain_Ray_Tiles(tiles);
 }
 
 void RenderDevice::Set_Terrain_Static_Lighting(const RenderTerrainStaticLighting* lighting)
@@ -1737,7 +1917,8 @@ void RenderDevice::End_Scene(bool flip_frames)
 				ThreadClass::Sleep_Ms(200);
 			}
 		}
-		else {
+		// Present also returns success status codes, such as for a window that is covered; only failures are errors.
+		else if (FAILED(hr)) {
 			Device_ErrorCode(hr);
 		}
 	}
@@ -1802,7 +1983,7 @@ void RenderDevice::Set_Vertex_Buffer(const VertexBufferClass* vb, unsigned strea
 //
 // ----------------------------------------------------------------------------
 
-void RenderDevice::Set_Index_Buffer(const IndexBufferClass* ib,unsigned short index_base_offset)
+void RenderDevice::Set_Index_Buffer(const IndexBufferClass* ib,unsigned index_base_offset)
 {
 	render_state.iba_offset=0;
 	if (render_state.index_buffer) {
@@ -1850,7 +2031,7 @@ void RenderDevice::Set_Vertex_Buffer(const DynamicVBAccessClass& vba_)
 //
 // ----------------------------------------------------------------------------
 
-void RenderDevice::Set_Index_Buffer(const DynamicIBAccessClass& iba_,unsigned short index_base_offset)
+void RenderDevice::Set_Index_Buffer(const DynamicIBAccessClass& iba_,unsigned index_base_offset)
 {
 	if (render_state.index_buffer) render_state.index_buffer->Release_Engine_Ref();
 
@@ -1872,10 +2053,10 @@ void RenderDevice::Set_Index_Buffer(const DynamicIBAccessClass& iba_,unsigned sh
 
 void RenderDevice::Draw_Sorting_IB_VB(
 	unsigned primitive_type,
-	unsigned short start_index,
-	unsigned short polygon_count,
-	unsigned short min_vertex_index,
-	unsigned short vertex_count)
+	unsigned start_index,
+	unsigned polygon_count,
+	unsigned min_vertex_index,
+	unsigned vertex_count)
 {
 	WWASSERT(render_state.vertex_buffer_types[0]==BUFFER_TYPE_SORTING || render_state.vertex_buffer_types[0]==BUFFER_TYPE_DYNAMIC_SORTING);
 	WWASSERT(render_state.index_buffer_type==BUFFER_TYPE_SORTING || render_state.index_buffer_type==BUFFER_TYPE_DYNAMIC_SORTING);
@@ -1915,13 +2096,11 @@ void RenderDevice::Draw_Sorting_IB_VB(
 		return;
 	}
 
-	// Strips and fans are expanded to a triangle list. The dynamic index buffer takes at most 65535
-	// indices (16 bit count): a larger call draws what fits.
-	if (polygon_count>65535/3) polygon_count=65535/3;
+	// Strips and fans are expanded to a triangle list.
 	const unsigned index_count=polygon_count*3u;
 
 	// Fill dynamic index buffer with sorting index buffer vertices
-	DynamicIBAccessClass dyn_ib_access(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned short>(index_count));
+	DynamicIBAccessClass dyn_ib_access(BUFFER_TYPE_DYNAMIC_DEVICE,index_count);
 	{
 		DynamicIBAccessClass::WriteLockClass lock(&dyn_ib_access);
 		unsigned short* dest=lock.Get_Index_Array();
@@ -1982,10 +2161,10 @@ void RenderDevice::Draw_Sorting_IB_VB(
 
 void RenderDevice::Draw(
 	unsigned primitive_type,
-	unsigned short start_index,
-	unsigned short polygon_count,
-	unsigned short min_vertex_index,
-	unsigned short vertex_count)
+	unsigned start_index,
+	unsigned polygon_count,
+	unsigned min_vertex_index,
+	unsigned vertex_count)
 {
 	if (DrawPolygonLowBoundLimit && DrawPolygonLowBoundLimit>=polygon_count) return;
 
@@ -2105,10 +2284,10 @@ void RenderDevice::Draw(
 
 void RenderDevice::Draw_Triangles(
 	unsigned buffer_type,
-	unsigned short start_index,
-	unsigned short polygon_count,
-	unsigned short min_vertex_index,
-	unsigned short vertex_count)
+	unsigned start_index,
+	unsigned polygon_count,
+	unsigned min_vertex_index,
+	unsigned vertex_count)
 {
 	if (buffer_type==BUFFER_TYPE_SORTING || buffer_type==BUFFER_TYPE_DYNAMIC_SORTING) {
 		SortingRendererClass::Insert_Triangles(start_index,polygon_count,min_vertex_index,vertex_count);
@@ -2125,10 +2304,10 @@ void RenderDevice::Draw_Triangles(
 // ----------------------------------------------------------------------------
 
 void RenderDevice::Draw_Triangles(
-	unsigned short start_index,
-	unsigned short polygon_count,
-	unsigned short min_vertex_index,
-	unsigned short vertex_count)
+	unsigned start_index,
+	unsigned polygon_count,
+	unsigned min_vertex_index,
+	unsigned vertex_count)
 {
 	Draw(WW3D_PT_TRIANGLELIST,start_index,polygon_count,min_vertex_index,vertex_count);
 }
@@ -2140,10 +2319,10 @@ void RenderDevice::Draw_Triangles(
 // ----------------------------------------------------------------------------
 
 void RenderDevice::Draw_Strip(
-	unsigned short start_index,
-	unsigned short polygon_count,
-	unsigned short min_vertex_index,
-	unsigned short vertex_count)
+	unsigned start_index,
+	unsigned polygon_count,
+	unsigned min_vertex_index,
+	unsigned vertex_count)
 {
 	Draw(WW3D_PT_TRIANGLESTRIP,start_index,polygon_count,min_vertex_index,vertex_count);
 }
@@ -2726,6 +2905,7 @@ void RenderDevice::Set_Light_Environment(LightEnvironmentClass* light_env)
 //	if (Light_Environment && light_env && (*Light_Environment)==(*light_env)) return;
 
 	Light_Environment=light_env;
+	Set_Snow_Cover(light_env && light_env->Get_Snow_Cover());
 
 	if (light_env) 
 	{
@@ -2794,6 +2974,27 @@ void RenderDevice::Set_Light_Environment(LightEnvironmentClass* light_env)
 		}
 	}
 */
+}
+
+void RenderDevice::Save_Lighting(LightingState& state)
+{
+	for (int l = 0; l < 4; ++l) {
+		state.lights[l] = render_state.Lights[l];
+		state.enable[l] = render_state.LightEnable[l];
+	}
+	state.ambient = RenderStates[WW3D_RS_AMBIENT];
+	state.environment = Light_Environment;
+}
+
+void RenderDevice::Restore_Lighting(const LightingState& state)
+{
+	for (unsigned l = 0; l < 4; ++l) {
+		Set_Light(l, state.enable[l] ? &state.lights[l] : nullptr);
+	}
+	// The cached value is the invalidation marker when the states were reset after the last frame; nothing to restore then.
+	if (state.ambient != 0x12345678) Set_Render_State(WW3D_RS_AMBIENT, state.ambient);
+	render_state_changed |= MATERIAL_CHANGED;
+	Light_Environment = state.environment;
 }
 
 WW3DSurfaceHandle RenderDevice::_Get_Front_Buffer()
@@ -3897,6 +4098,9 @@ void RenderDevice::Set_Pixel_Shader(DWORD pixel_shader)
 
 void RenderDevice::Set_Vertex_Shader_Constant(int reg, const void* data, int count)
 {
+	// never write past the shadow array
+	WWASSERT(reg >= 0 && count >= 0 && reg + count <= static_cast<int>(MAX_VERTEX_SHADER_CONSTANTS));
+	if (reg < 0 || count <= 0 || reg + count > static_cast<int>(MAX_VERTEX_SHADER_CONSTANTS)) return;
 	int memsize=sizeof(Vector4)*count;
 
 	// may be incorrect if shaders are created and destroyed dynamically
@@ -4397,6 +4601,12 @@ HRESULT RenderDevice::Get_Depth_Stencil_Surface(WW3DSurfaceHandle * out)
 	*out = nullptr;
 	if (!Has_Device()) return static_cast<HRESULT>(WW3D_ERR_INVALIDCALL);
 	return Backend->Get_Depth_Stencil_Surface(out);
+}
+
+void RenderDevice::Get_Render_Scale(float* sx, float* sy)
+{
+	*sx = *sy = 1.0f;
+	if (Backend) Backend->Get_Render_Scale(sx, sy);
 }
 
 HRESULT RenderDevice::Set_Render_Target_Raw(WW3DSurfaceHandle render_target, WW3DSurfaceHandle depth_stencil)

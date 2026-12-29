@@ -190,9 +190,12 @@ void OverchargeBehavior::enable( Bool enable )
 					ppui->extendRods(FALSE);
 			}
 
-			Player *player = us->getControllingPlayer();
-			if ( player )
-				player->removePowerBonus(us);
+			if( !us->isDisabled() )
+			{
+				Player *player = us->getControllingPlayer();
+				if ( player )
+					player->removePowerBonus(us);
+			}
 
 			// we are no longer active
 			m_overchargeActive = FALSE;
@@ -219,10 +222,13 @@ void OverchargeBehavior::enable( Bool enable )
 					ppui->extendRods(TRUE);
 			}
 
-			// add the power bonus
-			Player *player = us->getControllingPlayer();
-			if ( player )
-				player->addPowerBonus(us);
+			// add the power bonus unless disabled (onDisabledEdge handles disabled plants)
+			if( !us->isDisabled() )
+			{
+				Player *player = us->getControllingPlayer();
+				if ( player )
+					player->addPowerBonus(us);
+			}
 
 			// we are now active
 			m_overchargeActive = TRUE;
@@ -245,10 +251,13 @@ void OverchargeBehavior::onDelete( void )
 	if( m_overchargeActive == FALSE )
 		return;
 
-	// remove the power bonus from the player
-	Player *player = getObject()->getControllingPlayer();
-	if( player )
-		player->removePowerBonus( getObject() );
+	// onDisabledEdge already removed the power bonus while disabled
+	if( !getObject()->isDisabled() )
+	{
+		Player *player = getObject()->getControllingPlayer();
+		if( player )
+			player->removePowerBonus( getObject() );
+	}
 
 	m_overchargeActive = FALSE;
 
@@ -318,7 +327,7 @@ void OverchargeBehavior::loadPostProcess( void )
 	UpdateModule::loadPostProcess();
 	
 	// Our effect is a fire and forget effect, not an upgrade state that is itself saved, so need to re-fire.
-	if( m_overchargeActive && getObject()->getControllingPlayer() )
+	if( m_overchargeActive && !getObject()->isDisabled() && getObject()->getControllingPlayer() )
 		getObject()->getControllingPlayer()->addPowerBonus( getObject() );
 
 }  // end loadPostProcess

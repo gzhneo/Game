@@ -276,16 +276,15 @@ File *VfsArchiveFile::openFile(const Char *filename, Int access)
 		return finishOpen(ramFile, filename, access);
 	}
 
-	std::vector<unsigned char> data;
-	if (m_kind == Kind::Folder)
+	// Unpacked straight into the file, so a large entry is in memory only once.
+	const Engine::Vfs::ZipSource *zip = static_cast<const Engine::Vfs::ZipSource *>(m_source.get());
+	Engine::ZipArchiveError error = Engine::ZipArchiveError::None;
+	ramFile = newInstance(RAMFile);
+	ramFile->deleteOnClose();
+	if (!ramFile->openFromReader(AsciiString(filename), static_cast<Int>(entry->size),
+		[zip, entry, &error](void *dest) { error = zip->readEntryTo(*entry, dest); return error == Engine::ZipArchiveError::None; }))
 	{
-		data.resize(static_cast<std::size_t>(entry->size));
-		if (m_source->read(*entry, 0, data.data(), data.size()) != data.size())
-			return nullptr;
-	}
-	else
-	{
-		const Engine::ZipArchiveError error = static_cast<const Engine::Vfs::ZipSource *>(m_source.get())->readEntry(*entry, data);
+		ramFile->close();
 		if (error != Engine::ZipArchiveError::None)
 		{
 			char line[MAX_PATH * 2 + 128];
@@ -293,15 +292,7 @@ File *VfsArchiveFile::openFile(const Char *filename, Int access)
 				Engine::zipArchiveErrorText(error));
 			line[sizeof(line) - 1] = 0;
 			runnerLog(line);
-			return nullptr;
 		}
-	}
-
-	ramFile = newInstance(RAMFile);
-	ramFile->deleteOnClose();
-	if (!ramFile->openFromMemory(AsciiString(filename), data.data(), static_cast<Int>(data.size())))
-	{
-		ramFile->close();
 		return nullptr;
 	}
 	return finishOpen(ramFile, filename, access);

@@ -1,7 +1,7 @@
-# Kampagne GLA ueber das Menue (leicht), drei Missionen hintereinander: jede Mission eine Weile spielen, Sieg
-# per Strg+W (wiederholt, bis die Mission endet -- die Zwischensequenz am Anfang schluckt die Taste),
-# Punkteanzeige, "Weiter". Wachstum je Mission misst kampagne_wachstum (dieselbe Mission mehrmals; hier laedt
-# jede Mission andere Modelle und Karten, das Wachstum waere vor allem Zwischenspeicher).
+# Campaign GLA through the menu (easy), three missions in a row: play each mission for a while, win
+# with Ctrl+W (repeatedly until the mission ends -- the cutscene at the start swallows the key),
+# score screen, "Continue". Growth per mission is measured by kampagne_wachstum (the same mission several times; here
+# every mission loads different models and maps, so the growth would mostly be caches).
 mainMenu
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonGLA

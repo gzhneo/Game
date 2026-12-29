@@ -1,7 +1,7 @@
-# Tournament Lake (beide Spiele): der Kratersee in der Kartenmitte -- tiefes Wasser, Ufer und
-# flacher Blick. Fuer das Wasser. Kartenrelativ, Winkel in Grad; jede Pose wird
-# gehalten, damit bei --every 120 zwei Bilder je Pose entstehen.
-# frame   x      y      zoom      drehung  neigung
+# Tournament Lake (both games): the crater lake in the middle of the map -- deep water, shore and
+# flat view. For the water. Map-relative, angles in degrees; each pose is
+# held so that two images per pose arise with --every 120.
+# frame   x      y      zoom      rotation  pitch
 60        0.53   0.52   standard  0        standard
 240       0.53   0.52   standard  0        standard
 300       0.53   0.43   0.50      0        standard

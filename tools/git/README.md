@@ -1,8 +1,8 @@
-# Git-Hilfen
+# Git helpers
 
-| Skript | Zweck |
+| Script | Purpose |
 |---|---|
-| `worktree_entfernen.ps1 -Pfad <worktree> [-Branch <name>]` | Worktree **sicher** entfernen: die Exe-Ordner enthalten Junctions auf die Asset-Verzeichnisse, `git worktree remove --force` und `rm -r` würden ihnen folgen und die Spieldaten löschen. Das Skript prüft Branch und offene Änderungen, verschiebt `render-out` ins Archiv des Hauptverzeichnisses, löst jede Junction einzeln per `cmd /c rmdir`, entfernt erst dann und vergleicht die Dateizahl der Asset-Verzeichnisse vorher/nachher. `-Reste` räumt zusätzlich nicht mehr registrierte Ordner unter `.claude\worktrees` auf. |
-| `buildordner_entfernen.ps1 <ordner> ...` | Build-Ordner **sicher** löschen: löst zuerst jede Junction auf die Asset-Verzeichnisse einzeln, löscht nur, wenn keine übrig ist, und vergleicht die Dateizahl der Asset-Verzeichnisse vorher/nachher. Nur Ordner mit `CMakeCache.txt`. |
+| `worktree_entfernen.ps1 -Pfad <worktree> [-Branch <name>]` | remove a worktree **safely**: the exe folders contain junctions to the asset folders, `git worktree remove --force` and `rm -r` would follow them and delete the game data. The script checks branch and open changes, moves `render-out` into the archive of the main directory, removes every junction individually with `cmd /c rmdir`, only then removes the worktree and compares the file count of the asset folders before/after. `-Reste` additionally cleans up folders that are no longer registered under `.claude\worktrees`. |
+| `buildordner_entfernen.ps1 <folder> ...` | delete build folders **safely**: first removes every junction to the asset folders individually, deletes only if none is left, and compares the file count of the asset folders before/after. Only folders with `CMakeCache.txt`. |
 
-Aufruf aus dem Repository, PowerShell-Skripte mit `powershell -NoProfile -ExecutionPolicy Bypass -File ...`.
+Call from the repository; PowerShell scripts with `powershell -NoProfile -ExecutionPolicy Bypass -File ...`.

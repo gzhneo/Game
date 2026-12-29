@@ -107,7 +107,7 @@ inline UnsignedInt calcHashForLowercaseString(const char* p)
 	UnsignedInt result = 0; 
 	Byte *pp = const_cast<Byte*>(p);
 	while (*pp) 
-		result = (result << 5) + result + tolower(*pp++); 
+		result = (result << 5) + result + tolower(static_cast<unsigned char>(*pp++)); 
 	return result;
 }
 

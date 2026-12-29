@@ -120,10 +120,19 @@ def _take_lock():
     """Start lock without deleting foreign files: sandboxed callers must not delete foreign files, so an expired
     shared lock file used to block everybody. Every starter now creates its own file
     spielstart_<time>_<PID>.lock; locked is as long as one of them is younger than START_LOCK_S. Old files are
-    only removed on a best-effort basis."""
+    only removed on a best-effort basis. The own file is made first and the others are looked at afterwards: of
+    two starters at the same moment at least one sees the other; the later one (by name) steps back."""
     now = time.time()
+    own = f"spielstart_{now:017.3f}_{os.getpid()}.lock"
+    try:
+        with open(os.path.join(QUEUE, own), "w") as fh:
+            fh.write(time.ctime())
+    except OSError:
+        return False
+    # Give a starter that took its time stamp just before the time to create its file.
+    time.sleep(1)
     for f in os.listdir(QUEUE):
-        if not f.startswith("spielstart_"):
+        if not f.startswith("spielstart_") or f == own:
             continue
         path = os.path.join(QUEUE, f)
         try:
@@ -131,16 +140,17 @@ def _take_lock():
         except OSError:
             continue
         if age < START_LOCK_S:
-            return False
+            if f < own:
+                try:
+                    os.remove(os.path.join(QUEUE, own))
+                except OSError:
+                    pass
+                return False
+            continue
         try:
             os.remove(path)
         except OSError:
             pass
-    try:
-        with open(os.path.join(QUEUE, f"spielstart_{now:017.3f}_{os.getpid()}.lock"), "w") as fh:
-            fh.write(time.ctime())
-    except OSError:
-        return False
     return True
 
 

@@ -47,6 +47,7 @@ void Gpu::Reset_Command_State()
 	m_rendering = false;
 	m_barrier_pending = false;
 	m_draw_since_barrier = false;
+	m_attachments_written = true;
 	m_bound_pipeline = VK_NULL_HANDLE;
 	m_bound_topology = VK_PRIMITIVE_TOPOLOGY_MAX_ENUM;
 	m_dynamic_dirty = true;
@@ -79,6 +80,26 @@ void Gpu::End_Rendering()
 	if (!m_rendering) return;
 	vkCmdEndRendering(m_frames[m_frame].cmd);
 	m_rendering = false;
+}
+
+/// Attachment writes of one rendering scope before the next loads them: rasterization order only holds within a
+/// scope, and a target that keeps its layout gets no barrier from Transition.
+void Gpu::Barrier_Attachments(VkCommandBuffer cmd)
+{
+	if (!m_attachments_written) return;
+	m_attachments_written = false;
+	VkMemoryBarrier2 barrier = {};
+	barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+	barrier.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
+		VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+	barrier.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+	barrier.dstStageMask = barrier.srcStageMask;
+	barrier.dstAccessMask = barrier.srcAccessMask | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
+	VkDependencyInfo dep = {};
+	dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+	dep.memoryBarrierCount = 1;
+	dep.pMemoryBarriers = &barrier;
+	vkCmdPipelineBarrier2(cmd, &dep);
 }
 
 bool Gpu::Begin_Rendering()
@@ -125,6 +146,7 @@ bool Gpu::Begin_Rendering()
 	info.layerCount = 1;
 	info.colorAttachmentCount = count;
 	info.pColorAttachments = colors;
+	Barrier_Attachments(cmd);
 	vkCmdBeginRendering(cmd, &info);
 	m_rendering = true;
 	m_render_extent = info.renderArea.extent;
@@ -265,6 +287,7 @@ void Gpu::RSSetState(GpuRasterizerState* state)	{ m_rasterizer.Set(Concrete<Rast
 void Gpu::ClearState()
 {
 	End_Rendering();
+	m_accel_top.Reset();
 	for (StageState& s : m_stages) {
 		s.shader.Reset();
 		s.code = nullptr;
@@ -302,14 +325,15 @@ VkDescriptorSet Gpu::Allocate_Set(unsigned stage)
 	Frame& f = m_frames[m_frame];
 	for (;;) {
 		if (f.descriptor_pool >= f.descriptor_pools.size()) {
-			VkDescriptorPoolSize sizes[3] = {
+			VkDescriptorPoolSize sizes[4] = {
 				{ VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, DESCRIPTOR_SETS_PER_POOL * CB_SLOTS },
 				{ VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, DESCRIPTOR_SETS_PER_POOL * SRV_SLOTS },
-				{ VK_DESCRIPTOR_TYPE_SAMPLER, DESCRIPTOR_SETS_PER_POOL * SAMPLER_SLOTS } };
+				{ VK_DESCRIPTOR_TYPE_SAMPLER, DESCRIPTOR_SETS_PER_POOL * SAMPLER_SLOTS },
+				{ VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, DESCRIPTOR_SETS_PER_POOL } };
 			VkDescriptorPoolCreateInfo create = {};
 			create.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 			create.maxSets = DESCRIPTOR_SETS_PER_POOL;
-			create.poolSizeCount = 3;
+			create.poolSizeCount = m_rt_device ? 4 : 3;
 			create.pPoolSizes = sizes;
 			VkDescriptorPool pool = VK_NULL_HANDLE;
 			if (vkCreateDescriptorPool(m_device, &create, nullptr, &pool) != VK_SUCCESS) return VK_NULL_HANDLE;
@@ -357,6 +381,15 @@ bool Gpu::Bind_Descriptors(unsigned stage)
 		if (!(r.sampler_mask & (1u << i))) continue;
 		want.sampler[i] = s.sampler[i] ? s.sampler[i]->m_sampler : m_default_sampler;
 	}
+	if (r.accel) {
+		// No structure bound: a top-level structure without instances, so the query finds nothing.
+		AccelStructure* top = m_accel_top.Get() ? m_accel_top.Get() : m_rt.empty_top;
+		if (!top || !top->m_handle) {
+			Log_Once("a shader needs an acceleration structure and none is available");
+			return false;
+		}
+		want.accel = top->m_handle;
+	}
 	if (s.written.set) {
 		want.set = s.written.set;
 		if (memcmp(&want, &s.written, sizeof(want)) == 0) return true;
@@ -367,7 +400,7 @@ bool Gpu::Bind_Descriptors(unsigned stage)
 		Log_Once("descriptor set allocation failed");
 		return false;
 	}
-	VkWriteDescriptorSet writes[CB_SLOTS + SRV_SLOTS + SAMPLER_SLOTS] = {};
+	VkWriteDescriptorSet writes[CB_SLOTS + SRV_SLOTS + SAMPLER_SLOTS + 1] = {};
 	VkDescriptorBufferInfo buffers[CB_SLOTS] = {};
 	VkDescriptorImageInfo images[SRV_SLOTS + SAMPLER_SLOTS] = {};
 	uint32_t n = 0;
@@ -390,7 +423,7 @@ bool Gpu::Bind_Descriptors(unsigned stage)
 		images[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 		writes[n].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 		writes[n].dstSet = set;
-		writes[n].dstBinding = SPIRV_BINDING_SRV + i;
+		writes[n].dstBinding = Spirv_Srv_Binding(i);
 		writes[n].descriptorCount = 1;
 		writes[n].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
 		writes[n].pImageInfo = &images[i];
@@ -405,6 +438,19 @@ bool Gpu::Bind_Descriptors(unsigned stage)
 		writes[n].descriptorCount = 1;
 		writes[n].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
 		writes[n].pImageInfo = &images[SRV_SLOTS + i];
+		++n;
+	}
+	VkWriteDescriptorSetAccelerationStructureKHR accel = {};
+	if (r.accel) {
+		accel.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR;
+		accel.accelerationStructureCount = 1;
+		accel.pAccelerationStructures = &want.accel;
+		writes[n].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		writes[n].pNext = &accel;
+		writes[n].dstSet = set;
+		writes[n].dstBinding = SPIRV_BINDING_ACCEL;
+		writes[n].descriptorCount = 1;
+		writes[n].descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
 		++n;
 	}
 	if (n) vkUpdateDescriptorSets(m_device, n, writes, 0, nullptr);
@@ -541,7 +587,7 @@ bool Gpu::Prepare_Draw()
 		if (!Bind_Descriptors(s)) return false;
 	}
 	Mark_Used();
-	m_draw_since_barrier = true;
+	m_draw_since_barrier = m_attachments_written = true;
 	return true;
 }
 
@@ -654,6 +700,7 @@ void Gpu::Clear_Image_Rects(ViewBase* view, const FLOAT rgba[4], const GPU_RECT*
 			info.colorAttachmentCount = 1;
 			info.pColorAttachments = &a;
 		}
+		Barrier_Attachments(cmd);
 		vkCmdBeginRendering(cmd, &info);
 		attachment = 0;
 		area = info.renderArea.extent;
@@ -695,7 +742,7 @@ void Gpu::Clear_Image_Rects(ViewBase* view, const FLOAT rgba[4], const GPU_RECT*
 		vkCmdClearAttachments(cmd, 1, &clear, static_cast<uint32_t>(list.size()), list.data());
 	if (!current) vkCmdEndRendering(cmd);
 	Use(view->texture);
-	m_draw_since_barrier = true;
+	m_draw_since_barrier = m_attachments_written = true;
 }
 
 void Gpu::ClearRenderTargetView(GpuRenderTargetView* view, const FLOAT rgba[4])

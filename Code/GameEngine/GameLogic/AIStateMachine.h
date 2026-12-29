@@ -263,6 +263,7 @@ public:
 		m_blockedRepathTimestamp = 0;
 		m_adjustDestinations = true;
 		m_goalLayer = LAYER_INVALID;
+		m_tryOneMoreRepath = true;
 	}
 
 	virtual StateReturnType onEnter() override;
@@ -833,6 +834,8 @@ protected:
 	virtual void crc( Xfer *xfer ) override;
 	virtual void xfer( Xfer *xfer ) override;
 	virtual void loadPostProcess() override;
+	/// state of a derived class, saved along; keeps the stream of older games readable
+	virtual void xferDerived( Xfer *xfer ) { }
 
 private:
 	Int m_index;																		///< current path index	
@@ -998,6 +1001,8 @@ public:
 	virtual void notifyFired() override { /* nothing */ }
 	virtual void notifyNewVictimChosen(Object* victim) override;
 	virtual const Coord3D* getOriginalVictimPos() const override { return &m_originalVictimPos; }
+	/// Saves or loads an attack state that another state owns; returns the (on load possibly new) state.
+	static AIAttackState *xferNested( Xfer *xfer, AIAttackState *attack, StateMachine *machine, Bool follow, AttackExitConditionsInterface *exitConditions );
 	virtual Bool isWeaponSlotOkToFire(WeaponSlotType wslot) const override { return true; }
 	virtual Bool isAttackingObject() const override { return m_isAttackingObject; } 
 	virtual Bool isForceAttacking() const { return m_isForceAttacking; }

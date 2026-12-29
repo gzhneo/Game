@@ -1,6 +1,6 @@
-# Heartland Shield (Generals und Zero Hour): der Fluss quer ueber die Karte -- Wasser.
-# Kartenrelativ, Winkel in Grad; jede Pose zwei Stuetzpunkte, damit sie bei --every 60 stillsteht.
-# frame   x      y      zoom      drehung  neigung
+# Heartland Shield (Generals and Zero Hour): the river across the map -- water.
+# Map-relative, angles in degrees; each pose has two support points so that it stands still with --every 60.
+# frame   x      y      zoom      rotation  pitch
 60        0.46   0.45   standard  0        standard
 120       0.46   0.45   standard  0        standard
 180       0.46   0.45   0.50      0        standard

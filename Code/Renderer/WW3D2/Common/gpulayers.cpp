@@ -9,6 +9,9 @@
 #include "gpulayers.h"
 
 #include <string.h>
+#if !defined(_WIN32)
+#include "Lib/GzhCompat.h"
+#endif
 
 // The build sets both switches to 0 or 1; builds that set neither (test builds) have every layer.
 #ifndef GZH_RENDER_D3D11
@@ -97,4 +100,29 @@ void Gpu_Set_Preferred_Adapter(const char* choice)
 const char* Gpu_Preferred_Adapter()
 {
 	return Preferred_Adapter;
+}
+
+namespace {
+bool Ray_Tracing_Request = false;
+bool Ray_Tracing_Capable = false;
+}
+
+void Gpu_Set_Ray_Tracing_Request(bool request)
+{
+	Ray_Tracing_Request = request;
+}
+
+bool Gpu_Ray_Tracing_Requested()
+{
+	return Ray_Tracing_Request;
+}
+
+void Gpu_Set_Ray_Tracing_Capable(bool capable)
+{
+	Ray_Tracing_Capable = capable;
+}
+
+bool Gpu_Ray_Tracing_Capable()
+{
+	return Ray_Tracing_Capable;
 }

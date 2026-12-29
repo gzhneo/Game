@@ -54,6 +54,12 @@ void setThreadRole(ThreadRole role, const char *threadName)
 {
 	s_role = role;
 
+#if defined(_WIN32)
+	// Keeps room on the stack for the crash report, which else could not run after a stack overflow.
+	ULONG reserve = 128 * 1024;
+	::SetThreadStackGuarantee(&reserve);
+#endif
+
 	if (threadName != nullptr && threadName[0] != '\0')
 	{
 #if defined(_WIN32)

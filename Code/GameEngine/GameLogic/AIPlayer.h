@@ -161,6 +161,8 @@ public:
 	AIPlayer( Player *p );							///< constructor
 	
 	virtual Bool computeSuperweaponTarget(const SpecialPowerTemplate *power, Coord3D *pos, Int playerNdx, Real weaponRadius); ///< Calculates best pos for weapon given radius.
+	/// The AI fires this power itself: the skirmish scripts leave it alone.
+	virtual Bool leadsSpecialPower(const SpecialPowerTemplate *power) const { return FALSE; }
 
 public: // AIPlayer interface, may be overridden by AISkirmishPlayer.  jba.
 

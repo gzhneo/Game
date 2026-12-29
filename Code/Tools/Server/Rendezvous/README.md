@@ -49,17 +49,29 @@ A file with one `key = value` per line; a template with all defaults is `tools/r
 | `bind` | `::` | all addresses (IPv6 and IPv4); IPv4 only if there is no IPv6 |
 | `max_rooms` | 4096 | rooms at the same time |
 | `rooms_per_address` | 4 | rooms per sender (IPv6: per /64) |
+| `rooms_per_network` | 32 | rooms per network (IPv4 /24, IPv6 /48) |
 | `room_ttl_seconds` | 60 | expiry without refresh (hosts refresh every 15 s) |
 | `relay` | yes | relay packets |
+| `relay_unproven` | yes | also relay for clients up to 2.0-alpha-3; `no` closes the gap described below |
 | `max_relays` | 512 | relay sessions at the same time (one per game) |
+| `relays_per_address`, `relays_per_network` | 4, 16 | relay sessions per sender and per network |
 | `relay_kib_per_session` | 128 | budget per session and second |
 | `relay_mib_total` | 16 | budget of all sessions per second |
 | `relay_ttl_seconds` | 120 | expiry without traffic |
 | `knocks_per_second` | 4 | join attempts per room and second passed on to the host |
 | `packets_per_second`, `packet_burst` | 60, 120 | control messages per sender |
+| `network_packets_per_second`, `network_packet_burst` | 240, 480 | control messages per network (IPv4 /24, IPv6 /48) |
 | `peer` | -- | another server this one names to the players (several allowed) |
 | `log_addresses` | no | log addresses (for debugging only) |
 | `stats_seconds` | 300 | statistics line, 0 = off |
+
+Hosts show that they receive at their address before the server keeps a room for them. Clients up to 2.0-alpha-3
+cannot do that; together they get at most a quarter of `max_rooms`, `max_relays` and `relay_mib_total`.
+
+In the same way every member of a relay shows that it receives at its address before the server sends packets there.
+Members with a client up to 2.0-alpha-3 cannot do that, so with `relay_unproven = yes` somebody who can forge sender
+addresses can still make the server send packets to addresses of others, within those limits. Set it to `no` as soon
+as your players no longer use such clients; without a direct way old clients then do not get together.
 
 Start it with `gzh-rendezvous --config /etc/gzh-rendezvous.conf`; single values also work as switches (`--port`,
 `--bind`, `--peer`, `--no-relay`, `--log-addresses`, `--stats`), see `--help`.

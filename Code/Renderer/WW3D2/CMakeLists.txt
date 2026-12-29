@@ -40,10 +40,28 @@ add_library(WW3D2 STATIC
 	Common/rendercore_shadows.cpp
 	Common/rendercore_gtao.cpp
 	Common/rendercore_taa.cpp
+	Common/rendercore_lights.cpp
 	Common/rendercore_terrain.cpp
+	Common/rendercore_water.cpp
 	Common/rendercore_boden.cpp
+	Common/rendercore_mantle.cpp
 	Common/rendercore_instancing.cpp
 	Common/rendercore_diagnosis.cpp
+	Common/rendercore_rtselftest.cpp
+	Common/rendercore_raytracing.cpp
+	Common/rendercore_reflections.cpp
+	Common/lightsources.cpp
+	Common/rtclassify.cpp
+	Common/rendercore_clouds.cpp
+	Common/cloudfield.cpp
+	Common/rendercore_snow.cpp
+	Common/rendercore_snowcover.cpp
+	Common/rendercore_lights.cpp
+	Common/snowfield.cpp
+	Common/rendercore_skylight.cpp
+	Common/rendercore_smoke.cpp
+	Common/smokerecord.cpp
+	Common/skylight.cpp
 	Common/renderformat.cpp
 	Common/renderstates.cpp
 	# device layer: neutral interface, Direct3D 11 implementation
@@ -60,6 +78,7 @@ add_library(WW3D2 STATIC
 	Vulkan/vulkandevice_resources.cpp
 	Vulkan/vulkandevice_pipeline.cpp
 	Vulkan/vulkandevice_context.cpp
+	Vulkan/vulkandevice_raytracing.cpp
 	Vulkan/vulkanspirv.cpp
 	Vulkan/vulkandxc.cpp
 	Vulkan/vulkanmemory.cpp
@@ -156,6 +175,13 @@ set(WW3D2_SCENE_DIRS ${WW3D2_SCENE_DIRS} PARENT_SCOPE)
 target_include_directories(WW3D2 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${WW3D2_SCENE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(WW3D2 PUBLIC WWLib WWMath WWDebug WWSaveLoad)
 target_link_libraries(WW3D2 PRIVATE EngineCore)
+if(NOT WIN32)
+	# Text without GDI: FreeType draws, fontconfig finds the font (cmake/GzhLinuxRenderer.cmake).
+	target_sources(WW3D2 PRIVATE Render2D/fontraster.cpp)
+	target_link_libraries(WW3D2 PRIVATE PkgConfig::GZH_FONT ${CMAKE_DL_LIBS})
+	# Before DirectXTex: its "wsl/winadapter.h" is replaced by the project's Windows names.
+	target_include_directories(WW3D2 BEFORE PUBLIC ${SHARED_CORE_DIR}/Lib/dxcompat)
+endif()
 # DirectXTex (from the vcpkg manifest) handles texture conversion on the CPU, in every build.
 find_package(directxtex CONFIG REQUIRED)
 target_link_libraries(WW3D2 PRIVATE Microsoft::DirectXTex)
@@ -187,7 +213,11 @@ endif()
 # Vulkan headers, volk and the memory allocator as headers only: volk loads vulkan-1.dll at runtime
 # (vulkanloader.cpp), so nothing links against vulkan-1.lib and the game starts without a Vulkan driver.
 # The shader compiler is loaded at runtime too (vulkandxc.cpp), its header is not needed.
-if(GZH_RENDER_VULKAN)
+if(GZH_RENDER_VULKAN AND NOT WIN32)
+	# Headers from the pinned sources; volk loads libvulkan.so.1 at runtime.
+	target_include_directories(WW3D2 SYSTEM PRIVATE ${GZH_VKDEPS_PREFIX}/Vulkan-Headers/include
+		${GZH_VKDEPS_PREFIX}/volk ${GZH_VKDEPS_PREFIX}/VulkanMemoryAllocator/include)
+elseif(GZH_RENDER_VULKAN)
 	find_package(VulkanHeaders CONFIG REQUIRED)
 	find_package(volk CONFIG REQUIRED)
 	find_package(VulkanMemoryAllocator CONFIG REQUIRED)

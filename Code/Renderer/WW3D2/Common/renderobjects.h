@@ -72,6 +72,10 @@ struct WW3DTextureObject
 	// UpdateSubresource on unlock. Mapping the staging copy would stall until the GPU had
 	// finished the previous copy from it.
 	unsigned					shadow_levels;	///< bit mask of levels with a shadow copy
+	// Depth buffer of a render target without a matching one: kept with the texture, since callers get a new
+	// surface object for its level 0 every frame.
+	GpuTexture2D*			depth;
+	GpuDepthStencilView*		dsv;
 	unsigned					shadow_write;	///< bit mask of shadow levels locked for writing
 	RECT						shadow_rect[MAX_CPU_LEVELS];	///< written rectangle per level
 	unsigned char				write_locks[MAX_CPU_LEVELS];	///< write locks through the staging copy
@@ -145,8 +149,8 @@ struct WW3DPixelShaderObject
 {
 	GpuPixelShader*			shader;
 	int							refcount;
-	// Terrain shaders (terrain*.ps, roadnoise2.ps) keep their source so the TERRAIN_DETAIL
-	// permutation can be compiled on demand.
+	// Terrain shaders (terrain*.ps, roadnoise2.ps) and the water shaders (realwater.ps, riverwater2.ps) keep their
+	// source so their permutations can be compiled on demand.
 	char*						detail_source;
 	unsigned					detail_source_len;
 	char						detail_name[64];
@@ -158,9 +162,13 @@ struct WW3DPixelShaderObject
 	// TERRAIN_NORMAL permutation, index bit 0 = with TERRAIN_DETAIL, bit 1 = with TERRAIN_ROCK
 	WW3DPixelShaderObject*		normal_variant[4];
 	bool						normal_failed[4];
-	// TERRAIN_LIGHT permutation, index bit 0 = with TERRAIN_DETAIL, bit 1 = with TERRAIN_ROCK, bit 2 = with TERRAIN_NORMAL
-	WW3DPixelShaderObject*		light_variant[8];
-	bool						light_failed[8];
+	// TERRAIN_LIGHT permutation, index bit 0 = with TERRAIN_DETAIL, bit 1 = with TERRAIN_ROCK, bit 2 = with TERRAIN_NORMAL,
+	// bit 3 = with TERRAIN_MANTLE
+	WW3DPixelShaderObject*		light_variant[32];
+	bool						light_failed[32];
+	// SCENE_SHADOW permutation of the water shaders, index bit 0 = with SHADOW_RAYQUERY, bit 1 = with REFLECTION_RAYQUERY
+	WW3DPixelShaderObject*		shadow_variant[4];
+	bool						shadow_failed[4];
 };
 
 /// Vertex declaration. The input layout depends on the shader bytecode, so one is created per

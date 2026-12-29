@@ -59,7 +59,7 @@
 
 class UnicodeString;
 
-#include "windows.h"
+#include "Lib/GzhTypes.h"
 
 // -----------------------------------------------------
 /**
@@ -98,7 +98,7 @@ private:
 #endif
 		// 32-bit field so the Interlocked functions write only the counter; release depends on
 		// the return value of the decrement.
-		long			m_refCount;						// reference count (32 Bit, atomar)
+		GzhLong32		m_refCount;						// reference count (32 Bit, atomar)
 		unsigned short	m_numCharsAllocated;  // length of data allocated
 		// char m_stringdata[];
 

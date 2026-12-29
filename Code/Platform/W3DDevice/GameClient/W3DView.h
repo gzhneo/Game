@@ -61,7 +61,7 @@ typedef struct
 	Real		waySegLength[MAX_WAYPOINTS+2];	// Length of each segment;
 	Real		cameraAngle[MAX_WAYPOINTS+2];	// Camera Angle;
 	Int			timeMultiplier[MAX_WAYPOINTS+2];	// Time speedup factor.
-	Real		groundHeight[MAX_WAYPOINTS+1];	// Ground height.
+	Real		groundHeight[MAX_WAYPOINTS+2];	// Ground height.
 	Int			totalTimeMilliseconds;					// Num of ms to do this movement.
 	Int			elapsedTimeMilliseconds;				// Time since start.
 	Real		totalDistance;								// Total length of paths.
@@ -143,6 +143,7 @@ public:
 	virtual void updateView(void) override;	///<called once per frame to determine the final camera and object transforms
 
 	virtual void draw( ) override;  ///< draw this view
+	virtual Int getViewportHeight( void ) const override { return m_height + m_bottomOverscan; }	///< with the overscan rows, for coordinate conversion and the screen filters
 	virtual void update( ) override;	///<called once per frame to determine the final camera and object transforms
 
 	virtual Drawable *pickDrawable( const ICoord2D *screen, Bool forceAttack, PickType pickType ) override;  ///< pick drawable given the screen pixel coords.  If force attack, picks bridges.
@@ -216,6 +217,11 @@ public:
 	// the drawing, afterwards the tick camera applies again (picking/UI never see the interpolated one).
 	void beginInterpolatedCamera( Real alpha );
 	void endInterpolatedCamera( void );
+
+	// The camera shake moves only the drawn camera, evaluated at the time of the drawn frame; begin/end bracket the
+	// drawing inside the interpolated camera, so tick states, picking and UI never see it.
+	void beginCameraShake( void );
+	void endCameraShake( void );
 	
 	virtual const Coord3D& get3DCameraPosition() const override;
 
@@ -256,10 +262,16 @@ private:
 	Bool m_nextWireFrameEnabled;											///< used to delay wireframe changes by 1 frame (needed for transitions).
 
 
-	Coord2D m_shakeOffset;													///< the offset to add to the camera position
-	Real m_shakeAngleCos;														///< the cosine of the orientation of the oscillation
-	Real m_shakeAngleSin;														///< the sine of the orientation of the oscillation
-	Real m_shakeIntensity;													///< the intensity of the oscillation
+	struct ShakeImpulse
+	{
+		UnsignedInt startMs;		///< W3D sync time of the impulse
+		Real amplitude;					///< 0 = slot free
+		Real dirX, dirY;				///< direction of the oscillation
+	};
+	enum { MAX_SHAKE_IMPULSES = 8 };
+	ShakeImpulse m_shakeImpulses[ MAX_SHAKE_IMPULSES ];	///< running camera shakes
+	Matrix3D m_shakeSaved;													///< drawn camera before the shake was added
+	Bool m_shakeApplied;														///< the shake is currently added to the camera
 	Vector3 m_shakerAngles;													//WST 11/12/2002 new multiple instance camera shaker system
 
 	TRotateCameraInfo	m_rcInfo;
@@ -305,7 +317,6 @@ private:
 	// screen center, camera constraints and UI offsets stay; only viewport and FOV grow downward.
 	Int m_bottomOverscan;															///< extra render rows below the logical view (pixels)
 	void applyBottomOverscan( void );											///< extends the view plane downward by the overscan share
-	Int getViewportHeight( void ) const { return m_height + m_bottomOverscan; }	///< actual viewport height for coordinate conversion
 	void moveAlongWaypointPath(Int milliseconds); ///< Move camera along path.
 	void getPickRay(const ICoord2D *screen, Vector3 *rayStart, Vector3 *rayEnd);	///<returns a line segment (ray) originating at the given screen position
 	void setupWaypointPath(Bool orient);					///< Calculates distances & angles for moving along a waypoint path.

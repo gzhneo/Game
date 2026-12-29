@@ -14,7 +14,8 @@
 //   2. the network emulator on the receiving side: nothing before the latency, loss, duplicates
 //      and reordering close to the settings
 //   4. sessions: three lobbies find a game, join, reach each other's game sockets, chat and start;
-//      then by invitation over a rendezvous server on the loopback, with every way relayed
+//      then by invitation over a rendezvous server on the loopback, with every way relayed; a direct way that
+//      ends while the game runs changes to the relay and back
 //   3. sealed traffic: packets between peers with session keys arrive; a third transport sending
 //      from another address or with its own keys, plain packets and replayed packets do not
 //
@@ -400,6 +401,14 @@ void testLobbySealing()
 	pump( stranger, b, atB, 100 );
 	check( atB.size() == 1 && !atB[0].authenticated, "a sender without keys arrives plain" );
 
+	// the stranger's address is the peer's here (as a forged one would be): the way to the peer stays
+	std::vector<Received> atA;
+	std::vector<Received> atStranger;
+	sendIndexed( b, LOOPBACK, 4, 28101 );
+	pump( b, a, atA, 100 );
+	pump( b, stranger, atStranger, 50 );
+	check( atA.size() == 1 && atA[0].index == 4 && atStranger.empty(), "a plain packet does not redirect a peer's traffic" );
+
 	// bytes that only look sealed are dropped
 	atB.clear();
 	RawSender raw;
@@ -413,6 +422,19 @@ void testLobbySealing()
 	raw.send( LOOPBACK, 28102, forged, sizeof( forged ) );
 	pump( stranger, b, atB, 100 );
 	check( atB.empty(), "a forged sealed packet is dropped" );
+
+	// more of them than the peer's budget holds: the peer is still heard
+	for ( int round = 0; round < 15; ++round )
+	{
+		for ( int k = 0; k < 100; ++k )
+			raw.send( LOOPBACK, 28102, forged, sizeof( forged ) );
+		b.update();
+	}
+	atB.clear();
+	for ( UnsignedInt k = 0; k < 50; ++k )
+		sendIndexed( a, LOOPBACK, 100 + k, 28102 );
+	pump( a, b, atB, 200 );
+	check( atB.size() == 50, "forged packets do not use up the peer's budget" );
 	TheNetAddressBook().clear();
 }
 
@@ -1052,14 +1074,15 @@ public:
 	void step()
 	{
 		::Engine::context().lobby = this;
+		if ( m_networkForTest )
+			::Engine::context().network = m_networkForTest;
 		m_lastUpdate = 0;
-		if ( m_isInLANMenu )
-			update();
-		m_lastUpdate = 0;
+		// the LAN menu on the shell stack calls update() in a running game as well
+		update();
 		serviceInGame();
 	}
 
-	/// As after OnGameStart: the game runs, the lobby menus are gone.
+	/// As after OnGameStart: the game runs above the lobby menus.
 	void enterGameForTest()
 	{
 		if ( m_currentGame )
@@ -1093,6 +1116,17 @@ public:
 	}
 	UnsignedInt lanAddressForTest() const { return lanAddress(); }
 	Int localSlot() { ::Engine::context().lobby = this; return m_currentGame ? m_currentGame->getLocalSlotNum() : -1; }
+
+	/// The running game's network of this instance (each instance is a program of its own).
+	NetworkInterface *m_networkForTest = nullptr;
+	/// Our probes to this player go nowhere from now on; returns the endpoints they went to.
+	::Engine::SessionEndpoints cutWayForTest( Int slot )
+	{
+		const ::Engine::SessionEndpoints was = m_links.member( slot ).endpoints;
+		m_links.member( slot ).endpoints = ::Engine::SessionEndpoints();
+		return was;
+	}
+	void restoreWayForTest( Int slot, const ::Engine::SessionEndpoints &endpoints ) { m_links.member( slot ).endpoints = endpoints; }
 
 	Int m_chats = 0;
 	Int m_starts = 0;
@@ -1267,7 +1301,7 @@ void testLanSession()
 		"Bob joins" );
 	LANGameInfo *game = host.GetMyGame();
 	check( game != nullptr && game->getConstSlot( 1 )->isHuman() && game->getConstSlot( 2 )->isHuman()
-		&& ::Engine::NetAddressBook::isHandle( game->getIP( 1 ) ) && game->getIP( 1 ) != game->getIP( 2 ),
+		&& game->getIP( 1 ) >= 0xF0000000u && game->getIP( 1 ) <= 0xFEFFFFFFu && game->getIP( 1 ) != game->getIP( 2 ),
 		"the host lists both, under the identities of their keys" );
 	check( runUntil( lans, nullptr, 4000, [&] { return alice.GetMyGame() && alice.GetMyGame()->getConstSlot( 2 )->isHuman()
 		&& bob.GetMyGame() && bob.GetMyGame()->getConstSlot( 1 )->isHuman(); } ), "the state reaches both" );
@@ -1345,7 +1379,8 @@ void testInternetSession()
 	check( listedGames( carl ) == 1, "Carl sees the game as well" );
 	::Engine::context().lobby = &host;
 	host.setListedPublicly( FALSE );
-	check( runUntil( lans, &server, 12000, [&] { return listedGames( carl ) == 0; } ), "a game no longer listed goes from the list" );
+	// the list keeps a game for 30 s after the last answer that names it
+	check( runUntil( lans, &server, 45000, [&] { return listedGames( carl ) == 0; } ), "a game no longer listed goes from the list" );
 
 	::Engine::context().lobby = &carl;
 	carl.RequestChat( UnicodeString( L"anybody?" ), GameLobbyInterface::LANCHAT_NORMAL );
@@ -1588,7 +1623,7 @@ void testWatchSession()
 
 // The lockstep as far as the lobby's part of a return asks it; both the host and the returning player
 // talk to this one (one network per process).
-class ReturnTestNetwork final : public NetworkInterface
+class ReturnTestNetwork : public NetworkInterface
 {
 public:
 	Int returnable = 1;
@@ -1637,6 +1672,7 @@ public:
 	Int getAverageFPS( void ) override { return 30; }
 	Int getSlotAverageFPS( Int ) override { return 30; }
 	void attachTransport( Transport *transport ) override { delete transport; }
+	Transport *getTransport( void ) override { return nullptr; }
 	void setLockstepEvents( LockstepEvents & ) override {}
 	void initTransport( void ) override {}
 	Bool sawCRCMismatch( void ) override { return FALSE; }
@@ -1870,6 +1906,117 @@ void testReturnSession()
 	std::remove( forged.str() );
 }
 
+// The network of a running game as far as the ways between the game sockets need it.
+class RunningNetwork final : public ReturnTestNetwork
+{
+public:
+	std::unique_ptr<Transport> socket;
+	Int gone = -1;		///< a player who left the game
+
+	void attachTransport( Transport *transport ) override { socket.reset( transport ); }
+	Transport *getTransport( void ) override { return socket.get(); }
+	Bool isPlayerConnected( Int slot ) override { return slot != gone; }
+	void update( void ) override
+	{
+		if ( socket )
+			socket->update();
+	}
+};
+
+/// A direct way that ends in the middle of the game: the relay takes over until it answers again.
+void testRelayInGame()
+{
+	TheNetAddressBook().clear();
+	std::printf( "relay in the running game\n" );
+	LoopServer server;
+	check( server.start( 28490 ), "the rendezvous server listens" );
+	RunningNetwork networks[3];
+	TestLAN host( L"Host", 28431, 28432 );
+	TestLAN alice( L"Alice", 28441, 28442 );
+	TestLAN bob( L"Bob", 28451, 28452 );
+	std::vector<TestLAN *> lans = { &host, &alice, &bob };
+	std::vector<::Engine::NetAddress> none;
+	none.push_back( ::Engine::NetAddress::fromIPv4( LOOPBACK, 9 ) );	// no LAN search
+	std::vector<std::string> servers;
+	servers.push_back( "127.0.0.1:28490" );
+	for ( TestLAN *l : lans )
+	{
+		l->setDiscoveryTargetsForTest( none );
+		l->setRendezvousServers( servers );
+	}
+	hostGame( host );
+	runUntil( lans, &server, 3000, [&] { return !host.getInviteCode().isEmpty(); } );
+	for ( TestLAN *l : { &alice, &bob } )
+	{
+		::Engine::context().lobby = l;
+		l->RequestGameJoinInvite( host.getInviteCode() );
+		runUntil( lans, &server, 8000, [&] { return !l->joining(); } );
+	}
+	check( runUntil( lans, &server, 8000, [&] { return allReach( lans, false ); } ), "every player reaches every other one directly" );
+	runUntil( lans, &server, 1500, [] { return false; } );	// the relay session is bound as well
+
+	for ( Int i = 0; i < 3; ++i )
+	{
+		::Engine::context().lobby = lans[i];
+		networks[i].attachTransport( lans[i]->takeGameTransport() );
+		lans[i]->m_networkForTest = &networks[i];
+		lans[i]->enterGameForTest();
+	}
+	const auto run = [&]( UnsignedInt ms, const auto &done ) {
+		return runUntil( lans, &server, ms, [&] {
+			for ( RunningNetwork &n : networks )
+				n.update();
+			return done();
+		} );
+	};
+	const Int bobSlot = bob.localSlot();
+	const Int hostSlot = host.localSlot();
+	const UnsignedInt bobIdentity = alice.GetMyGame()->getIP( bobSlot );
+	const UnsignedInt aliceIdentity = alice.GetMyGame()->getIP( alice.localSlot() );
+	const auto arrivesAtBob = [&]( unsigned char fill ) {
+		unsigned char payload[40];
+		std::memset( payload, fill, sizeof( payload ) );
+		networks[1].socket->queueSend( bobIdentity, 28452, payload, sizeof( payload ) );
+		return run( 2000, [&] {
+			for ( Int i = 0; i < MAX_MESSAGES; ++i )
+			{
+				const TransportMessage &m = networks[2].socket->m_inBuffer[i];
+				if ( m.length > 0 && m.addr == aliceIdentity && m.data[0] == fill )
+					return true;
+			}
+			return false;
+		} );
+	};
+
+	run( 7000, [] { return false; } );
+	check( allReach( lans, false ) && !alice.isGameRelayed( bobSlot ), "the direct ways stay while they answer" );
+	check( arrivesAtBob( 0x31 ) && server.server.stats().relayed == 0, "a game packet goes directly" );
+
+	const ::Engine::SessionEndpoints way = alice.cutWayForTest( bobSlot );
+	check( run( 14000, [&] { return alice.isGameRelayed( bobSlot ); } ), "the silent player is reached through the relay" );
+	check( !alice.isGameRelayed( hostSlot ), "the other ways stay direct" );
+	check( arrivesAtBob( 0x32 ) && server.server.stats().relayed > 0, "a game packet arrives through the relay" );
+
+	alice.restoreWayForTest( bobSlot, way );
+	check( run( 7000, [&] { return !alice.isGameRelayed( bobSlot ); } ), "the way is direct again once it answers" );
+	const std::uint64_t relayed = server.server.stats().relayed;
+	check( arrivesAtBob( 0x33 ) && server.server.stats().relayed == relayed, "and game packets go directly" );
+
+	networks[1].gone = bobSlot;
+	alice.cutWayForTest( bobSlot );
+	run( 12000, [] { return false; } );
+	check( !alice.isGameRelayed( bobSlot ), "a player who left the game gets no relay" );
+
+	for ( TestLAN *l : lans )
+	{
+		::Engine::context().lobby = l;
+		l->m_networkForTest = nullptr;
+		::Engine::context().network = nullptr;
+		l->reset();
+	}
+	::Engine::context().lobby = nullptr;
+}
+
 void createSessionSubsystems( const char *seedDir )
 {
 	Harness::create( ::Engine::context().gameText, CreateGameTextInterface() );
@@ -1906,6 +2053,7 @@ int main( int argc, char **argv )
 		testEveryAdapter();
 		testWatchSession();
 		testReturnSession();
+		testRelayInGame();
 	}
 
 	std::printf( "UdpTest: %d failures\n", s_failures );

@@ -1,5 +1,5 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bäume frei Vergleich</title>
+<title>Free trees comparison</title>
 <style>
 :root{--bg:#f3f1ed;--panel:#fbfaf8;--fg:#25221e;--muted:#6c665d;--line:#d9d4cb;--accent:#4f6b2a;--ink:#fff}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#171512;--panel:#201d19;--fg:#ece7de;--muted:#a29a8d;--line:#3a352e;--accent:#9bbf62;--ink:#171512;color-scheme:dark}}
@@ -19,7 +19,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 <p>/*TEXT*/</p>
 <div class="row" id="karten"></div>
 <div class="row" id="halte"></div>
-<div class="row"><label>Links <select id="l"></select></label><label>Rechts <select id="r"></select></label><span style="color:var(--muted)">Schieber ziehen, Pfeiltasten wechseln den Halt</span></div>
+<div class="row"><label>Left <select id="l"></select></label><label>Right <select id="r"></select></label><span style="color:var(--muted)">Drag the slider; arrow keys switch the hold</span></div>
 <div class="stage" id="st"><img id="ir" alt=""><img id="il" alt=""><span class="tag" style="left:8px" id="tl"></span><span class="tag" style="right:8px" id="tr"></span><div class="h" id="h"></div></div>
 <input type="range" id="reg" min="0" max="100" value="50" aria-label="Schieber">
 <p>/*FUSS*/</p></div>
@@ -38,5 +38,5 @@ $("l").onchange=z;$("r").onchange=z;$("reg").oninput=s;
 document.addEventListener("keydown",e=>{const n=S[sz][2].length;if(e.key=="ArrowRight"){ha=(ha+1)%n;z();}if(e.key=="ArrowLeft"){ha=(ha+n-1)%n;z();}});
 const st=$("st");function mv(e){const r=st.getBoundingClientRect();$("reg").value=Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100));s();}
 st.addEventListener("pointerdown",e=>{st.setPointerCapture(e.pointerId);mv(e);st.onpointermove=mv;});st.addEventListener("pointerup",()=>st.onpointermove=null);
-halte();z();s();
+hold();z();s();
 </script></body></html>

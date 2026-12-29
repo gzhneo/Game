@@ -35,6 +35,7 @@
 
 #include "Lib/BaseType.h"
 #include "Lib/trig.h"
+#include "LogicMath/LogicMath.h"
 
 constexpr auto TWOPI = 6.28318530718f;
 #define DEG2RAD 	0.0174532925199f
@@ -1646,7 +1647,7 @@ static Int intTan( Int angle )
 Real Sin(Real x)
 {
 #ifdef DEFAULT_TRIG
-	return sinf(x);
+	return LogicMath::sinf(x);
 #else
 	return (Real)intSin((Int)((x) * INT_ONE)) / (Real)INT_ONE;
 #endif
@@ -1655,7 +1656,7 @@ Real Sin(Real x)
 Real Cos(Real x)
 {
 #ifdef DEFAULT_TRIG
-	return cosf(x);
+	return LogicMath::cosf(x);
 #else
 	return (Real)intCos((Int)((x) * INT_ONE)) / (Real)INT_ONE;
 #endif
@@ -1664,7 +1665,7 @@ Real Cos(Real x)
 Real Tan(Real x)
 {
 #ifdef DEFAULT_TRIG
-	return tanf(x);
+	return LogicMath::tanf(x);
 #else
 	return (Real)intTan((Int)((x) * INT_ONE)) / (Real)INT_ONE;
 #endif
@@ -1673,7 +1674,7 @@ Real Tan(Real x)
 Real ACos(Real x)
 {
 #ifdef DEFAULT_TRIG
-	return acosf(x);
+	return LogicMath::acosf(x);
 #else
 	return (Real)(intArcCos((Int)((x) * INT_ONE))) * TWOPI / (Real)INT_TWOPI;
 #endif
@@ -1681,7 +1682,7 @@ Real ACos(Real x)
 
 Real ASin(Real x)
 {
-	return asinf(x);
+	return LogicMath::asinf(x);
 }
 
 #ifdef REGENERATE_TRIG_TABLES
@@ -1703,7 +1704,7 @@ void initTrig( void )
 	fprintf(fp, "static Int sinLookup[TRIG_RES] = {\n");
 	for( i=0; i<TRIG_RES; i++ ) {
 		angle = TWOPI * i / (Real)TRIG_RES;
-		sinLookup[i] = (Int)(sin(angle) * INT_ONE);
+		sinLookup[i] = (Int)(LogicMath::sinf(angle) * INT_ONE);
 
 		if (i == 0)
 		{
@@ -1726,7 +1727,7 @@ void initTrig( void )
 	for( i=0; i<2*INT_ONE; i++ ) {
 		r = (Real)i / (Real)INT_ONE - 1.0f;
 
-		arcCosLookup[i] = (Int)(acos( (double)r ) * INT_TWOPI / TWOPI );
+		arcCosLookup[i] = (Int)(LogicMath::acos( (double)r ) * INT_TWOPI / TWOPI );
 
 		if (i == 0)
 		{

@@ -1,8 +1,8 @@
-# Im Hauptmenue das Fenster schliessen (WM_CLOSE, wie Alt+F4 oder das X der Titelleiste).
+# Close the window in the main menu (WM_CLOSE, like Alt+F4 or the X of the title bar).
 window MainMenu.wnd:ButtonSinglePlayer
 wait 60
 close
 wait 600
-# kommt der Ablauf hier an, hat WM_CLOSE nicht gewirkt
-log WM_CLOSE ohne Wirkung
+# if the script gets here, WM_CLOSE had no effect
+log WM_CLOSE without effect
 quit

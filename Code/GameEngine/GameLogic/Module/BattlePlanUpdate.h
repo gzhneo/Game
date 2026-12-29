@@ -150,9 +150,12 @@ public:
 
 	//Returns the currently active battle plan -- unpacked and ready... returns PLANSTATUS_NONE if in transition!
 	BattlePlanStatus getActiveBattlePlan() const;
+	BattlePlanStatus getDesiredBattlePlan() const { return m_desiredPlan; }	///< the last one chosen, PLANSTATUS_NONE = none yet
+	Real getHoldTheLineDamageScalar() const { return getBattlePlanUpdateModuleData()->m_holdTheLineArmorDamageScalar; }
 
 	virtual void onObjectCreated() override;
 	virtual void onDelete() override;
+	virtual void onCapture( Player *oldOwner, Player *newOwner ) override;
 	virtual UpdateSleepTime update() override;
 
 	virtual CommandOption getCommandOption() const override;

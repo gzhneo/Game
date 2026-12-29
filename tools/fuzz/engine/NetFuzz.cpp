@@ -105,6 +105,7 @@ public:
 	virtual Int getAverageFPS( void ) override { return 0; }
 	virtual Int getSlotAverageFPS( Int ) override { return 0; }
 	virtual void attachTransport( Transport * ) override {}
+	virtual Transport *getTransport( void ) override { return nullptr; }
 	virtual void setLockstepEvents( LockstepEvents & ) override {}
 	virtual void initTransport( void ) override {}
 	virtual Bool sawCRCMismatch( void ) override { return FALSE; }

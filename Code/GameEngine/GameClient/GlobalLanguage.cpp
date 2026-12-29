@@ -58,6 +58,10 @@
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/Display.h"	// layout scale for adjustFontSize
 #include "Common/FileSystem.h"
+#if !defined(_WIN32)
+#include "Lib/GzhFile.h"
+#include "WW3D2/Render2D/fontraster.h"
+#endif
 
 //-----------------------------------------------------------------------------
 // DEFINES ////////////////////////////////////////////////////////////////////
@@ -128,10 +132,16 @@ GlobalLanguage::~GlobalLanguage()
 	while( it != m_localFonts.end())
 	{
 		AsciiString font = *it;
+#if defined(_WIN32)
 		RemoveFontResource(font.str());
+#endif
 		//SendMessage( HWND_BROADCAST, WM_FONTCHANGE, 0, 0);
 		++it;
 	}
+#if !defined(_WIN32)
+	if (!m_localFonts.empty())
+		Font_Raster_Remove_Files();
+#endif
 }
 
 void GlobalLanguage::init( void ) 
@@ -152,6 +162,7 @@ void GlobalLanguage::init( void )
 	while( it != m_localFonts.end())
 	{
 		AsciiString font = *it;
+#if defined(_WIN32)
 		if(AddFontResource(font.str()) == 0)
 		{
 			DEBUG_ASSERTCRASH(FALSE,("GlobalLanguage::init Failed to add font %s", font.str()));
@@ -160,6 +171,12 @@ void GlobalLanguage::init( void )
 		{
 			//SendMessage( HWND_BROADCAST, WM_FONTCHANGE, 0, 0);
 		}
+#else
+		if (!Font_Raster_Add_File(GzhNativePath(font.str()).c_str()))
+		{
+			DEBUG_ASSERTCRASH(FALSE,("GlobalLanguage::init Failed to add font %s", font.str()));
+		}
+#endif
 		++it;
 	}
 

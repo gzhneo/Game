@@ -9,6 +9,7 @@
 #include "Engine/LogicAccessGuard.h"
 #include "Engine/EngineLog.h"
 
+#include <atomic>
 #include <cstdio>
 #include <format>
 #include <map>
@@ -48,15 +49,19 @@ namespace
 	// On the heap instead of a static object: clearLogicAccessFindings() frees it so nothing of it
 	// lives after the memory report at the end of WinMain (even an empty std::map holds a head node).
 	std::mutex &stateMutex() { static std::mutex m; return m; }
-	GuardState *&statePtr() { static GuardState *p = nullptr; return p; }
+	std::atomic<GuardState *> &statePtr() { static std::atomic<GuardState *> p{ nullptr }; return p; }
 	GuardState &state()
 	{
-		GuardState *&p = statePtr();
+		GuardState *p = statePtr().load(std::memory_order_acquire);
 		if (p == nullptr)
 		{
 			std::lock_guard<std::mutex> lock(stateMutex());
+			p = statePtr().load(std::memory_order_relaxed);
 			if (p == nullptr)
+			{
 				p = new GuardState;
+				statePtr().store(p, std::memory_order_release);
+			}
 		}
 		return *p;
 	}
@@ -125,8 +130,7 @@ unsigned long long logicAccessTotalCount()
 void clearLogicAccessFindings()
 {
 	std::lock_guard<std::mutex> lock(stateMutex());
-	delete statePtr();
-	statePtr() = nullptr;
+	delete statePtr().exchange(nullptr);
 }
 
 bool writeLogicAccessFindingsTo(const char *path)

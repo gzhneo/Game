@@ -8,6 +8,7 @@
 
 #include "Engine/BigArchive.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace Engine
@@ -84,7 +85,7 @@ BigArchiveError readBigArchiveDirectory(const BigArchiveRead &read, std::uint64_
 	if (archiveSize < HEADER_SIZE || count > (archiveSize - HEADER_SIZE) / MIN_ENTRY_SIZE)
 		return BigArchiveError::BadEntryCount;
 
-	entries.reserve(count);
+	entries.reserve(std::min<std::uint32_t>(count, 65536));	// the count is only a claim of the file
 	for (std::uint32_t i = 0; i < count; ++i)
 	{
 		unsigned char position[8];

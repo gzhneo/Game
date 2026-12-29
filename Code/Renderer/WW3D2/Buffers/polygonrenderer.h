@@ -126,18 +126,18 @@ inline void PolygonRendererClass::Render(/*const Matrix3D & tm,*/int base_vertex
 	if (strip) {
 		SNAPSHOT_SAY(("Draw_Strip(%d,%d,%d,%d)\n",index_offset,index_count-2,min_vertex_index,vertex_index_range));
 		RenderDevice::Draw_Strip(
-			static_cast<unsigned short>(index_offset),
-			static_cast<unsigned short>(index_count-2),
-			static_cast<unsigned short>(min_vertex_index),
-			static_cast<unsigned short>(vertex_index_range));
+			static_cast<unsigned>(index_offset),
+			static_cast<unsigned>(index_count-2),
+			static_cast<unsigned>(min_vertex_index),
+			static_cast<unsigned>(vertex_index_range));
 	}
 	else {
 		SNAPSHOT_SAY(("Draw_Triangles(%d,%d,%d,%d)\n",index_offset,index_count-2,min_vertex_index,vertex_index_range));
 		RenderDevice::Draw_Triangles(
-			static_cast<unsigned short>(index_offset),
-			static_cast<unsigned short>(index_count/3),
-			static_cast<unsigned short>(min_vertex_index),
-			static_cast<unsigned short>(vertex_index_range));
+			static_cast<unsigned>(index_offset),
+			static_cast<unsigned>(index_count/3),
+			static_cast<unsigned>(min_vertex_index),
+			static_cast<unsigned>(vertex_index_range));
 	}
 }
 
@@ -152,10 +152,10 @@ inline void PolygonRendererClass::Render_Sorted(/*const Matrix3D & tm,*/int base
 	RenderDevice::Set_Index_Buffer_Index_Offset(base_vertex_offset);
 	SortingRendererClass::Insert_Triangles(
 		bounding_sphere,
-		static_cast<unsigned short>(index_offset),
-		static_cast<unsigned short>(index_count/3),
-		static_cast<unsigned short>(min_vertex_index),
-		static_cast<unsigned short>(vertex_index_range));
+		static_cast<unsigned>(index_offset),
+		static_cast<unsigned>(index_count/3),
+		static_cast<unsigned>(min_vertex_index),
+		static_cast<unsigned>(vertex_index_range));
 
 }
 

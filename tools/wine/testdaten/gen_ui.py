@@ -7,6 +7,7 @@ The engine loads every file listed here at start and stops with an error dialog 
 (INI::load throws), so the files exist even where they are empty. Values are made up for the
 test data set.
 """
+import gen_ui_paint
 
 
 def header(name):
@@ -30,7 +31,7 @@ EMPTY_FILES = [
     'Data/INI/Campaign.ini', 'Data/INI/Animation2D.ini',
     'Data/INI/WindowTransitions.ini', 'Data/INI/GameLODPresets.ini', 'Data/INI/ControlBarScheme.ini',
     'Data/INI/ControlBarResizer.ini', 'Data/INI/ShellMenuScheme.ini', 'Data/INI/CommandMap.ini',
-    'Data/INI/CommandMapDebug.ini', 'Data/INI/Credits.ini', 'Data/INI/DrawGroupInfo.ini',
+    'Data/INI/CommandMapDebug.ini', 'Data/INI/DrawGroupInfo.ini',
     'Data/english/HeaderTemplate.ini', 'Data/english/CommandMap.ini',
 ]
 
@@ -158,6 +159,12 @@ def water():
     return '\n'.join(lines)
 
 
+def water_map_ini():
+    """map.ini of TestWasser: translucent water; the texture name selects the free water colour of the project."""
+    return '\n'.join(['WaterTransparency', '  TransparentWaterDepth = 8.0', '  TransparentWaterMinOpacity = 0.6',
+                      '  StandingWaterTexture = TSWater.tga', 'End', ''])
+
+
 TERRAIN = [
     # name, texture size in 64 pixel tiles per side, base colour, class
     ('TestGrass', 4, (92, 124, 58), 'GRASS'),
@@ -259,12 +266,28 @@ TRANSITION_WINDOWS = {
     'MainMenuMultiPlayerMenu': [('MainMenu.wnd:MapBorder1', 'WINFADE')],
     'MainMenuMultiPlayerMenuReverse': [('MainMenu.wnd:MapBorder1', 'WINFADE')],
     'MainMenuMultiPlayerMenuTransitionToNext': [('MainMenu.wnd:MapBorder1', 'WINFADE')],
+    'MainMenuLoadReplayMenu': [('MainMenu.wnd:MapBorder3', 'WINFADE')],
+    'MainMenuLoadReplayMenuBack': [('MainMenu.wnd:MapBorder3', 'WINFADE')],
+    'MainMenuLoadReplayMenuBackTransition': [('MainMenu.wnd:MapBorder3', 'WINFADE')],
+    'ReplayMenuFade': [('ReplayMenu.wnd:GadgetParent', 'WINFADE')],
+    'SaveLoadMenuFade': [('SaveLoad.wnd:SaveLoadMenu', 'WINFADE')],
     # game menu: ToggleQuitMenu shows it with QuitNoSave/QuitFull and hides it only through the reverse of *Back
     'QuitNoSave': [('QuitNoSave.wnd:QuitMenuParent', 'WINFADE')],
     'QuitNoSaveBack': [('QuitNoSave.wnd:QuitMenuParent', 'WINFADE')],
     'QuitFull': [('QuitMenu.wnd:QuitMenuParent', 'WINFADE')],
     'QuitFullBack': [('QuitMenu.wnd:QuitMenuParent', 'WINFADE')],
 }
+
+
+def credits():
+    out = [header('Credits'), 'Credits\n  ScrollRate = 1\n  ScrollRateEveryFrames = 1\n  ScrollDown = No\n'
+           '  TitleColor = R:240 G:184 B:92 A:255\n  MinorTitleColor = R:150 G:164 B:168 A:255\n  NormalColor = R:232 G:236 B:234 A:255\n']
+    for style, line in (('TITLE', 'GZH Neo Test Data'), (None, None), ('MINORTITLE', 'Models'), ('NORMAL', 'Buildings, vehicles and soldiers'),
+                        ('NORMAL', 'computed by gen_models.py'), (None, None), ('MINORTITLE', 'Interface'), ('NORMAL', 'Menus and control bar'),
+                        ('NORMAL', 'painted by gen_ui_paint.py'), (None, None), ('MINORTITLE', 'Maps'), ('NORMAL', 'Test Skirmish, Test Town, Test Wide'),
+                        (None, None), ('TITLE', 'No original game content')):
+        out.append('  Blank\n' if style is None else '  Style = %s\n  Text = "%s"\n' % (style, line))
+    return ''.join(out) + 'End\n'
 
 
 def window_transitions():
@@ -291,12 +314,40 @@ def animation_2d():
     return text
 
 
+BAR_Y = 476             # upper edge of the control bar in the 800 x 600 layout
+# small buttons of the control bar: window, scheme fields of the pictures and of the corners, picture, place
+BAR_BUTTONS = [(window, field, corner, kind, (126, BAR_Y + 7 + k * 19, 144, BAR_Y + 25 + k * 19)) for k, (window, field, corner, kind) in enumerate((
+    ('ButtonOptions', 'OptionsButton', 'Options', 'Options'), ('PopupCommunicator', 'BuddyButton', 'Chat', 'Talk'),
+    ('ButtonIdleWorker', 'IdleWorkerButton', 'Worker', 'Worker'), ('ButtonPlaceBeacon', 'BeaconButton', 'Beacon', 'Beacon'),
+    ('ButtonGeneral', 'GeneralButton', 'General', 'Rank'), ('ButtonLarge', 'MinMaxButton', 'MinMax', 'Down')))]
+
+
 def control_bar_scheme():
-    # ControlBarSchemeManager asserts on an empty list; "Default" is the fallback by name
+    """Look of the control bar per side. The scheme also places the small buttons, money and power: a scheme without
+    these fields gives them no size at all. ControlBarSchemeManager asserts on an empty list; "Default" is the fallback."""
     text = header('ControlBarScheme')
-    for name, side in (('Default', 'Observer'), ('TestAlpha', 'TestAlpha'), ('TestBravo', 'TestBravo'),
-                       ('Civilian', 'Civilian')):
-        text += 'ControlBarScheme %s\n  ScreenCreationRes = X:800 Y:600\n  Side = %s\nEnd\n' % (name, side)
+    spot = lambda name, rect: '  %sUL = X:%d Y:%d\n  %sLR = X:%d Y:%d\n' % (name, rect[0], rect[1], name, rect[2], rect[3])
+    for name, side, look in (('Default', 'Observer', 'Observer'), ('TestAlpha', 'TestAlpha', 'TestAlpha'), ('TestBravo', 'TestBravo', 'TestBravo'),
+                             ('Civilian', 'Civilian', 'Observer')):
+        text += 'ControlBarScheme %s\n  ScreenCreationRes = X:800 Y:600\n  Side = %s\n' % (name, side)
+        text += '  QueueButtonImage = SlotEmpty\n  CommandMarkerImage = SlotEmpty\n  PowerPurchaseImage = PurchasePanel\n  GenArrow = HudRank_H\n'
+        text += '  BuildUpClockColor = R:0 G:0 B:0 A:160\n  CommandBarBorderColor = R:118 G:134 B:140 A:255\n'
+        for kind, colour in (('Build', (118, 134, 140)), ('Action', (214, 90, 70)), ('Upgrade', (110, 180, 214)), ('System', (240, 172, 64))):
+            text += '  ButtonBorder%sColor = R:%d G:%d B:%d A:255\n' % ((kind,) + colour)
+        for window, field, corner, kind, rect in BAR_BUTTONS:
+            # the engine spells the field "Hightlited"; the button that shrinks the bar has no disabled picture
+            for state, picture in (('Enable', 'N'), ('Hightlited', 'H'), ('Pushed', 'P'), ('Disabled', 'D'))[:3 if corner == 'MinMax' else 4]:
+                text += '  %s%s = Hud%s_%s\n' % (field, state, kind, picture)
+            text += spot(corner, rect)
+        for way, kind in (('Up', 'Up'), ('Down', 'Down')):
+            for state, picture in (('In', 'N'), ('On', 'H'), ('Pushed', 'P')):
+                text += '  ToggleButton%s%s = Hud%s_%s\n' % (way, state, kind, picture)
+        text += spot('Money', gen_ui_paint.INFO[:1] + (gen_ui_paint.INFO[1] + BAR_Y, gen_ui_paint.INFO[2], gen_ui_paint.INFO[3] + BAR_Y))
+        text += spot('PowerBar', gen_ui_paint.POWER[:1] + (gen_ui_paint.POWER[1] + BAR_Y, gen_ui_paint.POWER[2], gen_ui_paint.POWER[3] + BAR_Y))
+        for layer, image, (x0, y0, x1, y1) in ((5, 'BarBack_' + look, (0, 0, gen_ui_paint.BAR_W, gen_ui_paint.BAR_H)), (4, 'Emblem_' + look, gen_ui_paint.EMBLEM)):
+            text += '  ImagePart\n    Position = X:%d Y:%d\n    Size = X:%d Y:%d\n    ImageName = %s\n    Layer = %d\n  End\n' % (
+                x0, y0 + BAR_Y, x1 - x0, y1 - y0, image, layer)
+        text += 'End\n'
     return text
 
 
@@ -339,6 +390,7 @@ def ini_files():
         'Data/INI/AudioSettings.ini': audio_settings(),
         'Data/INI/Music.ini': music(),
         'Data/INI/Animation2D.ini': animation_2d(),
+        'Data/INI/Credits.ini': credits(),
         'Data/INI/ControlBarScheme.ini': control_bar_scheme(),
         'Data/INI/CommandMap.ini': command_map(),
         'Data/INI/WindowTransitions.ini': window_transitions(),

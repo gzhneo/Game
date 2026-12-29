@@ -29,6 +29,9 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include <algorithm>
+#include <initializer_list>
+
 #include "stdlib.h"				// VC++ wants this here, or gives compile error...
 
 #include "Common/AudioAffect.h"
@@ -85,6 +88,7 @@
 
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/GameInfo.h"
+#include "LogicMath/LogicMath.h"
 
 
 
@@ -280,7 +284,8 @@ static CanAttackResult canObjectForceAttack( Object *obj, const Object *victim, 
 //-------------------------------------------------------------------------------------------------
 static CanAttackResult canAnyForceAttack(const DrawableList *allSelected, const Object *victim, const Coord3D *pos )
 {
-	// check to make sure that allSelected can attack obj.
+	// the best result of any selected object (the enum runs from worst to best)
+	CanAttackResult best = CanAttackResult::ATTACKRESULT_NOT_POSSIBLE;
 	for (DrawableListCIt cit = allSelected->begin(); cit != allSelected->end(); ++cit) 
 	{
 		Drawable *draw = *cit;
@@ -295,10 +300,14 @@ static CanAttackResult canAnyForceAttack(const DrawableList *allSelected, const 
 			continue;
 		}
 
-		return canObjectForceAttack( obj, victim, pos );
+		const CanAttackResult result = canObjectForceAttack( obj, victim, pos );
+		if (result > best)
+			best = result;
+		if (best == CanAttackResult::ATTACKRESULT_POSSIBLE)
+			break;
 	}
 
-	return CanAttackResult::ATTACKRESULT_NOT_POSSIBLE;
+	return best;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -490,14 +499,12 @@ void pickAndPlayUnitVoiceResponse( const DrawableList *list, GameMessage::Type m
 				objectWithSound = obj;
 				skip = true;
 
-				if (TheAudio->isValidAudioEvent(soundToPlayPtr)) {
-					break;
-				} else {
-					// clear out the sound to play, and drop into the attack object logic.
-					soundToPlayPtr = nullptr;
+				if (!TheAudio->isValidAudioEvent(soundToPlayPtr)) {
+					// units without a bombard voice answer as for any attack
+					soundToPlayPtr = templ->getVoiceAttack();
 				}
+				break;
 			}
-				[[fallthrough]];
 			
 			case GameMessage::MSG_SWITCH_WEAPONS:
 			{
@@ -1039,6 +1046,49 @@ GameMessage::Type CommandTranslator::issueAttackCommand( Drawable *target,
 }
 
 //-------------------------------------------------------------------------------------------------
+// Units of different factions carry their own template of the same power (capturing with Ranger, Rebel and Red
+// Guard). A message for the selection reaches only the units with the button's template; every other selected unit
+// with a power of the same type gets a message of its own, with its template and itself as the source.
+template <typename SendFn>
+static void forOtherTemplatesInSelection( const SpecialPowerTemplate *buttonTemplate, SendFn send )
+{
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	if( selected == nullptr || buttonTemplate == nullptr )
+		return;
+	for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
+	{
+		Object *obj = (*it) ? (*it)->getObject() : nullptr;
+		if( obj == nullptr || obj->getSpecialPowerModule( buttonTemplate ) != nullptr )
+			continue;
+		SpecialPowerModuleInterface *mod = obj->findSpecialPowerModuleInterface( buttonTemplate->getSpecialPowerType() );
+		if( mod == nullptr || mod->getSpecialPowerTemplate() == nullptr )
+			continue;
+		send( mod->getSpecialPowerTemplate(), obj->getID() );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+// The command set of the first selected unit that has a button for one of these powers. Any unit of a
+// mixed selection makes the action available, so the frontmost one need not be the one that can do it.
+static const CommandSet *selectedCommandSetWith( std::initializer_list<SpecialPowerType> powers )
+{
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
+	{
+		const Object *source = *it ? (*it)->getObject() : nullptr;
+		const CommandSet *set = source ? TheControlBar->findCommandSet( source->getCommandSetString() ) : nullptr;
+		for( Int i = 0; set && i < MAX_COMMANDS_PER_SET; i++ )
+		{
+			const CommandButton *command = set->getCommandButton( i );
+			if( command && command->getCommandType() == GUI_COMMAND_SPECIAL_POWER && command->getSpecialPowerTemplate()
+				&& std::find( powers.begin(), powers.end(), command->getSpecialPowerTemplate()->getSpecialPowerType() ) != powers.end() )
+				return set;
+		}
+	}
+	return nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
 GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButton *command, CommandEvaluateType commandType, Drawable *target, const Coord3D *pos, Object* ignoreSelObj )
 {
 	GameMessage::Type msgType = GameMessage::MSG_INVALID;
@@ -1066,6 +1116,17 @@ GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButt
 			msg->appendObjectIDArgument( target->getObject()->getID() );
 			msg->appendIntegerArgument( command->getOptions() );
 			msg->appendObjectIDArgument( specificSource );
+			if( ignoreSelObj == nullptr )
+			{
+				forOtherTemplatesInSelection( command->getSpecialPowerTemplate(), [&]( const SpecialPowerTemplate *sp, ObjectID source )
+				{
+					GameMessage *other = TheMessageStream->appendMessage( msgType );
+					other->appendIntegerArgument( sp->getID() );
+					other->appendObjectIDArgument( target->getObject()->getID() );
+					other->appendIntegerArgument( command->getOptions() );
+					other->appendObjectIDArgument( source );
+				} );
+			}
 
 			// say   something like " I think I'll put some dynamite on that there tank."
 			PickAndPlayInfo info;
@@ -1091,6 +1152,19 @@ GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButt
 			msg->appendObjectIDArgument( targetID );
 			msg->appendIntegerArgument( command->getOptions() );
 			msg->appendObjectIDArgument( specificSource );
+			if( ignoreSelObj == nullptr )
+			{
+				forOtherTemplatesInSelection( command->getSpecialPowerTemplate(), [&]( const SpecialPowerTemplate *sp, ObjectID source )
+				{
+					GameMessage *other = TheMessageStream->appendMessage( msgType );
+					other->appendIntegerArgument( sp->getID() );
+					other->appendLocationArgument( *pos );
+					other->appendRealArgument( INVALID_ANGLE );
+					other->appendObjectIDArgument( targetID );
+					other->appendIntegerArgument( command->getOptions() );
+					other->appendObjectIDArgument( source );
+				} );
+			}
 
 			// say   something like " I think I'll put a timed charge on the ground, here."
 			PickAndPlayInfo info;
@@ -1111,6 +1185,16 @@ GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButt
 			msg->appendIntegerArgument( command->getSpecialPowerTemplate()->getID() );
 			msg->appendIntegerArgument( command->getOptions() );
 			msg->appendObjectIDArgument( specificSource );
+			if( ignoreSelObj == nullptr )
+			{
+				forOtherTemplatesInSelection( command->getSpecialPowerTemplate(), [&]( const SpecialPowerTemplate *sp, ObjectID source )
+				{
+					GameMessage *other = TheMessageStream->appendMessage( msgType );
+					other->appendIntegerArgument( sp->getID() );
+					other->appendIntegerArgument( command->getOptions() );
+					other->appendObjectIDArgument( source );
+				} );
+			}
 
 			// say   something like " I think I'll set down my laptop and hack some cash from a bank in the Cayman Islands."
 			PickAndPlayInfo info;
@@ -2020,8 +2104,7 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 			
 			//@TODO: Kris
 			//PRELIMINARY CODE FOR HOOKING IN AUTO SPECIALS --- WILL BE REDONE!
-			Object *source = TheInGameUI->getFirstSelectedDrawable()->getObject();
-			const CommandSet *set = TheControlBar->findCommandSet( source->getCommandSetString() );
+			const CommandSet *set = selectedCommandSetWith( { SPECIAL_BLACKLOTUS_CAPTURE_BUILDING, SPECIAL_INFANTRY_CAPTURE_BUILDING } );
 			if( set )
 			{
 				for( Int i = 0; i < MAX_COMMANDS_PER_SET; i++ )
@@ -2067,8 +2150,7 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 			{
 				//@TODO: Kris
 				//PRELIMINARY CODE FOR HOOKING IN AUTO SPECIALS --- WILL BE REDONE!
-				Object *source = TheInGameUI->getFirstSelectedDrawable()->getObject();
-				const CommandSet *set = TheControlBar->findCommandSet( source->getCommandSetString() );
+				const CommandSet *set = selectedCommandSetWith( { SPECIAL_BLACKLOTUS_DISABLE_VEHICLE_HACK } );
 				if( set )
 				{
 					for( Int i = 0; i < MAX_COMMANDS_PER_SET; i++ )
@@ -2103,8 +2185,7 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 			{
 				//@TODO: Kris
 				//PRELIMINARY CODE FOR HOOKING IN AUTO SPECIALS --- WILL BE REDONE!
-				Object *source = TheInGameUI->getFirstSelectedDrawable()->getObject();
-				const CommandSet *set = TheControlBar->findCommandSet( source->getCommandSetString() );
+				const CommandSet *set = selectedCommandSetWith( { SPECIAL_BLACKLOTUS_STEAL_CASH_HACK } );
 				if( set )
 				{
 					for( Int i = 0; i < MAX_COMMANDS_PER_SET; i++ )
@@ -2139,8 +2220,7 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 			{
 				//@TODO: Kris
 				//PRELIMINARY CODE FOR HOOKING IN AUTO SPECIALS --- WILL BE REDONE!
-				Object *source = TheInGameUI->getFirstSelectedDrawable()->getObject();
-				const CommandSet *set = TheControlBar->findCommandSet( source->getCommandSetString() );
+				const CommandSet *set = selectedCommandSetWith( { SPECIAL_HACKER_DISABLE_BUILDING } );
 				if( set )
 				{
 					for( Int i = 0; i < MAX_COMMANDS_PER_SET; i++ )
@@ -2362,10 +2442,10 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 				for( temp; temp != nullptr; temp = temp->getPrevDrawable() )
 				{
 					const Object *object = temp->getObject();
-					// if you've reached the end of the list, don't select anything
+					// drawables without an object (tracers, effects) are in the list too
 					if( !object )
 					{
-						break;
+						continue;
 					}
 					else if( object && object->isMobile() && object->isLocallyControlled() && !object->isContained() && !object->isKindOf( KINDOF_NO_SELECT ) )
 					{
@@ -2465,13 +2545,13 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			{
 				// get the first drawable
 				temp = TheGameClient->firstDrawable();
-				for( temp; temp != nullptr; temp = temp->getPrevDrawable() )
+				for( temp; temp != nullptr; temp = temp->getNextDrawable() )
 				{
 					const Object *object = temp->getObject();
-					// if you've reached the end of the list, don't select anything
+					// drawables without an object (tracers, effects) are in the list too
 					if( !object )
 					{
-						break;
+						continue;
 					}
 					else if( object && object->isMobile() && object->isLocallyControlled() && !object->isContained() && !object->isKindOf( KINDOF_NO_SELECT ) )
 					{
@@ -2588,10 +2668,10 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 				for( temp; temp != nullptr; temp = temp->getPrevDrawable() )
 				{
 					const Object *object = temp->getObject();
-					// if you've reached the end of the list, don't select anything
+					// drawables without an object (tracers, effects) are in the list too
 					if( !object )
 					{
-						break;
+						continue;
 					}
 					// make sure you select only workers
 					else if( object && object->isLocallyControlled() && !object->isContained() && object->isKindOf(KINDOF_DOZER) )
@@ -2692,13 +2772,13 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			{
 				// get the first drawable
 				temp = TheGameClient->firstDrawable();
-				for( temp; temp != nullptr; temp = temp->getPrevDrawable() )
+				for( temp; temp != nullptr; temp = temp->getNextDrawable() )
 				{
 					const Object *object = temp->getObject();
-					// if you've reached the end of the list, don't select anything
+					// drawables without an object (tracers, effects) are in the list too
 					if( !object )
 					{
-						break;
+						continue;
 					}
 					else if( object && object->isMobile() && object->isLocallyControlled() && !object->isContained() && object->isKindOf( KINDOF_DOZER ))
 					{
@@ -2883,6 +2963,12 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			for( DrawableListCIt it = drawList->begin(); it != drawList->end(); ++it )
 			{
 				draw = *it;
+				// Units of others would keep the whole selection from taking orders.
+				if( draw->getObject() == nullptr || !draw->getObject()->isLocallyControlled() )
+				{
+					TheInGameUI->deselectAllDrawables();
+					break;
+				}
 				if( selectAircraft && (draw->isAnyKindOf( disqualifyingKindofs ) || !draw->isKindOf( KINDOF_AIRCRAFT )) )
 				{
 					TheInGameUI->deselectAllDrawables();
@@ -3439,7 +3525,8 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		//-----------------------------------------------------------------------------
 		case GameMessage::MSG_MOUSE_RIGHT_DOUBLE_CLICK:
 		{
-			if( TheGlobalData->m_useAlternateMouse && TheGlobalData->m_doubleClickAttackMove )
+			if( TheGlobalData->m_useAlternateMouse && TheGlobalData->m_doubleClickAttackMove
+				&& TheInGameUI->getGUICommand() == nullptr && TheInGameUI->areSelectedObjectsControllable() )
 			{
 				// create the message and append arguments for a guard location	
 				GameMessage *newMsg = TheMessageStream->appendMessage( GameMessage::MSG_DO_GUARD_POSITION );
@@ -3503,7 +3590,8 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		//-----------------------------------------------------------------------------
 		case GameMessage::MSG_MOUSE_LEFT_DOUBLE_CLICK:
 		{
-			if( !TheGlobalData->m_useAlternateMouse && TheGlobalData->m_doubleClickAttackMove )
+			if( !TheGlobalData->m_useAlternateMouse && TheGlobalData->m_doubleClickAttackMove
+				&& TheInGameUI->getGUICommand() == nullptr && TheInGameUI->areSelectedObjectsControllable() )
 			{
 				// create the message and append arguments for a guard location	
 				GameMessage *newMsg = TheMessageStream->appendMessage( GameMessage::MSG_DO_GUARD_POSITION );
@@ -3579,6 +3667,12 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 #ifdef ALLOW_ALT_F4
 		case GameMessage::MSG_META_DEMO_INSTANT_QUIT:
     {
+			if (TheGameLogic->isInGame() && TheNetwork != nullptr && TheGameLogic->isInMultiplayerGame() && !TheGameLogic->isInSkirmishGame())
+			{
+				TheGameEngine->quitAfterLeavingGame();
+				disp = GameMessageDisposition::DESTROY_MESSAGE;
+				break;
+			}
 			if (TheGameLogic->isInGame())
 			{
 				if (TheRecorder->getMode() == RecorderModeType::RECORDERMODETYPE_RECORD)
@@ -3978,7 +4072,8 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		//-----------------------------------------------------------------------------------------
 		case GameMessage::MSG_META_DEMO_KILL_ALL_ENEMIES:
 		{
-			for (Drawable *d = TheGameClient->firstDrawable(); d; d = d->getNextDrawable())
+			// kills on this machine only, so never in a multiplayer game
+			for (Drawable *d = TheGameLogic->isInMultiplayerGame() ? nullptr : TheGameClient->firstDrawable(); d; d = d->getNextDrawable())
 			{
 				Object* obj = d->getObject();
 				if (obj && obj->getControllingPlayer() && obj->getControllingPlayer()->getRelationship(ThePlayerList->getLocalPlayer()->getDefaultTeam()) == ENEMIES)
@@ -4511,7 +4606,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		//-----------------------------------------------------------------------------------------
 		case GameMessage::MSG_NO_DRAW:
 		{
-			TheWritableGlobalData->m_noDraw = REAL_TO_INT(pow(2, 32) - 1);
+			TheWritableGlobalData->m_noDraw = REAL_TO_INT(LogicMath::pow(2, 32) - 1);
 			disp = GameMessageDisposition::DESTROY_MESSAGE;
 			break;
 		}

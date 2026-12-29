@@ -2,20 +2,20 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Vergleichsseite fuer das Licht je Pixel auf dem Boden Kamerafahrten heute
-(Licht je Ecke) gegen neu (Schalter terrainlight), Tag und Nacht, Generals und Zero Hour (nur Windows mit Spieldaten).
+"""Comparison page for the light per pixel on the ground: camera paths today
+(light per vertex) against new (switch terrainlight), day and night, Generals and Zero Hour (Windows only, with game data).
 
-Aufruf:
-  python tools/render/bodenlicht_seite.py lauf --fassung heute               Fahrten ohne terrainlight
-  python tools/render/bodenlicht_seite.py lauf --fassung neu                 Fahrten mit terrainlight
-        [--effekte LIST] [--nur quer,rand] [--schalter-text "..."]         (weitere Schalter fuer beide Fassungen gleich)
-  python tools/render/bodenlicht_seite.py vergleich heute main               pixelgleich? (Schalter aus gegen main)
+Usage:
+  python tools/render/bodenlicht_seite.py lauf --fassung heute               paths without terrainlight
+  python tools/render/bodenlicht_seite.py lauf --fassung neu                 paths with terrainlight
+        [--effekte LIST] [--nur quer,rand] [--schalter-text "..."]         (further switches, the same for both versions)
+  python tools/render/bodenlicht_seite.py vergleich heute main               pixel-identical? (switch off against `main`)
   python tools/render/bodenlicht_seite.py seite [--alt heute] [--neu neu]    render-out/bodenlicht/index.html
 
-Die Fahrten laufen ueber tools/render/all_camera_paths.py (je Fahrt zweimal, Warteschlange tools/abnahme/slot.py), Bilder unter
-render-out/bodenlicht/<fassung>/<fahrt>/a/shot_*.bmp. Die Seite zeigt je Bild heute und neu (Leertaste wechselt, Lupe,
-nebeneinander) und je Bild und Fahrt die mittlere Helligkeit (Luminanz Rec. 709) und den mittleren Farbton (a*, b* in
-CIELAB) ohne die Befehlsleiste; dazu helligkeit.csv.
+The paths run through tools/render/all_camera_paths.py (each path twice, queue tools/abnahme/slot.py), images under
+render-out/bodenlicht/<version>/<path>/a/shot_*.bmp. The page shows per image today and new (space switches, magnifier,
+side by side) and per image and path the mean brightness (luminance Rec. 709) and the mean hue (a*, b* in
+CIELAB) without the command bar; plus helligkeit.csv.
 """
 import argparse
 import json
@@ -27,23 +27,23 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HIER))
 ZIEL = os.path.join(REPO, "render-out", "bodenlicht")
 
-# Fahrten aus all_camera_paths.py: Tag (Generals Alpine Assault, Zero Hour Green Pastures), Nacht (Tundra in beiden Spielen,
-# Lights Out), Berge, Gefecht mit Explosionen (dynamische Lichter).
+# Paths from all_camera_paths.py: day (Generals Alpine Assault, Zero Hour Green Pastures), night (Tundra in both games,
+# Lights Out), mountains, combat with explosions (dynamic lights).
 FAHRTEN = [
-    ("quer", "quer: Alpine Assault (Generals, Tag)"),
-    ("rand", "rand: Alpine Assault (Generals, Tag)"),
-    ("rundum", "rundum: Alpine Assault (Generals, Tag)"),
-    ("rundum-zh", "rundum: Green Pastures (Zero Hour, Tag)"),
-    ("berge_alpine", "Berge: Alpine Assault (Zero Hour, Tag)"),
-    ("berge_nacht", "Berge: Lights Out (Zero Hour, Nacht)"),
-    ("tundra_nacht-g", "Gefecht: Tournament Tundra (Generals, Nacht, Schnee)"),
-    ("tundra_nacht-z", "Gefecht: Tournament Tundra (Zero Hour, Nacht, Schnee)"),
-    ("see_kampf", "Gefecht: Tournament Lake (Zero Hour, Explosionen)"),
+    ("quer", "quer: Alpine Assault (Generals, day)"),
+    ("rand", "rand: Alpine Assault (Generals, day)"),
+    ("rundum", "rundum: Alpine Assault (Generals, day)"),
+    ("rundum-zh", "rundum: Green Pastures (Zero Hour, day)"),
+    ("berge_alpine", "Mountains: Alpine Assault (Zero Hour, day)"),
+    ("berge_nacht", "Mountains: Lights Out (Zero Hour, night)"),
+    ("tundra_nacht-g", "Combat: Tournament Tundra (Generals, night, snow)"),
+    ("tundra_nacht-z", "Combat: Tournament Tundra (Zero Hour, night, snow)"),
+    ("see_kampf", "Combat: Tournament Lake (Zero Hour, explosions)"),
 ]
 TITEL = dict(FAHRTEN)
-# Effekte der Stufe Hoch ohne die Bild fuer Bild schwankenden Nachbearbeitungen; beide Fassungen gleich.
+# Effects of the High level without the post-processing that fluctuates image by image; the same for both versions.
 EFFEKTE = "fxaa,sharpen,softparticles,colorgrade,ssao,shadowmap=2048,terraindetail"
-LEISTE = 0.78		# Anteil der Bildhoehe ueber der Befehlsleiste
+LEISTE = 0.78		# share of the image height above the command bar
 
 
 def cmd_lauf(a):
@@ -64,7 +64,7 @@ def bilder(fassung, fahrt):
 
 
 def cmd_vergleich(a):
-    """Pixelvergleich zweier Fassungen je Fahrt (Schalter aus gegen main: muss 0 sein)."""
+    """Pixel comparison of two versions per path (switch off against main: must be 0)."""
     import numpy as np
     from PIL import Image
     gesamt = 0
@@ -75,7 +75,7 @@ def cmd_vergleich(a):
         for f in f1:
             p2 = os.path.join(d2, f)
             if not os.path.exists(p2):
-                print(fahrt, f, "fehlt")
+                print(fahrt, f, "missing")
                 gesamt += 1
                 continue
             x = np.asarray(Image.open(os.path.join(d1, f)).convert("RGB")).astype(int)
@@ -84,13 +84,13 @@ def cmd_vergleich(a):
             gesamt += n
             paare += 1
             if n:
-                print("%-15s %s  abweichende Pixel %d" % (fahrt, f, n))
-    print("%d Bildpaare, abweichende Pixel gesamt %d" % (paare, gesamt))
+                print("%-15s %s  differing pixels %d" % (fahrt, f, n))
+    print("%d image pairs, differing pixels in total %d" % (paare, gesamt))
     return 0 if gesamt == 0 and paare else 1
 
 
 def lab(img):
-    """Mittelwerte L*, a*, b* (D65) des Bildbereichs ohne Befehlsleiste."""
+    """Mean values L*, a*, b* (D65) of the image area without the command bar."""
     import numpy as np
     x = img[:int(img.shape[0] * LEISTE)].astype(np.float64) / 255.0
     x = np.where(x <= 0.04045, x / 12.92, ((x + 0.055) / 1.055) ** 2.4)
@@ -112,7 +112,7 @@ def lum709(img):
 def cmd_seite(a):
     import numpy as np
     from PIL import Image
-    daten = {"szenen": [], "kopf": a.kopf or "", "fuss": a.fuss or "", "alt": a.alt, "neu": a.neu}
+    daten = {"scenes": [], "head": a.kopf or "", "foot": a.fuss or "", "alt": a.alt, "neu": a.neu}
     zeilen = []
     for fahrt, titel in FAHRTEN:
         d_alt, liste = bilder(a.alt, fahrt)
@@ -128,23 +128,23 @@ def cmd_seite(a):
             for key, d in (("alt", d_alt), ("neu", d_neu)):
                 img[key] = np.asarray(Image.open(os.path.join(d, f)).convert("RGB"))
                 L, A, B = lab(img[key])
-                werte[key] = {"hell": round(lum709(img[key]), 3), "L": round(L, 3), "a": round(A, 3), "b": round(B, 3)}
+                werte[key] = {"bright": round(lum709(img[key]), 3), "L": round(L, 3), "a": round(A, 3), "b": round(B, 3)}
                 Image.fromarray(img[key]).save(os.path.join(ZIEL, "bilder", fahrt, "%s_%s.jpg" % (stem, key)), quality=94)
             h = img["alt"].shape[0]
             diff = np.abs(img["alt"].astype(int) - img["neu"].astype(int)).max(axis=2)[:int(h * LEISTE)]
             anteil = float((diff > 8).mean() * 100)
-            abw = (werte["neu"]["hell"] / werte["alt"]["hell"] - 1) * 100 if werte["alt"]["hell"] else 0.0
+            abw = (werte["neu"]["bright"] / werte["alt"]["bright"] - 1) * 100 if werte["alt"]["bright"] else 0.0
             # mean colour shift: distance of the mean a*, b* (CIELAB units; about 1 is the threshold of visibility)
             farbe = float(np.hypot(werte["neu"]["a"] - werte["alt"]["a"], werte["neu"]["b"] - werte["alt"]["b"]))
-            shots.append({"shot": stem, "werte": werte, "abw": abw, "farbe": farbe, "anteil": anteil})
-            zeilen.append((fahrt, stem, werte["alt"]["hell"], werte["neu"]["hell"], abw, farbe, anteil))
+            shots.append({"shot": stem, "values": werte, "dev": abw, "hue": farbe, "share": anteil})
+            zeilen.append((fahrt, stem, werte["alt"]["bright"], werte["neu"]["bright"], abw, farbe, anteil))
         if shots:
-            daten["szenen"].append({"name": fahrt, "titel": titel, "shots": shots,
-                                    "abw": sum(s["abw"] for s in shots) / len(shots),
-                                    "farbe": sum(s["farbe"] for s in shots) / len(shots),
-                                    "anteil": sum(s["anteil"] for s in shots) / len(shots)})
+            daten["scenes"].append({"name": fahrt, "title": titel, "shots": shots,
+                                    "dev": sum(s["dev"] for s in shots) / len(shots),
+                                    "hue": sum(s["hue"] for s in shots) / len(shots),
+                                    "share": sum(s["share"] for s in shots) / len(shots)})
     if not zeilen:
-        print("keine Bildpaare unter", ZIEL)
+        print("no image pairs under", ZIEL)
         return 1
     tpl = open(os.path.join(HIER, "bodenlicht_seite.html"), encoding="utf-8").read()
     with open(os.path.join(ZIEL, "index.html"), "w", encoding="utf-8") as f:
@@ -154,10 +154,10 @@ def cmd_seite(a):
         for z in zeilen:
             f.write("%s;%s;%.3f;%.3f;%.3f;%.3f;%.2f\n" % z)
     print("Seite", os.path.join(ZIEL, "index.html"), len(zeilen), "Bildpaare")
-    for s in daten["szenen"]:
-        print("  %-15s Helligkeit %+6.2f %%  Farbton %.2f  Pixel>8 %5.1f %%" % (s["name"], s["abw"], s["farbe"], s["anteil"]))
+    for s in daten["scenes"]:
+        print("  %-15s brightness %+6.2f %%  hue %.2f  pixels>8 %5.1f %%" % (s["name"], s["dev"], s["hue"], s["share"]))
     werte = [z[4] for z in zeilen]
-    print("Helligkeit neu/heute je Bild: min %+.2f %%, max %+.2f %%, Mittel %+.2f %%; Farbton (a*b*) Mittel %.2f, max %.2f"
+    print("Brightness new/today per image: min %+.2f %%, max %+.2f %%, mean %+.2f %%; hue (a*b*) mean %.2f, max %.2f"
           % (min(werte), max(werte), sum(werte) / len(werte), sum(z[5] for z in zeilen) / len(zeilen), max(z[5] for z in zeilen)))
     return 0
 
@@ -166,10 +166,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     l = sub.add_parser("lauf")
-    l.add_argument("--fassung", required=True, help="heute (ohne terrainlight), neu (mit) oder ein anderer Name (ohne)")
+    l.add_argument("--fassung", required=True, help="heute (without terrainlight), neu (with) or another name (without)")
     l.add_argument("--effekte", default=EFFEKTE)
-    l.add_argument("--nur", help="Fahrten, kommagetrennt (Standard: alle der Seite)")
-    l.add_argument("--schalter-text", default="", help="weitere Spielschalter fuer die Fassung")
+    l.add_argument("--nur", help="paths, separated by commas (default: all of the page)")
+    l.add_argument("--schalter-text", default="", help="further game switches for the version")
     v = sub.add_parser("vergleich")
     v.add_argument("a")
     v.add_argument("b")

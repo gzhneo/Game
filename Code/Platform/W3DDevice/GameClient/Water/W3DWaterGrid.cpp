@@ -62,6 +62,7 @@
 #include "W3DDevice/GameClient/W3DCustomScene.h"
 #include "formatinto.h"
 #include "W3DWaterInternal.h"
+#include "LogicMath/LogicMath.h"
 
 // 3D water mesh grid: waves, velocity, grid transform and resolution
 
@@ -151,7 +152,7 @@ void WaterRenderObjClass::renderWaterMesh(void)
 		{
 			//*pData = WATER_AMP * sin(WATER_FREQ*(0.7f*i + 0.7f*j) - PhasePerFrame);
 
-			pData->height=WATER_OFFSET+WATER_AMP*(sin((float)i*WATER_FREQ*0.4+PhasePerFrameX*0.5)+sin((float)i*WATER_FREQ*0.6+PhasePerFrameX*0.2)+sin((float)j*WATER_FREQ+PhasePerFrameX)+sin((float)j*WATER_FREQ*0.7+PhasePerFrameX*0.3));
+			pData->height=WATER_OFFSET+WATER_AMP*(LogicMath::sin((float)i*WATER_FREQ*0.4+PhasePerFrameX*0.5)+LogicMath::sin((float)i*WATER_FREQ*0.6+PhasePerFrameX*0.2)+LogicMath::sin((float)j*WATER_FREQ+PhasePerFrameX)+LogicMath::sin((float)j*WATER_FREQ*0.7+PhasePerFrameX*0.3));
 //			*pData=WATER_OFFSET+WATER_AMP*(sin((float)i*WATER_FREQ*0.4+PhasePerFrameX*0.5)+sin((float)i*WATER_FREQ*0.6+PhasePerFrameX*0.2)+sin((float)j*WATER_FREQ+PhasePerFrameX)+sin((float)j*WATER_FREQ*0.7+PhasePerFrameX*0.3));
 			pData++;
 		}
@@ -181,7 +182,7 @@ void WaterRenderObjClass::renderWaterMesh(void)
 	diffuse |= alpha<<24;
 
 	//I pulled some of these constants out of the loops for speed:
-	Real uvCosScale=static_cast<Real>(0.02*cos(3*m_riverVOrigin));
+	Real uvCosScale=static_cast<Real>(0.02*LogicMath::cosf(3*m_riverVOrigin));
 	Real sinOffset=25*m_riverVOrigin;
 	Real originScale=m_riverVOrigin/vScale; 
 	Real bumpSizeDiv=cellSizeY/BUMP_SIZE;

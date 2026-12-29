@@ -1,12 +1,12 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# W3D-Modell untersuchen: Teile, Dreiecke, Eltern-Knochen, Material/Textur, Lage in Weltkoordinaten,
-# Knochen mit Weltposition; optional Vorschaubilder (Workbench, Texturfarben).
+# Inspect a W3D model: parts, triangles, parent bones, material/texture, position in world coordinates,
+# bones with world position; optionally preview images (Workbench, texture colours).
 #
-# Aufruf (Blender ohne Oberfläche, Add-on io_mesh_w3d installiert):
-#   blender --background --factory-startup --python w3d_info.py -- <modell.w3d> [--bilder <praefix>]
-# Texturen sucht das Add-on neben der W3D-Datei (DDS/TGA mit dem Namen aus dem Modell).
+# Usage (Blender headless, add-on io_mesh_w3d installed):
+#   blender --background --factory-startup --python w3d_info.py -- <model.w3d> [--bilder <prefix>]
+# The add-on looks for textures next to the W3D file (DDS/TGA named as in the model).
 import os
 import sys
 import math
@@ -35,7 +35,7 @@ for o in meshes:
     for m in o.data.materials:
         if m and m.node_tree:
             tex += [n_.image.name for n_ in m.node_tree.nodes if n_.type == 'TEX_IMAGE' and n_.image]
-    print('MESH %-14s Dr %4d Ecken %4d Knochen %-12s versteckt %d Mat %s Tex %s' % (
+    print('MESH %-14s tris %4d verts %4d bone %-12s hidden %d mat %s tex %s' % (
         o.name, n, len(o.data.vertices), o.parent_bone or '-', o.hide_get(),
         [m.name + ':' + getattr(m, 'material_type', '?') for m in o.data.materials if m], tex))
     print('     Welt min (%.2f %.2f %.2f) max (%.2f %.2f %.2f)' % (*mn, *mx))
@@ -46,7 +46,7 @@ for a in [o for o in bpy.data.objects if o.type == 'ARMATURE']:
     for b in a.data.bones:
         w = a.matrix_world @ b.matrix_local
         loc, rot, _ = w.decompose()
-        print('  KNOCHEN %-14s Eltern %-12s Welt (%.4f %.4f %.4f) Drehung %s' % (
+        print('  BONE %-14s parent %-12s world (%.4f %.4f %.4f) rotation %s' % (
             b.name, b.parent.name if b.parent else '-', loc.x, loc.y, loc.z,
             tuple(round(math.degrees(e), 2) for e in rot.to_euler())))
 

@@ -29,6 +29,8 @@
 
 #if defined(_DEBUG) || defined(IG_DEBUG_STACKTRACE)
 
+#if defined(_WIN32)
+
 #pragma pack(push, 8)
 
 #pragma comment(linker, "/defaultlib:Dbghelp.lib")
@@ -62,7 +64,7 @@ static BOOL WalkOneFrame(STACKFRAME64& frame, CONTEXT& ctx)
 		nullptr, SymFunctionTableAccess64, SymGetModuleBase64, nullptr);
 }
 void MakeStackTrace(const CONTEXT* context, int skipFrames, void (*callback)(const char*));
-void GetFunctionDetails(void *pointer, char*name, size_t nameSize, char*filename, size_t filenameSize, unsigned int* linenumber, unsigned int* address);
+void GetFunctionDetails(void *pointer, char*name, size_t nameSize, char*filename, size_t filenameSize, unsigned int* linenumber, std::uintptr_t* address);
 void WriteStackLine(void*address, void (*callback)(const char*));
 
 //*****************************************************************************
@@ -230,7 +232,7 @@ InitStackFrame(stack_frame, walkCtx);
 
 //*****************************************************************************
 //*****************************************************************************
-void GetFunctionDetails(void *pointer, char*name, size_t nameSize, char*filename, size_t filenameSize, unsigned int* linenumber, unsigned int* address)
+void GetFunctionDetails(void *pointer, char*name, size_t nameSize, char*filename, size_t filenameSize, unsigned int* linenumber, std::uintptr_t* address)
 {
 	InitSymbolInfo();
 	if (name)
@@ -247,7 +249,7 @@ void GetFunctionDetails(void *pointer, char*name, size_t nameSize, char*filename
 	}
 	if (address)
 	{
-		*address = 0xFFFFFFFF;
+		*address = ~static_cast<std::uintptr_t>(0);
 	}
 
 	DWORD64 displacement = 0;
@@ -284,7 +286,7 @@ void GetFunctionDetails(void *pointer, char*name, size_t nameSize, char*filename
 				}
 				if (address)
 				{
-					*address = static_cast<unsigned int>(line.Address);
+					*address = static_cast<std::uintptr_t>(line.Address);
 				}
 			} 					
 		}
@@ -340,7 +342,7 @@ void WriteStackLine(void*address, void (*callback)(const char*))
 	static char function_name[512];
 	static char filename[MAX_PATH];
 	unsigned int linenumber;
-	unsigned int addr;
+	std::uintptr_t addr;
 
 	GetFunctionDetails(address, function_name, sizeof(function_name), filename, sizeof(filename), &linenumber, &addr);
     WWFormat::Into(line, "  {}({:d}) : {} 0x{:016X}", filename, linenumber, function_name, reinterpret_cast<std::uintptr_t>(address));
@@ -357,6 +359,10 @@ void WriteStackLine(void*address, void (*callback)(const char*))
 //*****************************************************************************
 void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info )
 {
+	const CrashReportScope scope;	// the static buffers below serve one thread at a time
+	if( !scope.entered() )
+		return;
+
 	// One folder of files per crash: minidump with all threads, Info.txt (build, map, frame), the
 	// log ring buffer and the replay of the running game. Written first, before anything else can
 	// go wrong in the broken process.
@@ -431,7 +437,7 @@ void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info )
 	** The following are set for access violation only
 	*/
 	int access_read_write=-1;
-	unsigned long access_address = 0;
+	std::uintptr_t access_address = 0;
 	AsciiString msg; 
 
 // DOUBLE_DEBUG does a DEBUG_LOG, and concats to g_LastErrorDump.  jba.
@@ -441,7 +447,7 @@ void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info )
 	{
 		DOUBLE_DEBUG (("Exception is access violation\n"));
 		access_read_write = static_cast<int>(e_info->ExceptionRecord->ExceptionInformation[0]);  // 0=read, 1=write
-		access_address = static_cast<unsigned long>(e_info->ExceptionRecord->ExceptionInformation[1]);
+		access_address = static_cast<std::uintptr_t>(e_info->ExceptionRecord->ExceptionInformation[1]);
 	}
 	else
 	{
@@ -468,11 +474,11 @@ void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info )
 	{
 		if ( access_read_write )
 		{
-			DOUBLE_DEBUG( ("Access address:%08X was written to.\n", static_cast<unsigned>(access_address)));
+			DOUBLE_DEBUG( ("Access address:%016llX was written to.\n", static_cast<unsigned long long>(access_address)));
 		}
 		else
 		{
-			DOUBLE_DEBUG( ("Access address:%08X was read from.\n", static_cast<unsigned>(access_address)));
+			DOUBLE_DEBUG( ("Access address:%016llX was read from.\n", static_cast<unsigned long long>(access_address)));
 		}
 	}
 
@@ -524,6 +530,155 @@ void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info )
 
 
 #pragma pack(pop)
+
+#else // POSIX implementation: return addresses from backtrace(), symbols from the dynamic symbol table (dladdr)
+
+#include <cxxabi.h>
+#include <dlfcn.h>
+#include <execinfo.h>
+
+#include "Common/StackDump.h"
+#include "Common/Debug.h"
+
+static const unsigned int MAX_CAPTURED_FRAMES = 256;
+
+//*****************************************************************************
+//*****************************************************************************
+static void StackDumpDefaultHandler(const char*line)
+{
+	(void)line;
+	DEBUG_LOG(("%s", line));
+}
+
+void WriteStackLine(void*address, void (*callback)(const char*));
+
+//*****************************************************************************
+//*****************************************************************************
+void StackDump(void (*callback)(const char*))
+{
+	if (callback == nullptr)
+	{
+		callback = StackDumpDefaultHandler;
+	}
+
+	void *addresses[MAX_CAPTURED_FRAMES];
+	const int captured = ::backtrace(addresses, static_cast<int>(MAX_CAPTURED_FRAMES));
+	// The first frame is this function.
+	for (int i = 1; i < captured; ++i)
+	{
+		WriteStackLine(addresses[i], callback);
+	}
+}
+
+//*****************************************************************************
+// Gets count addresses from the current stack, the unused ones are nullptr
+//*****************************************************************************
+void FillStackAddresses(void**addresses, unsigned int count, unsigned int skip)
+{
+	// One extra frame is skipped because this function itself is on the stack.
+	void *captured[MAX_CAPTURED_FRAMES];
+	unsigned int wanted = count + skip + 1;
+	if (wanted > MAX_CAPTURED_FRAMES)
+	{
+		wanted = MAX_CAPTURED_FRAMES;
+	}
+	const int found = ::backtrace(captured, static_cast<int>(wanted));
+	unsigned int out = 0;
+	for (int i = static_cast<int>(skip) + 1; i < found && out < count; ++i)
+	{
+		addresses[out++] = captured[i];
+	}
+	for (; out < count; ++out)
+	{
+		addresses[out] = nullptr;
+	}
+}
+
+//*****************************************************************************
+// Do full stack dump using an address array
+//*****************************************************************************
+void StackDumpFromAddresses(void**addresses, unsigned int count, void (*callback)(const char *))
+{
+	if (callback == nullptr)
+	{
+		callback = StackDumpDefaultHandler;
+	}
+
+	while ((count--) && (*addresses!=nullptr))
+	{
+		WriteStackLine(*addresses,callback);
+		addresses++;
+	}
+}
+
+AsciiString g_LastErrorDump;
+
+//*****************************************************************************
+// Function name from the dynamic symbol table, module path instead of a source file; there is no
+// line information without debug data. `address` is the offset into the module.
+//*****************************************************************************
+void GetFunctionDetails(void *pointer, char*name, size_t nameSize, char*filename, size_t filenameSize, unsigned int* linenumber, std::uintptr_t* address)
+{
+	if (name)
+	{
+		WWFormat::Into(name, nameSize, "{}", "<Unknown>");
+	}
+	if (filename)
+	{
+		WWFormat::Into(filename, filenameSize, "{}", "<Unknown>");
+	}
+	if (linenumber)
+	{
+		*linenumber = 0xFFFFFFFF;
+	}
+	if (address)
+	{
+		*address = ~static_cast<std::uintptr_t>(0);
+	}
+
+	Dl_info info;
+	if (::dladdr(pointer, &info) == 0)
+	{
+		return;
+	}
+	if (name && info.dli_sname != nullptr)
+	{
+		int status = 0;
+		char *demangled = abi::__cxa_demangle(info.dli_sname, nullptr, nullptr, &status);
+		WWFormat::Into(name, nameSize, "{}();", (status == 0 && demangled != nullptr) ? demangled : info.dli_sname);
+		free(demangled);
+	}
+	if (filename && info.dli_fname != nullptr)
+	{
+		WWFormat::Into(filename, filenameSize, "{}", info.dli_fname);
+	}
+	if (address && info.dli_fbase != nullptr)
+	{
+		*address = reinterpret_cast<std::uintptr_t>(pointer) - reinterpret_cast<std::uintptr_t>(info.dli_fbase);
+	}
+}
+
+//*****************************************************************************
+//*****************************************************************************
+void WriteStackLine(void*address, void (*callback)(const char*))
+{
+	static char line[MAX_PATH];
+	static char function_name[512];
+	static char filename[MAX_PATH];
+	unsigned int linenumber;
+	std::uintptr_t addr;
+
+	GetFunctionDetails(address, function_name, sizeof(function_name), filename, sizeof(filename), &linenumber, &addr);
+	WWFormat::Into(line, "  {}({:d}) : {} 0x{:016X}", filename, linenumber, function_name, reinterpret_cast<std::uintptr_t>(address));
+	if (g_LastErrorDump.isNotEmpty()) {
+		g_LastErrorDump.concat(line);
+		g_LastErrorDump.concat("\n");
+	}
+	callback(line);
+	callback("\n");
+}
+
+#endif // _WIN32
 
 #endif
 

@@ -164,11 +164,9 @@ void UpdateModule::xfer( Xfer *xfer )
 	}
 #endif
 
-	// m_indexInLogic is not saved -- it's restored in gamelogic::postprocess.
-	if( xfer->getXferMode() == XFER_LOAD )
-	{
-		m_indexInLogic = -1;
-	}
+	// m_indexInLogic is not saved. While loading, the module stays where its registration put it in the sleepy
+	// list, so that a load that fails halfway can still take the objects out of it; GameLogic::loadPostProcess
+	// builds the list anew.
 
 }  // end xfer
 

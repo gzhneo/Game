@@ -40,6 +40,7 @@
 #define CRC_H
 
 #include	<stdlib.h>
+#include	"Lib/GzhCompat.h"
 
 /*
 **	This is a CRC engine class. It will process submitted data and generate a CRC from it.
@@ -52,21 +53,21 @@ class CRCEngine {
 	public:
 
 		// Constructor for CRC engine (it can have an override initial CRC value).
-		CRCEngine(long initial=0) : CRC(initial), Index(0) {
+		CRCEngine(GzhLong32 initial=0) : CRC(initial), Index(0) {
 			StagingBuffer.Composite = 0;
 		};
 
 		// Fetches CRC value.
-		long operator() (void) const {return(Value());};
+		GzhLong32 operator() (void) const {return(Value());};
 
 		// Submits one byte sized datum to the CRC accumulator.
 		void operator() (char datum);
 
 		// Submits an arbitrary buffer to the CRC accumulator.
-		long operator() (void const * buffer, int length);
+		GzhLong32 operator() (void const * buffer, int length);
 
-		// Implicit conversion operator so this object appears like a 'long integer'.
-		operator long(void) const {return(Value());};
+		// Implicit conversion operator so this object appears like a 32 bit integer.
+		operator GzhLong32(void) const {return(Value());};
 
 	protected:
 
@@ -74,9 +75,9 @@ class CRCEngine {
 			return(Index != 0);
 		};
 
-		long Value(void) const {
+		GzhLong32 Value(void) const {
 			if (Buffer_Needs_Data()) {
-				return(_lrotl(CRC, 1) + StagingBuffer.Composite);
+				return(static_cast<GzhLong32>(_lrotl(static_cast<GzhULong32>(CRC), 1) + static_cast<GzhULong32>(StagingBuffer.Composite)));
 			}
 			return(CRC);
 		};
@@ -85,7 +86,7 @@ class CRCEngine {
 		**	Current accumulator of the CRC value. This value doesn't take into
 		**	consideration any pending data in the staging buffer.
 		*/
-		long CRC;
+		GzhLong32 CRC;
 
 		/*
 		**	This is the sub index into the staging buffer used to keep track of
@@ -99,8 +100,8 @@ class CRCEngine {
 		**	in preparation for additional data.
 		*/
 		union {
-			long Composite;
-			char Buffer[sizeof(long)];
+			GzhLong32 Composite;
+			char Buffer[sizeof(GzhLong32)];
 		} StagingBuffer;
 };
 
@@ -111,19 +112,19 @@ class CRCEngine {
 //
 // 12/09/97 EHC - converted from c to c++ static class and added to crc.h and crc.cpp
 //
-#define CRC32(c,crc) (CRC::_Table[((unsigned long)(crc) ^ (c)) & 0xFFL] ^ (((crc) >> 8) & 0x00FFFFFFL))
+#define CRC32(c,crc) (CRC::_Table[((GzhULong32)(crc) ^ (c)) & 0xFFL] ^ (((crc) >> 8) & 0x00FFFFFFL))
 class CRC {
 
 	// CRC for poly 0x04C11DB7
-	static unsigned long _Table[256];
+	static GzhULong32 _Table[256];
 
 public:
 
 	// get the CRC of a block of memory
-	static unsigned long	Memory( unsigned char *data, unsigned long length, unsigned long crc = 0 );
+	static GzhULong32	Memory( unsigned char *data, GzhULong32 length, GzhULong32 crc = 0 );
 
 	// get the CRC of a null-terminated string
-	static unsigned long	String( const char *string, unsigned long crc = 0 );
+	static GzhULong32	String( const char *string, GzhULong32 crc = 0 );
 };
 
 #endif

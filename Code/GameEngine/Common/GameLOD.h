@@ -118,6 +118,8 @@ public:
 	StaticGameLODLevel findStaticLODLevel(void);	///< calculate the optimal static LOD level for this system.
 	Bool setStaticLODLevel(StaticGameLODLevel level);	///< set the current static LOD level.
 	StaticGameLODLevel getStaticLODLevel(void) { return m_currentStaticLOD;}
+	/// Water of the current level, without the setting that overrides it.
+	Int getStaticLODWaterQuality() const { return m_currentStaticLOD >= 0 && m_currentStaticLOD < STATIC_GAME_LOD_COUNT ? m_staticGameLODInfo[m_currentStaticLOD].m_waterQuality : 0; }
 	DynamicGameLODLevel findDynamicLODLevel(Real averageFPS);	///<given an average fps, return the optimal dynamic LOD.
 	Bool setDynamicLODLevel(DynamicGameLODLevel level);	///< set the current dynamic LOD level.
 	DynamicGameLODLevel getDynamicLODLevel(void) { return m_currentDynamicLOD;}
@@ -127,8 +129,6 @@ public:
 	Int getStaticGameLODIndex(AsciiString name);
 	Int getDynamicGameLODIndex(AsciiString name);
 	inline Bool isParticleSkipped(void);
-	inline Bool isDebrisSkipped(void);
-	inline Real getSlowDeathScale(void);
 	inline ParticlePriorityType getMinDynamicParticlePriority(void);		///<priority at which particles will still render at current FPS.
 	inline ParticlePriorityType	getMinDynamicParticleSkipPriority(void);	///<priority at which particles will never be skipped at any FPS.
 	Int getRecommendedTextureReduction(void);	///<return the optimal texture reduction for the system.
@@ -140,6 +140,9 @@ public:
 
 	/// D3D11 effects of the level with the user's list and [Effects] exceptions; also after the options menu changed them.
 	void applyRenderEffects(StaticGameLODLevel level);
+	Bool levelHasRockMantle() const;	///< the effects of the current detail level contain the rock mantle (without the [Effects] exceptions)
+	/// The current level (with the user's list) turns the effect of the setting on when its [Effects] entry says "auto".
+	Bool isRenderEffectInLevel(const char *settingId) const;
 	StaticGameLODLevel customBaseLevel() const;	///< level the custom level takes effects and render scale from
 
 protected:
@@ -152,9 +155,6 @@ protected:
 	DynamicGameLODLevel m_currentDynamicLOD;		///< current value of dynamic LOD.
 	Int m_numParticleGenerations;	///<number of particles that have been generated since dynamic LOD reduction started.
 	Int m_dynamicParticleSkipMask;	///<mask used to enable rendering of every Nth particle.
-	Int m_numDebrisGenerations;		///<number of debris that have been generated since dynamic LOD reduction started.
-	Int m_dynamicDebrisSkipMask;	///<mask used to enable rendering of every Nth debris.
-	Real m_slowDeathScale;			///<values < 1.0f are used to accelerate deaths
 	ParticlePriorityType m_minDynamicParticlePriority;	///<only priorities above/including this value are allowed to render.
 	ParticlePriorityType m_minDynamicParticleSkipPriority;	///<priorities above/including this value never skip particles.
 	StaticGameLODLevel m_idealDetailLevel;
@@ -164,16 +164,6 @@ protected:
 Bool GameLODManager::isParticleSkipped(void)
 {
 	return (++m_numParticleGenerations & m_dynamicParticleSkipMask) != m_dynamicParticleSkipMask;
-}
-
-Bool GameLODManager::isDebrisSkipped(void)
-{
-	return (++m_numDebrisGenerations & m_dynamicDebrisSkipMask) != m_dynamicDebrisSkipMask;
-}
-
-Real GameLODManager::getSlowDeathScale(void)
-{
-	return m_slowDeathScale;
 }
 
 ParticlePriorityType GameLODManager::getMinDynamicParticlePriority(void)

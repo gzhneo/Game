@@ -46,6 +46,7 @@
 
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/GameLogic.h"
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -57,6 +58,7 @@
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Module/SpecialPowerUpdateModule.h"
 #include "GameLogic/ObjectIter.h"
+#include "LogicMath/LogicMath.h"
 
 /**
  * NOTE: Only AI objects (ie: having an AIUpdate module) can be in
@@ -373,7 +375,7 @@ Bool AIGroup::getMinMaxAndCenter( Coord2D *min, Coord2D *max, Coord3D *center )
 			if (count==0) {
 				id = curID;	
 			} else {
-				if (id == NO_FORMATION_ID) {
+				if (curID != id) {
 					id = NO_FORMATION_ID;
 				}
 			}
@@ -513,6 +515,49 @@ void AIGroup::computeIndividualDestination( Coord3D *dest, const Coord3D *groupD
 }
 
 static const Int PATH_DIAMETER_IN_CELLS = 6;
+
+/// Columns of a group of that size: about as many as rows, always odd.
+static Int columnCount( Int units, Int least, Int most )
+{
+	if (!TheGlobalData->m_trafficWideGroups)
+		return least;
+	Int columns = least;
+	while (columns < most && (columns + 1) * (columns + 1) <= units)
+		columns += 2;
+	return columns;
+}
+
+/// How far the unit can go from a point of the group path to that side, up to wanted.
+static Real freeWidth( const Object *obj, const Coord3D &from, Real sideX, Real sideY, Real wanted )
+{
+	const LocomotorSet &locomotors = obj->getAIUpdateInterface()->getLocomotorSet();
+	Real width = 0.0f;
+	while (width < wanted)
+	{
+		Coord3D probe = from;
+		probe.x += sideX * (width + 2.0f * PATHFIND_CELL_SIZE_F);
+		probe.y += sideY * (width + 2.0f * PATHFIND_CELL_SIZE_F);
+		if (!TheAI->pathfinder()->validMovementPosition( obj->getCrusherLevel() > 0, LAYER_GROUND, locomotors, &probe ))
+			break;
+		width += PATHFIND_CELL_SIZE_F;
+	}
+	return MIN( width, wanted );
+}
+
+/// Side step of a unit of a wide group at a point of the path; the columns move together where the way is narrow and
+/// on bridges, whose edge the cells of the ground below do not show.
+static Real wideOffset( const Object *obj, const PathNode *node, const Coord2D &normal, Int column, Int halfColumns, Real spacing )
+{
+	if (column == 0)
+		return 0.0f;
+	const Real side = column < 0 ? -1.0f : 1.0f;
+	const Real outermost = halfColumns * spacing;
+	const Real least = 2.0f * PATHFIND_CELL_SIZE_F;
+	Real width = least;
+	if (node->getLayer() == LAYER_GROUND)
+		width = MAX( freeWidth( obj, *node->getPosition(), normal.x * side, normal.y * side, outermost ), least );
+	return column * spacing * width / outermost;
+}
 
 //-------------------------------------------------------------------------------------------------
 // Internal function for moving a group of infantry as a column.
@@ -796,6 +841,8 @@ Bool AIGroup::friend_moveInfantryToPos( const Coord3D *pos, CommandSourceType cm
 	if (unitsToPath<TheAI->getAiData()->m_minInfantryForGroup) {
 		return false;
 	}
+	const Int endColumns = columnCount( unitsToPath, 5, 11 );
+	const Int halfEndColumns = endColumns/2;
 
 	Object *theUnit;
 	if (useEndVector) {
@@ -825,10 +872,10 @@ Bool AIGroup::friend_moveInfantryToPos( const Coord3D *pos, CommandSourceType cm
 		if (divisor<1) divisor=1;
 		Int columnDelta = 1-(curIndex/divisor);  // 1, 0, -1 from left to right across column. jba.
 		if (columnDelta<-halfNumColumns) columnDelta=-halfNumColumns;
-		divisor = ((unitsToPath+3)/5);
+		divisor = ((unitsToPath+endColumns-2)/endColumns);
 		if (divisor<1) divisor=1;
-		Int fiveColumnDelta = 2-(curIndex/divisor);  // 2, 1, 0, -1, -2 from left to right across column. jba.
-		if (fiveColumnDelta<-2) fiveColumnDelta=-2;
+		Int fiveColumnDelta = halfEndColumns-(curIndex/divisor);  // 2, 1, 0, -1, -2 from left to right across column. jba.
+		if (fiveColumnDelta<-halfEndColumns) fiveColumnDelta=-halfEndColumns;
 		if (unitsToPath<16) {
 			fiveColumnDelta = columnDelta;
 		}
@@ -856,7 +903,7 @@ Bool AIGroup::friend_moveInfantryToPos( const Coord3D *pos, CommandSourceType cm
 	// Even out columns by priority.
 	Int group;
 	Int column3[3] = {0,0,0};	
-	Int column5[5] = {0,0,0,0,0};	
+	std::vector<Int> column5( endColumns, 0 );
 	for (group = LOCO_MOVES_FRONT; group>=LOCO_MOVES_BACK; group--) {
 		for (theUnit = iter2->first(); theUnit; theUnit = iter2->next())
 		{
@@ -874,7 +921,7 @@ Bool AIGroup::friend_moveInfantryToPos( const Coord3D *pos, CommandSourceType cm
 			Int min3 = 10000;
 			Int min5 = 10000;
 			for (i3=0; i3<3; i3++) if (column3[i3]<min3) min3 = column3[i3];
-			for (i3=0; i3<5; i3++) if (column5[i3]<min5) min5 = column5[i3];
+			for (i3=0; i3<endColumns; i3++) if (column5[i3]<min5) min5 = column5[i3];
 			Int delta = 10000;
 			Int best = -1;
 			for (i3=0; i3<3; i3++) {
@@ -894,9 +941,9 @@ Bool AIGroup::friend_moveInfantryToPos( const Coord3D *pos, CommandSourceType cm
 
 			delta = 10000;
 			best = -1;
-			for (i3=0; i3<5; i3++) {
+			for (i3=0; i3<endColumns; i3++) {
 				if (column5[i3]==min5) {
-					Int dx12 = (2+fiveColumnDelta)-i3;
+					Int dx12 = (halfEndColumns+fiveColumnDelta)-i3;
 					if (dx12<0) dx12 = -dx12;
 					if (dx12<delta) {
 						delta = dx12;
@@ -906,7 +953,7 @@ Bool AIGroup::friend_moveInfantryToPos( const Coord3D *pos, CommandSourceType cm
 			}
 			if (best >= 0) {
 				column5[best]++;
-				fiveColumnDelta = best-2;
+				fiveColumnDelta = best-halfEndColumns;
 			}
 
 			if (unitsToPath<16) {
@@ -917,7 +964,7 @@ Bool AIGroup::friend_moveInfantryToPos( const Coord3D *pos, CommandSourceType cm
 	}
 
 	curIndex = 0;
-	Int columnFactor[5] = {0,0,0,0,0};
+	std::vector<Int> columnFactor( endColumns, 0 );
 	PathfindLayerEnum layer = TheTerrainLogic->getLayerForDestination(pos);
 	for (theUnit = iter2->first(); theUnit; theUnit = iter2->next())
 	{
@@ -925,8 +972,8 @@ Bool AIGroup::friend_moveInfantryToPos( const Coord3D *pos, CommandSourceType cm
 		Int tmp = ai->getTmpValue();
 		Int fiveColumnDelta = tmp>>16;
 		Int columnDelta = static_cast<Short>(tmp & 0xFFFF);
- 		Int factor = columnFactor[fiveColumnDelta+2];
-		columnFactor[fiveColumnDelta+2] = factor+1;
+ 		Int factor = columnFactor[fiveColumnDelta+halfEndColumns];
+		columnFactor[fiveColumnDelta+halfEndColumns] = factor+1;
 
 		std::vector<Coord3D> path;
 		PathNode *node3 = startNode;
@@ -954,9 +1001,11 @@ Bool AIGroup::friend_moveInfantryToPos( const Coord3D *pos, CommandSourceType cm
 			cornerVector.x = nextNode->getPosition()->x - previousNode->getPosition()->x;
 			cornerVector.y = nextNode->getPosition()->y - previousNode->getPosition()->y;
 
-			Real offset = PATHFIND_CELL_SIZE_F*2.1f/halfNumColumns;
-			dest.x += offset * columnDelta * cornerVectorNormal.x;
-			dest.y += offset * columnDelta * cornerVectorNormal.y;
+			Real offset = PATHFIND_CELL_SIZE_F*2.1f/halfNumColumns*columnDelta;
+			if (endColumns > 5)
+				offset = wideOffset( theUnit, node3, cornerVectorNormal, fiveColumnDelta, halfEndColumns, PATHFIND_CELL_SIZE_F*2.2f );
+			dest.x += offset * cornerVectorNormal.x;
+			dest.y += offset * cornerVectorNormal.y;
  			if (factor&1) {
 				dest.x += 0.5f*PATHFIND_CELL_SIZE_F * cornerVectorNormal.x;
 				dest.y += 0.5f*PATHFIND_CELL_SIZE_F * cornerVectorNormal.y;
@@ -987,8 +1036,6 @@ Bool AIGroup::friend_moveInfantryToPos( const Coord3D *pos, CommandSourceType cm
 		}
 
 		Coord3D dest = *pos;
-		if (fiveColumnDelta<-2) fiveColumnDelta=-2;
-		if (fiveColumnDelta>2) fiveColumnDelta=2;
 		Real offset = PATHFIND_CELL_SIZE_F*2.2f;
 
 		dest.x += offset * fiveColumnDelta * endVectorNormal.x;
@@ -1264,6 +1311,8 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 	if (unitsToPath<TheAI->getAiData()->m_minVehiclesForGroup) {
 		return false;
 	}
+	const Int endColumns = columnCount( unitsToPath, 3, 9 );
+	const Int halfEndColumns = endColumns/2;
 
 	Object *theUnit;
 	if (useEndVector) {
@@ -1292,11 +1341,11 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 		if (divisor<1) divisor=1;
 		Int columnDelta = 1-(curIndex/divisor);  // 0, 1 from left to right across column. jba.
 		if (columnDelta==0) columnDelta=-1;
-		divisor = ((unitsToPath+1)/3);
+		divisor = ((unitsToPath+endColumns-2)/endColumns);
 		if (divisor<1) divisor=1;
 		Int threeColumnDelta = (curIndex/divisor);  // 0, 1, 2 from left to right across column. jba.
-		threeColumnDelta = 1-threeColumnDelta; // 1, 0, -1
-		if (threeColumnDelta<-1) threeColumnDelta=-1;
+		threeColumnDelta = halfEndColumns-threeColumnDelta; // 1, 0, -1
+		if (threeColumnDelta<-halfEndColumns) threeColumnDelta=-halfEndColumns;
 		if (unitsToPath<5) {
 			threeColumnDelta = columnDelta;
 		}
@@ -1316,7 +1365,7 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 	// Even out columns by priority.
 	Int group;
 	Int column2[3] = {0,0,0};	
-	Int column3[3] = {0,0,0};	
+	std::vector<Int> column3( endColumns, 0 );
 	for (group = LOCO_MOVES_FRONT; group>=LOCO_MOVES_BACK; group--) {
 		for (theUnit = iter2->first(); theUnit; theUnit = iter2->next())
 		{
@@ -1329,7 +1378,7 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 			Int min2 = 10000;
 			Int min3 = 10000;
 			for (i2=0; i2<3; i2+=2) if (column2[i2]<min2) min2 = column2[i2];
-			for (i2=0; i2<3; i2++) if (column3[i2]<min3) min3 = column3[i2];
+			for (i2=0; i2<endColumns; i2++) if (column3[i2]<min3) min3 = column3[i2];
 			Int delta = 10000;
 			Int best = -1;
 			for (i2=0; i2<3; i2+=2) {
@@ -1349,9 +1398,9 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 
 			delta = 10000;
 			best = -1;
-			for (i2=0; i2<3; i2++) {
+			for (i2=0; i2<endColumns; i2++) {
 				if (column3[i2]==min3) {
-					Int dx4 = (1+threeColumnDelta)-i2;
+					Int dx4 = (halfEndColumns+threeColumnDelta)-i2;
 					if (dx4<0) dx4 = -dx4;
 					if (dx4<delta) {
 						delta = dx4;
@@ -1361,7 +1410,7 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 			}
 			if (best >= 0) {
 				column3[best]++;
-				threeColumnDelta = best-1;
+				threeColumnDelta = best-halfEndColumns;
 			}
 
 			if (unitsToPath<5) {
@@ -1375,7 +1424,7 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 
 
 	curIndex = 0;
-	Int columnFactor[5] = {0,0,0,0,0};
+	std::vector<Int> columnFactor( endColumns, 0 );
 	PathfindLayerEnum layer = TheTerrainLogic->getLayerForDestination(pos);
 	for (theUnit = iter2->first(); theUnit; theUnit = iter2->next())
 	{
@@ -1383,8 +1432,8 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 		Int tmp = ai->getTmpValue();
 		Int threeColumnDelta = tmp>>16;
 		Int columnDelta = static_cast<Short>(tmp & 0xFFFF);
- 		Int factor = columnFactor[threeColumnDelta+2];
-		columnFactor[threeColumnDelta+2] = factor+1;
+ 		Int factor = columnFactor[threeColumnDelta+halfEndColumns];
+		columnFactor[threeColumnDelta+halfEndColumns] = factor+1;
 
 		std::vector<Coord3D> path;
 		PathNode *node2 = startNode;
@@ -1412,9 +1461,11 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 			cornerVector.x = nextNode->getPosition()->x - previousNode->getPosition()->x;
 			cornerVector.y = nextNode->getPosition()->y - previousNode->getPosition()->y;
 
-			Real offset = PATHFIND_CELL_SIZE_F*1.5f;
-			dest.x += offset * columnDelta * cornerVectorNormal.x;
-			dest.y += offset * columnDelta * cornerVectorNormal.y;
+			Real offset = PATHFIND_CELL_SIZE_F*1.5f*columnDelta;
+			if (endColumns > 3)
+				offset = wideOffset( theUnit, node2, cornerVectorNormal, threeColumnDelta, halfEndColumns, PATHFIND_CELL_SIZE_F*3.2f );
+			dest.x += offset * cornerVectorNormal.x;
+			dest.y += offset * cornerVectorNormal.y;
  			if (factor&1) {
 				dest.x += 0.5f*PATHFIND_CELL_SIZE_F * cornerVectorNormal.x;
 				dest.y += 0.5f*PATHFIND_CELL_SIZE_F * cornerVectorNormal.y;
@@ -1445,8 +1496,6 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 		}
 
 		Coord3D dest = *pos;
-		if (threeColumnDelta<-3) threeColumnDelta=-3;
-		if (threeColumnDelta>3) threeColumnDelta=3;
 		Real offset = PATHFIND_CELL_SIZE_F*3.2f;
 		if (unitsToPath<5) {
 			offset = PATHFIND_CELL_SIZE_F*1.5f;
@@ -1546,6 +1595,19 @@ void AIGroup::groupMoveToPosition( const Coord3D *p_posIn, Bool addWaypoint, Com
   }
 
 
+	// keep the goal on the map for every way of moving below
+	Real extraMargin = 0.0f;
+	std::list<Object *>::iterator i;
+	for( i = m_memberList.begin(); i != m_memberList.end(); ++i )	
+	{
+		if ( (*i)->isKindOf( KINDOF_PRODUCED_AT_HELIPAD ) )//helicopter
+			extraMargin = MAX( extraMargin, (*i)->getGeometryInfo().getMajorRadius() );
+		else if ( (*i)->isKindOf( KINDOF_AIRCRAFT ) )// fixed wing aircraft only
+			extraMargin = MAX( extraMargin, STD_AIRCRAFT_EXTRA_MARGIN );
+	}
+	Int margin = static_cast<Int>(STD_WAYPOINT_CLAMP_MARGIN + extraMargin);
+	clampWaypointPosition( position, margin );
+
 	if (!addWaypoint && !isFormation) {
 		friend_computeGroundPath(pos, cmdSource);
 		didInfantry = friend_moveInfantryToPos(pos, cmdSource);
@@ -1554,7 +1616,6 @@ void AIGroup::groupMoveToPosition( const Coord3D *p_posIn, Bool addWaypoint, Com
 	if (m_dirty)
 		recompute();
 
-	std::list<Object *>::iterator i;
 	if( !isFormation && cmdSource == CMD_FROM_PLAYER && TheGlobalData->m_groupMoveClickToGatherFactor > 0.0f )
 	{
 		ScaleRect2D( &min, &max, TheGlobalData->m_groupMoveClickToGatherFactor );
@@ -1565,8 +1626,6 @@ void AIGroup::groupMoveToPosition( const Coord3D *p_posIn, Bool addWaypoint, Com
 		}
 	}
 
-  Real extraMargin = 0.0f;
-
 	for( i = m_memberList.begin(); i != m_memberList.end(); ++i )	
 	{
     const Object *groupMember = (*i);
@@ -1574,7 +1633,6 @@ void AIGroup::groupMoveToPosition( const Coord3D *p_posIn, Bool addWaypoint, Com
     if ( groupMember->isKindOf( KINDOF_PRODUCED_AT_HELIPAD ) )//helicopter
     {
       isFormation = FALSE;
-      extraMargin = MAX( extraMargin, groupMember->getGeometryInfo().getMajorRadius() );
     }
     else if ( groupMember->isKindOf( KINDOF_AIRCRAFT ) )// fixed wing aircraft only
     {
@@ -1583,13 +1641,8 @@ void AIGroup::groupMoveToPosition( const Coord3D *p_posIn, Bool addWaypoint, Com
 				tightenGroup = FALSE;	// Don't tighten aircraft.  It is a bad idea. jba.
 				isFormation = FALSE;//then keep spread formation after move
       }
-
-      extraMargin = MAX( extraMargin, STD_AIRCRAFT_EXTRA_MARGIN );
 		}
 	} 
-  
-  Int margin = static_cast<Int>(STD_WAYPOINT_CLAMP_MARGIN + extraMargin);
-  clampWaypointPosition( position, margin );
 
   
 
@@ -1599,7 +1652,7 @@ void AIGroup::groupMoveToPosition( const Coord3D *p_posIn, Bool addWaypoint, Com
 		isFormation = false;
 		if (!addWaypoint) {
 			Int dx = static_cast<Int>((max.x-min.x)/PATHFIND_CELL_SIZE_F);
-			Int dy = static_cast<Int>((max.x-min.x)/PATHFIND_CELL_SIZE_F);
+			Int dy = static_cast<Int>((max.y-min.y)/PATHFIND_CELL_SIZE_F);
 			Int cells = (dx*dy);
 			if (cells<2000) {
 				groupTightenToPosition(pos, false, cmdSource);
@@ -1807,8 +1860,8 @@ void getHelicopterOffset( Coord3D& posOut, Int idx )
   }
 
   Coord3D tempCtr = posOut;
-  posOut.x = tempCtr.x + (sin(angle) * radius);
-  posOut.y = tempCtr.y + (cos(angle) * radius);
+  posOut.x = tempCtr.x + (LogicMath::sinf(angle) * radius);
+  posOut.y = tempCtr.y + (LogicMath::cosf(angle) * radius);
 
 }
 
@@ -2125,6 +2178,8 @@ void AIGroup::groupAttackObjectPrivate( Bool forced, Object *victim, Int maxShot
 				for( ContainedItemsList::const_iterator it = items->begin(); it != items->end(); ++it )
 				{
 					Object* garrisonedMember = *it;
+					if( !TheGameLogic->isObjectPointerLive( garrisonedMember ) )
+						continue;
 					CanAttackResult result = garrisonedMember->getAbleToAttackSpecificObject( forced ? ATTACK_NEW_TARGET_FORCED : ATTACK_NEW_TARGET, victim, cmdSource );
 					if( result == CanAttackResult::ATTACKRESULT_POSSIBLE || result == CanAttackResult::ATTACKRESULT_POSSIBLE_AFTER_MOVING )
 					{
@@ -2213,6 +2268,8 @@ void AIGroup::groupAttackPosition( const Coord3D *pos, Int maxShotsToFire, Comma
 				for( ContainedItemsList::const_iterator it = items->begin(); it != items->end(); ++it )
 				{
 					Object* garrisonedMember = *it;
+					if( !TheGameLogic->isObjectPointerLive( garrisonedMember ) )
+						continue;
 					CanAttackResult result = garrisonedMember->getAbleToUseWeaponAgainstTarget( ATTACK_NEW_TARGET, nullptr, &attackPos, cmdSource ) ;
 					if( result == CanAttackResult::ATTACKRESULT_POSSIBLE || result == CanAttackResult::ATTACKRESULT_POSSIBLE_AFTER_MOVING )
 					{

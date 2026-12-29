@@ -1228,9 +1228,16 @@ void ThingTemplate::copyFrom(const ThingTemplate* that)
 	ThingTemplate* next = this->m_nextThingTemplate;
 	UnsignedShort id = this->m_templateID;
 	AsciiString name = this->m_nameString;
+	Overridable* nextOverride = this->friend_getNextOverride();
+	const Bool wasOverride = this->isOverride();
 
-	*this = *that;
+	*this = *static_cast<const ThingTemplate*>(that->getFinalOverride());
 
+	// Keep the own place in the override chain: a reskin made by a map INI must go away with the map (its ID is free
+	// again then), and it must not own the overrides of the original.
+	this->setNextOverride(nextOverride);
+	if (wasOverride)
+		this->markAsOverride();
 	this->m_nextThingTemplate = next;
 	this->m_templateID = id;
 	this->m_nameString = name;

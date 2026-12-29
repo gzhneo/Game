@@ -75,12 +75,13 @@ enum
 	STAGE_DS			= 3,
 	STAGE_COUNT			= 4,
 	CB_SLOTS			= 14,		///< D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT
-	SRV_SLOTS			= 16,
+	SRV_SLOTS			= 17,		///< SPIRV_SRV_COUNT
 	SAMPLER_SLOTS		= 16,
 	VB_SLOTS			= 16,
 	RT_SLOTS			= 8,
 	MAX_MIPS			= 16,
 };
+static_assert(static_cast<int>(SRV_SLOTS) == static_cast<int>(SPIRV_SRV_COUNT), "texture slots of the shaders");
 
 // ------------------------------------------------------------------------------------------------
 // Formats
@@ -269,7 +270,9 @@ struct ShaderBase
 {
 	unsigned				stage;
 	uint64_t				id;
+	uint64_t				content = 0;	///< hash of the SPIR-V words (the same across runs, unlike the id)
 	std::vector<uint32_t>	words;
+	std::vector<uint32_t>	source;			///< the code before Spirv_Prepare, which drops the semantics that the layout match and the stage linking need
 	SpirvReflection			reflection;
 	VkShaderModule			module;			///< inputs as DXC numbered them
 	struct Linked { uint64_t previous; VkShaderModule module; };
@@ -308,6 +311,7 @@ public:
 	explicit InputLayout(Gpu* gpu) : Object<GpuInputLayout>(gpu) {}
 	~InputLayout() override;
 	std::vector<InputElement>	m_elements;
+	uint64_t					m_content = 0;	///< hash of the elements (the same across runs, unlike the id)
 };
 
 template <class Interface, class Desc>
@@ -316,7 +320,8 @@ class StateObject final : public Object<Interface>
 public:
 	StateObject(Gpu* gpu, const Desc& desc) : Object<Interface>(gpu), m_desc(desc) {}
 	~StateObject() override;
-	Desc	m_desc;
+	Desc		m_desc;
+	uint64_t	m_content = 0;	///< hash of the description (the same across runs, unlike the id)
 };
 
 typedef StateObject<GpuBlendState, GPU_BLEND_DESC>					BlendState;
@@ -357,6 +362,23 @@ public:
 	uint64_t		m_serial;		///< submission of the last End
 	bool			m_written;
 	bool			m_active;		///< pipeline statistics: between Begin and End
+};
+
+/// Acceleration structure (ray tracing): the structure and the buffer that holds it. Both go through the deferred
+/// deletion list, the structure first.
+class AccelStructure final : public Object<GpuAccelStructure>
+{
+public:
+	AccelStructure(Gpu* gpu, bool top);
+	~AccelStructure() override;
+	void	Drop_Handles() override;
+
+	bool						m_top;
+	VkAccelerationStructureKHR	m_handle;
+	VkDeviceAddress				m_address;
+	VkDeviceAddress				m_vertices = 0;		///< bottom level: what it was built from
+	VkDeviceAddress				m_indices = 0;
+	Slice						m_storage;
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -407,6 +429,7 @@ struct StageState
 		VkDeviceSize		cb_range[CB_SLOTS];
 		VkImageView			srv[SRV_SLOTS];
 		VkSampler			sampler[SAMPLER_SLOTS];
+		VkAccelerationStructureKHR accel;
 	};
 	Written					written;
 };
@@ -434,6 +457,7 @@ struct Frame
 	VkFence						fence;
 	VkSemaphore					acquired;
 	uint64_t					serial;			///< submission the frame was last submitted as
+	bool						submitted;		///< the last submission reached the queue, so the fence will be signaled
 	std::vector<VkDescriptorPool> descriptor_pools;
 	unsigned					descriptor_pool;	///< the pool sets are allocated from
 	std::vector<UploadChunk>	upload_chunks;
@@ -463,7 +487,52 @@ struct PipelineKeyHash
 	size_t operator()(const PipelineKey& k) const;
 };
 
-class Gpu final : public GpuDevice, public GpuContext
+/// What a pipeline is built from: the shaders and the descriptions of the states (the bound objects when drawing,
+/// a record of the key list when building ahead).
+struct PipelineParts
+{
+	ShaderBase*					shader[STAGE_COUNT];
+	const InputElement*			elements;
+	unsigned					element_count;
+	const GPU_BLEND_DESC*		blend;
+	const GPU_DEPTH_STENCIL_DESC* depth_stencil;
+	const GPU_RASTERIZER_DESC*	rasterizer;
+};
+
+/// A pipeline of the key list: the key in content form (content hashes in place of the object ids) and everything but the
+/// shaders needed to build it, so a record does not depend on the objects of the renderer.
+struct PipelineRecord
+{
+	enum { MAX_ELEMENTS = 16 };
+	PipelineKey				content;
+	bool					valid;			///< false: more elements than fit, not kept
+	bool					has_layout, has_blend, has_depth_stencil, has_rasterizer;
+	uint32_t				element_count;
+	InputElement			elements[MAX_ELEMENTS];
+	GPU_BLEND_DESC			blend;
+	GPU_DEPTH_STENCIL_DESC	depth_stencil;
+	GPU_RASTERIZER_DESC		rasterizer;
+};
+
+/// A pipeline of the cache.
+struct PipelineEntry
+{
+	VkPipeline		pipeline;
+	bool			used;		///< a draw asked for it in this run
+	bool			shared;		///< taken from m_prebuilt, which owns it (other entries may use it too)
+	PipelineRecord	record;
+};
+
+/// A piece of device memory of a frame's ray tracing arena (scratch for builds, instance data).
+struct RtChunk
+{
+	Slice				slice;
+	VkDeviceAddress		address;
+	VkDeviceSize		size;
+	VkDeviceSize		used;
+};
+
+class Gpu final : public GpuDevice, public GpuContext, public GpuRayTracing
 {
 public:
 	Gpu();
@@ -512,6 +581,16 @@ public:
 	const char*	ShaderFormat() override { return "spirv"; }
 	UINT	ShaderCompilerVersion() override;
 	void	Get_Device_Statistics(char* text, unsigned size) override;
+	GpuRayTracing*	Ray_Tracing() override;
+	const char*	Ray_Tracing_Reason() override;
+
+	// ---- GpuRayTracing (vulkandevice_raytracing.cpp) -------------------------------------------
+	HRESULT	CreateBottomLevel(const GPU_RT_GEOMETRY_DESC* geometry, GpuAccelStructure** out) override;
+	HRESULT	BuildTopLevel(const GPU_RT_INSTANCE* instances, UINT count, GpuAccelStructure** out) override;
+	void	SetAccelerationStructure(GpuAccelStructure* top) override;
+	bool	Shader_Addresses() override { return m_rt_enabled && m_shader_int64; }
+	bool	Geometry_Address(GpuAccelStructure* bottom, GpuBuffer* vb, GpuBuffer* ib, UINT64* vertices, UINT64* indices) override;
+	bool	Frame_Data(const void* data, UINT bytes, UINT64* address) override;
 
 	// ---- GpuContext -----------------------------------------------------------------------------
 	void	IASetInputLayout(GpuInputLayout* layout) override;
@@ -581,6 +660,11 @@ public:
 	void		Retire(VkObjectType type, uint64_t handle, VmaAllocation allocation = nullptr);
 	/// Drops the cached pipelines built with the shader or state object `id` (it is being destroyed).
 	void		Forget_Pipelines(uint64_t id);
+	/// Makes an object findable by its content hash for the build ahead; the object removes itself when destroyed.
+	void		Register_Part(uint64_t content, void* part);
+	void		Unregister_Part(uint64_t content, void* part);
+	/// Keeps the code of a shader that is being destroyed while a used pipeline needs it (for the next run's key list).
+	void		Keep_Shader(const ShaderBase* shader);
 	bool		Allocate_Buffer(VkDeviceSize size, VkBufferUsageFlags usage, bool host, bool readback, Slice& slice);
 	/// Room in the frame's upload ring.
 	bool		Upload_Space(VkDeviceSize size, VkDeviceSize alignment, Slice& slice);
@@ -605,18 +689,33 @@ public:
 private:
 	// vulkandevice.cpp
 	bool	Create_Swap_Chain(unsigned width, unsigned height);
+	VkResult	Create_Surface();
 	void	Destroy_Swap_Chain();
 	bool	Create_Back_Buffer(unsigned width, unsigned height);
 	void	Begin_Frame();
 	void	Submit(bool present_wait);
+	void	Wait_For_Submission(Frame& f);
 	void	Recycle(Frame& frame);
 	void	Destroy_Garbage(std::vector<Garbage>& list);
+
+	// vulkandevice_raytracing.cpp
+	bool	Create_Ray_Tracing();
+	void	Destroy_Ray_Tracing();
+	void	Recycle_Ray_Tracing(unsigned frame);
+	bool	Rt_Take(std::vector<RtChunk>& chunks, VkDeviceSize size, VkDeviceSize alignment, VkBufferUsageFlags usage, bool host,
+					VkDeviceSize chunk_bytes, VkDeviceAddress* address, uint8_t** mapped);
+	VkCommandBuffer	Rt_Commands();
+	void	Rt_Barrier(VkCommandBuffer cmd, VkPipelineStageFlags2 stages, VkAccessFlags2 access);
+	bool	Rt_Create_Structure(AccelStructure* structure, const VkAccelerationStructureBuildGeometryInfoKHR& info, uint32_t primitives,
+								VkAccelerationStructureBuildSizesInfoKHR* sizes);
+	friend class AccelStructure;
 
 	// vulkandevice_context.cpp
 	bool	Prepare_Draw();
 	void	End_Rendering();
 	bool	Begin_Rendering();
 	void	Barrier_All(VkCommandBuffer cmd);
+	void	Barrier_Attachments(VkCommandBuffer cmd);
 	void	Mark_Used();
 	void	Reset_Command_State();
 	void	Set_Shader(unsigned stage, GpuObject* shader);
@@ -631,10 +730,17 @@ private:
 
 	// vulkandevice_pipeline.cpp
 	bool	Create_Layouts();
-	bool	Pipeline_Cache_Path(char* path, size_t size) const;
+	bool	Pipeline_Cache_Path(char* path, size_t size, const char* prefix = "vulkan_pipelines") const;
 	void	Destroy_Layouts();
 	VkPipeline	Find_Pipeline();
-	VkPipeline	Create_Pipeline(const PipelineKey& key);
+	VkPipeline	Create_Pipeline(const PipelineKey& key, const PipelineParts& parts);
+	void	Load_Key_List();
+	void	Save_Key_List();
+	void	Load_Shader_List();
+	void	Save_Shader_List(const std::vector<const PipelineRecord*>& records);
+	void	Release_Preloaded();
+	/// Builds the pipelines of the last run's key list whose objects exist now, within a time budget per call.
+	void	Prebuild_Pipelines();
 	VkShaderModule	Stage_Module(ShaderBase* shader, ShaderBase* previous);
 	HRESULT	Create_Shader(unsigned stage, const void* code, SIZE_T size, GpuObject** out);
 	VkSampler	Create_Sampler(const GPU_SAMPLER_DESC& desc);
@@ -649,6 +755,7 @@ public:
 	VkQueue								m_queue;
 	uint32_t							m_queue_family;
 	bool								m_debug;
+	bool								m_prebuild_enabled;	///< off with -noPipelinePrebuild
 	bool								m_serialized;	///< -vulkanSeriell: no overlap anywhere (diagnosis of synchronization faults)
 	bool								m_fill_mode_non_solid;
 	bool								m_memory_budget;
@@ -657,6 +764,23 @@ public:
 	Query*								m_open_statistics;	///< pipeline statistics query between Begin and End
 	bool								m_lost;
 	bool								m_orphaned;			///< objects wait for Revive; the device object stays
+	// Ray tracing: only set up when the program asked for it and the device offers it.
+	bool								m_rt_device;		///< the extensions are enabled (descriptor layouts, buffer usage)
+	bool								m_rt_enabled;		///< the interface works (Ray_Tracing() is not null)
+	bool								m_shader_int64 = false;	///< with ray tracing: shaders may use 64 bit integers
+	VkBufferUsageFlags					m_rt_buffer_usage;	///< added to vertex and index buffers, 0 without ray tracing
+	char								m_rt_reason[200];	///< why ray tracing is not used
+	struct RtState
+	{
+		std::vector<RtChunk>	scratch[FRAMES_IN_FLIGHT];		///< device memory of the builds of a frame
+		std::vector<RtChunk>	instances[FRAMES_IN_FLIGHT];	///< host memory of the instance arrays of a frame
+		VkDeviceSize			scratch_alignment;
+		uint32_t				max_instances;
+		uint32_t				max_primitives;
+		AccelStructure*			empty_top;		///< what a shader sees when no structure is bound
+	};
+	RtState								m_rt;
+	Ref<AccelStructure>					m_accel_top;		///< bound with SetAccelerationStructure
 	std::unordered_set<Revivable*>		m_revivable;		///< every live object
 
 private:
@@ -687,7 +811,20 @@ private:
 	VkDescriptorSetLayout				m_set_layouts[STAGE_COUNT];
 	VkPipelineLayout					m_pipeline_layout;
 	VkPipelineCache						m_pipeline_cache;
-	std::unordered_map<PipelineKey, VkPipeline, PipelineKeyHash> m_pipelines;
+	std::unordered_map<PipelineKey, PipelineEntry, PipelineKeyHash> m_pipelines;
+	// Build ahead: the key list of the last run (content form), the objects by content hash, the used keys of
+	// pipelines dropped with their objects.
+	std::unordered_map<uint64_t, void*>	m_parts;
+	std::vector<PipelineRecord>			m_prebuild_pending;
+	std::vector<PipelineRecord>			m_retired_used;
+	/// Pipelines built ahead, by content key, until a draw asks for one.
+	std::unordered_map<PipelineKey, VkPipeline, PipelineKeyHash> m_prebuilt;
+	// Shaders of the last run, created at start so the build ahead does not wait for the renderer to create them.
+	struct StoredShader { unsigned stage; std::vector<uint32_t> words; };
+	std::unordered_map<uint64_t, StoredShader> m_shader_store;
+	std::vector<GpuObject*>				m_preloaded;
+	unsigned							m_keys_loaded;
+	bool								m_parts_changed;
 
 	// Pipelines built while drawing: they stall the frame that needs them first.
 	struct PipelineSpike { uint64_t frame; unsigned count; float ms; };
@@ -701,6 +838,8 @@ private:
 		unsigned	spike_count;
 		PipelineSpike spikes[PIPELINE_SPIKES];
 		unsigned	disk_kb;	///< pipeline cache data taken from disk at start
+		unsigned	prebuilt, prebuild_failed, preloaded_shaders;	///< built ahead from the key list
+		double		prebuild_ms;
 		// Synchronization: full barriers, image layout transitions, rendering scopes (totals, and at the
 		// end of the previous frame).
 		uint64_t	barriers, transitions, renderings;
@@ -741,6 +880,7 @@ private:
 	bool								m_rendering;		///< inside vkCmdBeginRendering
 	bool								m_barrier_pending;	///< a transfer happened since the last draw
 	bool								m_draw_since_barrier;
+	bool								m_attachments_written;	///< since the last Barrier_Attachments, perhaps by the previous frame
 	VkPipeline							m_bound_pipeline;
 	VkPrimitiveTopology					m_bound_topology;
 	bool								m_dynamic_dirty;

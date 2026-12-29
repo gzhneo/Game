@@ -101,10 +101,7 @@ static UnicodeString fetchMapName( const AsciiString &fname, const AsciiString &
 		&& stringFileName.getCharAt(stringFileName.getLength()-1) != '/')
 		stringFileName.removeLastChar();
 	stringFileName.concat("map.str");
-	TheGameText->initMapStringFile(stringFileName);
-	UnicodeString name = TheGameText->fetch(tag);
-	TheGameText->reset();
-	return name;
+	return TheGameText->fetchFromMapStringFile(stringFileName, tag);
 }
 
 static UnsignedInt calcCRC( AsciiString dirName, AsciiString fname )
@@ -294,7 +291,9 @@ static void resetMap( void )
 	// The statics would otherwise keep the last parsed map's data until static destruction, which comes
 	// after the debug leak report.
 	worldDict.clear();
-	std::vector<ICoord2D>().swap(m_boundaries);
+	// Not a swap with a new vector: that one brings its own container proxy in the MSVC debug build.
+	m_boundaries.clear();
+	m_boundaries.shrink_to_fit();
 }
 
 static void getExtent( Region3D *extent )
@@ -777,7 +776,6 @@ Bool MapCache::addMap( AsciiString dirName, AsciiString fname, FileInfo *fileInf
 			extension.format(L" (%d)", md.m_numPlayers);
 			md.m_displayName.concat(extension);
 		}
-		TheGameText->reset();
 	}
 	else
 	{
@@ -789,7 +787,6 @@ Bool MapCache::addMap( AsciiString dirName, AsciiString fname, FileInfo *fileInf
 			md.m_displayName.concat(extension);
 		}
 		DEBUG_LOG(("Map name is now '%ls'\n", md.m_displayName.str()));
-		TheGameText->reset();
 	}
 
 	getExtent(&(md.m_extent));
@@ -883,14 +880,11 @@ Int populateMapListboxNoReset( GameWindow *listbox, Bool useSystemMaps, Bool isM
 	}
 	mapDir.toLower();
 
-using MapNameList = std::set<UnicodeString, rts::less_than_nocase<UnicodeString> >;
+// display name to file name, sorted by display name; maps may share a display name
+using MapNameList = std::multimap<UnicodeString, AsciiString, rts::less_than_nocase<UnicodeString> >;
 using MapNameListIter = MapNameList::iterator;
 
-using MapDisplayToFileNameList = std::map<UnicodeString, AsciiString>;
-using MapDisplayToFileNameListIter = MapDisplayToFileNameList::iterator;
-
 	MapNameList tempCache;
-	MapDisplayToFileNameList filenameMap;
 	UnsignedInt numMapsListed = 0;
 	UnsignedInt curNumPlayersInMap = 0;
 
@@ -902,8 +896,7 @@ using MapDisplayToFileNameListIter = MapDisplayToFileNameList::iterator;
 			const MapMetaData *md = &(it->second);
 			if (md != nullptr) {
 				if (md->m_numPlayers == static_cast<Int>(curNumPlayersInMap)) {
-					tempCache.insert(it->second.m_displayName);
-					filenameMap[it->second.m_displayName] = it->first;
+					tempCache.emplace(it->second.m_displayName, it->first);
 					DEBUG_LOG(("Adding map %s to temp cache.\n", it->first.str()));
 					++numMapsListed;
 				}
@@ -917,7 +910,7 @@ using MapDisplayToFileNameListIter = MapDisplayToFileNameList::iterator;
 		{
 
 			AsciiString asciiMapName;
-			asciiMapName = filenameMap[*tempit];
+			asciiMapName = tempit->second;
 			it = TheMapCache->find(asciiMapName);
 			/*
 			if (it != TheMapCache->end())
@@ -937,7 +930,7 @@ using MapDisplayToFileNameListIter = MapDisplayToFileNameList::iterator;
 				continue;
 			}
 
-			DEBUG_ASSERTCRASH(it != TheMapCache->end(), ("Map %ls not found in map cache.", (*tempit).str()));
+			DEBUG_ASSERTCRASH(it != TheMapCache->end(), ("Map %ls not found in map cache.", tempit->first.str()));
 			if (it->first.startsWithNoCase(mapDir.str()) && isMultiplayer == it->second.m_isMultiplayer && !it->second.m_displayName.isEmpty())
 			{
 				/// @todo: mapDisplayName = TheGameText->fetch(it->second.m_displayName.str());
@@ -1000,7 +993,6 @@ using MapDisplayToFileNameListIter = MapDisplayToFileNameList::iterator;
 		}
 
 		tempCache.clear();
-		filenameMap.clear();
 		++curNumPlayersInMap;
 	}
 
@@ -1136,7 +1128,9 @@ static void copyFromBigToDir( const AsciiString& infile, const AsciiString& outf
 {
 	// open the map file
 
-	File *file = TheFileSystem->openFile( infile.str(), File::READ | File::BINARY );
+	// closes on every way out, the error paths throw
+	struct FileCloser { void operator()( File *f ) const { f->close(); } };
+	std::unique_ptr<File, FileCloser> file( TheFileSystem->openFile( infile.str(), File::READ | File::BINARY ) );
 	if( file == nullptr )
 	{
 		DEBUG_CRASH(( "copyFromBigToDir - Error opening source file '%s'\n", infile.str() ));
@@ -1151,35 +1145,25 @@ static void copyFromBigToDir( const AsciiString& infile, const AsciiString& outf
 	file->seek( 0, File::seekMode::START );
 
 	// allocate buffer big enough to hold the entire map file
-	char *buffer = NEW char[ fileSize ];
-	if( buffer == nullptr )
-	{
-		DEBUG_CRASH(( "copyFromBigToDir - Unable to allocate buffer for file '%s'\n", infile.str() ));
-		throw SaveCode::SC_INVALID_DATA;
-	} // end if
+	auto buffer = std::make_unique<char[]>( fileSize );
 
 	// copy the file to the buffer
-	if( file->read( buffer, fileSize ) < fileSize )
+	if( file->read( buffer.get(), fileSize ) < fileSize )
 	{
 		DEBUG_CRASH(( "copyFromBigToDir - Error reading from file '%s'\n", infile.str() ));
 		throw SaveCode::SC_INVALID_DATA;
 	} // end if
 	// close the BIG file
-	file->close();
+	file.reset();
 	
-	File *filenew = TheFileSystem->openFile( outfile.str(), File::WRITE | File::CREATE | File::BINARY );
+	std::unique_ptr<File, FileCloser> filenew( TheFileSystem->openFile( outfile.str(), File::WRITE | File::CREATE | File::BINARY ) );
 	
-	if( !filenew || filenew->write(buffer, fileSize) < fileSize)
+	if( !filenew || filenew->write(buffer.get(), fileSize) < fileSize)
 	{
 		DEBUG_CRASH(( "copyFromBigToDir - Error writing to file '%s'\n", outfile.str() ));
 		throw SaveCode::SC_INVALID_DATA;
 	} // end if
-
-	filenew->close();
-
-	// delete the buffer
-	delete [] buffer;
-} // end embedPristineMap
+}
 
 Image *getMapPreviewImage( AsciiString mapName )
 {

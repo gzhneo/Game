@@ -46,7 +46,9 @@
 #include "Common/GlobalData.h"
 #include "W3DDevice/GameClient/W3DProjectedShadow.h"
 #include "W3DDevice/GameClient/W3DShadow.h"
+#include "W3DDevice/GameClient/W3DShroud.h"
 #include "WW3D2/System/statistics.h"
+#include "WW3D2/System/ww3d.h"
 #include "Common/Debug.h"
 #include "Common/PerfTimer.h"
 
@@ -83,12 +85,13 @@ void DoShadows(RenderInfoClass & rinfo, Bool stencilPass)
 	
 // At the start of the opaque scene pass (RTS3DScene::Render) passes sun direction, shadow color and
 // the map height range to the render device. The backend uses them for shadow-mapped sun shadows
-// when "-d3d11Effects shadowmap" is selected; otherwise this has no effect.
+// ("-d3d11Effects shadowmap") and for the ray traced shadows of the dynamic lights ("rtlights"); otherwise this has no effect.
 void BeginShadowMaps(RenderInfoClass & rinfo)
 {
 	if (!TheW3DShadowManager || !TheTerrainRenderObject)
 		return;
-	if (!(RenderDevice::Get_Effect_Settings().flags & RENDER_EFFECT_SHADOW_MAP))
+	const RenderEffectSettings &effects = RenderDevice::Get_Effect_Settings();
+	if (!(effects.flags & RENDER_EFFECT_SHADOW_MAP) && !effects.rt_lights)
 		return;
 	RenderShadowParams params;
 	memset(&params, 0, sizeof(params));
@@ -103,6 +106,10 @@ void BeginShadowMaps(RenderInfoClass & rinfo)
 	params.shadow_color[2] = static_cast<float>(color & 0xFF) / 255.0f;
 	params.ground_min_z = TheTerrainRenderObject->getMinHeight();
 	params.ground_max_z = TheTerrainRenderObject->getMaxHeight();
+	params.clouds = TheGlobalData->m_useCloudMap && TheGlobalData->m_timeOfDay != TIME_OF_DAY_NIGHT;
+	params.milliseconds = WW3D::Get_Sync_Time();
+	if (W3DShroud *shroud = TheTerrainRenderObject->getShroud())
+		params.shroud = shroud->getWorldMapping(params.shroud_uv);
 	RenderDevice::Shadow_Scene_Begin(params);
 }
 

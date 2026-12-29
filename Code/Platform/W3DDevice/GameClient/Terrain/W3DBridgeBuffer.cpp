@@ -135,7 +135,7 @@ void W3DBridge::renderBridge(Bool wireframe)
 	if (m_visible && m_numPolygons && m_numVertex) {
 		if (!wireframe) RenderDevice::Set_Texture(0,m_bridgeTexture);
 		// Draw all the bridges.
-		RenderDevice::Draw_Triangles(	static_cast<unsigned short>(m_firstIndex), static_cast<unsigned short>(m_numPolygons), static_cast<unsigned short>(m_firstVertex),	static_cast<unsigned short>(m_numVertex));
+		RenderDevice::Draw_Triangles(	static_cast<unsigned>(m_firstIndex), static_cast<unsigned>(m_numPolygons), static_cast<unsigned>(m_firstVertex),	static_cast<unsigned>(m_numVertex));
 	}
 }
 

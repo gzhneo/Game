@@ -63,6 +63,8 @@ public:
 	// From the subsystem interface =================================================================
 	virtual void init( void ) override;
 	virtual void postProcessLoad( void ) override;
+	/// After a whole map.ini: prerequisites may name objects that it defines further down.
+	void resolveMapPrerequisites();
 	virtual void reset( void ) override;
 	virtual void update( void ) override;
 	//===============================================================================================

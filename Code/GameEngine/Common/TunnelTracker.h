@@ -60,9 +60,11 @@ public:
 	void onTunnelDestroyed( const Object *deadTunnel );	///< A tunnel was destroyed
 
 	static void destroyObject( Object *obj, void *userData ); ///< Callback for Iterate Contained system
-	static void healObject( Object *obj, void *frames ); ///< Callback for Iterate Contained system
+	static void healObject( Object *obj, void *healing ); ///< Callback for Iterate Contained system
 
-	void healObjects(Real frames);	///< heal all objects within the tunnel
+	/// Heals everybody inside for this frame. Every tunnel calls it for the same passengers; together they
+	/// heal only as fast as the fastest of them.
+	void healObjects(Real frames);
 	
 	UnsignedInt friend_getTunnelCount() const {return m_tunnelCount;}///< TunnelContains are allowed to ask if they are the last one ahead of deletion time
 
@@ -87,6 +89,10 @@ private:
 
 	ObjectID		m_curNemesisID;							///< If we have team(s) guarding a tunnel network system, this is one of the current targets.
 	UnsignedInt m_nemesisTimestamp;					///< We only keep nemesis for a couple of seconds.
+
+	// Only of use within one frame, so not saved.
+	UnsignedInt m_healFrame;								///< frame of the last healing
+	Real m_healFrames;											///< fastest full heal time applied in that frame
 };
 
 #endif

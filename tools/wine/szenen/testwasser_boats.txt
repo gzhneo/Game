@@ -1,0 +1,11 @@
+# Boats on TestWasser (tools/wine/testdaten): one passes the camera, turns and comes back, one crosses its wake, one runs
+# down the river, two shoot at each other so that rings spread on the water.
+unit 1 TestBoat 420 400 45
+path 520 500 580 570 560 620 500 600 480 540
+unit 1 TestBoat 660 500 180
+path 560 520 480 530 440 560
+unit 1 TestBoat 185 575 60
+path 200 600 236 630 280 645 330 650 420 650
+unit 1 TestBoat 580 420 90
+unit 2 TestBoat 630 400 180
+hunt 2

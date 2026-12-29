@@ -89,6 +89,17 @@ bool MainWindow::selfTestTerrain(const QString &shotDir, QStringList &report)
 	step(view->grab().save(shot), QStringLiteral("picture %1").arg(shot));
 	undo();
 
+	// Another tool in the middle of a stroke records the stroke; saving and undo stay possible.
+	const std::vector<std::uint8_t> beforeSwitch = hm.heights;
+	send(QEvent::MouseButtonPress, c, Qt::LeftButton, Qt::LeftButton);
+	send(QEvent::MouseMove, c + QPointF(20, 0), Qt::NoButton, Qt::LeftButton);
+	const bool strokeOpen = dragInProgress();
+	view->setToolMode(true);
+	step(strokeOpen && !dragInProgress() && history.undoName() == "Raise terrain", QStringLiteral("a tool change ends the stroke"));
+	send(QEvent::MouseButtonRelease, c + QPointF(20, 0), Qt::LeftButton, Qt::NoButton);
+	undo();
+	step(hm.heights == beforeSwitch, QStringLiteral("undo takes that stroke back"));
+
 	// Set height, and Alt+click takes a height.
 	m_brush.mode = MapEditorCore::BrushMode::Set;
 	m_brush.height = 100;
@@ -126,6 +137,29 @@ bool MainWindow::selfTestTerrain(const QString &shotDir, QStringList &report)
 	}
 	else
 		step(false, QStringLiteral("3D: no view"));
+	if (m_viewport->hasDevice())
+	{
+		// A stroke released over the sky ends as well: with the camera low the top of the view shows no ground.
+		EngineClient &engine = EngineClient::instance();
+		const MeCamera cameraBefore = engine.camera();
+		MeCamera low = cameraBefore;
+		low.pitch = 0.15f;
+		engine.setCamera(low);
+		const qreal ratio = m_viewport->devicePixelRatioF();
+		const QPointF ground(m_viewport->width() * 0.5, m_viewport->height() * 0.75);
+		const QPointF sky(m_viewport->width() * 0.5, 2.0);
+		float world[3] = {};
+		const bool onGround = engine.pick(static_cast<int>(ground.x() * ratio), static_cast<int>(ground.y() * ratio), world);
+		const bool onSky = !engine.pick(static_cast<int>(sky.x() * ratio), static_cast<int>(sky.y() * ratio), world);
+		QMouseEvent press(QEvent::MouseButtonPress, ground, m_viewport->mapToGlobal(ground), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+		QApplication::sendEvent(m_viewport, &press);
+		const bool open = dragInProgress();
+		QMouseEvent release(QEvent::MouseButtonRelease, sky, m_viewport->mapToGlobal(sky), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+		QApplication::sendEvent(m_viewport, &release);
+		step(onGround && onSky && open && !dragInProgress(), QStringLiteral("3D: a stroke released over the sky ends"));
+		undo();
+		engine.setCamera(cameraBefore);
+	}
 
 	// Texture brush: paint a texture of the map, then one the map lacks (added to its classes).
 	m_terrainTool = TerrainTool::Texture;

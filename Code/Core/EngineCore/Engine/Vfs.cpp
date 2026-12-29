@@ -270,6 +270,14 @@ ZipArchiveError ZipSource::readEntry(const Entry &entry, std::vector<unsigned ch
 	return extractZipEntry(m_readAt, m_archiveSize, *zip, data);
 }
 
+ZipArchiveError ZipSource::readEntryTo(const Entry &entry, void *dest) const
+{
+	const ZipArchiveEntry *zip = zipEntry(entry);
+	if (zip == nullptr || zip->size != entry.size)
+		return ZipArchiveError::ReadFailed;
+	return extractZipEntryTo(m_readAt, m_archiveSize, *zip, dest);
+}
+
 std::size_t ZipSource::read(const Entry &entry, std::uint64_t offset, void *dest, std::size_t size) const
 {
 	const ZipArchiveEntry *zip = zipEntry(entry);
@@ -278,7 +286,10 @@ std::size_t ZipSource::read(const Entry &entry, std::uint64_t offset, void *dest
 	const std::uint64_t left = zip->size - offset;
 	const std::size_t n = left < size ? static_cast<std::size_t>(left) : size;
 
-	if (zip->method == ZIP_METHOD_STORED && !(offset == 0 && n == zip->size))
+	if (offset == 0 && n == zip->size)
+		return extractZipEntryTo(m_readAt, m_archiveSize, *zip, dest) == ZipArchiveError::None ? n : 0;
+
+	if (zip->method == ZIP_METHOD_STORED)
 	{
 		std::uint64_t dataOffset = 0;
 		if (locateZipEntryData(m_readAt, m_archiveSize, *zip, dataOffset) != ZipArchiveError::None)
@@ -286,7 +297,7 @@ std::size_t ZipSource::read(const Entry &entry, std::uint64_t offset, void *dest
 		return m_readAt(dataOffset + offset, dest, n);
 	}
 
-	// A whole entry, or part of a deflated one: unpack and check it.
+	// Part of a deflated entry: unpack all of it.
 	std::vector<unsigned char> data;
 	if (extractZipEntry(m_readAt, m_archiveSize, *zip, data) != ZipArchiveError::None)
 		return 0;

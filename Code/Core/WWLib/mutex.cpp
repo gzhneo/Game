@@ -19,7 +19,15 @@
 
 #include "mutex.h"
 #include "wwdebug.h"
+#if defined(_WIN32)
 #include <windows.h>
+#else
+#include <pthread.h>
+#include <time.h>
+#include "Lib/GzhSystem.h"
+#endif
+
+#if defined(_WIN32)  // Win32 implementation
 
 
 // ----------------------------------------------------------------------------
@@ -52,6 +60,68 @@ void MutexClass::Unlock()
 	res;	// silence compiler warnings
 	WWASSERT(res);
 }
+
+#else // POSIX implementation
+
+// A recursive mutex local to the process. Windows named mutexes are shared between processes; the
+// single instance check that needs them belongs to the program entry, not to this class.
+MutexClass::MutexClass(const char* name) : handle(nullptr), locked(false)
+{
+	WWASSERT(!name);	// named (cross-process) mutexes are not supported
+	(void)name;
+	pthread_mutex_t* mutex=new pthread_mutex_t;
+	pthread_mutexattr_t attributes;
+	pthread_mutexattr_init(&attributes);
+	pthread_mutexattr_settype(&attributes,PTHREAD_MUTEX_RECURSIVE);
+	const int res=pthread_mutex_init(mutex,&attributes);
+	pthread_mutexattr_destroy(&attributes);
+	WWASSERT(res==0);
+	(void)res;
+	handle=mutex;
+}
+
+MutexClass::~MutexClass()
+{
+	WWASSERT(!locked); // Can't delete locked mutex!
+	pthread_mutex_t* mutex=static_cast<pthread_mutex_t*>(handle);
+	pthread_mutex_destroy(mutex);
+	delete mutex;
+}
+
+bool MutexClass::Lock(int time)
+{
+	pthread_mutex_t* mutex=static_cast<pthread_mutex_t*>(handle);
+	int res;
+	if (time==WAIT_INFINITE) {
+		res=pthread_mutex_lock(mutex);
+	} else if (time==0) {
+		res=pthread_mutex_trylock(mutex);
+	} else {
+		timespec limit;
+		clock_gettime(CLOCK_REALTIME,&limit);
+		limit.tv_sec+=time/1000;
+		limit.tv_nsec+=(time%1000)*1000000L;
+		if (limit.tv_nsec>=1000000000L) {
+			limit.tv_sec++;
+			limit.tv_nsec-=1000000000L;
+		}
+		res=pthread_mutex_timedlock(mutex,&limit);
+	}
+	if (res!=0) return false;
+	locked++;
+	return true;
+}
+
+void MutexClass::Unlock()
+{
+	WWASSERT(locked);
+	locked--;
+	const int res=pthread_mutex_unlock(static_cast<pthread_mutex_t*>(handle));
+	(void)res;
+	WWASSERT(res==0);
+}
+
+#endif // _WIN32
 
 // ----------------------------------------------------------------------------
 
@@ -110,5 +180,3 @@ CriticalSectionClass::LockClass::~LockClass()
 {
 	CriticalSection.Unlock();
 }
-
-

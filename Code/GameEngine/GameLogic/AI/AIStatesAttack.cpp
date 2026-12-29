@@ -920,7 +920,7 @@ void AIAttackMoveToState::crc( Xfer *xfer )
 void AIAttackMoveToState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 2;
+  XferVersion currentVersion = 3;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -932,6 +932,9 @@ void AIAttackMoveToState::xfer( Xfer *xfer )
 		xfer->xferInt(&m_retryCount);
 	}
 	xfer->xferSnapshot(m_attackMoveMachine);
+	if (version>=3) {
+		xfer->xferUser(&m_commandSrc, sizeof(m_commandSrc));
+	}
 }  // end xfer
 
 // ------------------------------------------------------------------------------------------------
@@ -1675,6 +1678,10 @@ AIAttackState::~AIAttackState()
 		m_attackMachine->halt();
 		deleteInstanceOf(m_attackMachine);
 	}
+	if (m_zombieMachine)
+	{
+		deleteInstanceOf(m_zombieMachine);	// already halted by onExit
+	}
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1683,6 +1690,20 @@ AIAttackState::~AIAttackState()
 void AIAttackState::crc( Xfer *xfer )
 {
 }  // end crc
+
+// ------------------------------------------------------------------------------------------------
+AIAttackState *AIAttackState::xferNested( Xfer *xfer, AIAttackState *attack, StateMachine *machine, Bool follow, AttackExitConditionsInterface *exitConditions )
+{
+	Bool present = attack != nullptr;
+	xfer->xferBool( &present );
+	if (present)
+	{
+		if (attack == nullptr)
+			attack = newInstance(AIAttackState)( machine, follow, true, false, exitConditions );
+		xfer->xferSnapshot( attack );
+	}
+	return attack;
+}
 
 // ------------------------------------------------------------------------------------------------
 /** Xfer Method */
@@ -2175,11 +2196,15 @@ StateReturnType AIAttackSquadState::update( void )
 		return STATE_FAILURE;
 	}
 
+	// The sub machine can order this unit out of the state (a target acquired while idle, a shot that empties the
+	// building it stands in); onExit would free the machine that is still running.
+	getMachine()->lock("AIAttackSquadState::update");
 	/* 
 		Note the use of CONVERT_SLEEP_TO_CONTINUE; even if the sub-machine
 		sleeps, we still need to be called every frame.
 	*/
 	StateReturnType attackStatus = CONVERT_SLEEP_TO_CONTINUE(m_attackSquadMachine->updateStateMachine());
+	getMachine()->unlock();
 
 	// if we're in attack state, 
 	if (m_attackSquadMachine->getCurrentStateID() != AI_IDLE) 
@@ -2271,12 +2296,25 @@ Object *AIAttackSquadState::chooseVictim(void)
 		difficulty = DIFFICULTY_NORMAL;
 	}	
 
+	// Targets this unit can attack come first (no tank picks an aircraft while others are left).
+	// If it can attack none of them now, the choice is as if all were possible.
+	const auto attackableOf = [owner, cmdSource](const VecObjectPtr &all) {
+		VecObjectPtr possible;
+		for (Object *obj : all)
+		{
+			const CanAttackResult result = owner->getAbleToAttackSpecificObject(ATTACK_NEW_TARGET, obj, cmdSource);
+			if (result == CanAttackResult::ATTACKRESULT_POSSIBLE || result == CanAttackResult::ATTACKRESULT_POSSIBLE_AFTER_MOVING)
+				possible.push_back(obj);
+		}
+		return possible.empty() ? all : possible;
+	};
+
 	switch(difficulty)
 	{
 		case DIFFICULTY_EASY:
 		{
 			// pick a random unit
-			VecObjectPtr objects = victimSquad->getLiveObjects();
+			VecObjectPtr objects = attackableOf(victimSquad->getLiveObjects());
 			Int numUnits = static_cast<Int>(objects.size());
 			if (numUnits == 0) 
 			{
@@ -2294,9 +2332,15 @@ Object *AIAttackSquadState::chooseVictim(void)
 
 			PartitionFilterAcceptOnSquad f1(victimSquad);
 			PartitionFilterSameMapStatus filterMapStatus(getMachineOwner());
-			PartitionFilter *filters[] = { &f1, &filterMapStatus, nullptr };
+			PartitionFilterPossibleToAttack filterAttack(ATTACK_NEW_TARGET, owner, cmdSource);
+			PartitionFilter *filters[] = { &f1, &filterMapStatus, &filterAttack, nullptr };
 			
 			Object *victim = ThePartitionManager->getClosestObject(getMachineOwner(), HUGE_DIST, DistanceCalculationType::FROM_CENTER_2D, filters, nullptr, nullptr);
+			if (!victim)
+			{
+				filters[2] = nullptr;
+				victim = ThePartitionManager->getClosestObject(getMachineOwner(), HUGE_DIST, DistanceCalculationType::FROM_CENTER_2D, filters, nullptr, nullptr);
+			}
 			return victim;
 			break;
 		}
@@ -2304,7 +2348,7 @@ Object *AIAttackSquadState::chooseVictim(void)
 		case DIFFICULTY_HARD:
 		{
 			// everyone picks the same unit
-			VecObjectPtr objects = victimSquad->getLiveObjects();
+			VecObjectPtr objects = attackableOf(victimSquad->getLiveObjects());
 			if (objects.size() > 0) 
 			{
 				return objects[0];

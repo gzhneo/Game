@@ -102,6 +102,12 @@ bool textureCrop(const std::string &file, float u0, float v0, float u1, float v1
 void report(const std::string &line);
 bool engineStarted();
 void setError(char *error, int32_t size, const std::string &text);
+// A path of the caller as the narrow file functions of the engine take it (ANSI code page, else UTF-8).
+std::string narrowPath(const wchar_t *path);
+#if !defined(_WIN32)
+// Tells the renderer to draw into X11 windows of the caller (EngineRenderWindowXcb.cpp).
+void installRenderWindow();
+#endif
 
 // Sets the lighting of GameData.ini again: a map without a lighting chunk keeps what is set.
 void restoreDefaultLighting();

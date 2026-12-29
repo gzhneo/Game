@@ -83,7 +83,8 @@ public:
 	void filterLine(UnicodeString &line);
 
 protected:
-	Bool readWord(File *file1, UnsignedShort *buf);
+	/// Reads up to the next space; characters beyond the capacity are dropped. False at the end of the file.
+	Bool readWord(File *file1, UnsignedShort *buf, Int capacity);
 	void unHaxor(UnicodeString &word);
 	LangMap m_wordList;
 	LangMap m_subWordList;

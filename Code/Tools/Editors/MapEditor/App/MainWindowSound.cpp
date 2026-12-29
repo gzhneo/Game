@@ -10,6 +10,7 @@
 // volumes, ranges, priority), which start from the sound's own. Without "customise" those keys go.
 
 #include "App/MainWindow.h"
+#include "App/Common.h"
 
 #include "App/EngineClient.h"
 #include "App/Language.h"
@@ -89,13 +90,13 @@ void MainWindow::addSoundEditors(QVBoxLayout *box, const MapModel::MapObject &sh
 
 	auto *sound = new QComboBox;
 	sound->setObjectName(QStringLiteral("SoundAmbient"));
-	sound->addItem(byDefault.empty() ? T("Default (none)") : T("Default (%1)").arg(utf8(byDefault)), QVariant());
+	sound->addItem(byDefault.empty() ? T("Default (none)") : T("Default (%1)").arg(latin(byDefault)), QVariant());
 	sound->addItem(T("(none)"), QString());
 	for (const MeSoundInfo &s : EngineClient::instance().sounds())
-		sound->addItem(QString::fromUtf8(s.name), QString::fromUtf8(s.name));
-	if (chosen && !chosen->empty() && sound->findData(utf8(*chosen)) < 0)
-		sound->addItem(utf8(*chosen), utf8(*chosen));	// a sound the data does not list (kept as it is)
-	sound->setCurrentIndex(!chosen ? 0 : (chosen->empty() ? 1 : sound->findData(utf8(*chosen))));
+		sound->addItem(latin(s.name), latin(s.name));
+	if (chosen && !chosen->empty() && sound->findData(latin(*chosen)) < 0)
+		sound->addItem(latin(*chosen), latin(*chosen));	// a sound the data does not list (kept as it is)
+	sound->setCurrentIndex(!chosen ? 0 : (chosen->empty() ? 1 : sound->findData(latin(*chosen))));
 	sound->setEditable(true);
 	sound->setInsertPolicy(QComboBox::NoInsert);
 	sound->completer()->setFilterMode(Qt::MatchContains);
@@ -106,7 +107,7 @@ void MainWindow::addSoundEditors(QVBoxLayout *box, const MapModel::MapObject &sh
 			if (!choice.isValid())
 				o.properties.erase("objectSoundAmbient");
 			else
-				o.properties.set("objectSoundAmbient", MapModel::PropertyValue(choice.toString().toUtf8().toStdString()));
+				o.properties.set("objectSoundAmbient", MapModel::PropertyValue(ascii(choice.toString())));
 			// No sound, nothing to customise.
 			if (choice.isValid() && choice.toString().isEmpty())
 			{

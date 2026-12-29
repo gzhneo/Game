@@ -2,17 +2,17 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Bildaufnahmen fuer das Wasser: dieselben Szenen fuer einen Stand
-aufnehmen, damit sich alt und neu Bild fuer Bild vergleichen lassen.
+"""Image captures for the water: the same scenes for one revision,
+captured so that old and new can be compared image by image.
 
   python tools/render/wasser_aufnahmen.py --label neu [--build build-x64] [--config Debug] [--nur g-see,z-see]
       [--extra -waterQuality 2 ...] [--parallel 3]
 
-Jeder Lauf wartet auf die Spielstart-Warteschlange (tools/abnahme/slot.py, parallel wie --parallel) und startet
-run_render_test.py mit --multiInstance. Ergebnis: <out>/<label>/<szene>/shot_*.bmp samt run.log.
-Szenen: Tournament Lake (Ufer und offene Flaeche, beide Spiele), Silent River bei Nacht (beide Spiele),
-Heartland Shield (Fluss, Generals), Shell-Maps beider Spiele und eine feste Pose am Kratersee fuer
-Bewegungsbilder (alle 2 Logik-Frames ein Bild).
+Every run waits for the game start queue (tools/abnahme/slot.py, parallel as with --parallel) and starts
+run_render_test.py with --multiInstance. Result: <out>/<label>/<scene>/shot_*.bmp with run.log.
+Scenes: Tournament Lake (shore and open surface, both games), Silent River at night (both games),
+Heartland Shield (river, Generals), shell maps of both games and a fixed pose at the crater lake for
+motion images (one image every 2 logic frames).
 """
 import argparse
 import os
@@ -27,7 +27,7 @@ from slot import wait_free  # noqa: E402
 PFADE = os.path.join(WURZEL, "tests", "render", "paths")
 EXE = {"g": ("Generals", "GZHNeo.exe"), "z": ("GeneralsMD", "GZHNeoZH.exe")}
 
-# name: (spiel, szene, argumente)
+# name: (game, scene, arguments)
 SZENEN = {
     "g-see":      ("g", ["--scene", "skirmish", "--map", "Tournament Lake", "--ai", "1", "--path", os.path.join(PFADE, "wasser_see.txt"), "--every", "60"]),
     "z-see":      ("z", ["--scene", "skirmish", "--map", "Tournament Lake", "--ai", "1", "--path", os.path.join(PFADE, "wasser_see.txt"), "--every", "60"]),
@@ -61,7 +61,7 @@ def main():
     ap.add_argument("--build", default=os.path.join(WURZEL, "build-x64"))
     ap.add_argument("--config", default="Debug")
     ap.add_argument("--out", default=os.path.join(WURZEL, "render-out", "wasser2", "raw"))
-    ap.add_argument("--nur", help="kommagetrennte Szenen (Vorgabe: alle)")
+    ap.add_argument("--nur", help="comma-separated scenes (default: all)")
     ap.add_argument("--parallel", type=int, default=3)
     ap.add_argument("--xres", type=int, default=1920)
     ap.add_argument("--yres", type=int, default=1080)
@@ -78,7 +78,7 @@ def main():
             t = threading.Thread(target=lauf, args=(offen.pop(0), a, ergebnisse))
             t.start()
             faeden.append(t)
-            # der naechste Start wartet ohnehin in der Schlange (Startsperre); kurz versetzt anmelden
+            # the next start waits in the queue anyway (start lock); register slightly staggered
             t.join(timeout=20)
         for t in faeden:
             t.join(timeout=5)

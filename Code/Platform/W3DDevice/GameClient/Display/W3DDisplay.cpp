@@ -38,8 +38,10 @@ static void drawFramerateBar(void);
 
 // SYSTEM INCLUDES ////////////////////////////////////////////////////////////
 #include <stdlib.h>
+#if defined(_WIN32)
 #include <windows.h>
 #include <io.h>
+#endif
 #include <time.h>
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
@@ -86,11 +88,19 @@ static void drawFramerateBar(void);
 #include "W3DDevice/GameClient/W3DTerrainTracks.h"
 #include "W3DDevice/GameClient/W3DWater.h"
 #include "W3DDevice/GameClient/W3DVideobuffer.h"
+#include "W3DDevice/GameClient/W3DShockWaves.h"
+#include "W3DDevice/GameClient/W3DWeaponLights.h"
 #include "W3DDevice/GameClient/W3DShaderManager.h"
 #include "W3DDevice/GameClient/W3DDebugDisplay.h"
 #include "W3DDevice/GameClient/W3DProjectedShadow.h"
 #include "W3DDevice/GameClient/W3DShroud.h"
+#if defined(_WIN32)
 #include "Win32Device/Common/Win32Monitors.h"
+#else
+#include "GameClient/PosixWindowCalls.h"
+#include "WW3D2/Common/renderwindow.h"
+#include "SdlDevice/Common/SdlMonitors.h"
+#endif
 
 extern HWND ApplicationHWnd;
 #include "WWMath/wwmath.h"
@@ -99,6 +109,7 @@ extern HWND ApplicationHWnd;
 #include "WW3D2/Mesh/predlod.h"
 #include "WW3D2/Effects/part_emt.h"
 #include "WW3D2/Effects/part_ldr.h"
+#include "WW3D2/Common/lightsources.h"
 #include "WW3D2/Common/rendercaps.h"
 #include "WW3D2/Mesh/meshrenderer.h"
 #include "WW3D2/Effects/pointgr.h"
@@ -119,7 +130,9 @@ extern HWND ApplicationHWnd;
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/PartitionManager.h"	// shroud status of light positions (dynamic lights)
 
+#if defined(_WIN32)
 #include "Win32Device/Common/Win32AppWindow.h"
+#endif
 #include "GameClient/GameClient.h"	// isRenderOnlyFrame()
 
 // DEFINE AND ENUMS ///////////////////////////////////////////////////////////
@@ -144,6 +157,13 @@ static Int theFlashCount = 0;
 #include "Engine/SimThread.h"
 #include "Engine/TexturePackage.h"
 #include "W3DDisplayInternal.h"
+#include "LogicMath/LogicMath.h"
+
+// Lying snow and its glitter belong to snow maps.
+static Real Snow_Cover_Setting(void)
+{
+	return (TheGlobalData->m_weather == WEATHER_SNOWY) ? TheGlobalData->m_renderEffectSnowCover : 0.0f;
+}
 
 #ifdef DUMP_PERF_STATS
 
@@ -427,6 +447,10 @@ W3DDisplay::~W3DDisplay()
 {
 	::Engine::SimThread::setRenderOwnerHook( nullptr );
 
+	// Quitting during a movie: its video buffer is a texture, close it while the device is alive
+	// (the base class closes it only after this destructor has shut the renderer down).
+	stopMovie();
+
 	// Release the particle manager textures while the device is still alive.
 	if (TheParticleSystemManager)
 		static_cast<W3DParticleSystemManager*>(TheParticleSystemManager)->releaseDeviceResources();
@@ -523,6 +547,16 @@ Bool W3DDisplay::getGraphicsCard( Int index, AsciiString *choice, AsciiString *n
 	if( name )
 		name->set( nameText );
 	return TRUE;
+}
+
+Bool W3DDisplay::getRendererIsVulkan( void )
+{
+	return RenderDevice::Is_Backend( "vulkan" ) ? TRUE : FALSE;
+}
+
+Bool W3DDisplay::getRayTracingCapable( void )
+{
+	return RenderDevice::Ray_Tracing_Capable() ? TRUE : FALSE;
 }
 
 Int W3DDisplay::getDisplayModeCount(void)
@@ -820,6 +854,20 @@ void W3DDisplay::init( void )
 		effects.flat_snow = TheGlobalData->m_renderEffectFlatSnow;
 		effects.height_fog = TheGlobalData->m_renderEffectHeightFog;
 		effects.sun_shafts = TheGlobalData->m_renderEffectSunShafts;
+		effects.gpu_smoke = TheGlobalData->m_renderEffectGpuSmoke;
+		effects.rt_shadows = static_cast<unsigned>(TheGlobalData->m_renderEffectRtShadows);
+		effects.rt_lights = static_cast<unsigned>(TheGlobalData->m_renderEffectRtLights);
+		effects.rt_reflections = static_cast<unsigned>(TheGlobalData->m_renderEffectRtReflections);
+		effects.rt_smoke = static_cast<unsigned>(TheGlobalData->m_renderEffectRtSmoke);
+		effects.clouds = TheGlobalData->m_renderEffectClouds;
+		effects.ground_mist = TheGlobalData->m_renderEffectGroundMist;
+		effects.snowfall = TheGlobalData->m_renderEffectSnowfall;
+		effects.sky_light = TheGlobalData->m_renderEffectSkyLight;
+		effects.smoke_shadows = TheGlobalData->m_renderEffectSmokeShadows;
+		effects.snow_cover = Snow_Cover_Setting();
+		effects.snow_tracks = TheGlobalData->m_renderEffectSnowTracks;
+		effects.rock_mantle = TheGlobalData->m_renderEffectRockMantle;
+		effects.rt_rock = static_cast<unsigned>(TheGlobalData->m_renderEffectRtRock);
 		effects.shadow_soft = TheGlobalData->m_renderEffectShadowSoft;
 		effects.render_scale = TheGlobalData->m_renderScale;
 		effects.render_scale_filter = static_cast<unsigned>(TheGlobalData->m_renderScaleFilter);
@@ -827,6 +875,9 @@ void W3DDisplay::init( void )
 		effects.scene_format = static_cast<unsigned>(TheGlobalData->m_sceneFormat);
 		effects.hdr_knee = TheGlobalData->m_hdrKnee;
 		effects.hdr_additive = TheGlobalData->m_hdrAdditive;
+		// The CPU terrain lighting of the comparison runs keeps its lights.
+		effects.lights_in_post = ( TheGlobalData->m_postLights || TheGlobalData->m_cpuTerrainLights ) ? 1u : 0u;
+		effects.no_smoke_lights = TheGlobalData->m_noSmokeLights ? 1u : 0u;
 		effects.gpu_timing = TheGlobalData->m_gpuTiming ? 1u : 0u;
 		RenderDevice::Set_Effect_Settings( effects );
 		if( effects.scene_format == SCENE_FORMAT_RGBA16F )
@@ -867,6 +918,22 @@ void W3DDisplay::init( void )
 	const Bool vulkanRequested = UserSettings::useVulkanRenderer();
 	RenderDevice::Set_Backend_Request( vulkanRequested ? "vulkan" : nullptr );
 	RenderDevice::Set_Preferred_Adapter( UserSettings::getAdapter().str() );
+	// Ray tracing is only switched on at the start of the device: for the self-test, for ray traced shadows of the sun (on
+	// the scene, on smoke) and of the dynamic lights and for ray traced reflections. On a first start the detail level is not
+	// stored yet and is applied further down, after the device exists; the stored setting then decides (the shadow map is
+	// checked when the shadows are drawn).
+	Bool rayTraced = ( TheGlobalData->m_renderEffectRtShadows > 0 || TheGlobalData->m_renderEffectRtReflections > 0 ) && ( TheGlobalData->m_renderEffects & RENDER_EFFECT_SHADOW_MAP ) != 0;
+	if( !rayTraced && !TheGlobalData->m_renderEffectsFromCommandLine && TheGameLODManager
+		&& TheGameLODManager->getStaticLODLevel() == STATIC_GAME_LOD_UNKNOWN )
+		rayTraced = atoi( UserSettings::get( "Effects.RayTracedShadows" ).str() ) > 0
+			|| UserSettings::get( "Effects.RayTracedReflections" ).compareNoCase( "on" ) == 0
+			|| atoi( UserSettings::get( "Effects.RayTracedLights" ).str() ) > 0
+			|| UserSettings::get( "Effects.RayTracedSmoke" ).compareNoCase( "on" ) == 0;
+	const Bool rayTracedLights = TheGlobalData->m_renderEffectRtLights > 0 && ( TheGlobalData->m_renderEffects & RENDER_EFFECT_LIGHTS ) != 0;
+	const UnsignedInt smokeEffects = RENDER_EFFECT_SHADOW_MAP | RENDER_EFFECT_PARTICLE_LIGHT;
+	const Bool rayTracedSmoke = TheGlobalData->m_renderEffectRtSmoke > 0 && ( TheGlobalData->m_renderEffects & smokeEffects ) == smokeEffects;
+	RenderDevice::Set_Ray_Tracing_Request( TheGlobalData->m_rtSelfTest != FALSE || rayTraced || rayTracedLights || rayTracedSmoke );
+	RenderDevice::Set_Ray_Tracing_Self_Test( TheGlobalData->m_rtSelfTest != FALSE );
 	RenderDevice::Set_Float_Depth( TheGlobalData->m_depthFloat != FALSE );
 	RenderDevice::Set_Upload_Diagnosis( TheGlobalData->m_logUploads, TheGlobalData->m_fillUnwritten );
 	if (WW3D::Init( ApplicationHWnd ) != WW3D_ERROR_OK)
@@ -904,8 +971,21 @@ void W3DDisplay::init( void )
 		Int height = 0;
 		if( !WindowMonitorSize( ApplicationHWnd, width, height ) )
 		{
+#if defined(_WIN32)
 			width = GetSystemMetrics( SM_CXSCREEN );
 			height = GetSystemMetrics( SM_CYSCREEN );
+#else
+			unsigned desktopWidth = 0;
+			unsigned desktopHeight = 0;
+			width = TheGlobalData->m_xResolution;
+			height = TheGlobalData->m_yResolution;
+			RenderWindowSystem *windows = Render_Window_System();
+			if( windows && windows->Desktop_Size( &desktopWidth, &desktopHeight ) )
+			{
+				width = static_cast<Int>( desktopWidth );
+				height = static_cast<Int>( desktopHeight );
+			}
+#endif
 		}
 		TheWritableGlobalData->m_xResolution = width;
 		TheWritableGlobalData->m_yResolution = height;
@@ -1086,6 +1166,7 @@ void W3DDisplay::reset( void )
 {
 
 	Display::reset();
+	W3DShockWaves_Reset();
 
 	// Remove all render objects.
 
@@ -1177,8 +1258,10 @@ ICoord2D TheMousePos;
 /** Calculates an adequately speedy terrain Level Of Detail. */
 //=============================================================================
 // The debug build returns early, which leaves the sampling loop unreachable.
+#if defined(_MSC_VER)
 #pragma warning(push)
 #pragma warning(disable : 4702)
+#endif
 void W3DDisplay::calculateTerrainLOD( void )
 {
 	const Int NUM_SAMPLES=20;
@@ -1257,7 +1340,9 @@ void W3DDisplay::calculateTerrainLOD( void )
 #endif
 
 }
+#if defined(_MSC_VER)
 #pragma warning(pop)
+#endif
 
 
 Real W3DDisplay::getAverageFPS()
@@ -1265,6 +1350,7 @@ Real W3DDisplay::getAverageFPS()
 	return m_averageFPS;
 }
 
+#if defined(_WIN32)
 // When running under RenderDoc, -shotAfter also triggers a frame capture (next frame), so image
 // differences can be inspected at exactly that frame. Without RenderDoc nothing happens. The struct
 // is the head of RENDERDOC_API_1_0_0 from renderdoc_app.h (only up to TriggerCapture).
@@ -1301,6 +1387,10 @@ static void triggerRenderDocCapture( void )
 	if (s_api)
 		s_api->TriggerCapture();
 }
+#else
+// RenderDoc is not asked for on this platform; -shotAfter still writes its screenshot.
+static void triggerRenderDocCapture( void ) {}
+#endif
 
 // -shotAfter N requests a back buffer screenshot in the tick draw of client frame N; the wrapper
 // captures it right before Present (End_Scene).
@@ -1461,13 +1551,28 @@ Int W3DDisplay::getLastFrameDrawCalls()
 
 //DECLARE_PERF_TIMER(BigAssRenderLoop)
 
-// Point lights for RENDER_EFFECT_LIGHTS, derived from what the client already shows: the light pulses of
-// the effect lists (explosions) and the additive billboard particle systems (fire, muzzle flashes, sparks).
+// Lights for RENDER_EFFECT_LIGHTS, derived from what the client already shows: the light pulses of the effect lists
+// (explosions), the additive billboard particle systems (fire, muzzle flashes, sparks), and laser beams, tracers and the
+// muzzle flash meshes of the models (W3DWeaponLights.h).
 // Read only; nothing here touches game logic state or random numbers. Lights in fogged or shrouded cells
-// are dropped so the glow does not show what the player cannot see.
+// are dropped so the glow does not show what the player cannot see. The light pulses that go to the light pass of the
+// renderer are marked (setInLightPass), so the terrain and object lighting leave them out.
 static void collectDynamicLights( RTS3DScene *scene )
 {
+	if( scene )
+	{
+		RefRenderObjListIterator it( scene->getDynamicLights() );
+		for( it.First(); !it.Is_Done(); it.Next() )
+			static_cast<W3DDynamicLight*>( it.Peek_Obj() )->setInLightPass( FALSE );
+	}
+	if( !(RenderDevice::Get_Effect_Settings().flags & RENDER_EFFECT_LIGHTS) )
+		return;
+	// A screen filter draws the scene into a surface of its own, which the light pass does not reach.
+	const Bool lightPass = RenderDevice::Lights_In_Scene_Pass()
+		&& !( TheTacticalView && TheTacticalView->getViewFilterMode() != static_cast<FilterModes>(0) );
+
 	RenderDynamicLight lights[RENDER_MAX_DYNAMIC_LIGHT_CANDIDATES];
+	W3DDynamicLight *owners[RENDER_MAX_DYNAMIC_LIGHT_CANDIDATES];
 	Real scores[RENDER_MAX_DYNAMIC_LIGHT_CANDIDATES];
 	Int count = 0;
 
@@ -1475,10 +1580,15 @@ static void collectDynamicLights( RTS3DScene *scene )
 	if( TheGameLogic && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() && ThePlayerList && ThePartitionManager )
 		playerIndex = ThePlayerList->getLocalPlayer()->getPlayerIndex();
 
-	// Keeps the strongest candidates: replaces the weakest one when full.
-	auto add = [&]( const Coord3D &pos, Real radius, Real r, Real g, Real b, Real score )
+	auto isInSight = [&]( const Coord3D &pos )
 	{
-		if( playerIndex >= 0 && ThePartitionManager->getShroudStatusForPlayer( playerIndex, &pos ) != CellShroudStatus::CELLSHROUD_CLEAR )
+		return playerIndex < 0 || ThePartitionManager->getShroudStatusForPlayer( playerIndex, &pos ) == CellShroudStatus::CELLSHROUD_CLEAR;
+	};
+
+	// Keeps the strongest candidates: replaces the weakest one when full. axis: to the other end of a line light.
+	auto add = [&]( const Coord3D &pos, Real radius, Real r, Real g, Real b, Real score, W3DDynamicLight *owner, const Vector3 &axis = Vector3( 0.0f, 0.0f, 0.0f ) )
+	{
+		if( !isInSight( pos ) )
 			return;
 		Int slot = count;
 		if( count == RENDER_MAX_DYNAMIC_LIGHT_CANDIDATES )
@@ -1489,6 +1599,8 @@ static void collectDynamicLights( RTS3DScene *scene )
 					slot = i;
 			if( scores[slot] >= score )
 				return;
+			if( owners[slot] )
+				owners[slot]->setInLightPass( FALSE );
 		}
 		else
 			++count;
@@ -1496,11 +1608,16 @@ static void collectDynamicLights( RTS3DScene *scene )
 		lights[slot].x = pos.x;  lights[slot].y = pos.y;  lights[slot].z = pos.z + radius * 0.15f;
 		lights[slot].radius = radius;
 		lights[slot].r = r;  lights[slot].g = g;  lights[slot].b = b;
+		lights[slot].ax = axis.X;  lights[slot].ay = axis.Y;  lights[slot].az = axis.Z;
+		lights[slot].of_map = false;
 		scores[slot] = score;
+		owners[slot] = owner;
+		if( owner )
+			owner->setInLightPass( lightPass );
 	};
 
-	// Light pulses (W3DDisplay::createLightPulse). They already tint vertex-lit terrain and objects, so
-	// they count less here.
+	// Light pulses (W3DDisplay::createLightPulse). Without the light pass they already tint vertex-lit terrain and
+	// objects, so they count less here.
 	if( scene )
 	{
 		RefRenderObjListIterator it( scene->getDynamicLights() );
@@ -1520,17 +1637,21 @@ static void collectDynamicLights( RTS3DScene *scene )
 			const Vector3 pos = light->Get_Position();
 			Coord3D where;
 			where.x = pos.X;  where.y = pos.Y;  where.z = pos.Z;
-			const Real gain = 0.6f;
-			add( where, radius, diffuse.X * gain, diffuse.Y * gain, diffuse.Z * gain, peak * radius * radius );
+			const Real gain = lightPass ? 1.0f : 0.6f;
+			add( where, radius, diffuse.X * gain, diffuse.Y * gain, diffuse.Z * gain, peak * radius * radius, light );
 		}
 	}
 
-	// Additive billboard particle systems: one light per system at the weighted center of its particles. The light
-	// follows each system smoothly, equally fast up and down so its mean brightness stays: flares that emit
+	// Additive billboard particle systems: one light per system at the weighted center of its particles; a system much
+	// wider than that light (the ring or the column of a large explosion) gets one light per quarter instead. The lights
+	// follow each system smoothly, equally fast up and down so its mean brightness stays: flares that emit
 	// short-lived particles every frame would otherwise switch it on and off at the logic rate.
 	struct SmoothedLight
 	{
 		ParticleSystemID id;
+		Int part;					// 0 = the whole system, 1..LIGHT_CLOUD_PARTS = a quarter
+		Bool split;				// of part 0: the quarters shine instead
+		Bool quarters;			// of part 0: quarters shine or still fade out
 		Coord3D center;
 		Real radius, r, g, b, score, level;
 		UnsignedInt pass;
@@ -1545,11 +1666,11 @@ static void collectDynamicLights( RTS3DScene *scene )
 	const Real dtMs = ( s_lastMs != 0 && nowMs > s_lastMs ) ? static_cast<Real>( MIN( nowMs - s_lastMs, 250u ) ) : 0.0f;
 	s_lastMs = nowMs;
 	++s_pass;
-	const Real follow = 1.0f - expf( -dtMs / 120.0f );
+	const Real follow = 1.0f - LogicMath::expf( -dtMs / 120.0f );
 	auto emit = [&]( const SmoothedLight &s )
 	{
 		if( s.level >= 0.02f )
-			add( s.center, s.radius, s.r * s.level, s.g * s.level, s.b * s.level, s.level * s.score * s.radius * s.radius );
+			add( s.center, s.radius, s.r * s.level, s.g * s.level, s.b * s.level, s.level * s.score * s.radius * s.radius, nullptr );
 	};
 	if( TheParticleSystemManager )
 	{
@@ -1560,77 +1681,133 @@ static void collectDynamicLights( RTS3DScene *scene )
 			if( sys->getShaderType() != ParticleSystemInfo::ADDITIVE || sys->isUsingDrawables() || sys->isUsingStreak()
 				|| sys->isUsingSmudge() || !sys->shouldBillboard() || sys->getParticleCount() == 0 )
 				continue;
-			Real weight = 0.0f, size = 0.0f, r = 0.0f, g = 0.0f, b = 0.0f;
-			Coord3D center = { 0.0f, 0.0f, 0.0f };
-			Int seen = 0;
-			UnsignedInt slots;
-			const ParticleState *states = sys->getParticleStates( &slots );
-			for( UnsignedInt i = 0; i < slots && seen < 128; ++i )
+			// The particles that count, in slot order.
+			constexpr Int maxSeen = 128;
+			LightPoint points[ maxSeen ];
+			W3DParticleSystemManager::ShownParticle lit[ maxSeen ];
+			Int seen = 0, used = 0;
+			const W3DParticleSystemManager::SystemView view = static_cast<W3DParticleSystemManager *>( TheParticleSystemManager )->getSystemView( sys );
+			for( UnsignedInt i = 0; i < view.slots && seen < maxSeen; ++i )
 			{
-				const ParticleState *p = &states[i];
-				if( !p->alive )
+				if( !view.states[i].alive )
 					continue;
 				++seen;
-				const Real alpha = p->alpha;
+				W3DParticleSystemManager::ShownParticle &shown = lit[ used ];
+				W3DParticleSystemManager::getShownParticle( view, i, &shown );
+				const Real alpha = shown.alpha;
 				if( alpha < 0.02f )
 					continue;
-				const Real w = alpha * MIN( p->size, 40.0f ) * ( 1.0f / 40.0f );
-				const Coord3D *pos = &p->pos;
-				const RGBColor *color = &p->color;
-				weight += w;
-				size += w * p->size;
-				r += w * color->red;  g += w * color->green;  b += w * color->blue;
-				center.x += w * pos->x;  center.y += w * pos->y;  center.z += w * pos->z;
+				points[ used ].weight = alpha * MIN( shown.size, 40.0f ) * ( 1.0f / 40.0f );
+				points[ used ].x = shown.pos.x;
+				points[ used ].y = shown.pos.y;
+				points[ used ].z = shown.pos.z;
+				++used;
 			}
-			SmoothedLight now = {};
-			Real target = 0.0f;
-			if( weight >= 0.1f )
+
+			// The light of the whole system (part 0) or of one quarter; returns the level it is to reach.
+			UnsignedByte quarter[ maxSeen ];
+			auto measure = [&]( Int part, SmoothedLight &now ) -> Real
 			{
+				Real weight = 0.0f, size = 0.0f, r = 0.0f, g = 0.0f, b = 0.0f;
+				Coord3D center = { 0.0f, 0.0f, 0.0f };
+				for( Int i = 0; i < used; ++i )
+				{
+					if( part > 0 && quarter[ i ] != part - 1 )
+						continue;
+					const Real w = points[ i ].weight;
+					const RGBColor *color = &lit[ i ].color;
+					weight += w;
+					size += w * lit[ i ].size;
+					r += w * color->red;  g += w * color->green;  b += w * color->blue;
+					center.x += w * points[ i ].x;
+					center.y += w * points[ i ].y;
+					center.z += w * points[ i ].z;
+				}
+				if( weight < 0.1f )
+					return 0.0f;
 				const Real inv = 1.0f / weight;
 				r *= inv;  g *= inv;  b *= inv;
 				const Real peak = MAX( r, MAX( g, b ) );
 				// Dark additive particles do not emit light.
-				target = peak < 0.2f ? 0.0f : 1.0f;
+				if( peak < 0.2f )
+					return 0.0f;
+				now.center.x = center.x * inv;  now.center.y = center.y * inv;  now.center.z = center.z * inv;
+				now.radius = MIN( MAX( size * inv * 4.0f, 50.0f ), 220.0f );
+				const Real intensity = 0.25f * MIN( weight, 4.0f ) / peak;
+				now.r = r * intensity;  now.g = g * intensity;  now.b = b * intensity;
+				now.score = intensity * peak;
+				return 1.0f;
+			};
+
+			const ParticleSystemID id = sys->getSystemID();
+			auto find = [&]( Int part ) -> SmoothedLight *
+			{
+				for( Int i = 0; i < s_smoothedCount; ++i )
+					if( s_smoothed[ i ].id == id && s_smoothed[ i ].part == part )
+						return &s_smoothed[ i ];
+				return nullptr;
+			};
+			// Moves the light of a part toward now and target; a new one starts at the level given.
+			auto follows = [&]( Int part, SmoothedLight &now, Real target, Real startLevel, Bool split )
+			{
+				SmoothedLight *found = find( part );
+				if( !found )
+				{
+					if( target <= 0.0f && !split )
+						return;
+					now.id = id;
+					now.part = part;
+					now.split = split;
+					now.quarters = FALSE;
+					now.level = startLevel;
+					now.pass = s_pass;
+					if( s_smoothedCount < maxSmoothed )
+						s_smoothed[ s_smoothedCount++ ] = now;
+					emit( now );
+					return;
+				}
+				SmoothedLight &s = *found;
+				s.pass = s_pass;
+				s.split = split;
 				if( target > 0.0f )
 				{
-					now.center.x = center.x * inv;  now.center.y = center.y * inv;  now.center.z = center.z * inv;
-					now.radius = MIN( MAX( size * inv * 4.0f, 50.0f ), 220.0f );
-					const Real intensity = 0.25f * MIN( weight, 4.0f ) / peak;
-					now.r = r * intensity;  now.g = g * intensity;  now.b = b * intensity;
-					now.score = intensity * peak;
+					s.center = now.center;
+					s.r = now.r;  s.g = now.g;  s.b = now.b;
+					s.score = now.score;
+					s.radius += ( now.radius - s.radius ) * follow;
 				}
+				s.level += ( target - s.level ) * follow;
+				emit( s );
+			};
+
+			SmoothedLight whole = {};
+			const Real target = measure( 0, whole );
+			const SmoothedLight *before = find( 0 );
+			const Bool isNew = before == nullptr;
+			const Bool wasSplit = before && before->split;
+			const Bool hadQuarters = before && before->quarters;
+			Bool split = FALSE;
+			if( !TheGlobalData->m_noWeaponLights && used > 1 )
+			{
+				const Real spread = Light_Split_Cloud( points, static_cast<unsigned>( used ), quarter );
+				split = target > 0.0f && spread > whole.radius * ( wasSplit ? 0.45f : 0.6f );
 			}
-			const ParticleSystemID id = sys->getSystemID();
-			SmoothedLight *found = nullptr;
-			for( Int i = 0; i < s_smoothedCount; ++i )
-				if( s_smoothed[ i ].id == id )
+			follows( 0, whole, split ? 0.0f : target, split ? 0.0f : target, split );
+			if( split || hadQuarters )
+			{
+				Bool shine = FALSE;
+				for( Int part = 1; part <= LIGHT_CLOUD_PARTS; ++part )
 				{
-					found = &s_smoothed[ i ];
-					break;
+					SmoothedLight now = {};
+					const Real level = split ? measure( part, now ) : 0.0f;
+					// The quarters take over in the same image in which the whole starts to fade.
+					follows( part, now, level, isNew ? level : level * follow, FALSE );
+					const SmoothedLight *quarterLight = find( part );
+					shine = shine || ( quarterLight && quarterLight->level >= 0.02f );
 				}
-			if( !found )
-			{
-				if( target <= 0.0f )
-					continue;
-				now.id = id;
-				now.level = target;
-				now.pass = s_pass;
-				if( s_smoothedCount < maxSmoothed )
-					s_smoothed[ s_smoothedCount++ ] = now;
-				emit( now );
-				continue;
+				if( SmoothedLight *all = find( 0 ) )
+					all->quarters = split || shine;
 			}
-			SmoothedLight &s = *found;
-			s.pass = s_pass;
-			if( target > 0.0f )
-			{
-				s.center = now.center;
-				s.r = now.r;  s.g = now.g;  s.b = now.b;
-				s.score = now.score;
-				s.radius += ( now.radius - s.radius ) * follow;
-			}
-			s.level += ( target - s.level ) * follow;
-			emit( s );
 		}
 	}
 	// Systems that are gone or have no particles left give up their light at once; an afterglow of the many
@@ -1641,7 +1818,134 @@ static void collectDynamicLights( RTS3DScene *scene )
 			s_smoothed[ kept++ ] = s_smoothed[ i ];
 	s_smoothedCount = kept;
 
+	if( !TheGlobalData->m_noWeaponLights )
+	{
+		// Beams light along their length, as far as the player sees it.
+		constexpr Int maxTracers = 64;
+		LightSpot tracers[ maxTracers ];
+		Int tracerCount = 0;
+		W3DWeaponLight weapon;
+		for( const W3DWeaponLightSource *source = W3DWeaponLightSource::getFirstWeaponLight(); source; source = source->getNextWeaponLight() )
+		{
+			const Bool isTracer = source->getWeaponLightKind() == W3DWeaponLightSource::TRACER;
+			if( ( isTracer && tracerCount == maxTracers ) || !source->getWeaponLight( weapon ) )
+				continue;
+			if( isTracer )
+			{
+				const LightSpot spot = { weapon.start.X, weapon.start.Y, weapon.start.Z, weapon.color.X, weapon.color.Y, weapon.color.Z, 1 };
+				tracers[ tracerCount++ ] = spot;
+				continue;
+			}
+			constexpr Int steps = 16;
+			bool clear[ steps + 1 ];
+			const Vector3 way = weapon.end - weapon.start;
+			for( Int i = 0; i <= steps; ++i )
+			{
+				const Vector3 p = weapon.start + way * ( i / static_cast<Real>( steps ) );
+				const Coord3D where = { p.X, p.Y, p.Z };
+				clear[ i ] = isInSight( where );
+			}
+			unsigned first = 0, last = 0;
+			if( !Light_Longest_Run( clear, steps + 1, first, last ) )
+				continue;
+			const Vector3 from = weapon.start + way * ( first / static_cast<Real>( steps ) );
+			const Vector3 axis = way * ( ( last - first ) / static_cast<Real>( steps ) );
+			const Coord3D where = { from.X, from.Y, from.Z };
+			const Real peak = MAX( weapon.color.X, MAX( weapon.color.Y, weapon.color.Z ) );
+			add( where, weapon.radius, weapon.color.X, weapon.color.Y, weapon.color.Z, peak * weapon.radius * ( weapon.radius + axis.Length() ), nullptr, axis );
+			if( source->getImpactLight( weapon ) )
+			{
+				const Coord3D hit = { weapon.end.X, weapon.end.Y, weapon.end.Z };
+				const Real bright = MAX( weapon.color.X, MAX( weapon.color.Y, weapon.color.Z ) );
+				add( hit, weapon.radius, weapon.color.X, weapon.color.Y, weapon.color.Z, bright * weapon.radius * weapon.radius, nullptr );
+			}
+		}
+
+		// Faint and many: the tracers of a burst share a light.
+		constexpr Real tracerRadius = 35.0f;
+		tracerCount = static_cast<Int>( Light_Merge_Spots( tracers, static_cast<unsigned>( tracerCount ), 40.0f, 1.8f ) );
+		for( Int i = 0; i < tracerCount; ++i )
+		{
+			const LightSpot &t = tracers[ i ];
+			const Coord3D where = { t.x, t.y, t.z };
+			add( where, tracerRadius, t.r, t.g, t.b, MAX( t.r, MAX( t.g, t.b ) ) * tracerRadius * tracerRadius, nullptr );
+		}
+
+		// Muzzle flash meshes, unless the effect of the shot already lights the place.
+		constexpr Int maxFlashes = 48;
+		W3DWeaponLight flashes[ maxFlashes ];
+		const Int flashCount = W3DWeaponLights_GetMuzzleFlashes( nowMs, flashes, maxFlashes );
+		const Int before = count;
+		for( Int i = 0; i < flashCount; ++i )
+		{
+			const W3DWeaponLight &flash = flashes[ i ];
+			const Real peak = MAX( flash.color.X, MAX( flash.color.Y, flash.color.Z ) );
+			Bool lit = FALSE;
+			for( Int k = 0; k < before && !lit; ++k )
+			{
+				const RenderDynamicLight &l = lights[ k ];
+				const Vector3 offset( l.x - flash.start.X, l.y - flash.start.Y, l.z - flash.start.Z );
+				const Bool isPoint = l.ax == 0.0f && l.ay == 0.0f && l.az == 0.0f;
+				lit = isPoint && offset.Length2() < 0.25f * l.radius * l.radius && MAX( l.r, MAX( l.g, l.b ) ) >= 0.5f * peak;
+			}
+			if( lit )
+				continue;
+			const Coord3D where = { flash.start.X, flash.start.Y, flash.start.Z };
+			add( where, flash.radius, flash.color.X, flash.color.Y, flash.color.Z, peak * flash.radius * flash.radius, nullptr );
+		}
+	}
+
+	// The lamps of the map take what room is left; they burn from evening on. Water mirrors them.
+	const Bool dark = TheGlobalData->m_timeOfDay == TIME_OF_DAY_EVENING || TheGlobalData->m_timeOfDay == TIME_OF_DAY_NIGHT;
+	if( scene && dark )
+	{
+		RefRenderObjListIterator *it = scene->createLightsIterator();
+		for( it->First(); !it->Is_Done() && count < RENDER_MAX_DYNAMIC_LIGHT_CANDIDATES; it->Next() )
+		{
+			LightClass *light = static_cast<LightClass *>( it->Peek_Obj() );
+			if( light->Get_Type() != LightClass::POINT )
+				continue;
+			Vector3 diffuse;
+			light->Get_Diffuse( &diffuse );
+			Real nearRange, farRange;
+			light->Get_Far_Attenuation_Range( nearRange, farRange );
+			if( MAX( diffuse.X, MAX( diffuse.Y, diffuse.Z ) ) < 0.05f || farRange < 10.0f )
+				continue;
+			const Vector3 pos = light->Get_Position();
+			const Coord3D where = { pos.X, pos.Y, pos.Z };
+			const Real gain = 0.6f;
+			const Int before = count;
+			add( where, MIN( farRange, 200.0f ), diffuse.X * gain, diffuse.Y * gain, diffuse.Z * gain, 0.0f, nullptr );
+			if( count > before )
+			{
+				lights[before].z = pos.Z;
+				lights[before].of_map = true;
+			}
+		}
+		scene->destroyLightsIterator( it );
+	}
+
 	RenderDevice::Set_Dynamic_Lights( lights, static_cast<unsigned>( count ) );
+}
+
+/// Hands the pressure waves of this image to the render device; those the player cannot see are left out.
+static void collectShockWaves()
+{
+	RenderShockWave waves[RENDER_MAX_SHOCK_WAVES];
+	Int count = W3DShockWaves_Get( GameEngine_RenderTimeMs(), waves, RENDER_MAX_SHOCK_WAVES );
+	if( TheGameLogic && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() && ThePlayerList && ThePartitionManager )
+	{
+		const Int playerIndex = ThePlayerList->getLocalPlayer()->getPlayerIndex();
+		Int seen = 0;
+		for( Int i = 0; i < count; ++i )
+		{
+			const Coord3D pos = { waves[ i ].x, waves[ i ].y, waves[ i ].z };
+			if( ThePartitionManager->getShroudStatusForPlayer( playerIndex, &pos ) == CellShroudStatus::CELLSHROUD_CLEAR )
+				waves[ seen++ ] = waves[ i ];
+		}
+		count = seen;
+	}
+	RenderDevice::Set_Shock_Waves( waves, static_cast<unsigned>( count ) );
 }
 
 // -logUploads: in a game every drawn image writes a summary of the backend's uploads and draws to the runner
@@ -1702,6 +2006,20 @@ void W3DDisplay::draw( void )
 			|| current.flat_snow != TheGlobalData->m_renderEffectFlatSnow
 			|| current.height_fog != TheGlobalData->m_renderEffectHeightFog
 			|| current.sun_shafts != TheGlobalData->m_renderEffectSunShafts
+			|| current.gpu_smoke != TheGlobalData->m_renderEffectGpuSmoke
+			|| current.rock_mantle != TheGlobalData->m_renderEffectRockMantle
+			|| current.rt_rock != static_cast<unsigned>(TheGlobalData->m_renderEffectRtRock)
+			|| current.rt_shadows != static_cast<unsigned>(TheGlobalData->m_renderEffectRtShadows)
+			|| current.rt_lights != static_cast<unsigned>(TheGlobalData->m_renderEffectRtLights)
+			|| current.rt_smoke != static_cast<unsigned>(TheGlobalData->m_renderEffectRtSmoke)
+			|| current.rt_reflections != static_cast<unsigned>(TheGlobalData->m_renderEffectRtReflections)
+			|| current.clouds != TheGlobalData->m_renderEffectClouds
+			|| current.ground_mist != TheGlobalData->m_renderEffectGroundMist
+			|| current.snowfall != TheGlobalData->m_renderEffectSnowfall
+			|| current.sky_light != TheGlobalData->m_renderEffectSkyLight
+			|| current.smoke_shadows != TheGlobalData->m_renderEffectSmokeShadows
+			|| current.snow_cover != Snow_Cover_Setting()
+			|| current.snow_tracks != TheGlobalData->m_renderEffectSnowTracks
 			|| current.shadow_soft != TheGlobalData->m_renderEffectShadowSoft
 			|| current.terrain_anisotropy != static_cast<unsigned>(TheGlobalData->m_terrainAnisotropy)
 			|| current.terrain_lod_bias != TheGlobalData->m_terrainLodBias
@@ -1729,6 +2047,20 @@ void W3DDisplay::draw( void )
 			effects.flat_snow = TheGlobalData->m_renderEffectFlatSnow;
 			effects.height_fog = TheGlobalData->m_renderEffectHeightFog;
 			effects.sun_shafts = TheGlobalData->m_renderEffectSunShafts;
+			effects.gpu_smoke = TheGlobalData->m_renderEffectGpuSmoke;
+			effects.rt_shadows = static_cast<unsigned>(TheGlobalData->m_renderEffectRtShadows);
+			effects.rt_lights = static_cast<unsigned>(TheGlobalData->m_renderEffectRtLights);
+			effects.rt_reflections = static_cast<unsigned>(TheGlobalData->m_renderEffectRtReflections);
+			effects.rt_smoke = static_cast<unsigned>(TheGlobalData->m_renderEffectRtSmoke);
+			effects.clouds = TheGlobalData->m_renderEffectClouds;
+			effects.ground_mist = TheGlobalData->m_renderEffectGroundMist;
+			effects.snowfall = TheGlobalData->m_renderEffectSnowfall;
+			effects.sky_light = TheGlobalData->m_renderEffectSkyLight;
+			effects.smoke_shadows = TheGlobalData->m_renderEffectSmokeShadows;
+			effects.snow_cover = Snow_Cover_Setting();
+			effects.snow_tracks = TheGlobalData->m_renderEffectSnowTracks;
+			effects.rock_mantle = TheGlobalData->m_renderEffectRockMantle;
+			effects.rt_rock = static_cast<unsigned>(TheGlobalData->m_renderEffectRtRock);
 			effects.shadow_soft = TheGlobalData->m_renderEffectShadowSoft;
 			effects.render_scale = TheGlobalData->m_renderScale;
 			effects.render_scale_filter = static_cast<unsigned>(TheGlobalData->m_renderScaleFilter);
@@ -1787,14 +2119,11 @@ void W3DDisplay::draw( void )
 			RenderDevice::Set_Effect_Settings( effects );
 		}
 	}
-	if( doRender && (RenderDevice::Get_Effect_Settings().flags & RENDER_EFFECT_LIGHTS) )
-		collectDynamicLights( m_3DScene );
-
 	if (doRender)	// the frame rate counts drawn images only
 		updateAverageFPS();
 	// No dynamic LOD with -fixedTimeStep: it depends on the real frame rate and would make test images
 	// differ between runs.
-	if (TheGlobalData->m_enableDynamicLOD && TheGameLogic->getShowDynamicLOD() && !TheGlobalData->m_fixedTimeStep)
+	if (TheGlobalData->m_enableDynamicLOD && !TheGlobalData->m_noDynamicLOD && TheGameLogic->getShowDynamicLOD() && !TheGlobalData->m_fixedTimeStep)
 	{
 		DynamicGameLODLevel lod=TheGameLODManager->findDynamicLODLevel(m_averageFPS);
 		TheGameLODManager->setDynamicLODLevel(lod);
@@ -1958,6 +2287,15 @@ AGAIN:
 		lastDrawnSyncTime = frameSyncTime;
 		lastDrawnSyncValid = TRUE;
 	}
+	if (doRender)
+		TheGameClient->beginInterpolatedDrawables();
+	// After the drawables: the lights follow the models as shown in this frame. Also without the effect, to take back
+	// the marks of the light pulses.
+	if( doRender )
+	{
+		collectDynamicLights( m_3DScene );
+		collectShockWaves();
+	}
 	// Water moves per tick; drawn frames between two ticks show it advanced by the interpolation fraction.
 	if (doRender && TheWaterRenderObj)
 		TheWaterRenderObj->setRenderInterpolation( (renderInterpolated && !logicFrozen) ? renderAlpha : 0.0f );
@@ -1973,6 +2311,7 @@ AGAIN:
 		timeMultiplierCounter--;
 		if (timeMultiplierCounter>1) 
 		{
+			TheGameClient->endInterpolatedDrawables();
 			primaryW3DView->endInterpolatedCamera();
 			return;
 		}
@@ -2016,6 +2355,10 @@ AGAIN:
 					TheParticleSystemManager->update();
 					static_cast<W3DParticleSystemManager *>(TheParticleSystemManager)->addUpdateTime(particleTimer.elapsedMilliseconds());
 				}
+
+				// The shake moves the drawn camera, after the view update and before anything renders with it.
+				if (doRender && TheGlobalData->m_loadScreenRender != TRUE)
+					primaryW3DView->beginCameraShake();
 
 
 			if (doRender && TheWaterRenderObj && TheGlobalData->m_waterType == 2)	// only for the drawn image
@@ -2186,6 +2529,8 @@ AGAIN:
 			}
 		}
 					
+		primaryW3DView->endCameraShake();	// the next pass updates the views from the unshaken camera
+
 		if (TheScriptEngine->isTimeFrozenDebug() || TheScriptEngine->isTimeFrozenScript() || TheGameLogic->isGamePaused())	
 		{
 			freezeTime = false; // We're frozen for debug or for pause, and need to continue out of the loop.
@@ -2194,7 +2539,9 @@ AGAIN:
 	// Render-only frames draw exactly once; the tick drives the camera movement.
 	} while (freezeTime && drawPhase == GameClient::DrawPhase::DRAW_PHASE_FULL && !TheTacticalView->isCameraMovementFinished());
 
-	// Restore the tick camera (no effect if nothing was interpolated)
+	// Restore the tick state (no effect if nothing was interpolated)
+	TheGameClient->endInterpolatedDrawables();
+	(static_cast<W3DView *>(getFirstView()))->endCameraShake();
 	(static_cast<W3DView *>(getFirstView()))->endInterpolatedCamera();
 
 #ifdef EXTENDED_STATS
@@ -2285,6 +2632,8 @@ void W3DDisplay::createLightPulse( const Coord3D *pos, const RGBColor *color,
 	if (innerRadius+attenuationWidth<2.0*PATHFIND_CELL_SIZE_F + 1.0f) {
 		return; // it basically won't make any visual difference.  jba.
 	}
+	W3DShockWaves_Add( *pos, innerRadius + attenuationWidth );
+	WaterRenderObjClass::addRipple(pos, innerRadius + attenuationWidth);
 	W3DDynamicLight * theDynamicLight = m_3DScene->getADynamicLight();
 	// turn it on.
 	theDynamicLight->setEnabled(true);

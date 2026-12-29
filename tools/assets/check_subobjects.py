@@ -2,19 +2,19 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Prueft alle Sub-Objekt-Verweise der Objekt-INIs gegen die Namen in den W3D-Modellen.
+"""Checks all sub-object references of the object INIs against the names in the W3D models.
 
-Hintergrund A-01: `GLARocketBuggyFullDebris` nennt `ShowSubObject = Turret`, das
-Truemmermodell hat aber keinen Turm. Dieses Skript findet alle solchen Faelle auf einmal:
-fuer jeden `Draw = W3D*Draw`-Block jeder Objektdefinition werden pro Zustand das Modell und
-die `ShowSubObject`/`HideSubObject`-Namen gesammelt und gegen die Mesh-/HLOD-Namen der
-W3D-Datei geprueft (Vergleich wie RenderObjClass::Get_Sub_Object_By_Name: voller Name
-"CONTAINER.MESH" oder nur der Teil nach dem Punkt, ohne Gross-/Kleinschreibung).
+Background A-01: `GLARocketBuggyFullDebris` names `ShowSubObject = Turret`, but the
+debris model has no turret. This script finds all such cases at once:
+for every `Draw = W3D*Draw` block of every object definition the model and
+the `ShowSubObject`/`HideSubObject` names are collected per state and checked against the mesh/HLOD names of the
+W3D file (comparison as in RenderObjClass::Get_Sub_Object_By_Name: full name
+"CONTAINER.MESH" or only the part after the dot, case-insensitive).
 
-Aufruf:
-    python tools/assets/check_subobjects.py [--assets <Asset-Ordner>]   (Vorgabe GZH_ASSETS_GENERALS)
+Usage:
+    python tools/assets/check_subobjects.py [--assets <asset folder>]   (default GZH_ASSETS_GENERALS)
 
-Liest nur aus den .big-Archiven des Asset-Verzeichnisses (INI.big, W3D.big, ...).
+Reads only from the .big archives of the asset folder (INI.big, W3D.big, ...).
 """
 import argparse
 import os
@@ -31,7 +31,7 @@ def big_entries(path):
     with open(path, "rb") as f:
         data = f.read()
     if data[:4] not in (b"BIGF", b"BIG4"):
-        raise ValueError(f"{path}: kein BIG-Archiv")
+        raise ValueError(f"{path}: not a BIG archive")
     _total, num, _body = struct.unpack(">III", data[4:16])
     pos = 16
     entries = {}
@@ -45,7 +45,7 @@ def big_entries(path):
 
 
 class Archives:
-    """Alle .big-Archive eines Verzeichnisses; spaetere (alphabetisch) ueberdecken fruehere."""
+    """All .big archives of a folder; later ones (alphabetically) cover earlier ones."""
 
     def __init__(self, assets_dir):
         self.files = {}  # entry name -> (data, off, size)
@@ -64,7 +64,7 @@ class Archives:
         return [k for k in self.files if k.startswith(prefix)]
 
 
-# --- W3D: Chunk-Walker fuer Mesh- und HLOD-Sub-Objekt-Namen ---------------------------------------
+# --- W3D: chunk walker for mesh and HLOD sub-object names ---------------------------------------
 W3D_CHUNK_MESH = 0x00000000
 W3D_CHUNK_MESH_HEADER3 = 0x0000001F
 W3D_CHUNK_HLOD = 0x00000700
@@ -111,13 +111,13 @@ def name_matches(wanted, names):
     return False
 
 
-# --- INI: Objekt -> Draw-Module -> Zustaende -----------------------------------------------------
+# --- INI: object -> draw modules -> states -----------------------------------------------------
 def parse_objects(text):
-    """Liefert [(objektname, [(zustandsname, modell, [subobjekt-namen])...])...]."""
+    """Returns [(object name, [(state name, model, [sub-object names])...])...]."""
     result = []
     obj = None
-    stack = []           # Blocknamen (fuer End-Zuordnung)
-    draw_states = None   # Zustaende des aktuellen Draw-Blocks
+    stack = []           # block names (for End assignment)
+    draw_states = None   # states of the current Draw block
     default_model = None
     state = None
     for raw in text.splitlines():
@@ -153,7 +153,7 @@ def parse_objects(text):
             stack.append("Draw")
             draw_states = [] if re.match(r"W3D\w*Draw", val) else None
         elif kl in ("behavior", "body", "clientupdate", "clientbehavior"):
-            stack.append("Other")          # Modulbloecke mit "= Klasse Tag"
+            stack.append("Other")          # module blocks with "= class tag"
         elif kl in ("defaultconditionstate", "conditionstate", "transitionstate") and draw_states is not None:
             stack.append("State")
             state = ("DefaultConditionState" if kl == "defaultconditionstate" else f"{key} {val}".strip(), None, [])
@@ -163,7 +163,7 @@ def parse_objects(text):
             elif kl in ("showsubobject", "hidesubobject"):
                 state[2].extend(n for n in val.split() if n.lower() != "none")  # "None" ist im Spiel ein Leerwert
         elif val == "":
-            stack.append("Other")          # Bloecke ohne '=' (ArmorSet, WeaponSet, Prerequisites, ...)
+            stack.append("Other")          # blocks without '=' (ArmorSet, WeaponSet, Prerequisites, ...)
     return result
 
 
@@ -205,11 +205,11 @@ def main():
                     checked += 1
                     if not name_matches(s, names):
                         problems += 1
-                        print(f"{os.path.basename(ini)}: {obj_name} [{state_name}] Modell {model}: Sub-Objekt '{s}' fehlt "
-                              f"(vorhanden: {', '.join(sorted(names))})")
-    print(f"\n{checked} Sub-Objekt-Verweise geprueft, {problems} ohne Treffer im Modell.")
+                        print(f"{os.path.basename(ini)}: {obj_name} [{state_name}] model {model}: sub-object '{s}' missing "
+                              f"(present: {', '.join(sorted(names))})")
+    print(f"\n{checked} sub-object references checked, {problems} without a match in the model.")
     if missing_models:
-        print(f"{len(missing_models)} referenzierte Modelle nicht in Art\\W3D gefunden (nicht geprueft): "
+        print(f"{len(missing_models)} referenced models not found in Art\\W3D (not checked): "
               + ", ".join(sorted(missing_models)[:20]) + (" ..." if len(missing_models) > 20 else ""))
     return 1 if problems else 0
 

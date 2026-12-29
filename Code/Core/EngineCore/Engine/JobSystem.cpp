@@ -22,6 +22,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <exception>
 #include <format>
 #include <mutex>
 #include <string>
@@ -50,7 +51,29 @@ namespace
 		std::size_t					end = 0;
 		std::atomic<int> *			pending = nullptr;	///< remaining-block counter of the parallelFor group
 		std::function<void()>		standalone;			///< for submitBackground
+		struct RangeError *			error = nullptr;	///< of the parallelFor group: takes the first exception
 	};
+
+	/// The first exception of a parallelFor group. Set before the block counts as done, so the caller sees
+	/// it once the group is finished.
+	struct RangeError
+	{
+		std::mutex			mutex;
+		std::exception_ptr	first;
+	};
+
+	/// Background and async work has no caller to throw to, with workers or without.
+	void runStandalone(const std::function<void()> &fn)
+	{
+		try
+		{
+			fn();
+		}
+		catch (...)
+		{
+			Log::write(LOG_CAT_JOB, LOG_ERROR, "exception in a background job -- its result is unusable");
+		}
+	}
 
 	thread_local int t_workerIndex = -1;		///< index in the pool, -1 = not a worker of this pool
 	thread_local const void *t_workerPool = nullptr;	///< the pool the index belongs to
@@ -163,6 +186,12 @@ struct JobSystem::Impl
 		}
 		catch (...)
 		{
+			if (job.error != nullptr)
+			{
+				std::lock_guard<std::mutex> lock(job.error->mutex);
+				if (!job.error->first)
+					job.error->first = std::current_exception();
+			}
 			jobExceptions.fetch_add(1, std::memory_order_relaxed);
 			Log::write(LOG_CAT_JOB, LOG_ERROR,
 				"exception in job block [%u, %u) -- the block counts as done, its result "
@@ -209,14 +238,11 @@ struct JobSystem::Impl
 
 			// Nothing to do: sleep until work is submitted or the pool ends.
 			std::unique_lock<std::mutex> lock(wakeMutex);
-			// Check again under the lock. Work may have been queued between popJob() above and
-			// here, whose notify_one() would reach nobody -- the worker would sleep until the
-			// timeout although the block could run right away. This check closes that window.
-			if (hasAnyWork() || stopping.load(std::memory_order_acquire))
-				continue;
+			// Announce the sleep first, then check again under the lock: push() queues first and then
+			// looks for sleepers, so either the work is seen here or the notify_one() is sent.
 			sleepingWorkers.fetch_add(1, std::memory_order_seq_cst);
-			// The timeout is a safety net for the pool ending without a wakeup.
-			wake.wait_for(lock, std::chrono::milliseconds(1));
+			if (!hasAnyWork() && !stopping.load(std::memory_order_acquire))
+				wake.wait_for(lock, std::chrono::milliseconds(100));	// the timeout is only a safety net
 			sleepingWorkers.fetch_sub(1, std::memory_order_seq_cst);
 		}
 
@@ -300,7 +326,10 @@ void JobSystem::shutdown()
 		return;
 	}
 
-	m_impl->stopping.store(true, std::memory_order_release);
+	{
+		std::lock_guard<std::mutex> lock(m_impl->wakeMutex);	// no worker between its check and its wait
+		m_impl->stopping.store(true, std::memory_order_release);
+	}
 	m_impl->wake.notify_all();
 	for (std::size_t i = 0; i < m_impl->threads.size(); ++i)
 	{
@@ -348,6 +377,7 @@ void JobSystem::parallelFor(std::size_t count, std::size_t grain, const RangeFun
 
 	const std::size_t blockCount = (count + grain - 1) / grain;
 	std::atomic<int> pending(static_cast<int>(blockCount));
+	RangeError error;
 
 	const std::size_t queueIndex = m_impl->queueIndexForCaller();
 	for (std::size_t block = 0; block < blockCount; ++block)
@@ -357,12 +387,17 @@ void JobSystem::parallelFor(std::size_t count, std::size_t grain, const RangeFun
 		job.begin = block * grain;
 		job.end = (job.begin + grain < count) ? (job.begin + grain) : count;
 		job.pending = &pending;
+		job.error = &error;
 		m_impl->push(job, priority, queueIndex);
 	}
 
 	// The caller does not idle but processes blocks too -- frame jobs only, so it never picks up
 	// a long async or background job while its own tick waits.
 	m_impl->workUntilDone(pending, !isWorkerThread(), queueIndex, JOB_PRIORITY_FRAME);
+
+	// As without workers, the exception reaches the caller.
+	if (error.first)
+		std::rethrow_exception(error.first);
 }
 
 void JobSystem::submitBackground(const std::function<void()> &fn)
@@ -371,7 +406,7 @@ void JobSystem::submitBackground(const std::function<void()> &fn)
 		return;
 	if (m_impl == nullptr || m_workerCount == 0)
 	{
-		fn();
+		runStandalone(fn);
 		return;
 	}
 	Job job;
@@ -386,7 +421,7 @@ void JobSystem::submitTracked(const std::function<void()> &fn, std::atomic<int> 
 		return;
 	if (m_impl == nullptr || m_workerCount == 0)
 	{
-		fn();
+		runStandalone(fn);
 		return;
 	}
 	pending.fetch_add(1, std::memory_order_acq_rel);

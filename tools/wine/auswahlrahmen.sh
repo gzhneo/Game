@@ -5,16 +5,16 @@
 #
 # Selection box under Wine: a skirmish with the local player as a participant (-skirmishAI H1,K2) at each given
 # resolution; the test sequence drags a selection box with the left button over all own units on screen (command
-# rahmen: their projected centres plus a margin) once at the start position and once zoomed out, and checks that
-# every one of them is selected; after each box the command zeichenbereich checks that the ground under the edges of
+# box: their projected centres plus a margin) once at the start position and once zoomed out, and checks that
+# every one of them is selected; after each box the command drawRegion checks that the ground under the edges of
 # the whole 3D view lies in the region whose drawables are drawn each frame. Wide resolutions (UI layout pillarboxed)
-# extend the 3D view under the control bar; there the command streifen moves an own unit beside the bar and behind it
+# extend the 3D view under the control bar; there the command strip moves an own unit beside the bar and behind it
 # and selects all units on screen: the unit must be selected beside the bar and not behind it.
 #
 #   tools/wine/auswahlrahmen.sh <output folder> [WxH ...]
 #
 # Default resolutions 3440x1440 (21:9), 2560x1440 (16:9) and 1024x768 (4:3). Needs the build of
-# tools/wine/build_game.sh (CNC_WINE_DIR as for run_game.sh). Exit code 0 if every check passed, 1 on a miss or a
+# tools/wine/build_game.sh (CNC_WINE_DIR as for run_game.sh) or GZH_NATIVE. Exit code 0 if every check passed, 1 on a miss or a
 # failed test sequence, 2 if the runs could not be made.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -25,7 +25,7 @@ AUFLOESUNGEN=("$@")
 [ ${#AUFLOESUNGEN[@]} -gt 0 ] || AUFLOESUNGEN=(3440x1440 2560x1440 1024x768)
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
-rm -rf "$OUT/daten" && python3 "$HERE/testdaten/generate.py" "$OUT/daten" > /dev/null || { echo "Generator fehlgeschlagen"; exit 2; }
+rm -rf "$OUT/daten" && python3 "$HERE/testdaten/generate.py" "$OUT/daten" > /dev/null || { echo "Generator failed"; exit 2; }
 
 fehler=0
 for res in "${AUFLOESUNGEN[@]}"; do
@@ -37,10 +37,10 @@ for res in "${AUFLOESUNGEN[@]}"; do
 		-crcLog run.log -testScript ablauf.txt > "$D/lauf.out" 2>&1
 	rc=$?
 	ok=$(grep -ac "TESTSCRIPT OK line .* \(box\|drawRegion\|strip\)" "$D/run.log" 2>/dev/null)
-	echo "$res: Exit $rc, $ok von 10 Pruefungen bestanden"
+	echo "$res: Exit $rc, $ok of 10 checks passed"
 	grep -a "TESTSCRIPT .*\(box\|drawRegion\|strip\)\|TESTSCRIPT ERROR" "$D/run.log" 2>/dev/null | sed 's/^/  /'
 	[ "$rc" -eq 0 ] && [ "$ok" = 10 ] || fehler=$((fehler + 1))
 done
-[ $fehler -eq 0 ] && { echo "Auswahlrahmen bestanden"; exit 0; }
-echo "Auswahlrahmen: $fehler Aufloesung(en) mit Fehlern"
+[ $fehler -eq 0 ] && { echo "Selection box passed"; exit 0; }
+echo "Selection box: $fehler resolution(s) with errors"
 exit 1

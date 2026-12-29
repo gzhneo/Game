@@ -487,7 +487,7 @@ inline bool SimpleDynVecClass<T>::Delete(T const & object,bool allow_shrink)
 {
 	int id = Find_Index(object);
 	if (id != -1) {
-		return(Delete(id),allow_shrink);
+		return Delete(id,allow_shrink);
 	}
 	return(false);
 }

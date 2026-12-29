@@ -15,7 +15,7 @@
 # Needs root and iproute2. Each instance has its own Wine prefix (<build>/wineprefix-zu1 to -zu3) and its own copy of a
 # freshly generated data set. The result per round is in <output folder>/rundeN/ergebnis.txt: the players compute the same, and each
 # spectator became one, saw at least a twelfth of the frames and has the CRCs of the host. Exit code 0 if every round
-# passes. CNC_WINE_DIR selects the build (tools/wine/build_game.sh); ZUSCHAUEN_SCHALTER appends game switches to
+# passes. CNC_WINE_DIR selects the build (tools/wine/build_game.sh), GZH_NATIVE the native Linux game; ZUSCHAUEN_SCHALTER appends game switches to
 # all instances (e.g. the network emulator). ZUSCHAUEN_KI=1: the host plays against a computer player instead of instance
 # 2 (two instances, less load; scene zuschauen_host_ki.txt). ZUSCHAUEN_FRAMES sets how many logic frames each spectator
 # watches (default a quarter of the host's); the host's game must outlast both spectators, otherwise the round reports
@@ -23,6 +23,7 @@
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
+. "$HERE/game_env.sh"
 [ $# -ge 1 ] || { sed -n 6,22p "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 OUT=$1
 RUNDEN=${2:-1}
@@ -31,12 +32,12 @@ VORLAUF=${ZUSCHAUEN_VORLAUF:-20}
 KI=${ZUSCHAUEN_KI:-0}
 ZFRAMES=${ZUSCHAUEN_FRAMES:-$((LOGIK / 4))}
 read -r -a EXTRA <<< "${ZUSCHAUEN_SCHALTER:-}"
-BAU="${CNC_WINE_DIR:-${TMPDIR:-/tmp}/cnc-wine}"
-command -v ip >/dev/null || { echo "ip fehlt (Paket iproute2)"; exit 2; }
-[ "$(id -u)" = 0 ] || { echo "braucht root (ip netns)"; exit 2; }
+BAU="$(gzh_work_dir)"
+command -v ip >/dev/null || { echo "ip missing (package iproute2)"; exit 2; }
+[ "$(id -u)" = 0 ] || { echo "needs root (ip netns)"; exit 2; }
 # one run at a time: a second run would delete the namespaces of the first
 exec 9> "${TMPDIR:-/tmp}/gzh-zuschauen.lock"
-flock -n 9 || { echo "laeuft schon (${TMPDIR:-/tmp}/gzh-zuschauen.lock)"; exit 2; }
+flock -n 9 || { echo "already running (${TMPDIR:-/tmp}/gzh-zuschauen.lock)"; exit 2; }
 
 aufraeumen() {
 	for i in 1 2 3; do
@@ -61,9 +62,9 @@ done
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 DATA="$OUT/testdaten"
-rm -rf "$DATA" && python3 "$HERE/testdaten/generate.py" "$DATA" > /dev/null || { echo "Generator fehlgeschlagen"; exit 2; }
+rm -rf "$DATA" && python3 "$HERE/testdaten/generate.py" "$DATA" > /dev/null || { echo "Generator failed"; exit 2; }
 
-# szene <name> <LOGIK>: the scene with its placeholders filled in, CRLF as the game expects
+# `szene` <name> <LOGIK>: the scene with its placeholders filled in, CRLF as the game expects
 szene() {
 	sed -e "s/{LOGIK}/$2/g" -e "s/{WARTE}/2400/g" "$ROOT/tools/netz/szenen/$1.txt" | sed 's/$/\r/'
 }
@@ -71,7 +72,8 @@ szene() {
 # instanz <number> <folder> <scene file>: starts one instance in the background, sets PID
 instanz() {
 	local i=$1 D=$2 S=$3
-	local U="$BAU/wineprefix-zu$i/drive_c/users/${WINEUSER_CNC:-$(id -un)}/Documents/GZH Neo/Zero Hour"
+	local U
+	U="$(gzh_user_folder "$D" "$BAU/wineprefix-zu$i")"
 	mkdir -p "$U"
 	printf '[Lan]\r\nUserName = Spieler%d\r\n' "$i" > "$U/State.ini"
 	ip netns exec gzh-zu$i env WINEPREFIX_CNC="$BAU/wineprefix-zu$i" "$HERE/run_game.sh" --menue --zeit 3600 "$D" \
@@ -88,14 +90,14 @@ fehler=0
 for runde in $(seq 1 "$RUNDEN"); do
 	R="$OUT/runde$runde"
 	rm -rf "$R" && mkdir -p "$R"
-	for n in host spieler zuschauer1 zuschauer2; do
+	for n in host spieler spectator1 spectator2; do
 		cp -r "$DATA" "$R/$n"
-		rm -f "$R/$n/GZHNeoZH.exe" "$R/$n/Shaders" "$R/$n/ProjectData"
+		gzh_unlink_build "$R/$n"
 	done
 	if [ "$KI" = 1 ]; then szene zuschauen_host_ki "$LOGIK"; else szene zuschauen_host "$LOGIK"; fi > "$R/host/ablauf.txt"
 	szene zuschauen_spieler "$LOGIK" > "$R/spieler/ablauf.txt"
-	szene zuschauen_zuschauer "$ZFRAMES" > "$R/zuschauer1/ablauf.txt"
-	cp "$R/zuschauer1/ablauf.txt" "$R/zuschauer2/ablauf.txt"
+	szene zuschauen_zuschauer "$ZFRAMES" > "$R/spectator1/ablauf.txt"
+	cp "$R/spectator1/ablauf.txt" "$R/spectator2/ablauf.txt"
 
 	instanz 1 "$R/host" ablauf.txt; P1=$PID
 	sleep 20
@@ -107,11 +109,11 @@ for runde in $(seq 1 "$RUNDEN"); do
 		sleep 2
 	done
 	sleep "$VORLAUF"
-	echo "Zuschauer 1 startet bei Frame $(maxframe "$R/host/crc.log")" > "$R/ablauf.txt"
-	instanz 3 "$R/zuschauer1" ablauf.txt; wait "$PID"
+	echo "Spectator 1 starts at frame $(maxframe "$R/host/crc.log")" > "$R/ablauf.txt"
+	instanz 3 "$R/spectator1" ablauf.txt; wait "$PID"
 	sleep 10
-	echo "Zuschauer 2 startet bei Frame $(maxframe "$R/host/crc.log")" >> "$R/ablauf.txt"
-	instanz 3 "$R/zuschauer2" ablauf.txt; wait "$PID"
+	echo "Spectator 2 starts at frame $(maxframe "$R/host/crc.log")" >> "$R/ablauf.txt"
+	instanz 3 "$R/spectator2" ablauf.txt; wait "$PID"
 	wait "$P1" $P2
 
 	python3 - "$R" "$LOGIK" "$KI" "$ZFRAMES" <<'PYEOF' || fehler=$((fehler + 1))
@@ -119,9 +121,9 @@ import os, re, sys
 r, logik, ki, zframes = sys.argv[1], int(sys.argv[2]), sys.argv[3] == '1', int(sys.argv[4])
 start = {}
 for z in open(os.path.join(r, 'ablauf.txt')):
-    m = re.match(r'Zuschauer (\d) startet bei Frame (\d+)', z)
+    m = re.match(r'Spectator (\d) starts at frame (\d+)', z)
     if m:
-        start['zuschauer' + m.group(1)] = int(m.group(2))
+        start['spectator' + m.group(1)] = int(m.group(2))
 
 def lesen(n):
     werte, zeilen = {}, []
@@ -141,36 +143,36 @@ text, ok = [], True
 if ki:
     gut = len(host) >= logik // 2
     ok &= gut
-    text.append('Gastgeber gegen KI: %s (%d Frames)' % ('OK' if gut else 'FEHLER', len(host)))
+    text.append('Host against AI: %s (%d frames)' % ('OK' if gut else 'ERROR', len(host)))
 else:
     gem = sorted(set(host) & set(spieler))
     falsch = [f for f in gem if host[f] != spieler[f]]
     gut = len(gem) >= logik // 2 and not falsch
     ok &= gut
-    text.append('Spieler gleich: %s (%d gemeinsame Frames, %d abweichend)' % ('OK' if gut else 'FEHLER', len(gem), len(falsch)))
-for n in ('zuschauer1', 'zuschauer2'):
+    text.append('Players equal: %s (%d common frames, %d differing)' % ('OK' if gut else 'ERROR', len(gem), len(falsch)))
+for n in ('spectator1', 'spectator2'):
     w, zz = lesen(n)
     sah = any('LOG ZUSCHAUER SIEHT ZU' in z for z in zz)
     g = sorted(set(host) & set(w))
     f = [x for x in g if host[x] != w[x]]
     gut = sah and len(g) >= zframes // 3 and not f
     ok &= gut
-    letzte = zz[-1] if zz else 'keine Testablauf-Zeile'
-    text.append('%s: %s (%s, %d gemeinsame Frames, %d abweichend; letzte Zeile: %s)'
-                % (n, 'OK' if gut else 'FEHLER', 'wurde Zuschauer' if sah else 'kein Zuschauen', len(g), len(f), letzte))
+    letzte = zz[-1] if zz else 'no test sequence line'
+    text.append('%s: %s (%s, %d common frames, %d differing; last line: %s)'
+                % (n, 'OK' if gut else 'ERROR', 'became spectator' if sah else 'no spectating', len(g), len(f), letzte))
     if not sah and start.get(n, 0) >= logik - 30:
-        text.append('  %s startete bei Frame %d, die Partie des Gastgebers endet bei %d: Testaufbau, Partie zu kurz'
+        text.append('  %s started at frame %d, the host game ends at %d: test setup, game too short'
                     % (n, start[n], logik))
 fehler = [z for z in hz + sz if 'TESTSCRIPT ERROR' in z]
 if fehler:
     ok = False
-    text.append('Testablauf-Fehler: ' + fehler[0])
-text.append('OK' if ok else 'FEHLER')
+    text.append('test sequence errors: ' + fehler[0])
+text.append('OK' if ok else 'ERROR')
 open(os.path.join(r, 'ergebnis.txt'), 'w').write('\n'.join(text) + '\n')
 print('\n'.join(text))
 sys.exit(0 if ok else 1)
 PYEOF
 done
-[ $fehler -eq 0 ] && { echo "Zuschauen bestanden ($RUNDEN Runden)"; exit 0; }
-echo "Zuschauen mit Fehlern: $fehler von $RUNDEN Runden"
+[ $fehler -eq 0 ] && { echo "Spectating passed ($RUNDEN rounds)"; exit 0; }
+echo "Spectating with errors: $fehler of $RUNDEN rounds"
 exit 1

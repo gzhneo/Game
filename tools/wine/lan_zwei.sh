@@ -3,7 +3,8 @@
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
 #
-# LAN game of two game instances under Wine on one Linux machine, driven by klicktest.sh.
+# LAN game of two game instances under Wine on one Linux machine, driven by klicktest.sh. With
+# GZH_NATIVE=<CMake build folder> both are the native Linux game of that build instead.
 #
 #   tools/wine/lan_zwei.sh <data folder> <output folder>
 #
@@ -17,9 +18,10 @@
 set -u
 DATA=$1; OUT=$2
 HERE="$(cd "$(dirname "$0")" && pwd)"
-command -v ip >/dev/null || { echo "ip fehlt (Paket iproute2)"; exit 2; }
-[ "$(id -u)" = 0 ] || { echo "braucht root (ip netns)"; exit 2; }
-BAU="${CNC_WINE_DIR:-${TMPDIR:-/tmp}/cnc-wine}"
+. "$HERE/game_env.sh"
+command -v ip >/dev/null || { echo "ip missing (package iproute2)"; exit 2; }
+[ "$(id -u)" = 0 ] || { echo "needs root (ip netns)"; exit 2; }
+BAU="$(gzh_work_dir)"
 mkdir -p "$OUT"
 
 aufraeumen() {
@@ -38,6 +40,9 @@ for i in 1 2; do
 	ip -n gzh-lan$i link set lo up
 done
 
+# the user data folder of instance $1
+user_folder() { gzh_user_folder "$OUT/daten$1" "$BAU/wineprefix-lan$1"; }
+
 # own data copy (wine.log, exe link) and own prefix per instance. Player name in State.ini [Lan], mouse setup in
 # Settings.ini [Controls]: the host orders with the left button (classic), the guest with the right (alternate).
 # run_game.sh adds HardwareHint to an existing Settings.ini.
@@ -45,8 +50,9 @@ done
 for i in 1 2; do
 	rm -rf "$OUT/daten$i"
 	if [ "$i" = 1 ] && [ -n "${LAN_HOST_DATEN:-}" ]; then cp -r "$LAN_HOST_DATEN" "$OUT/daten$i"; else cp -r "$DATA" "$OUT/daten$i"; fi
-	rm -f "$OUT/daten$i/GZHNeoZH.exe" "$OUT/daten$i/Shaders" "$OUT/daten$i/ProjectData"
-	U="$BAU/wineprefix-lan$i/drive_c/users/${WINEUSER_CNC:-$(id -un)}/Documents/GZH Neo/Zero Hour"
+	rm -rf "$OUT/daten$i/Crashes" "$OUT/daten$i/user"
+	gzh_unlink_build "$OUT/daten$i"
+	U="$(user_folder $i)"
 	mkdir -p "$U"
 	python3 - "$U" "$i" <<'PYEOF'
 import os, re, sys
@@ -82,7 +88,7 @@ done
 # are in view of each other, and both send their rifleman against the other command center (host left click,
 # guest right click). Start positions are picked on the map preview (host start 2 at the right, guest start 1 at
 # the left), otherwise they are random and the other base is at the left or the right edge of the view.
-MENUE="w60 400,300 w15 650,266 w20 650,214"
+MENUE="w60 400,300 w15 650,252 w20 650,214"
 # LAN_MODUS=internet: the lobby in internet mode (main menu Multiplayer, Internet). A rendezvous server runs in the
 # host's namespace (gzh-rendezvous, built with tools/rendezvous/build_linux.sh into the build folder); both games get
 # -rendezvous. The host lists its game publicly (checkbox in the setup), the guest finds it in the public list,
@@ -90,10 +96,10 @@ MENUE="w60 400,300 w15 650,266 w20 650,214"
 HOST_LISTE=""; GAST_LOBBY=""; TREFFPUNKT=""
 if [ "${LAN_MODUS:-}" = internet ]; then
 	[ -x "$BAU/gzh-rendezvous" ] || "$HERE/../rendezvous/build_linux.sh" "$BAU/gzh-rendezvous" > "$OUT/rendezvous-bau.log" 2>&1 \
-		|| { echo "Treffpunkt-Server nicht gebaut, siehe $OUT/rendezvous-bau.log"; exit 1; }
+		|| { echo "rendezvous server not built, see $OUT/rendezvous-bau.log"; exit 1; }
 	ip netns exec gzh-lan1 "$BAU/gzh-rendezvous" --port 8090 --log-addresses --stats 30 > "$OUT/rendezvous.log" 2>&1 &
 	TP=$!
-	MENUE="w60 400,300 w15 650,266 w20 650,266"
+	MENUE="w60 400,300 w15 650,252 w20 650,266"
 	HOST_LISTE="m653,428 w3 653,428 w10 sliste"
 	GAST_LOBBY="w60"
 	TREFFPUNKT="-rendezvous 10.77.0.1:8090"
@@ -120,12 +126,14 @@ KLICK_NETNS=gzh-lan2 WINEPREFIX_CNC="$BAU/wineprefix-lan2" "$HERE/klicktest.sh" 
 G=$!
 wait $H $G
 for r in host gast; do echo "== $r"; cat "$OUT/$r.log"; done
+CRASHED=0
+for i in 1 2; do [ -n "$(ls "$OUT/daten$i/Crashes" "$OUT/daten$i/user/Crashes" 2>/dev/null)" ] && CRASHED=1; done
 
 # Both instances record the same stream of network commands (types from 1000 on: commands of both players, logic
 # CRCs). The shorter replay must be the start of the longer one; an instance that left earlier has fewer frames.
 # Local messages (below 1000, e.g. clearing the game data on leaving) are recorded by one instance only.
 for i in 1 2; do
-	cp "$BAU/wineprefix-lan$i/drive_c/users/${WINEUSER_CNC:-$(id -un)}/Documents/GZH Neo/Zero Hour/Replays/00000000.rep" \
+	cp "$(user_folder $i)/Replays/00000000.rep" \
 		"$OUT/replay$i.rep" 2>/dev/null
 done
 python3 - "$OUT" "$HERE/../fuzz/replaycmd/replaycmd.py" <<'PYEOF'
@@ -135,16 +143,19 @@ dumps = []
 for i in (1, 2):
     rep = os.path.join(out, 'replay%d.rep' % i)
     if not os.path.exists(rep):
-        sys.exit('Replay %d fehlt' % i)
+        sys.exit('Replay %d missing' % i)
     text = subprocess.run([sys.executable, tool, 'dump', rep], capture_output=True, text=True).stdout
     open(os.path.join(out, 'replay%d.txt' % i), 'w').write(text)
     dumps.append([l for l in text.splitlines() if l.startswith(' ') and int(l.split()[2]) >= 1000])
 short, long_ = sorted(dumps, key=len)
 orders = [l for l in short if ' typ  1095 ' not in l]
 if long_[:len(short)] == short:
-    print('Replays gleich: %d Befehle, davon %d ausser Logik-CRC, bis Bild %s' % (len(short), len(orders),
+    print('Replays equal: %d commands, %d of them besides the logic CRC, up to frame %s' % (len(short), len(orders),
           short[-1].split()[0] if short else '-'))
 else:
-    print('Replays weichen ab (replay1.txt, replay2.txt)')
+    print('Replays differ (replay1.txt, replay2.txt)')
     sys.exit(1)
 PYEOF
+RC=$?
+[ $CRASHED = 0 ] || { echo "ERROR: crash report written ($OUT/daten*/Crashes)"; exit 1; }
+exit $RC

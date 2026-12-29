@@ -107,9 +107,9 @@ public:
 	/// Called when the view changes, and sort key needs to be recalculated.
 	/// Normally sortKey gets calculated when a bib becomes visible.
 protected:
-	enum { INITIAL_BIB_VERTEX=256, 
-					INITIAL_BIB_INDEX=384, 
-					MAX_BIBS=1000};
+	enum { MAX_BIBS=1000,
+					INITIAL_BIB_VERTEX=MAX_BIBS*4+8,	///< all bibs plus the reserve the fill loop keeps
+					INITIAL_BIB_INDEX=MAX_BIBS*6+16};
 	DeviceVertexBufferClass	*m_vertexBib;	///<Bib vertex buffer.
 	Int										m_vertexBibSize; ///< Num vertices in bib buffer.
 	DeviceIndexBufferClass		*m_indexBib;	///<indices defining a triangles for the bib drawing.

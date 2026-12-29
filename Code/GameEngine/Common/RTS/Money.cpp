@@ -73,6 +73,7 @@ UnsignedInt Money::withdraw(UnsignedInt amountToWithdraw, Bool playSound)
 	// and research proceed normally.
 	if (!m_frozen)
 		m_money -= amountToWithdraw;
+	m_totalWithdrawn += amountToWithdraw;
 
 	return amountToWithdraw;
 }
@@ -92,6 +93,7 @@ void Money::deposit(UnsignedInt amountToDeposit, Bool playSound)
 		TheAudio->addAudioEvent(&event);
 	
 	m_money += amountToDeposit;
+	m_totalDeposited += amountToDeposit;
 
 	if( amountToDeposit > 0 )
 	{
@@ -109,6 +111,8 @@ void Money::deposit(UnsignedInt amountToDeposit, Bool playSound)
 // ------------------------------------------------------------------------------------------------
 void Money::crc( Xfer *xfer )
 {
+
+	xfer->xferUnsignedInt( &m_money );
 
 }  // end crc
 

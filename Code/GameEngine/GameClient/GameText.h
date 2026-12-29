@@ -83,6 +83,8 @@ class GameTextInterface : public SubsystemInterface
 		virtual AsciiStringVec& getStringsWithLabelPrefix(AsciiString label) = 0;
 
 		virtual void					initMapStringFile( const AsciiString& filename ) = 0;
+		/// Text of a map's string file that is not in play; the texts of the running map stay loaded.
+		virtual UnicodeString fetchFromMapStringFile( const AsciiString& filename, const AsciiString& label ) = 0;
 };
 
 

@@ -2,11 +2,11 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Spiegel abgleichen: neu gebauten Spiegel (Quelle) in den bestehenden (Ziel) uebernehmen.
+"""Synchronise mirrors: copy a freshly built mirror (source) into the existing one (target).
 
-tools/syntaxcheck/setup.sh baut den Spiegel jedes Mal neu; die gepatchten Kopien bekaemen damit
-neue Zeitstempel und make uebersetzte alles. Hier bleibt jede unveraenderte Datei (gleiches
-Symlink-Ziel oder gleicher Inhalt) samt Zeitstempel stehen; nur Geaendertes wird ersetzt."""
+tools/syntaxcheck/setup.sh rebuilds the mirror every time; the patched copies would get
+new timestamps and make would recompile everything. Here every unchanged file (same
+symlink target or same content) keeps its timestamp; only changed files are replaced."""
 import os, shutil, sys
 
 def same(a, b):
@@ -60,4 +60,4 @@ def sync(src, dst):
     return changed
 
 if __name__ == '__main__':
-    print("Spiegel: %d Eintraege geaendert" % sync(sys.argv[1], sys.argv[2]))
+    print("Mirror: %d entries changed" % sync(sys.argv[1], sys.argv[2]))

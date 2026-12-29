@@ -70,6 +70,7 @@ public:
 	// virtual destructor prototype provided by memory pool declaration
 
 	virtual void doDrawModule(const Matrix3D* transformMtx) override;
+	virtual void showInterpolated(const Matrix3D* transformMtx, Real alpha) override;
 	virtual void releaseShadows(void) override {};	///< we don't care about preserving temporary shadows.	
 	virtual void allocateShadows(void) override {};	///< we don't care about preserving temporary shadows.
 	virtual void setShadowsEnabled(Bool ) override { }
@@ -78,6 +79,7 @@ public:
 	virtual void reactToGeometryChange() override { }
 
 protected:
+	void updateLines( Bool interpolated );	///< rebuild the lines from the projectiles
 	void makeOrUpdateLine( Vector3 *points, UnsignedInt pointCount, Int lineIndex );
 
 	TextureClass *m_texture;

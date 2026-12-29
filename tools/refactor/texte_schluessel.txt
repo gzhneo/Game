@@ -2,10 +2,10 @@
 # auswerten, Asset- und Dateinamen. Je Zeile <Datei>TAB<Text>; erzeugt mit texte_im_code.py --schluessel.
 CMakeLists.txt	Install the free content packages (ProjectData/Inhalt)
 CMakeLists.txt	Use an x64 preset, e.g. cmake --preset x64-debug. Last x86 state: tag x86_Letzter_Stand.
-Code/App/CMakeLists.txt	$<TARGET_FILE_DIR:${GAME_EXE_NAME}>/ProjectData/Inhalt/BaeumeFrei
-Code/App/CMakeLists.txt	$<TARGET_FILE_DIR:${GAME_EXE_NAME}>/ProjectData/Inhalt/FreieStrassen
-Code/App/CMakeLists.txt	$<TARGET_FILE_DIR:${GAME_EXE_NAME}>/ProjectData/Inhalt/FreieStrassen/Texturstufen
-Code/App/CMakeLists.txt	$<TARGET_FILE_DIR:${GAME_EXE_NAME}>/ProjectData/Inhalt/FreierBoden
+Code/App/GameData.cmake	$<TARGET_FILE_DIR:${GAME_EXE_NAME}>/ProjectData/Inhalt/BaeumeFrei
+Code/App/GameData.cmake	$<TARGET_FILE_DIR:${GAME_EXE_NAME}>/ProjectData/Inhalt/FreieStrassen
+Code/App/GameData.cmake	$<TARGET_FILE_DIR:${GAME_EXE_NAME}>/ProjectData/Inhalt/FreieStrassen/Texturstufen
+Code/App/GameData.cmake	$<TARGET_FILE_DIR:${GAME_EXE_NAME}>/ProjectData/Inhalt/FreierBoden
 Code/App/WinMain.cpp	(Steam, EA App, Origin oder CD). Installiere GZH Neo mit dem Setup, das sie einrichtet, oder kopiere sie mit 
 Code/App/WinMain.cpp	(Steam, EA App, Origin oder CD). \u201eSpieldaten einrichten\u201c kopiert sie in den Ordner von GZH Neo; deine 
 Code/App/WinMain.cpp	Die Spieldaten von %s fehlen.\n\nGZH Neo braucht die Daten deiner eigenen Installation von Generals und Zero Hour 
@@ -13,21 +13,19 @@ Code/App/WinMain.cpp	Installation bleibt unver\u00e4ndert.\n\nJetzt einrichten?
 Code/App/WinMain.cpp	tools/assets/setup_assets.py neben das Programm.
 Code/Core/EngineCore/Engine/ModCatalog.cpp	autor
 Code/Core/EngineCore/Engine/ModCatalog.cpp	beschreibung
+Code/Core/EngineCore/Engine/RenderEffectList.cpp	alle
+Code/Core/EngineCore/Engine/RenderEffectList.cpp	berge
+Code/Core/EngineCore/Engine/RenderEffectList.cpp	dunst
+Code/Core/EngineCore/Engine/RenderEffectList.cpp	hitze
+Code/Core/EngineCore/Engine/RenderEffectList.cpp	lichter
+Code/Core/EngineCore/Engine/RenderEffectList.cpp	lichtstrahlen
+Code/Core/EngineCore/Engine/RenderEffectList.cpp	schatten
 Code/Core/EngineCore/Engine/SettingsSchema.cpp	AntiAliasing
 Code/Core/EngineCore/Engine/SettingsSchema.cpp	Display.AntiAliasing
 Code/Core/EngineCore/Engine/SettingsSchema.cpp	Terrain and road textures: ea (game data) or free (CC0 packages in ProjectData\\Inhalt)
 Code/GameEngine/Common/FileSystem/ArchivePrefetch.cpp	 abgebrochen
 Code/GameEngine/Common/FileSystem/TextureTiers.cpp	ProjectData\\Inhalt\\
 Code/GameEngine/Common/FileSystem/TextureTiers.cpp	Texturstufen\\Paket\\
-Code/GameEngine/Common/FileSystem/TextureTiers.cpp	nein
-Code/GameEngine/Common/FileSystem/TextureTiers.cpp	unbekannt
-Code/GameEngine/Common/Game/GlobalData.cpp	alle
-Code/GameEngine/Common/Game/GlobalData.cpp	berge
-Code/GameEngine/Common/Game/GlobalData.cpp	dunst
-Code/GameEngine/Common/Game/GlobalData.cpp	hitze
-Code/GameEngine/Common/Game/GlobalData.cpp	lichter
-Code/GameEngine/Common/Game/GlobalData.cpp	lichtstrahlen
-Code/GameEngine/Common/Game/GlobalData.cpp	schatten
 Code/GameEngine/Common/Game/UserSettings.cpp	Display.AntiAliasing
 Code/GameEngine/Common/GlobalData.h	AntiAliasing
 Code/GameEngine/Common/RTS/ActionManager.cpp	Builder object doest not have a DozerAI interface!\n
@@ -123,7 +121,7 @@ Code/Tools/Editors/Babylon/Model/Ods.cpp	<office:font-face-decls><style:font-fac
 Code/Tools/Editors/Babylon/Model/Ods.cpp	application/vnd.oasis.opendocument.spreadsheet
 Code/Tools/Editors/Babylon/Model/Ods.cpp	xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\" office:version=\"1.2\"><office:settings>
 Code/Tools/Editors/Babylon/Model/Ods.cpp	xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" office:version=\"1.2\">
-Code/Tools/Editors/Babylon/Model/Ods.cpp	xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\" office:version=\"1.2\">
+Code/Tools/Editors/Babylon/Model/Ods.cpp	xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\" office:version=\"1.2\">
 Code/Tools/Editors/Babylon/Model/Ods.cpp	xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\">
 Code/Tools/Editors/Babylon/Model/Ods.cpp	xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" 
 Code/Tools/Editors/Babylon/Model/Ods.cpp	xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" 
@@ -167,3 +165,7 @@ Code/Tools/Setup/main.cpp	usage: GZHNeoEinrichtung [--ziel <folder>] | [--erkenn
 cmake/GzhPfade.cmake	$ENV{HOME}/.config/gzhneo/pfade.json
 cmake/GzhPfade.cmake	$ENV{XDG_CONFIG_HOME}/gzhneo/pfade.json
 cmake/GzhPfade.cmake	${_base}/GZHNeo/pfade.json
+cmake/RemoveStaleData.cmake	${TARGET}/ProjectData/Inhalt
+cmake/RemoveStaleData.cmake	${TARGET}/ProjectData/Inhalt/${package}
+cmake/RemoveStaleData.cmake	${TARGET}/ProjectData/Inhalt/*
+cmake/RemoveStaleData.cmake	Note: ${TARGET}/ProjectData/Inhalt/${folder} is no package of this source tree, but the game loads it

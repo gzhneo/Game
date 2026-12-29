@@ -1,6 +1,6 @@
-# CC0-Naturobjekte: Kiefern im Wind (Tournament Lake, Replay
-# e0zh-tournament-lake-3ai-seed2). Mit --every 4: Bildfolge alle 4 Frames bei nahem Zoom auf eine Kiefer
-# (TreePine bei 0,462/0,369; der Kamerapunkt liegt im Bild unterhalb der Mitte -- die Kamera steht deshalb bei größerem y).
-# frame   x      y      zoom       drehung   neigung
+# CC0 nature objects: pines in the wind (Tournament Lake, replay
+# e0zh-tournament-lake-3ai-seed2). With --every 4: image sequence every 4 frames at a close zoom on a pine
+# (TreePine at 0.462/0.369; the camera point lies below the center of the image -- the camera therefore stands at a larger y).
+# frame   x      y      zoom       rotation   pitch
 100       0.462  0.400  0.30       0         standard
 220       0.462  0.400  0.30       0         standard

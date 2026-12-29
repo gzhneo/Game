@@ -113,7 +113,7 @@ namespace
 			const size_t n = Engine::encodeSession(m, buf, sizeof(buf));
 			write(dir, "session-" + std::to_string(t), buf, n);
 		}
-		for (uint8_t t = 1; t <= 17; ++t)
+		for (uint8_t t = 1; t <= static_cast<uint8_t>(Engine::TreffType::RELAY_BIND_PROVEN); ++t)
 		{
 			Engine::TreffMessage m;
 			m.type = static_cast<Engine::TreffType>(t);

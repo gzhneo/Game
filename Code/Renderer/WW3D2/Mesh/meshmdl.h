@@ -59,6 +59,7 @@
 #include "meshgeometry.h"
 #include "meshmatdesc.h"
 #include "meshrendererlist.h"
+class MeshModelClass;
 
 class TextureClass;
 class RenderInfoClass;

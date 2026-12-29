@@ -107,6 +107,8 @@ public:
 	CostModifierUpgrade( Thing *thing, const ModuleData* moduleData );
 	// virtual destructor prototype defined by MemoryPoolObject
 
+	virtual Bool resetUpgrade( UpgradeMaskType keyMask ) override;	///< also takes the bonus back, so running again does not add it twice
+
 	virtual void onDelete( void ) override;																///< we have some work to do when this module goes away
 	virtual void onCapture( Player *oldOwner, Player *newOwner ) override; 
 

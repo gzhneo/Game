@@ -39,8 +39,11 @@
 #ifndef _SYSTIMER_H
 
 #include "always.h"
-#include <windows.h>
+#include "Lib/GzhTypes.h"
+#include "Lib/GzhSystem.h"
+#if defined(_WIN32)
 #include "mmsys.h"
+#endif
 
 #define TIMEGETTIME SystemTime.Get
 #define MS_TIMER_SECOND 1000
@@ -61,9 +64,9 @@ class SysTimeClass
 		/*
 		** Get. Use everywhere you would use timeGetTime
 		*/
-		WWINLINE unsigned long Get(void);
-		WWINLINE unsigned long operator () (void) {return(Get());}
-		WWINLINE operator unsigned long(void) {return(Get());}
+		WWINLINE GzhULong32 Get(void);
+		WWINLINE GzhULong32 operator () (void) {return(Get());}
+		WWINLINE operator GzhULong32(void) {return(Get());}
 
 		/*
 		** Use periodically (like every few days!) to make sure the timer doesn't wrap.
@@ -80,12 +83,12 @@ class SysTimeClass
 		/*
 		** Time we were first called.
 		*/
-		unsigned long StartTime;
+		GzhULong32 StartTime;
 
 		/*
 		** Time to add after timer wraps.
 		*/
-		unsigned long WrapAdd;
+		GzhULong32 WrapAdd;
 
 };
 
@@ -106,7 +109,7 @@ extern SysTimeClass SystemTime;
  * HISTORY:                                                                                    *
  *   10/25/2001 1:38PM ST : Created                                                            *
  *=============================================================================================*/
-WWINLINE unsigned long SysTimeClass::Get(void)
+WWINLINE GzhULong32 SysTimeClass::Get(void)
 {
 	/*
 	** This has to be static here since we don't know if we will get called in a global constructor of another object before our
@@ -119,7 +122,7 @@ WWINLINE unsigned long SysTimeClass::Get(void)
 		is_init = true;
 	}
 
-	unsigned long time = timeGetTime();
+	GzhULong32 time = timeGetTime();
 	if (time > StartTime) {
 		return(time - StartTime);
 	}

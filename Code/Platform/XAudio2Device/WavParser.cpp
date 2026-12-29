@@ -16,7 +16,7 @@
 #include <string.h>
 
 #define FOURCC(a,b,c,d) ((UnsignedInt)(UnsignedByte)(a) | ((UnsignedInt)(UnsignedByte)(b)<<8) | ((UnsignedInt)(UnsignedByte)(c)<<16) | ((UnsignedInt)(UnsignedByte)(d)<<24))
-enum { WAVE_FMT_PCM = 1, WAVE_FMT_IMA_ADPCM = 0x0011 };
+enum { WAVE_FMT_PCM = 1, WAVE_FMT_IMA_ADPCM = 0x0011, WAVE_FMT_EXTENSIBLE = 0xFFFE };
 
 #pragma pack(push,1)
 struct WavFmtChunk
@@ -80,6 +80,7 @@ static Short *DecodeImaAdpcm(const UnsignedByte *src, UnsignedInt srcLen, Unsign
 	UnsignedInt samplesPerBlockPerChannel = 1 + ((blockAlign - 4 * channels) * 2) / channels;
 	outSamples = blockCount * samplesPerBlockPerChannel;
 	Short *out = NEW Short[outSamples * channels];
+	memset(out, 0, sizeof(Short) * outSamples * channels);	// a stereo block may end in an incomplete group
 
 	const UnsignedByte *block = src;
 	Short *outCursor = out;
@@ -173,6 +174,10 @@ Bool ParseWavAndDecode(const UnsignedByte *buffer, UnsignedInt fileSize, WaveFor
 		if (chunkId == FOURCC('f','m','t',' ') && chunkSize >= sizeof(WavFmtChunk)) {
 			memcpy(&fmt, chunkData, sizeof(WavFmtChunk));
 			haveFmt = true;
+			// WAVEFORMATEXTENSIBLE: the real tag is the start of the sub format GUID.
+			if (fmt.formatTag == WAVE_FMT_EXTENSIBLE && chunkSize >= 26) {
+				memcpy(&fmt.formatTag, chunkData + 24, sizeof(fmt.formatTag));
+			}
 		} else if (chunkId == FOURCC('d','a','t','a')) {
 			dataPtr = chunkData;
 			dataLen = chunkSize;

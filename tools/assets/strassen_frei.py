@@ -1061,8 +1061,8 @@ def cmd_bauen(a):
 def cmd_liste(a):
     for n in sorted(STRASSEN):
         kante, breite, wit = STRASSEN[n]
-        rez = ("decal " + DECALS[n][0]) if n in DECALS else ("belag %s, %d features" % (
-            REZEPTE[n]["belag"] or "-", len(REZEPTE[n]["deko"]))) if n in REZEPTE else "weg (strassen_wege.py)"
+        rez = ("decal " + DECALS[n][0]) if n in DECALS else ("surface %s, %d features" % (
+            REZEPTE[n]["belag"] or "-", len(REZEPTE[n]["deko"]))) if n in REZEPTE else "way (strassen_wege.py)"
         print("%-16s %4d px  RoadWidth %3d (%5.2f m/s)  wit %.2f  %s" % (n, kante, breite, breite * METER_JE_EINHEIT, wit, rez))
     print(len(STRASSEN), "textures")
 
@@ -1080,7 +1080,7 @@ def verwendete_scans():
     for n in sorted(genutzt):
         for sc in BELAEGE[n]["scans"]:
             liste.append((n, sc))
-    liste += [("Markierungen (Abnutzung)", WEAR_SCAN), ("Risse", RISS_SCAN), ("Pflasterfugen", FUGEN_SCAN)]
+    liste += [("markings (wear)", WEAR_SCAN), ("cracks", RISS_SCAN), ("paving joints", FUGEN_SCAN)]
     import strassen_wege
     return liste + strassen_wege.verwendete_scans()
 
@@ -1089,7 +1089,7 @@ def cmd_nachweis(a):
     gesehen = {}
     for verwendung, sc in verwendete_scans():
         gesehen.setdefault(sc, []).append(verwendung)
-    print("| Scan | Quelle | Autoren | Ma\u00dfe | verwendet f\u00fcr | Lizenz |")
+    print("| Scan | Source | Authors | Dimensions | used for | Licence |")
     print("|---|---|---|---|---|---|")
     for (q, aid), verw in sorted(gesehen.items(), key=lambda x: x[0][1].lower()):
         with open(os.path.join(a.download, q, aid, "meta.json"), encoding="utf-8") as f:
@@ -1115,7 +1115,7 @@ def cmd_pruefen(a):
     for n in sorted(STRASSEN):
         p = os.path.join(a.ordner, n + ".dds")
         if not os.path.exists(p):
-            print("FEHLT", n)
+            print("MISSING", n)
             fehler += 1
             continue
         w, h, mips, fourcc, dxgi = lies_dds_kopf(p)
@@ -1123,10 +1123,10 @@ def cmd_pruefen(a):
         ok = w == soll and h == soll and dxgi == 98 and mips == int(math.log2(soll)) + 1
         if not ok:
             fehler += 1
-        print("%-16s %4d x %-4d mips %2d %s dxgi %s %s" % (n, w, h, mips, fourcc, dxgi, "ok" if ok else "FEHLER"))
+        print("%-16s %4d x %-4d mips %2d %s dxgi %s %s" % (n, w, h, mips, fourcc, dxgi, "ok" if ok else "ERROR"))
     extra = [x for x in os.listdir(a.ordner) if x.lower().endswith(".dds") and x[:-4].lower() not in STRASSEN]
-    print("zusaetzliche Dateien:", extra)
-    print("Fehler:", fehler)
+    print("additional files:", extra)
+    print("Errors:", fehler)
     return 1 if fehler else 0
 
 

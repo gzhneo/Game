@@ -33,6 +33,7 @@
 #include <math.h>
 #include <stdlib.h>
 
+#include "Common/GlobalData.h"
 #include "Common/Thing.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
@@ -53,6 +54,7 @@
 #include "WWMath/vector3.h"
 #include "WW3D2/System/assetmgr.h"
 #include "WW3D2/System/ww3d.h"
+#include "LogicMath/LogicMath.h"
 
 
 // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////////////////////////
@@ -112,14 +114,25 @@ void W3DLaserDrawModuleData::buildFieldParse(MultiIniFieldParse& p)
 //-------------------------------------------------------------------------------------------------
 W3DLaserDraw::W3DLaserDraw( Thing *thing, const ModuleData* moduleData ) : 
 	DrawModule( thing, moduleData ),
+	W3DWeaponLightSource( BEAM ),
 	m_line3D(nullptr),
+	m_glowLine(nullptr),
 	m_baseColor(nullptr),
 	m_superseded(FALSE),
+	m_lightColor( 0.0f, 0.0f, 0.0f ),
 	m_stackBrightness(1.0f),
 	m_texture(nullptr),
 	m_textureAspectRatio(1.0f),
 	m_selfDirty(TRUE)
 {
+	m_tickStart.zero();
+	m_tickEnd.zero();
+	m_tickWidthScale = 1.0f;
+	m_shownStart.zero();
+	m_shownEnd.zero();
+	m_shownWidthScale = 1.0f;
+	m_interpolated = false;
+
 	Vector3 dummyPos1( 0.0f, 0.0f, 0.0f );
 	Vector3 dummyPos2( 1.0f, 1.0f, 1.0f );
 	Int i;
@@ -220,6 +233,124 @@ W3DLaserDraw::W3DLaserDraw( Thing *thing, const ModuleData* moduleData ) :
 
 	} //end segment loop
 
+	// The wide outer beams of a stack cover the most area and carry the color of the glow.
+	Real widthSum = 0.0f;
+	for( UnsignedInt beam = 0; beam < data->m_numBeams; ++beam )
+	{
+		const Real scale = data->m_numBeams > 1 ? beam / ( data->m_numBeams - 1.0f ) : 0.0f;
+		const Real width = MAX( data->m_innerBeamWidth + scale * ( data->m_outerBeamWidth - data->m_innerBeamWidth ), 0.01f );
+		m_lightColor += m_baseColor[ beam ] * width;
+		widthSum += width;
+	}
+	if( widthSum > 0.0f )
+		m_lightColor /= widthSum;
+	const Real peak = MAX( m_lightColor.X, MAX( m_lightColor.Y, m_lightColor.Z ) );
+	if( peak >= 0.05f )
+		m_lightColor /= peak;
+	else
+		m_lightColor.Set( 0.0f, 0.0f, 0.0f );
+
+	// A hot core inside the beam and a wide faint halo around it.
+	if( TheGlobalData->m_renderEffectBeamGlow > 0.0f && m_lightColor.Length2() > 0.0f )
+	{
+		m_glowLine = NEW SegmentedLineClass *[ GLOW_LINES * data->m_segments ];
+		for( UnsignedInt line = 0; line < GLOW_LINES * data->m_segments; ++line )
+		{
+			SegmentedLineClass *glow = NEW SegmentedLineClass;
+			glow->Set_Texture( m_texture );
+			glow->Set_Shader( ShaderClass::_PresetAdditiveShader );
+			glow->Set_UV_Offset_Rate( Vector2( 0.0f, 0.0f ) );
+			if( m_texture )
+				glow->Set_Texture_Mapping_Mode( SegLineRendererClass::TILED_TEXTURE_MAP );
+			W3DDisplay::m_3DScene->Add_Render_Object( glow );
+			glow->Set_Visible( 0 );
+			m_glowLine[ line ] = glow;
+		}
+		setGlowColor();
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The core is nearly white and lies over the beam, so an HDR scene target gets more than white there. */
+//-------------------------------------------------------------------------------------------------
+void W3DLaserDraw::setGlowColor()
+{
+	if( m_glowLine == nullptr )
+		return;
+	const Real strength = TheGlobalData->m_renderEffectBeamGlow * m_stackBrightness;
+	const Real core = MIN( 0.8f * strength, 1.0f ), halo = MIN( 0.22f * strength, 1.0f );
+	const Vector3 white( 1.0f, 1.0f, 1.0f );
+	for( UnsignedInt segment = 0; segment < getW3DLaserDrawModuleData()->m_segments; ++segment )
+	{
+		m_glowLine[ segment * GLOW_LINES + GLOW_HALO ]->Set_Color( m_lightColor * halo );
+		m_glowLine[ segment * GLOW_LINES + GLOW_CORE ]->Set_Color( ( m_lightColor * 0.4f + white * 0.6f ) * core );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A small bright light in front of the place the beam hits, on top of the light along the beam. */
+//-------------------------------------------------------------------------------------------------
+Bool W3DLaserDraw::getImpactLight( W3DWeaponLight &light ) const
+{
+	if( m_glowLine == nullptr || !getWeaponLight( light ) )
+		return FALSE;
+	const W3DLaserDrawModuleData *data = getW3DLaserDrawModuleData();
+	Vector3 back = light.start - light.end;
+	const Real length = back.Length();
+	if( length > 0.01f )
+		light.end += back * ( MIN( 6.0f, 0.5f * length ) / length );
+	if( data->m_arcHeight > 0.0f && data->m_segments > 1 )
+		light.end.Z -= data->m_arcHeight * ( 2.0f / PI );		// the arc comes down to its end
+	light.start = light.end;
+	light.isLine = FALSE;
+	light.color *= 1.5f * MIN( TheGlobalData->m_renderEffectBeamGlow, 2.0f );
+	light.radius *= 0.9f;
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The beam lights its surroundings along its whole length, the wider the brighter and farther. */
+//-------------------------------------------------------------------------------------------------
+Bool W3DLaserDraw::getWeaponLight( W3DWeaponLight &light ) const
+{
+	if( m_superseded || m_lightColor.Length2() <= 0.0f )
+		return FALSE;
+	Drawable *draw = const_cast<W3DLaserDraw*>( this )->getDrawable();
+	if( draw == nullptr || draw->isDrawableEffectivelyHidden() )
+		return FALSE;
+	// A frame without the update of the tick shows the lines as placed; otherwise doDrawModule follows and places them
+	// where the update has them now.
+	Coord3D start = m_shownStart, end = m_shownEnd;
+	Real shownWidthScale = m_shownWidthScale;
+	if( !GameClient_IsRenderOnlyFrame() )
+	{
+		LaserUpdate *update = findLaserUpdate();
+		if( update == nullptr )
+			return FALSE;
+		start = *update->getStartPos();
+		end = *update->getEndPos();
+		shownWidthScale = update->getWidthScale();
+	}
+	else if( m_selfDirty )
+		return FALSE;	// not drawn yet
+	const W3DLaserDrawModuleData *data = getW3DLaserDrawModuleData();
+	const Real width = data->m_numBeams > 1 ? MAX( data->m_innerBeamWidth, data->m_outerBeamWidth ) : data->m_innerBeamWidth;
+	const Real widthScale = MIN( MAX( shownWidthScale, 0.0f ), 1.0f );
+	const Real intensity = MIN( 0.3f + 0.03f * width, 1.0f ) * widthScale * MIN( m_stackBrightness, 1.5f );
+	if( intensity < 0.02f )
+		return FALSE;
+	light.start.Set( start.x, start.y, start.z );
+	light.end.Set( end.x, end.y, end.z );
+	if( data->m_arcHeight > 0.0f && data->m_segments > 1 )
+	{
+		// An arc is a straight line at its mean height.
+		light.start.Z += data->m_arcHeight * ( 2.0f / PI );
+		light.end.Z += data->m_arcHeight * ( 2.0f / PI );
+	}
+	light.color = m_lightColor * intensity;
+	light.radius = MIN( MAX( 30.0f + 4.0f * width, 35.0f ), 200.0f );
+	light.isLine = TRUE;
+	return TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -251,6 +382,16 @@ W3DLaserDraw::~W3DLaserDraw( void )
 
 	}  // end for i
 
+	if( m_glowLine )
+	{
+		for( UnsignedInt line = 0; line < GLOW_LINES * data->m_segments; ++line )
+		{
+			W3DDisplay::m_3DScene->Remove_Render_Object( m_glowLine[ line ] );
+			REF_PTR_RELEASE( m_glowLine[ line ] );
+		}
+		delete [] m_glowLine;
+	}
+
 	delete [] m_line3D;
 	delete [] m_baseColor;
 	// the texture from Get_Texture() is ref-counted and must be released here
@@ -267,18 +408,24 @@ Real W3DLaserDraw::getLaserTemplateWidth() const
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+LaserUpdate *W3DLaserDraw::findLaserUpdate() const
+{
+	static NameKeyType key_LaserUpdate = NAMEKEY( "LaserUpdate" );
+	return static_cast<LaserUpdate*>( const_cast<Drawable*>( getDrawable() )->findClientUpdateModule( key_LaserUpdate ) );
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
 void W3DLaserDraw::doDrawModule(const Matrix3D* transformMtx)
 {
 	//UnsignedInt currentFrame = TheGameClient->getFrame();
 	const W3DLaserDrawModuleData *data = getW3DLaserDrawModuleData();
 
 	//Get the updatemodule that drives it...
-	Drawable *draw = getDrawable();
-	static NameKeyType key_LaserUpdate = NAMEKEY( "LaserUpdate" );
-	LaserUpdate *update = static_cast<LaserUpdate*>(draw->findClientUpdateModule( key_LaserUpdate ));
+	LaserUpdate *update = findLaserUpdate();
 	if( !update )
 	{
-		DEBUG_ASSERTCRASH( 0, ("W3DLaserDraw::doDrawModule() expects its owner drawable %s to have a ClientUpdate = LaserUpdate module.", draw->getTemplate()->getName().str() ));
+		DEBUG_ASSERTCRASH( 0, ("W3DLaserDraw::doDrawModule() expects its owner drawable %s to have a ClientUpdate = LaserUpdate module.", getDrawable()->getTemplate()->getName().str() ));
 		return;
 	}
 
@@ -299,6 +446,7 @@ void W3DLaserDraw::doDrawModule(const Matrix3D* transformMtx)
 			for( UnsignedInt i = 0; i < data->m_numBeams * data->m_segments; ++i )
 				if( m_line3D[ i ] )
 					m_line3D[ i ]->Set_Color( m_baseColor[ i ] * m_stackBrightness );
+			setGlowColor();
 		}
 	}
 
@@ -312,6 +460,9 @@ void W3DLaserDraw::doDrawModule(const Matrix3D* transformMtx)
 		for( UnsignedInt i = 0; i < data->m_numBeams * data->m_segments; ++i )
 			if( m_line3D[ i ] )
 				m_line3D[ i ]->Set_Current_UV_Offset( Vector2( 0.0f, static_cast<float>( phase ) ) );
+		if( m_glowLine )
+			for( UnsignedInt line = 0; line < GLOW_LINES * data->m_segments; ++line )
+				m_glowLine[ line ]->Set_Current_UV_Offset( Vector2( 0.0f, static_cast<float>( phase ) ) );
 	}
 
 	//If the update has moved the laser, it requires a reset of the laser.
@@ -320,160 +471,213 @@ void W3DLaserDraw::doDrawModule(const Matrix3D* transformMtx)
 		update->setDirty(false);
 		m_selfDirty = false;
 
-		Vector3 laserPoints[ 2 ];
+		m_tickStart = *update->getStartPos();
+		m_tickEnd = *update->getEndPos();
+		m_tickWidthScale = update->getWidthScale();
+		placeLines( m_tickStart, m_tickEnd, m_tickWidthScale );
+	}
+}
 
-		for( int segment = 0; static_cast<UnsignedInt>(segment) < data->m_segments; segment++ )
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void W3DLaserDraw::showInterpolated(const Matrix3D* , Real alpha)
+{
+	LaserUpdate *update = findLaserUpdate();
+	if( !update || m_superseded )
+		return;
+
+	Coord3D start = m_tickStart, end = m_tickEnd;
+	update->getShownPoints( &start, &end, alpha );
+	update->showFlares( start, end );
+	const Real widthScale = update->getShownWidthScale( alpha );
+	if( start == m_tickStart && end == m_tickEnd && widthScale == m_tickWidthScale )
+		return;
+	placeLines( start, end, widthScale );
+	m_interpolated = true;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void W3DLaserDraw::endInterpolated()
+{
+	if( m_interpolated )
+		placeLines( m_tickStart, m_tickEnd, m_tickWidthScale );
+	m_interpolated = false;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void W3DLaserDraw::placeLines( const Coord3D& start, const Coord3D& end, Real widthScale )
+{
+	const W3DLaserDrawModuleData *data = getW3DLaserDrawModuleData();
+	Vector3 laserPoints[ 2 ];
+	m_shownStart = start;
+	m_shownEnd = end;
+	m_shownWidthScale = widthScale;
+
+	for( int segment = 0; static_cast<UnsignedInt>(segment) < data->m_segments; segment++ )
+	{
+		if( data->m_arcHeight > 0.0f && data->m_segments > 1 )
 		{
-			if( data->m_arcHeight > 0.0f && data->m_segments > 1 )
-			{
-				//CALCULATE A CURVED LINE BASED ON TOTAL LENGTH AND DESIRED HEIGHT INCREASE
-				//To do this we will use a portion of the cos wave ranging between -0.25PI
-				//and +0.25PI. 0PI is 1.0 and 0.25PI is 0.70 -- resulting in a somewhat
-				//gentle curve depending on the line height and length. We also have to make
-				//the line *level* for this phase of the calculations.
+			//CALCULATE A CURVED LINE BASED ON TOTAL LENGTH AND DESIRED HEIGHT INCREASE
+			//To do this we will use a portion of the cos wave ranging between -0.25PI
+			//and +0.25PI. 0PI is 1.0 and 0.25PI is 0.70 -- resulting in a somewhat
+			//gentle curve depending on the line height and length. We also have to make
+			//the line *level* for this phase of the calculations.
 
-				//Get the desired direct line
-				Coord3D lineStart, lineEnd, lineVector;
-				lineStart.set( update->getStartPos() );
-				lineEnd.set( update->getEndPos() );
-				//This is critical -- in the case we have sloped lines (at the end, we'll fix it)
+			//Get the desired direct line
+			Coord3D lineStart, lineEnd, lineVector;
+			lineStart = start;
+			lineEnd = end;
+			//This is critical -- in the case we have sloped lines (at the end, we'll fix it)
 //				lineEnd.z = lineStart.z;
 
-				//Get the length of the line
-				lineVector.set( &lineEnd );
-				lineVector.sub( &lineStart );
-				Real lineLength = lineVector.length();
+			//Get the length of the line
+			lineVector.set( &lineEnd );
+			lineVector.sub( &lineStart );
+			Real lineLength = lineVector.length();
 
-				//Get the middle point (we'll use this to determine how far we are from
-				//that to calculate our height -- middle point is the highest).
-				Coord3D lineMiddle;
-				lineMiddle.set( &lineStart );
-				lineMiddle.add( &lineEnd );
-				lineMiddle.scale( 0.5 );
+			//Get the middle point (we'll use this to determine how far we are from
+			//that to calculate our height -- middle point is the highest).
+			Coord3D lineMiddle;
+			lineMiddle.set( &lineStart );
+			lineMiddle.add( &lineEnd );
+			lineMiddle.scale( 0.5 );
 
-				//The half length is used to scale with the distance from middle to 
-				//get our cos( 0 to 0.25 PI) cos value
-				Real halfLength = lineLength * 0.5f;
-				// Start and target coincide: dividing by zero would put NaN into the beam points.
-				if( halfLength < 0.01f )
-					halfLength = 0.01f;
+			//The half length is used to scale with the distance from middle to 
+			//get our cos( 0 to 0.25 PI) cos value
+			Real halfLength = lineLength * 0.5f;
+			// Start and target coincide: dividing by zero would put NaN into the beam points.
+			if( halfLength < 0.01f )
+				halfLength = 0.01f;
 
-				//Now calculate which segment we will use.
-				Real startSegmentRatio = segment / (static_cast<Real>(data->m_segments));
-				Real endSegmentRatio = (segment + 1.0f) / (static_cast<Real>(data->m_segments));
+			//Now calculate which segment we will use.
+			Real startSegmentRatio = segment / (static_cast<Real>(data->m_segments));
+			Real endSegmentRatio = (segment + 1.0f) / (static_cast<Real>(data->m_segments));
 
-				//Offset the segment ever-so-slightly to minimize overlap -- only apply
-				//to segments that are not the start/end point
-				if( segment > 0 ) 
-				{
-					startSegmentRatio -= data->m_segmentOverlapRatio;
-				}
-				if( static_cast<UnsignedInt>(segment) < data->m_segments - 1 )
-				{
-					endSegmentRatio += data->m_segmentOverlapRatio;
-				}
+			//Offset the segment ever-so-slightly to minimize overlap -- only apply
+			//to segments that are not the start/end point
+			if( segment > 0 ) 
+			{
+				startSegmentRatio -= data->m_segmentOverlapRatio;
+			}
+			if( static_cast<UnsignedInt>(segment) < data->m_segments - 1 )
+			{
+				endSegmentRatio += data->m_segmentOverlapRatio;
+			}
 
-				//Calculate our start segment position on the *ground*.
-				Coord3D segmentStart, segmentEnd, vector;
-				vector.set( &lineVector );
-				vector.scale( startSegmentRatio );
-				segmentStart.set( &lineStart );
-				segmentStart.add( &vector );
+			//Calculate our start segment position on the *ground*.
+			Coord3D segmentStart, segmentEnd, vector;
+			vector.set( &lineVector );
+			vector.scale( startSegmentRatio );
+			segmentStart.set( &lineStart );
+			segmentStart.add( &vector );
 
-				//Calculate our end segment position on the *ground*.
-				vector.set( &lineVector );
-				vector.scale( endSegmentRatio );
-				segmentEnd.set( &lineStart );
-				segmentEnd.add( &vector );
+			//Calculate our end segment position on the *ground*.
+			vector.set( &lineVector );
+			vector.scale( endSegmentRatio );
+			segmentEnd.set( &lineStart );
+			segmentEnd.add( &vector );
 
-				//--------------------------------------------------------------------------------
-				//Now at this point, we have our segment line in the level positions that we want.
-				//Calculate the raised height for the start/end segment positions using cosine.
-				//--------------------------------------------------------------------------------
+			//--------------------------------------------------------------------------------
+			//Now at this point, we have our segment line in the level positions that we want.
+			//Calculate the raised height for the start/end segment positions using cosine.
+			//--------------------------------------------------------------------------------
 
-				//Calculate the distance from midpoint for the start positions.
-				vector.set( &lineMiddle );
-				vector.sub( &segmentStart );
-				Real dist = vector.length();
-				Real scaledRadians = dist / halfLength * PI * 0.5f; 
-				Real height = cos( scaledRadians );
-				height *= data->m_arcHeight;
-				segmentStart.z += height;
+			//Calculate the distance from midpoint for the start positions.
+			vector.set( &lineMiddle );
+			vector.sub( &segmentStart );
+			Real dist = vector.length();
+			Real scaledRadians = dist / halfLength * PI * 0.5f; 
+			Real height = LogicMath::cosf( scaledRadians );
+			height *= data->m_arcHeight;
+			segmentStart.z += height;
 
-				//Now do the same thing for the end position.
-				vector.set( &lineMiddle );
-				vector.sub( &segmentEnd );
-				dist = vector.length();
-				scaledRadians = dist / halfLength * PI * 0.5f; 
-				height = cos( scaledRadians );
-				height *= data->m_arcHeight;
-				segmentEnd.z += height;
-				
-				//This makes the laser skim the ground rather than penetrate it!
-				laserPoints[ 0 ].Set( segmentStart.x, segmentStart.y, 
-					MAX( segmentStart.z, 2.0f + TheTerrainLogic->getGroundHeight(segmentStart.x, segmentStart.y) ) );
-				laserPoints[ 1 ].Set( segmentEnd.x, segmentEnd.y, 
-					MAX( segmentEnd.z, 2.0f + TheTerrainLogic->getGroundHeight(segmentEnd.x, segmentEnd.y) ) );
-				
+			//Now do the same thing for the end position.
+			vector.set( &lineMiddle );
+			vector.sub( &segmentEnd );
+			dist = vector.length();
+			scaledRadians = dist / halfLength * PI * 0.5f; 
+			height = LogicMath::cosf( scaledRadians );
+			height *= data->m_arcHeight;
+			segmentEnd.z += height;
+			
+			//This makes the laser skim the ground rather than penetrate it!
+			laserPoints[ 0 ].Set( segmentStart.x, segmentStart.y, 
+				MAX( segmentStart.z, 2.0f + TheTerrainLogic->getGroundHeight(segmentStart.x, segmentStart.y) ) );
+			laserPoints[ 1 ].Set( segmentEnd.x, segmentEnd.y, 
+				MAX( segmentEnd.z, 2.0f + TheTerrainLogic->getGroundHeight(segmentEnd.x, segmentEnd.y) ) );
+			
+		}
+		else
+		{
+			//No arc -- way simpler!
+			laserPoints[ 0 ].Set( start.x, start.y, start.z );
+			laserPoints[ 1 ].Set( end.x, end.y, end.z );
+		}
+
+		//Get the color components for calculation purposes.
+		Real innerRed, innerGreen, innerBlue, innerAlpha, outerRed, outerGreen, outerBlue, outerAlpha;
+		GameGetColorComponentsReal( data->m_innerColor, &innerRed, &innerGreen, &innerBlue, &innerAlpha );
+		GameGetColorComponentsReal( data->m_outerColor, &outerRed, &outerGreen, &outerBlue, &outerAlpha );
+
+		for( Int i = data->m_numBeams - 1; i >= 0; i-- )
+		{
+
+			Real alpha, width;
+			int index = segment * data->m_numBeams + i;
+
+			if( data->m_numBeams == 1 )
+			{	
+				width = data->m_innerBeamWidth * widthScale;
+				alpha = innerAlpha;
 			}
 			else
 			{
-				//No arc -- way simpler!
-				laserPoints[ 0 ].Set( update->getStartPos()->x, update->getStartPos()->y, update->getStartPos()->z );
-				laserPoints[ 1 ].Set( update->getEndPos()->x, update->getEndPos()->y, update->getEndPos()->z );
+				//Calculate the scale between min and max values
+				//0 means use min value, 1 means use max value
+				//0.2 means min value + 20% of the diff between min and max
+				Real scale = i / ( data->m_numBeams - 1.0f);
+				width		= (data->m_innerBeamWidth	+ scale * (data->m_outerBeamWidth - data->m_innerBeamWidth));
+				width *= widthScale;
+				alpha		= innerAlpha							+ scale * (outerAlpha - innerAlpha);
 			}
 
-			//Get the color components for calculation purposes.
-			Real innerRed, innerGreen, innerBlue, innerAlpha, outerRed, outerGreen, outerBlue, outerAlpha;
-			GameGetColorComponentsReal( data->m_innerColor, &innerRed, &innerGreen, &innerBlue, &innerAlpha );
-			GameGetColorComponentsReal( data->m_outerColor, &outerRed, &outerGreen, &outerBlue, &outerAlpha );
 
-			for( Int i = data->m_numBeams - 1; i >= 0; i-- )
+			//Calculate the number of times to tile the line based on the height of the texture used.
+			if( m_texture && data->m_tile )
 			{
+				//Calculate the length of the line.
+				Vector3 lineVector;
+				Vector3::Subtract( laserPoints[1], laserPoints[0], &lineVector );
+				Real length = lineVector.Length();
 
-				Real alpha, width;
-				int index = segment * data->m_numBeams + i;
+				//Adjust tile factor so texture is NOT stretched but tiled equally in both width and length.
+				Real tileFactor = length/width*m_textureAspectRatio*data->m_tilingScalar;
 
-				if( data->m_numBeams == 1 )
-				{	
-					width = data->m_innerBeamWidth * update->getWidthScale();
-					alpha = innerAlpha;
-				}
-				else
-				{
-					//Calculate the scale between min and max values
-					//0 means use min value, 1 means use max value
-					//0.2 means min value + 20% of the diff between min and max
-					Real scale = i / ( data->m_numBeams - 1.0f);
-					Real ultimateScale = update->getWidthScale();
-					width		= (data->m_innerBeamWidth	+ scale * (data->m_outerBeamWidth - data->m_innerBeamWidth));
-					width *= ultimateScale;
-					alpha		= innerAlpha							+ scale * (outerAlpha - innerAlpha);
-				}
+				//Set the tile factor
+				m_line3D[ index ]->Set_Texture_Tile_Factor( tileFactor );	//number of times to tile texture across each segment
+			}
 
+			m_line3D[ index ]->Set_Width( m_superseded ? 0.0f : width );
+			m_line3D[ index ]->Set_Points( 2, &laserPoints[0] );
+		}
 
-				//Calculate the number of times to tile the line based on the height of the texture used.
-				if( m_texture && data->m_tile )
-				{
-					//Calculate the length of the line.
-					Vector3 lineVector;
-					Vector3::Subtract( laserPoints[1], laserPoints[0], &lineVector );
-					Real length = lineVector.Length();
-
-					//Adjust tile factor so texture is NOT stretched but tiled equally in both width and length.
-					Real tileFactor = length/width*m_textureAspectRatio*data->m_tilingScalar;
-
-					//Set the tile factor
-					m_line3D[ index ]->Set_Texture_Tile_Factor( tileFactor );	//number of times to tile texture across each segment
-				}
-
-				m_line3D[ index ]->Set_Width( m_superseded ? 0.0f : width );
-				m_line3D[ index ]->Set_Points( 2, &laserPoints[0] );
+		if( m_glowLine )
+		{
+			const Real outer = data->m_numBeams > 1 ? MAX( data->m_innerBeamWidth, data->m_outerBeamWidth ) : data->m_innerBeamWidth;
+			const Real widths[ GLOW_LINES ] = { 3.0f * outer * widthScale, MAX( 0.7f * data->m_innerBeamWidth, 0.2f * outer ) * widthScale };
+			for( Int kind = 0; kind < GLOW_LINES; ++kind )
+			{
+				SegmentedLineClass *glow = m_glowLine[ segment * GLOW_LINES + kind ];
+				// The texture keeps the length it has on the widest beam.
+				if( m_texture && data->m_tile && outer * widthScale > 0.0f )
+					glow->Set_Texture_Tile_Factor( ( laserPoints[ 1 ] - laserPoints[ 0 ] ).Length() / ( outer * widthScale ) * m_textureAspectRatio * data->m_tilingScalar );
+				glow->Set_Width( m_superseded ? 0.0f : widths[ kind ] );
+				glow->Set_Points( 2, &laserPoints[ 0 ] );
 			}
 		}
 	}
-	
-	return;
 }
 
 // ------------------------------------------------------------------------------------------------

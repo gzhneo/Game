@@ -154,7 +154,7 @@ Int W3DStatusCircle::initData(void)
 	freeMapResources();	//free old data and ib/vb
 
 	m_numTriangles = NUM_TRI;
-	m_indexBuffer=NEW_REF(DeviceIndexBufferClass,(static_cast<unsigned short>(m_numTriangles*3)));
+	m_indexBuffer=NEW_REF(DeviceIndexBufferClass,(static_cast<unsigned>(m_numTriangles*3)));
 
 	// Fill up the IB
 	DeviceIndexBufferClass::WriteLockClass lockIdxBuffer(m_indexBuffer);
@@ -169,7 +169,7 @@ Int W3DStatusCircle::initData(void)
 		ib+=3;	//skip the 3 indices we just filled
 	}
 
-	m_vertexBufferCircle=NEW_REF(DeviceVertexBufferClass,(RENDER_FVF_XYZDUV1,static_cast<unsigned short>(m_numTriangles*3),DeviceVertexBufferClass::USAGE_DEFAULT));
+	m_vertexBufferCircle=NEW_REF(DeviceVertexBufferClass,(RENDER_FVF_XYZDUV1,static_cast<unsigned>(m_numTriangles*3),DeviceVertexBufferClass::USAGE_DEFAULT));
 	m_vertexBufferScreen=NEW_REF(DeviceVertexBufferClass,(RENDER_FVF_XYZDUV1,2*3,DeviceVertexBufferClass::USAGE_DEFAULT));
 
 	//go with a preset material for now.
@@ -334,7 +334,7 @@ void W3DStatusCircle::Render(RenderInfoClass & rinfo)
 		tm.Set_Translation(vec);
 
 		RenderDevice::Set_Transform(WW3D_TS_WORLD,tm);
-		RenderDevice::Draw_Triangles(	0,NUM_TRI, 0,	(static_cast<unsigned short>(m_numTriangles*3)));
+		RenderDevice::Draw_Triangles(	0,NUM_TRI, 0,	(static_cast<unsigned>(m_numTriangles*3)));
 	}
 
 

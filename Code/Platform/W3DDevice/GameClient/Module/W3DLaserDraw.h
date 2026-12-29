@@ -37,7 +37,9 @@
 #include "Common/DrawModule.h"
 //#include "WW3D2/Line3D.h"
 #include "GameClient/Color.h"
+#include "W3DDevice/GameClient/W3DWeaponLights.h"
 
+class LaserUpdate;
 class SegmentedLineClass;
 class TextureClass;
 
@@ -68,7 +70,7 @@ public:
 //-------------------------------------------------------------------------------------------------
 /** W3D laser draw */
 //-------------------------------------------------------------------------------------------------
-class W3DLaserDraw : public DrawModule, public LaserDrawInterface
+class W3DLaserDraw : public DrawModule, public LaserDrawInterface, public W3DWeaponLightSource
 {
 
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE( W3DLaserDraw, "W3DLaserDraw" )
@@ -80,6 +82,8 @@ public:
 	// virtual destructor prototype provided by memory pool declaration
 
 	virtual void doDrawModule(const Matrix3D* transformMtx) override;
+	virtual void showInterpolated(const Matrix3D* transformMtx, Real alpha) override;
+	virtual void endInterpolated() override;
 	virtual void releaseShadows(void) override {};	///< we don't care about preserving temporary shadows.	
 	virtual void allocateShadows(void) override {};	///< we don't care about preserving temporary shadows.
 	virtual void setShadowsEnabled(Bool enable) override { }
@@ -92,15 +96,33 @@ public:
 	virtual LaserDrawInterface* getLaserDrawInterface() override { return this; }
 	virtual const LaserDrawInterface* getLaserDrawInterface() const override { return this; }
 
+	Bool getWeaponLight( W3DWeaponLight &light ) const override;
+	Bool getImpactLight( W3DWeaponLight &light ) const override;
+
 protected:
 
+	LaserUpdate *findLaserUpdate() const;
+	void placeLines( const Coord3D& start, const Coord3D& end, Real widthScale );
+
+	void setGlowColor();
+
+	enum { GLOW_HALO, GLOW_CORE, GLOW_LINES };
 	SegmentedLineClass **m_line3D;  ///< line 3D for effect
+	SegmentedLineClass **m_glowLine;	///< GLOW_LINES per segment around and inside the beam (beamglow), nullptr = off
 	TextureClass *m_texture;
 	Real m_textureAspectRatio;			///< aspect ratio of texture
 	Bool m_selfDirty;								// not saved
 	Vector3 *m_baseColor;						///< colour per line as set up from the module data
 	Bool m_superseded;							///< a newer laser of the same shooter/target pair is drawn instead (not saved)
+	Vector3 m_lightColor;						///< colour of the light the beam casts, brightest channel 1; 0 = no light
 	Real m_stackBrightness;					///< brightness factor last applied to the line colours (not saved)
+	Coord3D m_tickStart;						///< the laser as drawn in the tick (not saved)
+	Coord3D m_tickEnd;
+	Real m_tickWidthScale;
+	Coord3D m_shownStart;						///< the laser as the lines show it now (not saved)
+	Coord3D m_shownEnd;
+	Real m_shownWidthScale;
+	Bool m_interpolated;						///< the lines show an interpolated frame (not saved)
 
 };
 

@@ -2,24 +2,24 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Globale Engine-Singletons (`extern T *TheX;`) in eine gemeinsame Struktur `Engine::EngineContext` ueberfuehren.
+"""Move the global engine singletons (`extern T *TheX;`) into one shared structure `Engine::EngineContext`.
 
-Was das Werkzeug macht (mit --anwenden, sonst nur Bericht):
-  1. sucht alle Deklarationen `extern [const] T *TheX;` in Code/GameEngine, Code/Platform und
-     den in EXTRA_DECLS genannten Einzelstellen und loescht die Zeilen,
-  2. loescht die Definitionen `T *TheX = nullptr;` (und gleichartige) in den .cpp-Dateien unter Code/ (ohne Tools),
-  3. schreibt Code/Core/EngineCore/Engine/EngineContext.h neu: Vorwaertsdeklarationen, die Struktur
-     `EngineContext` mit einem Zeiger je Singleton und je Singleton ein Makro `#define TheX (::Engine::context().TheX)`.
-Die Aufrufstellen (`TheX->...`, `TheX = ...`) bleiben unveraendert. Neu erzeugen laesst sich die Kopfdatei aus der
-vorhandenen Liste (Datei `singletons_kontext.txt`, eine Zeile `Typ Name` je Singleton).
+What the tool does (with --anwenden, otherwise it only reports):
+    1. finds all declarations `extern [const] T *TheX;` in Code/GameEngine, Code/Platform and
+          the single places named in EXTRA_DECLS and deletes the lines,
+    2. deletes the definitions `T *TheX = nullptr;` (and similar ones) in the .cpp files under Code/ (without Tools),
+    3. rewrites Code/Core/EngineCore/Engine/EngineContext.h: forward declarations, the structure
+          `EngineContext` with one pointer per singleton and, per singleton, a macro `#define TheX (::Engine::context().TheX)`.
+The call sites (`TheX->...`, `TheX = ...`) stay unchanged. The header can be regenerated from the
+existing list (file `singletons_kontext.txt`, one line `type name` per singleton).
 
-Stufe 1 (Zugriffsfunktion): steht hinter einer Zeile das Wort `lesen`, erzeugt das Werkzeug fuer diesen Singleton eine
-Zugriffsfunktion `Engine::xyz()` (Name ohne `The`, erster Buchstabe klein) und das Makro `#define TheXyz (::Engine::xyz())`;
-das Feld in `EngineContext` heisst dann `xyz`. Lesende Stellen bleiben unveraendert; schreiben (`TheXyz = ...`,
-`initSubsystem(TheXyz, ...)`) laesst sich der Zeiger nur noch ueber `::Engine::context().xyz` -- also nur beim Besitzer,
-und das prueft der Compiler.
+Level 1 (accessor function): if the word `read` follows a line, the tool creates an accessor function `Engine::xyz()` for that
+singleton (name without `The`, first letter lower case) and the macro `#define TheXyz (::Engine::xyz())`;
+the field in `EngineContext` is then called `xyz`. Reading places stay unchanged; writing (`TheXyz = ...`,
+`initSubsystem(TheXyz, ...)`) the pointer can then only be reached through `::Engine::context().xyz` -- so only at the owner,
+and the compiler checks that.
 
-Dateien werden bytegenau als Latin-1 gelesen und geschrieben (CP1252, CRLF bleibt).
+Files are read and written byte-exact as Latin-1 (CP1252, CRLF stays).
 """
 import os
 import re
@@ -29,7 +29,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 LIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'singletons_kontext.txt')
 KOPF = os.path.join(ROOT, 'Core', 'EngineCore', 'Engine', 'EngineContext.h')
 DECL_DIRS = [os.path.join(ROOT, 'GameEngine'), os.path.join(ROOT, 'Platform')]
-EXTRA_DECLS = [os.path.join(ROOT, 'Platform', 'W3DDevice', 'GameClient', 'BaseHeightMap.cpp'),
+EXTRA_DECLS = [os.path.join(ROOT, 'Platform', 'W3DDevice', 'GameClient', 'Terrain', 'BaseHeightMap.cpp'),
                os.path.join(ROOT, 'Platform', 'Win32Device', 'GameClient', 'Win32Mouse.cpp'),
                os.path.join(ROOT, 'App', 'WinMain.h')]
 DECL = re.compile(r'^[ \t]*extern[ \t]+((?:const[ \t]+)?[A-Za-z_][\w:]*)[ \t]*\*[ \t]*(The\w+)[ \t]*;[^\r\n]*\r?\n', re.M)
@@ -79,13 +79,13 @@ def zugriff(name):
 
 
 def liste_lesen():
-    """[(Typ, Name)] und die Menge der Namen mit Zugriffsfunktion aus singletons_kontext.txt."""
+    """[(type, name)] and the set of names with an accessor function from singletons_kontext.txt."""
     paare, lesen_ = [], set()
     for l in open(LIST, encoding='utf-8'):
         teile = l.split()
         if not teile:
             continue
-        if teile[-1] == 'lesen':
+        if teile[-1] == 'read':
             teile = teile[:-1]
             lesen_.add(teile[-1])
         paare.append((' '.join(teile[:-1]), teile[-1]))
@@ -93,7 +93,7 @@ def liste_lesen():
 
 
 def kopf_schreiben(paare, lesen_=frozenset()):
-    """paare: [(Typ, Name)] sortiert nach Name; lesen_: Namen mit Zugriffsfunktion (Stufe 1)."""
+    """`paare`: [(type, name)] sorted by name; `lesen_`: names with an accessor function (stage 1)."""
     typen = sorted({t.replace('const ', '').strip() for t, _ in paare})
     out = ['/*', '**\tCopyright (C) 2026 GZH Neo',
            '**\tPart of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour',
@@ -146,7 +146,7 @@ def main():
         liste, lesen_ = liste_lesen()
         if not paare:
             paare = liste
-            print('keine Deklarationen mehr; Liste aus singletons_kontext.txt')
+            print('no declarations left; list from singletons_kontext.txt')
     print('%d Singletons in %d Deklarationsdateien' % (len(paare), len({p for _, ps in gefunden.values() for p in ps})))
     namen = {n for _, n in paare}
     defpat = re.compile(r'^[ \t]*(?:/\*extern\*/[ \t]*)?(?:extern[ \t]+)?(?:class[ \t]+)?(?:const[ \t]+)?(?!return\b|delete\b|throw\b)[A-Za-z_][\w:]*[ \t]*\*[ \t]*(The\w+)[ \t]*(=[^;]*)?;[^\r\n]*(?:\r?\n|\Z)', re.M)
@@ -181,12 +181,12 @@ def main():
             neu = neu2
         if neu != t and anwenden:
             schreiben(p, neu)
-    print('%d Deklarationszeilen, %d Definitionszeilen entfernt' % (entfernt_decl, entfernt_def))
+    print('%d declaration lines, %d definition lines removed' % (entfernt_decl, entfernt_def))
     if anwenden:
         kopf_schreiben(paare, lesen_)
-        open(LIST, 'w', encoding='utf-8', newline='\n').write(''.join('%s %s%s\n' % (t, n, ' lesen' if n in lesen_ else '')
+        open(LIST, 'w', encoding='utf-8', newline='\n').write(''.join('%s %s%s\n' % (t, n, ' read' if n in lesen_ else '')
                                                                        for t, n in paare))
-        print('EngineContext.h und singletons_kontext.txt geschrieben')
+        print('EngineContext.h and singletons_kontext.txt written')
 
 
 if __name__ == '__main__':

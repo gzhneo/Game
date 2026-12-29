@@ -136,7 +136,29 @@ int main(int argc, char** argv)
 	features.pNext = &features11;
 	features11.pNext = &features12;
 	features12.pNext = &features13;
+	// Ray query modules need these extensions and features; without them the device is created as before.
+	uint32_t extension_count = 0;
+	vkEnumerateDeviceExtensionProperties(physical, nullptr, &extension_count, nullptr);
+	std::vector<VkExtensionProperties> offered(extension_count);
+	vkEnumerateDeviceExtensionProperties(physical, nullptr, &extension_count, offered.data());
+	const char* ray_extensions[] = { VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, VK_KHR_RAY_QUERY_EXTENSION_NAME,
+		VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME };
+	bool ray_query = true;
+	for (const char* name : ray_extensions) {
+		ray_query = ray_query && std::any_of(offered.begin(), offered.end(),
+			[&](const VkExtensionProperties& e) { return std::strcmp(e.extensionName, name) == 0; });
+	}
+	VkPhysicalDeviceAccelerationStructureFeaturesKHR as_features{};
+	as_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
+	VkPhysicalDeviceRayQueryFeaturesKHR rq_features{};
+	rq_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
+	if (ray_query) {
+		features13.pNext = &as_features;
+		as_features.pNext = &rq_features;
+	}
 	vkGetPhysicalDeviceFeatures2(physical, &features);
+	ray_query = ray_query && features12.bufferDeviceAddress && as_features.accelerationStructure && rq_features.rayQuery;
+	if (!ray_query) features13.pNext = nullptr;		// the structures are only part of the chain when all three are usable
 
 	const float priority = 1.0f;
 	VkDeviceQueueCreateInfo queue_info{};
@@ -149,6 +171,10 @@ int main(int argc, char** argv)
 	device_info.pNext = &features;
 	device_info.queueCreateInfoCount = 1;
 	device_info.pQueueCreateInfos = &queue_info;
+	if (ray_query) {
+		device_info.enabledExtensionCount = static_cast<uint32_t>(std::size(ray_extensions));
+		device_info.ppEnabledExtensionNames = ray_extensions;
+	}
 	VkDevice device = VK_NULL_HANDLE;
 	if (vkCreateDevice(physical, &device_info, nullptr, &device) != VK_SUCCESS) {
 		std::fprintf(stderr, "Geraet laesst sich nicht anlegen\n");
@@ -173,7 +199,7 @@ int main(int argc, char** argv)
 		const VkResult result = vkCreateShaderModule(device, &module_info, nullptr, &module);
 		if (result != VK_SUCCESS || g_messages != before) {
 			++failed;
-			std::printf("   FEHLER %s (VkResult %d)\n", file.filename().string().c_str(), static_cast<int>(result));
+			std::printf("   ERROR %s (VkResult %d)\n", file.filename().string().c_str(), static_cast<int>(result));
 		}
 		if (module) vkDestroyShaderModule(device, module, nullptr);
 	}
@@ -185,5 +211,6 @@ int main(int argc, char** argv)
 	std::printf("%zu Module auf %s (Vulkan %u.%u)%s: %d abgelehnt, %d Meldungen\n", files.size(), properties.deviceName,
 		VK_API_VERSION_MAJOR(properties.apiVersion), VK_API_VERSION_MINOR(properties.apiVersion),
 		validate ? " mit Validierungsschicht" : "", failed, g_messages);
+	std::printf("Ray Query: %s\n", ray_query ? "enabled" : "not offered by the device");
 	return (failed || g_messages || files.empty()) ? 1 : 0;
 }

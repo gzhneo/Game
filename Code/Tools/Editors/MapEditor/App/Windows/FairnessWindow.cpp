@@ -5,6 +5,7 @@
 */
 
 #include "App/Windows/FairnessWindow.h"
+#include "App/Common.h"
 
 #include "App/Language.h"
 #include "App/Widgets.h"
@@ -150,7 +151,7 @@ void FairnessWindow::measure()
 		for (std::size_t i = 0; i < r.distance.size() && i < report.starts.size(); ++i)
 			lengths << QStringLiteral("%1: %2").arg(report.starts[i].number).arg(distanceText(r.distance[i]));
 		const QString first = r.first < 0 ? T("no one") : r.contested ? T("contested") : T("Player %1").arg(report.starts[static_cast<std::size_t>(r.first)].number);
-		auto *item = new QTreeWidgetItem(m_resources, {utf8(r.templateName), QStringLiteral("%1, %2").arg(r.x, 0, 'f', 0).arg(r.y, 0, 'f', 0), first, lengths.join(QStringLiteral("   "))});
+		auto *item = new QTreeWidgetItem(m_resources, {latin(r.templateName), QStringLiteral("%1, %2").arg(r.x, 0, 'f', 0).arg(r.y, 0, 'f', 0), first, lengths.join(QStringLiteral("   "))});
 		item->setData(0, ROLE_RESOURCE, QPointF(r.x, r.y));
 	}
 	QString text = T("%1 start positions, %2 supplies, %3 tech buildings.").arg(report.starts.size()).arg(supplies).arg(tech);

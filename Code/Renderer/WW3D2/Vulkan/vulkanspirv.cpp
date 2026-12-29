@@ -154,8 +154,10 @@ bool Spirv_Prepare(std::vector<uint32_t>& words, unsigned set, SpirvReflection& 
 		if (v.binding < SPIRV_BINDING_SRV) reflection.cb_mask |= 1u << (v.binding - SPIRV_BINDING_CB);
 		else if (v.binding < SPIRV_BINDING_SAMPLER) reflection.srv_mask |= 1u << (v.binding - SPIRV_BINDING_SRV);
 		else if (v.binding < SPIRV_BINDING_END) reflection.sampler_mask |= 1u << (v.binding - SPIRV_BINDING_SAMPLER);
+		else if (v.binding == SPIRV_BINDING_ACCEL) reflection.accel = true;
+		else if (v.binding == Spirv_Srv_Binding(SPIRV_SRV_COUNT - 1)) reflection.srv_mask |= 1u << (SPIRV_SRV_COUNT - 1);
 		else {
-			Fail(error, error_size, "resource at binding %u (only b, t and s registers are supported)", v.binding);
+			Fail(error, error_size, "resource at binding %u (only b, t and s registers and the acceleration structure are supported)", v.binding);
 			return false;
 		}
 	}

@@ -107,6 +107,9 @@ protected:
 	ParticleSystem* m_dustEffect;
 	ParticleSystem* m_dirtEffect;
 	ParticleSystem* m_powerslideEffect;
+	ParticleSystemID m_dustEffectID;		///< to notice that the manager has deleted the system
+	ParticleSystemID m_dirtEffectID;
+	ParticleSystemID m_powerslideEffectID;
 
 	Real						m_frontWheelRotation;
 	Real						m_rearWheelRotation;
@@ -137,6 +140,7 @@ protected:
 
 	RenderObjClass *m_prevRenderObj;
 
+	void forgetExpiredEmitters( void );		///< drop pointers to systems the manager has deleted
 	void createEmitters( void );					///< Create particle effects.
 	void tossEmitters( void );					///< Create particle effects.
 	void enableEmitters( Bool enable );						///< stop creating debris from the tank treads

@@ -2,22 +2,22 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Desync-Diagnose.
+"""Desync diagnosis.
 
-Vergleicht zwei Dateien und benennt die erste Abweichung:
+Compares two files and names the first deviation:
 
-  * **Zustandsberichte** (`DesyncReport-<Frame>.txt`, geschrieben bei einem Desync oder per
-    `-crcReport <Datei> <Frame>`): Kopf, Subsysteme und jedes Objekt einzeln. Ausgegeben wird
-    das erste abweichende Subsystem bzw. Objekt mit Vorlage, Pruefsumme und Position.
-  * **CRC-Protokolle** (`-crcLog`): der erste Frame, in dem sich die Gesamtpruefsumme
-    unterscheidet -- damit weiss man, mit welchem `-crcReport <Frame>` man die Berichte
-    aufnimmt.
+  * **state reports** (`DesyncReport-<frame>.txt`, written at a desync or by
+    `-crcReport <file> <frame>`): head, subsystems and every object individually. Output is
+    the first deviating subsystem or object with template, checksum and position.
+  * **CRC logs** (`-crcLog`): the first frame in which the total checksum
+    differs -- so one knows with which `-crcReport <frame>` to
+    record the reports.
 
-Aufruf:
+Usage:
     python tools/determinism/compare_crc.py A.txt B.txt
     python tools/determinism/compare_crc.py lauf1.crc lauf2.crc
 
-Exit-Code 0 = gleich, 1 = Abweichung gefunden, 2 = Aufruffehler.
+Exit code 0 = equal, 1 = deviation found, 2 = usage error.
 """
 import re
 import sys
@@ -26,7 +26,7 @@ CRC_LINE = re.compile(r"^(\d+) ([0-9A-Fa-f]{8})$")
 
 
 def read_report(path):
-    """Liest einen Zustandsbericht: (Kopfzeilen, Subsysteme, Objekte in Reihenfolge)."""
+    """Reads a state report: (head lines, subsystems, objects in order)."""
     header, subs, objects = {}, [], []
     with open(path, "r", encoding="latin-1", errors="replace") as f:
         for raw in f:
@@ -47,13 +47,13 @@ def read_report(path):
                     "line": line,
                 })
             elif len(parts) >= 2:
-                # Kopfzeilen koennen Leerzeichen enthalten (Kartenname)
+                # head lines may contain spaces (map name)
                 header.setdefault(tag, " ".join(parts[1:]))
     return header, subs, objects
 
 
 def read_crc_log(path):
-    """Liest ein CRC-Protokoll: Liste (Frame, CRC) plus sonstige Zeilen."""
+    """Reads a CRC log: list (frame, CRC) plus other lines."""
     crcs, other = [], []
     with open(path, "r", encoding="latin-1", errors="replace") as f:
         for raw in f:
@@ -83,10 +83,10 @@ def compare_reports(a_path, b_path):
           f"Karte {head_b.get('MAP','?')}, Seed {head_b.get('SEED','?')}")
 
     if head_a.get("FRAME") != head_b.get("FRAME"):
-        print("FEHLER: verschiedene Frames -- Berichte muessen aus demselben Logik-Frame stammen")
+        print("ERROR: different frames -- reports must come from the same logic frame")
         return 2
     if head_a.get("CRC") == head_b.get("CRC"):
-        print("Gesamtpruefsumme identisch -- kein Desync in diesem Frame")
+        print("Total checksum identical -- no desync in this frame")
         return 0
 
     found = False
@@ -94,15 +94,15 @@ def compare_reports(a_path, b_path):
         print(f"ABWEICHUNG Zufalls-Seed: A {head_a.get('SEED')} != B {head_b.get('SEED')}")
         found = True
 
-    # Nach Namen vergleichen, nicht paarweise nach Position: fehlt in einem Bericht eine
-    # SUB-Zeile (anderer Build, abgebrochener Bericht), verschoeben sich sonst alle folgenden
-    # Paare und keine einzige Abweichung faellt auf.
+    # compare by name, not pairwise by position: if a report lacks a
+    # SUB line (other build, aborted report), all following pairs would shift
+    # and not a single deviation would stand out.
     map_a = dict(subs_a)
     map_b = dict(subs_b)
     for name in [n for n, _ in subs_a] + [n for n, _ in subs_b if n not in map_a]:
         crc_a, crc_b = map_a.get(name), map_b.get(name)
         if crc_a is None or crc_b is None:
-            print(f"ABWEICHUNG Subsystem {name}: nur in {'A' if crc_b is None else 'B'} vorhanden")
+            print(f"DEVIATION subsystem {name}: only present in {'A' if crc_b is None else 'B'}")
             found = True
         elif crc_a != crc_b:
             print(f"ABWEICHUNG Subsystem {name}: A {crc_a} != B {crc_b}")
@@ -115,47 +115,47 @@ def compare_reports(a_path, b_path):
 
     if only_in_a or only_in_b:
         found = True
-        print(f"Objektbestand unterschiedlich: nur in A {len(only_in_a)}, nur in B {len(only_in_b)}")
+        print(f"Object stock differs: only in A {len(only_in_a)}, only in B {len(only_in_b)}")
         for o in only_in_a[:5]:
-            print(f"  nur A: Objekt {o['id']} ({o['template']})")
+            print(f"  only A: object {o['id']} ({o['template']})")
         for o in only_in_b[:5]:
-            print(f"  nur B: Objekt {o['id']} ({o['template']})")
+            print(f"  only B: object {o['id']} ({o['template']})")
 
     differing = [(a, by_id_b[a["id"]]) for a in objs_a
                  if a["id"] in by_id_b and a["crc"] != by_id_b[a["id"]]["crc"]]
     if differing:
         found = True
-        print(f"{len(differing)} Objekte mit abweichender Pruefsumme, erste 10 "
-              f"(die Listenreihenfolge ist die Reihenfolge im Spiel-CRC):")
+        print(f"{len(differing)} objects with a differing checksum, first 10 "
+              f"(the list order is the order in the game CRC):")
         for a, b in differing[:10]:
-            print(f"  Objekt {a['id']} ({a['template']}): A {a['crc']} {a['rest']}")
+            print(f"  object {a['id']} ({a['template']}): A {a['crc']} {a['rest']}")
             print(f"  {'':>{len(a['id']) + 8}} B {b['crc']} {b['rest']}")
-        print(f"ERSTE ABWEICHUNG: Objekt {differing[0][0]['id']} ({differing[0][0]['template']})")
+        print(f"FIRST DEVIATION: object {differing[0][0]['id']} ({differing[0][0]['template']})")
 
     if not found:
-        print("Gesamtpruefsummen unterscheiden sich, aber kein Einzelteil -- "
-              "Verdacht auf einen Zustand ausserhalb von Objekten und Subsystemen")
+        print("Total checksums differ, but no single part -- "
+              "suspect a state outside objects and subsystems")
     return 1
 
 
 def compare_crc_logs(a_path, b_path):
     crcs_a, _ = read_crc_log(a_path)
     crcs_b, _ = read_crc_log(b_path)
-    print(f"A: {len(crcs_a)} CRC-Werte, B: {len(crcs_b)}")
+    print(f"A: {len(crcs_a)} CRC values, B: {len(crcs_b)}")
     for (frame_a, crc_a), (frame_b, crc_b) in zip(crcs_a, crcs_b):
         if frame_a != frame_b:
-            print(f"FEHLER: Frames laufen auseinander ({frame_a} gegen {frame_b})")
+            print(f"ERROR: frames diverge ({frame_a} against {frame_b})")
             return 2
         if crc_a != crc_b:
             print(f"ERSTE ABWEICHUNG bei Frame {frame_a}: A {crc_a} != B {crc_b}")
-            print(f"Naechster Schritt: beide Laeufe mit  -crcReport bericht.txt {frame_a}  wiederholen "
-                  f"und die Berichte hier vergleichen.")
+            print(f"Next step: repeat both runs with  -crcReport report.txt {frame_a}  "
+                  f"and compare the reports here.")
             return 1
     if len(crcs_a) != len(crcs_b):
-        print(f"Gemeinsamer Abschnitt identisch, aber unterschiedlich lang "
-              f"({len(crcs_a)} gegen {len(crcs_b)} Werte)")
+        print(f"Common section identical, but of different length "
+              f"({len(crcs_a)} against {len(crcs_b)} values)")
         return 1
-    print("CRC-Verlauf identisch")
+    print("CRC history identical")
     return 0
 
 
@@ -169,7 +169,7 @@ def main(argv):
             return compare_reports(a_path, b_path)
         return compare_crc_logs(a_path, b_path)
     except OSError as e:
-        print(f"FEHLER: {e}")
+        print(f"ERROR: {e}")
         return 2
 
 

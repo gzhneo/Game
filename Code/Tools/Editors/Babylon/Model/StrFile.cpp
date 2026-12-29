@@ -210,6 +210,15 @@ QuoteResult readQuote(Stream &file, const std::string &restOfLine)
 	return r;
 }
 
+// A character outside ASCII in UTF-8 (two bytes, as for the letters of Latin-1).
+bool hasUtf8Sequence(const std::string &line)
+{
+	for (std::size_t i = 0; i + 1 < line.size(); ++i)
+		if ((line[i] == '\xC2' || line[i] == '\xC3') && (static_cast<unsigned char>(line[i + 1]) & 0xC0) == 0x80)
+			return true;
+	return false;
+}
+
 } // namespace
 
 bool readStrFile(std::string_view data, Database &db, std::vector<StrProblem> &problems)
@@ -221,9 +230,22 @@ bool readStrFile(std::string_view data, Database &db, std::vector<StrProblem> &p
 	int lineNumber = 0;
 	std::string raw;
 
+	const auto checkUtf8 = [&problems](const std::string &text, int number) {
+		if (hasUtf8Sequence(text))
+			problems.push_back({number, false, "looks like UTF-8: the game shows such characters as two (save the file as ANSI/Windows-1252)"});
+	};
+
+	// The game reads the file byte by byte as Latin-1: a mark or NUL bytes of another encoding would end up in the labels.
+	if (data.starts_with("\xEF\xBB\xBF") || data.starts_with("\xFF\xFE") || data.starts_with("\xFE\xFF") || data.find('\0') != std::string_view::npos)
+	{
+		problems.push_back({1, true, "not a Latin-1 text file (byte order mark or NUL bytes): save it as ANSI/Windows-1252"});
+		return false;
+	}
+
 	while (file.line(raw))
 	{
 		++lineNumber;
+		checkUtf8(raw, lineNumber);
 		std::string line = trim(raw);
 		if (isComment(line))
 		{
@@ -246,6 +268,7 @@ bool readStrFile(std::string_view data, Database &db, std::vector<StrProblem> &p
 				return false;
 			}
 			++lineNumber;
+			checkUtf8(raw, lineNumber);
 			line = trim(raw);
 			if (equalNoCase(line, "END"))
 				ended = true;
@@ -265,7 +288,7 @@ bool readStrFile(std::string_view data, Database &db, std::vector<StrProblem> &p
 				if (q.strayQuote)
 					problems.push_back({textLine, false, "quote inside the text without backslash: the game ends the text there (write \\\")"});
 				Text text;
-				text.text = fromLatin1(q.text);
+				text.text = fromCodePage1252(q.text);
 				formatMetaString(text.text);
 				text.wave = q.wave.empty() ? local.wave : fromLatin1(q.wave);
 				text.line = textLine;
@@ -293,7 +316,7 @@ std::string quoted(const std::u16string &text, int *lost)
 {
 	std::string out = "\"";
 	bool slash = false;
-	for (const char c : toLatin1(text, lost))
+	for (const char c : toCodePage1252(text, lost))
 	{
 		if (c == '"' && !slash)
 			out += '\\';

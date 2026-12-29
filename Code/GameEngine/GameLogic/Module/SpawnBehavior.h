@@ -195,6 +195,7 @@ public:
 
 private:
 
+	Bool isInitialGroupPending() const;
 	Bool shouldTryToSpawn(); ///< For my own use, should I even think of spawning
 	Bool createSpawn();										///< Actual work of creating a guy
 
@@ -224,6 +225,7 @@ private:
 	UnsignedInt m_selfTaskingSpawnCount;		///< How many of my spawn have I authorized to do their own thing?
 
 	UnsignedInt m_initialBurstCountdown;
+	Int m_initialGroupEnd;			///< last frame in which members of the initial group come out of the building, 0 = none
 
 	std::vector<AsciiString>::const_iterator m_templateNameIterator;
 

@@ -37,6 +37,7 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include "LogicMath/LogicMath.h"
 
 namespace AICombat
 {
@@ -131,14 +132,14 @@ inline Outcome lanchester( float alpha, float beta )
 		o.winner = 0;
 		o.survivorsA = std::sqrt( 1.0f - beta / alpha );
 		o.survivorsB = 0.0f;
-		o.seconds = std::atanh( std::sqrt( beta / alpha ) ) / k;
+		o.seconds = LogicMath::atanhf( std::sqrt( beta / alpha ) ) / k;
 	}
 	else if (beta > alpha)
 	{
 		o.winner = 1;
 		o.survivorsB = std::sqrt( 1.0f - alpha / beta );
 		o.survivorsA = 0.0f;
-		o.seconds = std::atanh( std::sqrt( alpha / beta ) ) / k;
+		o.seconds = LogicMath::atanhf( std::sqrt( alpha / beta ) ) / k;
 	}
 	else
 	{
@@ -344,12 +345,14 @@ struct Unit
 	float x = 0.0f, y = 0.0f;
 	float cost = 0.0f;
 	bool own = false;				///< belongs to the planning player
+	bool ally = false;			///< belongs to an ally
 	bool enemy = false;
 	bool focus = false;			///< belongs to the enemy currently attacked
 	bool structure = false;
 	bool worker = false;
 	bool superweapon = false;	///< a superweapon building: counts SUPERWEAPON_TARGET_FACTOR times as a target
 	bool economic = false;		///< harvester, dozer or supply centre: a raid target
+	bool parked = false;			///< an aircraft on the ground: a target, but it does not fight
 };
 
 /// A superweapon building of the enemy is a priority target (with limited superweapons it is his only one).
@@ -422,6 +425,7 @@ struct AttackParams
 	float siteRadius = 700.0f;				///< armed enemies this close to the force fight it
 	float defenceRadius = 600.0f;			///< armed enemies this close to a target defend it
 	float distanceScale = 3000.0f;		///< a target this much farther away counts half
+	bool siteSupport = false;					///< armed own and allied units and buildings next to the force count for the fight where it stands
 	bool economicTargets = false;			///< raid: targets are the enemy's workers and supply centres, not his buildings
 };
 
@@ -439,7 +443,8 @@ struct AttackPlan
 };
 
 /// Threat map of the armed enemies, target choice for the force (the own units whose ids are in
-/// `missionSorted`, ascending) and the forecast where it stands. Target score: value in the
+/// `missionSorted`, ascending) and the forecast where it stands (with `siteSupport` the own and allied units next to it fight
+/// along, like all enemies there do). Target score: value in the
 /// target's cell times the chance against its defenders, divided by the threat on the straight
 /// way (relative to the force's own damage) and by the distance.
 inline AttackPlan planAttack( const Table &table, float worldWidth, float worldHeight, const std::vector<Unit> &units,
@@ -457,7 +462,7 @@ inline AttackPlan planAttack( const Table &table, float worldWidth, float worldH
 			continue;
 		const float maxHealth = (u.profile >= 0) ? table.profiles[static_cast<size_t>(u.profile)].maxHealth : 0.0f;
 		const float dps = (maxHealth > 0.0f) ? groundThreat( table, u.profile ) * u.health / maxHealth : 0.0f;
-		if (dps > 0.0f && !u.worker)
+		if (dps > 0.0f && !u.worker && !u.parked)
 		{
 			armed.push_back( i );
 			threat.add( u.x, u.y, table.profiles[static_cast<size_t>(u.profile)].range + 0.5f * params.cell, dps );
@@ -550,7 +555,24 @@ inline AttackPlan planAttack( const Table &table, float worldWidth, float worldH
 	plan.siteEnemyHealth = totalHealth( site );
 	if (!site.empty())
 	{
-		const Outcome o = predict( table, force, site );
+		std::vector<Group> side = force;
+		if (params.siteSupport)
+		{
+			const float r2 = params.siteRadius * params.siteRadius;
+			for (const Unit &u : units)
+			{
+				if (!(u.own || u.ally) || u.worker || u.parked || u.profile < 0 || groundThreat( table, u.profile ) <= 0.0f)
+					continue;
+				const float dx = u.x - cx, dy = u.y - cy;
+				if (dx * dx + dy * dy > r2 || (u.own && std::binary_search( missionSorted.begin(), missionSorted.end(), u.id )))
+					continue;
+				Group g;
+				g.profile = u.profile;
+				g.health = u.health;
+				side.push_back( g );
+			}
+		}
+		const Outcome o = predict( table, side, site );
 		plan.siteWinner = o.winner;
 		plan.siteRatio = o.strengthRatio;
 	}
@@ -734,7 +756,8 @@ inline std::vector<FocusAssignment> assignFocusFire( const Table &table, const s
 }
 
 /// Keeping distance: if an enemy that can hurt `me` but reaches less than `rangeShare` of my range
-/// stands within its own reach plus `margin`, step back so that it is at 90 % of my range. An enemy
+/// stands within its own reach plus `margin`, step back so that it is at 90 % of my range. Beyond 80 %
+/// of my range `me` stays and fires: the gap to the goal keeps it from being sent off again on arrival. An enemy
 /// clearly faster than `me` (both speeds known) would catch up anyway; then `me` keeps firing instead.
 /// Returns false if nothing is to be done.
 inline bool kiteStep( const Table &table, const Fighter &me, const std::vector<Fighter> &enemies, float *outX, float *outY,
@@ -745,6 +768,8 @@ inline bool kiteStep( const Table &table, const Fighter &me, const std::vector<F
 	const Profile &mine = table.profiles[static_cast<size_t>(me.profile)];
 	if (mine.structure || mine.range <= 0.0f)
 		return false;
+	const float keep = 0.9f * mine.range;
+	const float farthest = 0.8f * mine.range;
 	const Fighter *closest = nullptr;
 	float closestD2 = 0.0f;
 	for (const Fighter &e : enemies)
@@ -757,7 +782,8 @@ inline bool kiteStep( const Table &table, const Fighter &me, const std::vector<F
 		if (me.speed > 0.0f && e.speed > 1.1f * me.speed)
 			continue;
 		const float d2 = distance2( me, e );
-		if (d2 > (reach + margin) * (reach + margin))
+		const float trigger = std::min( reach + margin, farthest );
+		if (d2 > trigger * trigger)
 			continue;
 		if (closest == nullptr || d2 < closestD2 || (d2 == closestD2 && e.id < closest->id))
 		{
@@ -775,7 +801,6 @@ inline bool kiteStep( const Table &table, const Fighter &me, const std::vector<F
 		dy = 0.0f;
 		d = 1.0f;
 	}
-	const float keep = 0.9f * mine.range;
 	*outX = closest->x + dx / d * keep;
 	*outY = closest->y + dy / d * keep;
 	return true;
@@ -845,7 +870,7 @@ inline std::vector<Fighter> spreadPositions( const std::vector<Fighter> &group, 
 			int slot = 0;
 			if (ring > 0)
 			{
-				const float angle = std::atan2( group[i].y - cy, group[i].x - cx );
+				const float angle = LogicMath::atan2f( group[i].y - cy, group[i].x - cx );
 				float want = angle / twoPi * static_cast<float>(slots);
 				int base = static_cast<int>( std::floor( want + 0.5f ) );
 				slot = -1;
@@ -861,8 +886,8 @@ inline std::vector<Fighter> spreadPositions( const std::vector<Fighter> &group, 
 			}
 			taken[static_cast<size_t>(slot)] = true;
 			const float a = twoPi * static_cast<float>(slot) / static_cast<float>(slots);
-			out[i].x = cx + std::cos( a ) * spacing * static_cast<float>(ring);
-			out[i].y = cy + std::sin( a ) * spacing * static_cast<float>(ring);
+			out[i].x = cx + LogicMath::cosf( a ) * spacing * static_cast<float>(ring);
+			out[i].y = cy + LogicMath::sinf( a ) * spacing * static_cast<float>(ring);
 		}
 	}
 	return out;

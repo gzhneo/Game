@@ -41,8 +41,8 @@ SPUR_STREIFEN = [(0.075, 0.315), (0.395, 0.635), (0.695, 0.975)]
 #   foto_hell   share of a light grey-brown mixed into the photo's mud
 #   unterlage   (material, share): old road under snow showing through in patches along the driven corridor
 #   rand_mat    (material, width, share): fringe of another material along the edge (grass)
-#   streifen    strength of the streaks along the tracks
-#   klumpen     strength of the clumps taken from the photographed ruts
+#   streifen (streaks)    strength of the streaks along the tracks
+#   klumpen (clumps)    strength of the clumps taken from the photographed ruts
 #   spur_flecken (base, amplitude): visibility of the tracks along the road, low values let them fade in stretches
 #   deckung     overall opacity (the terrain shows through broad surfaces)
 G_WEG = 0.12
@@ -143,10 +143,10 @@ def verwendete_scans():
         for k in ("rand_mat", "unterlage"):
             if rez.get(k):
                 genutzt.add(rez[k][0])
-    liste = [("Wege: " + n, sc) for n in sorted(genutzt) for sc in sf.BELAEGE[n]["scans"]]
-    liste.append(("Wege: Reifenspuren im Schnee", SPUR_SCAN))
+    liste = [("Tracks: " + n, sc) for n in sorted(genutzt) for sc in sf.BELAEGE[n]["scans"]]
+    liste.append(("Tracks: tire marks in snow", SPUR_SCAN))
     if any(rez.get("unterlage") for rez in WEGE.values()):
-        liste.append(("Wege: Risse", (PH, "cracked_concrete")))
+        liste.append(("Tracks: cracks", (PH, "cracked_concrete")))
     return liste
 
 

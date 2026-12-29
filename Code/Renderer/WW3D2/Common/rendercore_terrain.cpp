@@ -398,6 +398,7 @@ bool RenderCore::Tr_Ensure_Height_Field()
 		// height field as R16_UNORM (byte * 257: value/65535 = byte/255, filtered exactly by bilinear sampling)
 		Gpu_Release(M->tr_srv[2]);
 		Gpu_Release(M->tr_tex[2]);
+		M->bound_tl_srv = (GpuShaderResourceView*)1;	// the new view can get the old one's address
 		const size_t n = static_cast<size_t>(M->tr_width) * static_cast<size_t>(M->tr_height);
 		unsigned short* data = W3DNEWARRAY unsigned short[n];
 		for (size_t i = 0; i < n; ++i) data[i] = static_cast<unsigned short>(M->tr_heights[i] * 257u);
@@ -433,6 +434,7 @@ void RenderCore::Tr_Release_Resources()
 		Gpu_Release(M->tr_srv[i]);
 		Gpu_Release(M->tr_tex[i]);
 	}
+	M->bound_tl_srv = (GpuShaderResourceView*)1;
 	Gpu_Release(M->tr_sampler);
 	Gpu_Release(M->tr_height_sampler);
 	Gpu_Release(M->tr_cb);
@@ -466,6 +468,19 @@ WW3DPixelShaderHandle RenderCore::Tr_Pixel_Shader(WW3DPixelShaderHandle base, bo
 	return base->rock_variant[k];
 }
 
+// Flat snow only on maps that have snow ground.
+float RenderCore::Tr_Snow_Share()
+{
+	const RenderEffectSettings& fx = RenderDevice::Get_Effect_Settings();
+	if (!(fx.flags & RENDER_EFFECT_FLAT_SNOW) || !M->tr_snow_cells) return 0.0f;
+	return (fx.flat_snow > 1.0f) ? 1.0f : ((fx.flat_snow < 0.0f) ? 0.0f : fx.flat_snow);
+}
+
+float RenderCore::Flat_Snow_Share()
+{
+	return Tr_Active() ? Tr_Snow_Share() : 0.0f;
+}
+
 void RenderCore::Tr_Bind(bool with_detail)
 {
 	const RenderEffectSettings& fx = RenderDevice::Get_Effect_Settings();
@@ -493,9 +508,7 @@ void RenderCore::Tr_Bind(bool with_detail)
 	const float strength = (fx.terrain_rock > 1.0f) ? 1.0f : fx.terrain_rock;
 	FFPFloat4 scale;
 	Fx_Set_Float4(scale, 1.0f / TR_PERIOD_COARSE, 1.0f / TR_PERIOD_FINE, TR_EA_MIP, strength);
-	// flat snow only on maps that have snow ground
-	const float snow_share = ((fx.flags & RENDER_EFFECT_FLAT_SNOW) && M->tr_snow_cells) ?
-		((fx.flat_snow > 1.0f) ? 1.0f : ((fx.flat_snow < 0.0f) ? 0.0f : fx.flat_snow)) : 0.0f;
+	const float snow_share = Tr_Snow_Share();
 	if (M->tr_cb_dirty || ::memcmp(&scale, &cb.scale, sizeof(scale)) != 0 || cb.snow.w != snow_share) {
 		cb.scale = scale;
 		Fx_Set_Float4(cb.snow, M->tr_snow_color[0], M->tr_snow_color[1], M->tr_snow_color[2], snow_share);
@@ -558,6 +571,7 @@ void RenderCore::Set_Terrain_Height_Field(const unsigned char* heights, int widt
 	M->tr_cell = cell_size;
 	M->tr_height_scale = height_scale;
 	M->tr_height_dirty = true;
+	M->gm_ground_dirty = true;
 	M->tr_cb_dirty = true;
 }
 
@@ -967,7 +981,8 @@ float RenderCore::Tt_Rock_Amplitude()
 {
 	// Rock slopes: only with the rock layer and its textures (same decision for every terrain section of the frame).
 	const RenderEffectSettings& fx = RenderDevice::Get_Effect_Settings();
-	const bool rock = (fx.flags & RENDER_EFFECT_ROCK_TESS) && fx.rock_tess > 0.0f && Tr_Active();
+	// The rock mantle covers the same slopes with its own shape; moved terrain would push through it.
+	const bool rock = (fx.flags & RENDER_EFFECT_ROCK_TESS) && fx.rock_tess > 0.0f && fx.rock_mantle <= 0.0f && Tr_Active();
 	const float rock_strength = rock ? ((fx.rock_tess > 2.0f) ? 2.0f : fx.rock_tess) * ((fx.terrain_rock > 1.0f) ? 1.0f : fx.terrain_rock) : 0.0f;
 	return TT_ROCK_AMPLITUDE * rock_strength * (fx.terrain_tess_probe ? TT_PROBE_AMPLITUDE : 1.0f);
 }
@@ -1030,15 +1045,16 @@ void RenderCore::Tt_Bind()
 	GpuShaderResourceView* views[4] = { M->tr_srv[2], M->tt_weights, M->tt_mask, M->tt_atlas };
 	c->DSSetShaderResources(0, 4, views);
 	c->DSSetSamplers(0, 1, &M->tt_sampler);
-	number_of_API_calls += 8;
+	// both stages declare these with or without rock slopes
+	c->DSSetSamplers(1, 1, &M->tt_rock_sampler);
+	c->HSSetSamplers(0, 1, &M->tt_sampler);
+	number_of_API_calls += 10;
 	if (rock) {
 		// rock textures for the domain stage, height field for the slope test of the hull stage
 		GpuShaderResourceView* rock_views[2] = { M->tr_srv[0], M->tr_srv[1] };
 		c->DSSetShaderResources(4, 2, rock_views);
-		c->DSSetSamplers(1, 1, &M->tt_rock_sampler);
 		c->HSSetShaderResources(0, 1, &M->tr_srv[2]);
-		c->HSSetSamplers(0, 1, &M->tt_sampler);
-		number_of_API_calls += 4;
+		number_of_API_calls += 2;
 	}
 	M->tt_bound = true;
 	M->tt_drawn = true;
@@ -1198,16 +1214,18 @@ bool RenderCore::Supports_Terrain_Dynamic_Lights()
 	return M->device != nullptr;
 }
 
-void RenderCore::Set_Terrain_Dynamic_Lights(const RenderTerrainDynamicLight* lights, unsigned count)
+void RenderCore::Set_Terrain_Dynamic_Lights(const RenderTerrainDynamicLight* lights, unsigned count, unsigned terrain_count)
 {
 	static_assert(FFP_TERRAIN_LIGHTS == static_cast<int>(RenderTerrainDynamicLight::MAX_LIGHTS), "light count differs");
 	if (!lights) count = 0;
 	if (count > FFP_TERRAIN_LIGHTS) count = FFP_TERRAIN_LIGHTS;
+	if (terrain_count > count) terrain_count = count;
 	if (count > M->tl_stat_max) M->tl_stat_max = count;
 	FFPTerrainLightsCB& cb = M->tl_cb_data;
 	static FFPTerrainLightsCB neu;		// 2.4 KB, kept off the stack
 	neu = cb;
-	neu.map.w = (float)count;
+	neu.map.w = (float)terrain_count;
+	neu.size.z = (int)count;
 	for (unsigned i = 0; i < FFP_TERRAIN_LIGHTS; ++i) {
 		if (i < count) {
 			const RenderTerrainDynamicLight& l = lights[i];
@@ -1253,7 +1271,7 @@ bool RenderCore::Tl_Ensure_Buffer()
 		cb.map = map;
 		cb.size.x = M->tr_width;
 		cb.size.y = M->tr_height;
-		cb.size.z = cb.size.w = 0;
+		cb.size.w = 0;
 		M->tl_cb_dirty = true;
 	}
 	if (M->tl_cb_dirty) {

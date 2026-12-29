@@ -861,7 +861,8 @@ Drawable *Bridge::pickBridge(const Vector3 &from, const Vector3 &to, Vector3 *po
 //-------------------------------------------------------------------------------------------------
 void Bridge::updateDamageState( void )
 {
-	m_bridgeInfo.damageStateChanged = false;
+	// damageStateChanged stays set until TerrainLogic::update: a second bridge changing in the same frame
+	// runs through here for all bridges.
 	if (m_bridgeInfo.bridgeObjectID==0) return;
 	Object *bridge = TheGameLogic->findObjectByID(m_bridgeInfo.bridgeObjectID);
 	if (bridge) {
@@ -1014,7 +1015,12 @@ void TerrainLogic::update( void )
 {
 
 	// bridge damage states have not changed this frame now
-	m_bridgeDamageStatesChanged = false;
+	if (m_bridgeDamageStatesChanged)
+	{
+		for (Bridge *pBridge = getFirstBridge(); pBridge; pBridge = pBridge->getNext())
+			pBridge->clearDamageStateChanged();
+		m_bridgeDamageStatesChanged = false;
+	}
 
 	// update any water tables that we need to
 	if( m_numWaterToUpdate )
@@ -2427,8 +2433,10 @@ void TerrainLogic::changeWaterHeightOverTime( const WaterHandle *water,
 
 	// add the entry into the array of water to update
 	m_waterToUpdate[ m_numWaterToUpdate ].waterTable = water;
-	m_waterToUpdate[ m_numWaterToUpdate ].changePerFrame = (finalHeight - currentHeight) / 
-																												 (static_cast<Real>(LOGICFRAMES_PER_SECOND) * transitionTimeInSeconds);
+	// without a transition time the whole change happens in the next update
+	const Real transitionFrames = static_cast<Real>(LOGICFRAMES_PER_SECOND) * transitionTimeInSeconds;
+	m_waterToUpdate[ m_numWaterToUpdate ].changePerFrame = transitionFrames > 0.0f ? (finalHeight - currentHeight) / transitionFrames
+																																							 : finalHeight - currentHeight;
 	m_waterToUpdate[ m_numWaterToUpdate ].targetHeight = finalHeight;
 	m_waterToUpdate[ m_numWaterToUpdate ].damageAmount = damageAmount;
 	m_waterToUpdate[ m_numWaterToUpdate ].currentHeight = currentHeight;
@@ -2911,6 +2919,11 @@ void TerrainLogic::xfer( Xfer *xfer )
 
 		// number of water entries in our update array
 		xfer->xferInt( &m_numWaterToUpdate );
+		if( m_numWaterToUpdate < 0 || m_numWaterToUpdate > MAX_DYNAMIC_WATER )
+		{
+			m_numWaterToUpdate = 0;
+			throw SaveCode::SC_INVALID_DATA;
+		}
 
 		// water update entry data
 		for( UnsignedInt i = 0; i < static_cast<UnsignedInt>(m_numWaterToUpdate); ++i )

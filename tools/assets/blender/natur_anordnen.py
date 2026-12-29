@@ -1,21 +1,21 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Lage der Scan-Teile im Modell nach eigener Regel: liest je Objekt die Regel
-# "anordnung" aus dem Auftrag und die natürliche Größe der Scan-Teile (Hülle im glTF, Meter), rechnet Mitte und Winkel je
-# Teil und schreibt sie als feste Zahlen ("lage") zurück in natur_objekte.json. Ohne Blender, liest keine EA-Datei.
+# Placement of the scan parts in the model by our own rule: per object reads the rule
+# "anordnung" from the job and the natural size of the scan parts (hull in the glTF, metres), computes centre and angle per
+# part and writes them back as fixed numbers ("lage") into natur_objekte.json. Without Blender, reads no EA file.
 #
-#   python natur_anordnen.py [<objekt>...]
+#   python natur_anordnen.py [<object>...]
 #
-# Regeln ("anordnung"):
-#   massstab     Spieleinheiten je Meter des Scans (Spielmaßstab 6,5 Einheiten/m mal Gestaltungsfaktor)
-#   art          "haufen": größtes Teil in der Mitte, die übrigen der Größe nach im goldenen Winkel (137,5 Grad) so nah
-#                angelegt, wie die Überlappung es erlaubt; "reihe": der Größe nach von der Mitte nach außen abwechselnd
-#                längs der x-Achse, quer leicht versetzt (Geröllzunge); "einzeln": ein Teil in der Mitte
-#   ueberlappung Anteil, um den sich die Ersatzkreise (Fläche der Grundfläche) benachbarter Teile überdecken dürfen
-#   startwinkel  Richtung des zweiten Teils bzw. Winkel des einzelnen Teils (Grad)
-# Winkel je Teil: Hauptachse tangential zum Haufen (Richtung + 90 Grad), im Wechsel um 25 Grad verdreht, damit die
-# Steine nicht wie aufgereiht wirken. Zum Schluss wird die Grundfläche um den Ursprung (Fußpunkt) zentriert.
+# Rules ("anordnung"):
+#   massstab     game units per metre of the scan (game scale 6.5 units/m times a design factor)
+#   art          "haufen": largest part in the middle, the others by size at the golden angle (137.5 degrees) as close
+#                as the overlap allows; "reihe": by size from the middle outwards alternately
+#                along the x axis, slightly offset across (scree tongue); "einzeln": one part in the middle
+#   ueberlappung share by which the substitute circles (area of the footprint) of neighbouring parts may overlap
+#   startwinkel  direction of the second part or angle of the single part (degrees)
+# Angle per part: main axis tangential to the heap (direction + 90 degrees), alternately turned by 25 degrees so that the
+# stones do not look lined up. Finally the footprint is centred around the origin (foot point).
 import json
 import math
 import os
@@ -30,7 +30,7 @@ GOLDEN = 137.508
 
 
 def teile_groesse(gltf_pfad):
-    """{Teilname: (Länge, Breite, Höhe) in Metern}: Hülle der Positionen mal Knotenskalierung; glTF ist y-oben."""
+    """{part name: (length, width, height) in metres}: hull of the positions times node scaling; glTF is y-up."""
     g = json.load(open(gltf_pfad, encoding='utf-8'))
     out = {}
     for n in g['nodes']:
@@ -44,7 +44,7 @@ def teile_groesse(gltf_pfad):
 
 
 def anordnen(groessen, regel):
-    """groessen: [(L, B, H)] in Spieleinheiten, Reihenfolge des Auftrags. Liefert [(x, y, winkel)]."""
+    """groessen: [(L, W, H)] in game units, order of the job. Returns [(x, y, angle)]."""
     ue = float(regel.get('ueberlappung', 0.2))
     start = float(regel.get('startwinkel', 0))
     r = [0.5 * math.sqrt(l * b) for l, b, _ in groessen]
@@ -77,8 +77,8 @@ def anordnen(groessen, regel):
             y = (0.35 if k % 2 else -0.35) * r[i] if k else 0.0
             lage[i] = (x, y, start + (25 if k % 2 else -25) * (k % 3))
     else:
-        raise SystemExit('unbekannte Anordnung: %s' % art)
-    # Grundfläche (Ersatzkreise) um den Ursprung zentrieren
+        raise SystemExit('unknown arrangement: %s' % art)
+    # centre the footprint (substitute circles) around the origin
     x0 = min(lage[i][0] - r[i] for i in lage); x1 = max(lage[i][0] + r[i] for i in lage)
     y0 = min(lage[i][1] - r[i] for i in lage); y1 = max(lage[i][1] + r[i] for i in lage)
     mx, my = (x0 + x1) / 2, (y0 + y1) / 2
@@ -109,9 +109,9 @@ def main(objekte):
         lagen, flaeche = anordnen(gs, regel)
         for z, (x, y, w), g in zip(o['zuordnung'], lagen, gs):
             z['lage'] = {'mitte': [round(x, 2), round(y, 2)], 'winkel': round(w), 'massstab': s}
-            print('%-11s %-26s L %5.1f B %5.1f H %5.1f  Mitte %6.1f %6.1f  Winkel %4.0f' % (
+            print('%-11s %-26s L %5.1f W %5.1f H %5.1f  centre %6.1f %6.1f  angle %4.0f' % (
                 name, z['quelle'], g[0], g[1], g[2], x, y, w))
-        print('%-11s Grundfläche %.1f x %.1f Einheiten' % (name, *flaeche))
+        print('%-11s footprint %.1f x %.1f units' % (name, *flaeche))
     open(AUFTRAG, 'w', encoding='utf-8', newline='').write(fmt(d).replace('\n', '\r\n') + '\r\n')
 
 

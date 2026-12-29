@@ -1,6 +1,6 @@
-# Skirmish (China gegen eine leichte KI): im Spielmenue die Optionen und das Speichern/Laden-Fenster oeffnen
-# und schliessen, die Partie neu starten ("Neustart", Rueckfrage mit Ja), weiterspielen, dann ueber das
-# Spielmenue verlassen, Punkteanzeige, Hauptmenue.
+# Skirmish (China against an easy AI): in the game menu open and close the options and the save/load window,
+# restart the game ("Restart", confirm with Yes), play on, then leave through the
+# game menu, score screen, main menu.
 mainMenu
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonSkirmish

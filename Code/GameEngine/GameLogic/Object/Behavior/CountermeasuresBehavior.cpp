@@ -154,15 +154,11 @@ ObjectID CountermeasuresBehavior::calculateCountermeasureToDivertTo( const Objec
 					closestFlare = obj;
 				}
 			}
-			else
+			if( it == m_counterMeasures.begin() )
 			{
-				// Every entry down to the front is gone; stepping on would leave the vector.
-				if( it == m_counterMeasures.begin() )
-				{
-					break;
-				}
-				--it;
+				break;
 			}
+			--it;
 		}
 	}
 
@@ -365,7 +361,7 @@ void CountermeasuresBehavior::xfer( Xfer *xfer )
 	// extend base class
 	UpgradeMux::upgradeMuxXfer( xfer );
 
-	if( currentVersion >= 2 )
+	if( version >= 2 )
 	{
 		xfer->xferSTLObjectIDVector( &m_counterMeasures );
 		xfer->xferUnsignedInt( &m_availableCountermeasures );

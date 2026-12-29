@@ -231,6 +231,10 @@ int HRawAnimClass::Load_W3D(ChunkLoadClass & cload)
 		pre30 = true;
 	}
 
+	// the names in the file need not be terminated
+	aheader.Name[W3D_NAME_LEN-1] = 0;
+	aheader.HierarchyName[W3D_NAME_LEN-1] = 0;
+
 	safe_strcpy(Name,aheader.HierarchyName);
 	safe_strcat(Name,".");
 	safe_strcat(Name,aheader.Name);

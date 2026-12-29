@@ -58,6 +58,9 @@
 
 
 
+// frames a piece slides before it comes to rest as rubble
+static const UnsignedInt MAX_LIFE = 300;
+
 //---------------------------------------------------------------------------------
 TensileFormationUpdate* getTFU( Object *obj )
 {
@@ -253,7 +256,7 @@ UpdateSleepTime TensileFormationUpdate::update( void )
 	if ( ! draw )
 		return UPDATE_SLEEP_NONE;
 
-	if (++m_life > 300)
+	if (++m_life > MAX_LIFE)
 	{
 		draw->clearModelConditionFlags(MAKE_MODELCONDITION_MASK(MODELCONDITION_MOVING));
 		draw->clearModelConditionFlags(MAKE_MODELCONDITION_MASK(MODELCONDITION_FREEFALL));
@@ -297,8 +300,11 @@ UpdateSleepTime TensileFormationUpdate::update( void )
 
 
 
-	Object *tree = ThePartitionManager->getClosestObject( &newPos, getObject()->getGeometryInfo().getMajorRadius(), DistanceCalculationType::FROM_CENTER_2D );
-	if (tree->isKindOf( KINDOF_SHRUBBERY ))
+	// only trees: without a filter the closest object is this piece itself
+	PartitionFilterAcceptByKindOf shrubberyFilter( MAKE_KINDOF_MASK( KINDOF_SHRUBBERY ), KINDOFMASK_NONE );
+	PartitionFilter *treeFilters[] = { &shrubberyFilter, nullptr };
+	Object *tree = ThePartitionManager->getClosestObject( &newPos, getObject()->getGeometryInfo().getMajorRadius(), DistanceCalculationType::FROM_CENTER_2D, treeFilters );
+	if (tree)
 		tree->topple( &m_inertia, m_inertia.length(), 1 );//No Bounce
 
 
@@ -447,13 +453,14 @@ void TensileFormationUpdate::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: state of the slide */
 // ------------------------------------------------------------------------------------------------
 void TensileFormationUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -462,6 +469,20 @@ void TensileFormationUpdate::xfer( Xfer *xfer )
 
 	// enabled
 	xfer->xferBool( &m_enabled );
+
+	if( version >= 2 )
+	{
+		for( TensileLink &link : m_links )
+		{
+			xfer->xferObjectID( &link.id );
+			xfer->xferCoord3D( &link.tensor );
+		}
+		xfer->xferCoord3D( &m_inertia );
+		xfer->xferBool( &m_linksInited );
+		xfer->xferUnsignedInt( &m_motionlessCounter );
+		xfer->xferUnsignedInt( &m_life );
+		xfer->xferReal( &m_lowestSlideElevation );
+	}
 
 }  // end xfer
 
@@ -473,5 +494,9 @@ void TensileFormationUpdate::loadPostProcess( void )
 
 	// extend base class
 	UpdateModule::loadPostProcess();
+
+	// Loading classifies the pathfind map anew, without the wall of a piece at rest.
+	if( m_life > MAX_LIFE )
+		TheAI->pathfinder()->createAWallFromMyFootprint( getObject() );
 
 }  // end loadPostProcess

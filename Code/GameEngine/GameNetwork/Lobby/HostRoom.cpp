@@ -52,6 +52,7 @@ HostRoom::Refresh HostRoom::refresh( UnsignedInt now, RendezvousServers &servers
 		++m_serverIndex;
 		m_attempts = 0;
 		m_serverText.clear();
+		m_hasCookie = FALSE;
 	}
 	const std::vector<std::string> &list = servers.list();
 	while (m_serverText.empty())
@@ -62,24 +63,33 @@ HostRoom::Refresh HostRoom::refresh( UnsignedInt now, RendezvousServers &servers
 			return Refresh::NoServer;
 		}
 		const std::string &candidate = list[static_cast<size_t>(m_serverIndex)];
-		if (servers.resolve(candidate, m_server, withIPv6))
-			m_serverText = candidate;
-		else
-			++m_serverIndex;
+		switch (servers.resolve(candidate, m_server, withIPv6))
+		{
+			case RendezvousServers::Resolved::Yes:
+				m_serverText = candidate;
+				break;
+			case RendezvousServers::Resolved::No:
+				++m_serverIndex;
+				break;
+			case RendezvousServers::Resolved::Pending:
+				return Refresh::Idle;
+		}
 	}
 	if (m_code.empty())
 	{
-		m_code = ::Engine::inviteRoomFromBits(randomTag());
 		if (!::Engine::secureRandom(m_owner, sizeof(m_owner)))
 			return Refresh::Idle;
+		m_code = ::Engine::inviteRoomFromBits(randomTag());
 	}
 	if (m_tag == 0)
 		m_tag = randomTag();
 
 	::Engine::TreffMessage reg;
-	reg.type = ::Engine::TreffType::REGISTER;
+	reg.type = m_hasCookie ? ::Engine::TreffType::REGISTER_PROVEN : ::Engine::TreffType::REGISTER;
+	std::memcpy(reg.cookie, m_cookie, sizeof(reg.cookie));
 	reg.tag = m_tag;
-	reg.protocol = LAN_PROTOCOL_VERSION;
+	reg.protocol = LAN_PROTOCOL_VERSION | ::Engine::TREFF_ANSWERS_CHALLENGE | ::Engine::TREFF_JOINERS_PROVE
+		| ::Engine::TREFF_MEMBERS_PROVE;
 	reg.room = m_code;
 	std::memcpy(reg.owner, m_owner, sizeof(reg.owner));
 	reg.socket = ::Engine::TreffSocket::LOBBY;
@@ -99,6 +109,7 @@ HostRoom::Refresh HostRoom::refresh( UnsignedInt now, RendezvousServers &servers
 	}
 	sendTreff(lobbySocket, reg, m_server);
 	// the game socket as an extra binding of the same room
+	reg.type = ::Engine::TreffType::REGISTER;
 	reg.socket = ::Engine::TreffSocket::GAME;
 	sendTreff(gameSocket, reg, m_server);
 
@@ -211,12 +222,23 @@ HostRoom::Answer HostRoom::answer( const ::Engine::TreffMessage &m, const ::Engi
 			}
 			return Answer::Registered;
 		}
+		case ::Engine::TreffType::CHALLENGE:
+			// for a new room, and for a standing one when our address changed
+			if (gameSocket || m.tag != m_tag || m.room != m_code || (m_hasCookie && !due(now, m_nextChallenge)))
+				return Answer::None;
+			if (!m_hasCookie && m_attempts > 0)
+				--m_attempts;	// the server answers: that was no failed attempt
+			m_hasCookie = TRUE;
+			std::memcpy(m_cookie, m.cookie, sizeof(m_cookie));
+			m_nextChallenge = now + Timing::ROOM_RETRY;
+			m_nextRefresh = now;
+			return Answer::None;
 		case ::Engine::TreffType::KNOCK:
 			if (gameSocket || !m_registered || m.room != m_code)
 				return Answer::None;
 			for (const ::Engine::WireEndpoint &e : m.lobby)
 			{
-				if (!e.isSet() || m_knocks.size() >= Limit::KNOCKS)
+				if (!::Engine::isReachableEndpoint(e, m_server.isLoopback()) || m_knocks.size() >= Limit::KNOCKS)
 					continue;
 				Knock knock;
 				knock.to = netAddress(e);
@@ -246,6 +268,15 @@ HostRoom::Answer HostRoom::answer( const ::Engine::TreffMessage &m, const ::Engi
 					m_code.clear();
 				else
 					m_attempts = Limit::ROOM_ATTEMPTS;
+				m_nextRefresh = now;
+			}
+			else if (m_registered && m.tag == m_tag && m.reason == ::Engine::TreffRefusal::ROOM_TAKEN)
+			{
+				// the server lost our room and somebody else has the name now: register a new one, whose
+				// acknowledgement shows the new invite code
+				m_code.clear();
+				m_registered = FALSE;
+				m_attempts = 0;
 				m_nextRefresh = now;
 			}
 			else if (m_relayTag != 0 && m.tag == m_relayTag)

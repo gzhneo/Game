@@ -391,6 +391,7 @@ static AvailableGameInfo *getSelectedSaveFileInfo( GameWindow *window )
 // ---------------------------------------------------con------------------------------------------
 // ------------------------------------------------------------------------------------------------				// close the save/load menu
 static void loadSaveGame( const AvailableGameInfo &gameInfo );
+static void closeSaveMenu( GameWindow *window );
 
 // The save file the question about other mods is about. A fixed buffer: the game may quit while the
 // question is open, and nothing on the heap may outlive the leak report.
@@ -406,6 +407,8 @@ static void loadGameWithOtherMods( void )
 	gameInfo.prev = nullptr;
 	s_fileWithOtherMods[ 0 ] = 0;
 	TheGameState->getSaveGameInfoFromFile( TheGameState->getFilePathInSaveDirectory( gameInfo.filename ), &gameInfo.saveGameInfo );
+	if( TheShell->isShellActive() )
+		closeSaveMenu( parent );
 	loadSaveGame( gameInfo );
 }
 
@@ -414,6 +417,8 @@ static void keepCurrentMods( void )
 	s_fileWithOtherMods[ 0 ] = 0;
 }
 
+// In the shell the menu is still open here: it closes only once loading is certain, so that a "no" to one of
+// the questions below returns to it. In a game the caller has closed the menu already.
 static void doLoadGame( void )
 {
 
@@ -447,6 +452,8 @@ static void doLoadGame( void )
 			loadGameWithOtherMods, keepCurrentMods ) );
 		return;
 	}
+	if( TheShell->isShellActive() )
+		closeSaveMenu( parent );
 	loadSaveGame( *selectedGameInfo );
 
 }  // end doLoadGame
@@ -557,8 +564,7 @@ static void processLoadButtonPress(GameWindow *window)
 		if( TheShell->isShellActive() == TRUE )
 		{
 
-			// just close the menu and do the load game logic
-			closeSaveMenu( window );
+			// closes the menu itself, after the questions about other mods or game data
 			doLoadGame();
 
 		}  // end if

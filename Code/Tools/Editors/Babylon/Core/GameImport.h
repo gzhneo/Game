@@ -23,7 +23,8 @@ namespace Babylon
 
 // Labels with their texts from a .csf (compiled) or .str file (by content). Texts come in the form
 // of Generals.str: line breaks and tabs as \n and \t escapes; speech names with their language letter.
-bool readGameFile(std::span<const std::uint8_t> data, std::vector<StrOutLabel> &labels, std::string &error);
+// language: the one in the header of a .csf, Lang::Unknown if the file does not tell (.str, old .csf).
+bool readGameFile(std::span<const std::uint8_t> data, std::vector<StrOutLabel> &labels, std::string &error, Lang *language = nullptr);
 
 struct GameImportResult
 {

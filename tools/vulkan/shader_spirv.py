@@ -2,37 +2,37 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Shader nach SPIR-V uebersetzen und pruefen (Vulkan-Backend).
+"""Translate shaders to SPIR-V and check them (Vulkan backend).
 
-Uebersetzt jede Shader-Variante, die das D3D11-Backend zur Laufzeit baut, mit DXC nach SPIR-V
-(Vulkan 1.3) und prueft das Ergebnis mit spirv-val und die Bindungsnummern (Bereich je
-Registerklasse). Der Variantenkatalog unten bildet die Makros nach, mit denen das Backend
-`Compile_FFP_Shader` aufruft; jede Datei aus Data/Shaders/sm4, die dort nicht vorkommt, wird
-einmal ohne Makros uebersetzt.
+Translates every shader variant that the D3D11 backend builds at run time with DXC to SPIR-V
+(Vulkan 1.3) and checks the result with spirv-val and the binding numbers (range per
+register class). The variant catalogue below reproduces the macros with which the backend
+calls `Compile_FFP_Shader`; every file from Data/Shaders/sm4 that does not occur there is translated
+once without macros.
 
-DXC: unter Windows dxc.exe (vcpkg directx-dxc, Variable DIRECTX_DXC_TOOL), unter Linux dieselbe
-dxc.exe aus dem NuGet-Paket Microsoft.Direct3D.DXC unter Wine (der Sitzungsstart-Hook legt sie nach
-/opt/dxc-<Version>). Gesucht wird in dieser Reihenfolge: --dxc, Umgebungsvariable DXC, /opt/dxc-*/dxc.exe,
-dxc bzw. dxc.exe im Suchpfad.
+DXC: under Windows dxc.exe (vcpkg directx-dxc, variable DIRECTX_DXC_TOOL), under Linux the same
+dxc.exe from the NuGet package Microsoft.Direct3D.DXC under Wine (the session start hook puts it into
+/opt/dxc-<version>). Searched in this order: --dxc, environment variable DXC, /opt/dxc-*/dxc.exe,
+dxc or dxc.exe in the search path.
 
-Bindungen wie zur Laufzeit (vulkandxc.cpp, vulkanspirv.h): Konstantenpuffer (b) behalten ihre Nummer,
-Texturen (t) liegen ab 16, Sampler (s) ab 32, alles in Satz 0; die Geraeteschicht legt beim Laden jede
-Stufe in ihren eigenen Satz. Die Konstantenpuffer behalten das D3D-Layout (-fvk-use-dx-layout), damit die
-C++-Spiegel in rendercb.h fuer beide APIs gelten; SV_Position.w im Pixel-Shader wie unter Direct3D
-(-fvk-use-dx-position-w). Sprachstand HLSL 2018 (-HV 2018) wie bei
-d3dcompiler_47: ab HLSL 2021 sind ?: und && auf Vektoren nicht mehr komponentenweise erlaubt
-(post.ps.hlsl, terraintess.hs.hlsl); eine Umschreibung mit lerp oder select aenderte unter D3D11
-die letzten Bits des Bildes.
+Bindings as at run time (vulkandxc.cpp, vulkanspirv.h): constant buffers (b) keep their number,
+textures (t) lie from 16 (t16 at 49), samplers (s) from 32, everything in set 0; the device layer puts every
+stage into its own set on loading. The constant buffers keep the D3D layout (-fvk-use-dx-layout), so that the
+C++ mirrors in rendercb.h hold for both APIs; SV_Position.w in the pixel shader as under Direct3D
+(-fvk-use-dx-position-w). Language level HLSL 2018 (-HV 2018) as with
+d3dcompiler_47: from HLSL 2021 ?: and && on vectors are no longer allowed component-wise
+(post.ps.hlsl, terraintess.hs.hlsl); a rewrite with lerp or select would change under D3D11
+the last bits of the image.
 
-Aufruf:
-    python3 tools/vulkan/shader_spirv.py                 alle Varianten, Ausgabe in einem Temp-Ordner
-    python3 tools/vulkan/shader_spirv.py --out ORDNER    SPIR-V-Dateien behalten (fuer modulpruefung)
-    python3 tools/vulkan/shader_spirv.py --liste         nur den Katalog ausgeben
-    python3 tools/vulkan/shader_spirv.py --nur ffp.vs    nur Varianten, deren Name den Text enthaelt
-    python3 tools/vulkan/shader_spirv.py --bindungen     zusaetzlich die belegten Bindungsnummern
+Usage:
+    python3 tools/vulkan/shader_spirv.py                 all variants, output in a temp folder
+    python3 tools/vulkan/shader_spirv.py --out FOLDER    keep SPIR-V files (for modulpruefung)
+    python3 tools/vulkan/shader_spirv.py --liste         print only the catalogue
+    python3 tools/vulkan/shader_spirv.py --nur ffp.vs    only variants whose name contains the text
+    python3 tools/vulkan/shader_spirv.py --bindungen     additionally the occupied binding numbers
 
-Rueckgabewert: 0 = alles uebersetzt und gueltig, 1 = mindestens eine Variante nicht,
-2 = Werkzeug fehlt oder Aufruffehler.
+Return value: 0 = everything translated and valid, 1 = at least one variant not,
+2 = tool missing or usage error.
 """
 
 import argparse
@@ -47,8 +47,22 @@ import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SHADER_DIR = os.path.join(ROOT, "Data", "Shaders", "sm4")
+TOOL_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# Variants that are not game shaders: file -> (source folder, shader profile, extra DXC switches).
+# Everything not listed here comes from SHADER_DIR with profile <stage>_6_0. Ray queries need
+# shader model 6.5 and the SPIR-V extension; the other switches stay the same as for the game.
+EIGENE_VARIANTEN = {
+    "rayquery_probe.ps.hlsl": (TOOL_DIR, "ps_6_5", ("-fspv-extension=SPV_KHR_ray_query",)),
+    "rayquery_probe.vs.hlsl": (TOOL_DIR, None, ()),
+}
+
+# Files that only make sense with their macro: the "every other file once" rule leaves them out and the catalogue
+# lists their variants explicitly (at the end, so the numbers of the other variants stay the same).
+NUR_MIT_MAKROS = {"rtselftest.ps.hlsl", "rockrays.ps.hlsl"}
 
 # Binding shifts per register class, see the module text.
+ZEITLIMIT = 300		# seconds per call; a hanging Wine must not hold the gate up
 SHIFT_T = 16
 SHIFT_S = 32
 SHIFT_U = 48
@@ -62,7 +76,7 @@ def _stage(name):
 
 
 def katalog():
-    """Liste von (Datei, Makros) -- Makros als Tupel von (Name, Wert), wie das Backend sie setzt."""
+    """List of (file, macros) -- macros as a tuple of (name, value), as the backend sets them."""
     v = []
 
     def add(datei, *makros):
@@ -108,6 +122,8 @@ def katalog():
     add("ffp.ps.hlsl", ("ALPHA_COVERAGE", "1"))  # Get_FFP_Coverage_Pixel_Shader
     add("ffp.ps.hlsl", ("PIXEL_LIGHT", "1"))  # Get_FFP_Light_Pixel_Shader
     add("ffp.ps.hlsl", ("PIXEL_LIGHT", "1"), ("ALPHA_COVERAGE", "1"))
+    add("ffp.ps.hlsl", ("PIXEL_LIGHT", "1"), ("SNOW_COVER", "1"))
+    add("ffp.ps.hlsl", ("PIXEL_LIGHT", "1"), ("ALPHA_COVERAGE", "1"), ("SNOW_COVER", "1"))
 
     # Shadow map vertex shader: RenderCore::Sh_Vertex_Shader, variants 0..11.
     for instanced in (False, True):
@@ -131,6 +147,7 @@ def katalog():
             continue
         add("post.ps.hlsl", *[(name, "1") for name, bit in post_bits if variant & bit])
     add("post.ps.hlsl", ("DO_GAMMA", "1"))  # Fx_Gamma_Shader
+    add("shockwave.ps.hlsl")
 
     # Bloom chain and heat mask (Fx_Glow_Shader), SSAO passes, upscale filters.
     for index in range(4):
@@ -140,12 +157,16 @@ def katalog():
         add("ssao.ps.hlsl", ("SSAO_PASS", str(p)))
     for p in range(2):
         add("gtao.ps.hlsl", ("GTAO_PASS", str(p)))
-    for p in range(2):
+    for p in range(4):
         add("taa.ps.hlsl", ("TAA_PASS", str(p)))
+    # Light pass on the opaque scene (Lt_Ensure_Shaders); lights.vs.hlsl comes with the plain files.
+    for p in range(2):
+        add("lights.ps.hlsl", ("LIGHT_PASS", str(p)))
     for f in range(4):
         add("upscale.ps.hlsl", ("UPSCALE_FILTER", str(f)))
     # Shadow mask and the atmosphere after the occlusion (Sh_Ensure_Resources).
     add("shadowmask.ps.hlsl")
+    add("shorewash.ps.hlsl")
     add("shadowmask.ps.hlsl", ("ATMOSPHERE", "1"))
     # Scene conversion with the alpha target of a scene target without alpha (Fx_Convert_Scene).
     add("sceneconvert.ps.hlsl", ("SCENE_ALPHA", "1"))
@@ -177,14 +198,66 @@ def katalog():
             if k & 4:
                 m.append(("TERRAIN_NORMAL", "1"))
             add(datei, *m)
+            # The rock mantle takes the same permutations with the rock layer (Tm_Select); no road shader.
+            if k & 2 and datei != "roadnoise2.ps.hlsl":
+                add(datei, *m, ("TERRAIN_MANTLE", "1"))
+                # ... with ray traced light, and the ground around it (Tb_Select).
+                add(datei, *m, ("TERRAIN_MANTLE", "1"), ("MANTLE_LIGHT", "1"))
+                add(datei, *m, ("TERRAIN_FOOT", "1"))
 
     # Every other file once without macros (game shaders by name, full screen, particles, shadows,
     # tessellation stages).
     genannt = {d for d, _ in v}
     for pfad in sorted(glob.glob(os.path.join(SHADER_DIR, "*.hlsl"))):
         name = os.path.basename(pfad)
-        if name not in genannt and _stage(name):
+        if name not in genannt and name not in NUR_MIT_MAKROS and _stage(name):
             add(name)
+
+    # Probe shaders of tools/vulkan (ray query), translated like the game shaders.
+    for name in EIGENE_VARIANTEN:
+        add(name)
+
+    # Ray query self-test of the render core (Rt_Self_Test); the macro makes the backend compile it as ps_6_5.
+    for picture in ("1", "2", "3"):
+        add("rtselftest.ps.hlsl", ("RAYQUERY_SELFTEST", picture))
+
+    # Shadow mask with ray traced shadows of rigid casters (Sh_Apply); ps_6_5 like every ray query variant.
+    add("shadowmask.ps.hlsl", ("SHADOW_RAYQUERY", "1"))
+
+    # The same with several rays per pixel into a target of its own, and the pass that averages and applies it.
+    add("shadowmask.ps.hlsl", ("SHADOW_RAYQUERY", "2"))
+    add("shadowmask.ps.hlsl", ("SHADOW_BLUR", "1"))
+    # Ray traced light of the rock mantle.
+    add("rockrays.ps.hlsl", ("ROCK_RAYQUERY", "1"))
+    add("rockrays.ps.hlsl", ("ROCK_BLUR", "1"))
+
+    # The masks with the cloud field (Cf_Ensure_Masks) and the ground mist (Gm_Ensure_Shaders).
+    add("shadowmask.ps.hlsl", ("CLOUDS", "1"))
+    add("shadowmask.ps.hlsl", ("CLOUDS", "1"), ("SHADOW_RAYQUERY", "1"))
+    add("shadowmask.ps.hlsl", ("CLOUDS", "1"), ("SHADOW_RAYQUERY", "2"))
+    add("atmosphere.ps.hlsl", ("ATMO_PASS", "0"))
+    add("atmosphere.ps.hlsl", ("ATMO_PASS", "0"), ("ATMO_RAYQUERY", "1"))
+    add("atmosphere.ps.hlsl", ("ATMO_PASS", "1"))
+
+    # Ray traced sky light (Sl_Ensure_Resources).
+    for n in range(3):
+        add("skylight.ps.hlsl", ("SKY_PASS", str(n)))
+
+    # Light pass with ray traced shadows of the lights, and the pass that averages them (Lt_Ensure_Ray_Shaders).
+    add("lights.ps.hlsl", ("LIGHT_PASS", "0"), ("LIGHT_RAYQUERY", "1"))
+    add("lights.ps.hlsl", ("LIGHT_PASS", "1"), ("LIGHT_BLUR", "1"))
+    # Water with the sun's shadow (Sr_Pixel_Shader), from the maps alone and with rays.
+    for datei in ("realwater.ps.hlsl", "riverwater2.ps.hlsl"):
+        add(datei, ("SCENE_SHADOW", "1"))
+        add(datei, ("SCENE_SHADOW", "1"), ("SHADOW_RAYQUERY", "2"))
+        # Ray traced reflections (Set_Ray_Reflections), alone and with ray traced shadows.
+        add(datei, ("SCENE_SHADOW", "1"), ("REFLECTION_RAYQUERY", "1"))
+        add(datei, ("SCENE_SHADOW", "1"), ("SHADOW_RAYQUERY", "2"), ("REFLECTION_RAYQUERY", "1"))
+    for edge in ("512", "256", "128", "64", "32", "16"):
+        add("thumbnail.ps.hlsl", ("THUMBNAIL_EDGE", edge))
+
+    # Smoke and dust with rays to the sun from the vertex shader (Pa_Ensure_Ray_Shader), vs_6_5.
+    add("particles.vs.hlsl", ("PARTICLE_RAYQUERY", "1"))
 
     # Dedupe while keeping the order (the post variants with the heat bit repeat others).
     seen = set()
@@ -204,7 +277,7 @@ def variant_name(datei, makros):
 
 
 def finde_dxc(explizit):
-    """(Befehl als Liste, braucht_wine) oder None."""
+    """(command as a list, needs_wine) or None."""
     kandidaten = []
     if explizit:
         kandidaten.append(explizit)
@@ -234,15 +307,37 @@ def _host_path(pfad, wine):
     return "Z:" + pfad.replace("/", "\\")
 
 
+def quellordner(datei):
+    return EIGENE_VARIANTEN[datei][0] if datei in EIGENE_VARIANTEN else SHADER_DIR
+
+
+def ist_rayquery_makro(name):
+    """Same rule as the Vulkan backend (Vulkan_Is_Ray_Query_Macro): starts with RAYQUERY or ends with _RAYQUERY."""
+    return name.startswith("RAYQUERY") or name.endswith("_RAYQUERY")
+
+
+def _rayquery(datei, makros):
+    return _stage(datei) in ("ps", "vs") and any(ist_rayquery_makro(n) for n, _ in makros)
+
+
+def profil(datei, makros=()):
+    eigen = EIGENE_VARIANTEN.get(datei)
+    if eigen and eigen[1]:
+        return eigen[1]
+    return _stage(datei) + ("_6_5" if _rayquery(datei, makros) else "_6_0")
+
+
 def uebersetze(dxc, wine, datei, makros, ziel):
-    stage = _stage(datei)
+    zusatz = list(EIGENE_VARIANTEN[datei][2]) if datei in EIGENE_VARIANTEN else []
+    if datei not in EIGENE_VARIANTEN and _rayquery(datei, makros):
+        zusatz += ["-fspv-extension=SPV_KHR_ray_query", "-fspv-extension=SPV_KHR_physical_storage_buffer"]
     args = list(dxc) + [
-        "-nologo", "-spirv", "-T", stage + "_6_0", "-E", "main",
+        "-nologo", "-spirv", "-T", profil(datei, makros), "-E", "main",
         "-fspv-target-env=vulkan1.3", "-fvk-use-dx-layout", "-fvk-use-dx-position-w", "-HV", "2018",
         "-fvk-b-shift", "0", "all", "-fvk-t-shift", str(SHIFT_T), "all",
         "-fvk-s-shift", str(SHIFT_S), "all", "-fvk-u-shift", str(SHIFT_U), "all",
         "-I", ".",
-    ]
+    ] + zusatz
     for name, wert in makros:
         args += ["-D", "%s=%s" % (name, wert)]
     args += ["-Fo", _host_path(ziel, wine), datei]
@@ -251,7 +346,10 @@ def uebersetze(dxc, wine, datei, makros, ziel):
         env.setdefault("WINEDEBUG", "-all")
         # Wine 9.0 aborts when TMPDIR is set, whatever its value.
         env.pop("TMPDIR", None)
-    r = subprocess.run(args, cwd=SHADER_DIR, capture_output=True, text=True, errors="replace", env=env)
+    try:
+        r = subprocess.run(args, cwd=quellordner(datei), capture_output=True, text=True, errors="replace", env=env, timeout=ZEITLIMIT)
+    except subprocess.TimeoutExpired:
+        return False, "no result after %d s" % ZEITLIMIT
     text = (r.stdout + r.stderr).strip()
     if r.returncode != 0 or not os.path.isfile(ziel):
         return False, text
@@ -259,35 +357,43 @@ def uebersetze(dxc, wine, datei, makros, ziel):
 
 
 def validiere(spirv_val, ziel):
-    r = subprocess.run([spirv_val, "--target-env", "vulkan1.3", ziel], capture_output=True, text=True, errors="replace")
+    try:
+        r = subprocess.run([spirv_val, "--target-env", "vulkan1.3", ziel], capture_output=True, text=True, errors="replace", timeout=ZEITLIMIT)
+    except subprocess.TimeoutExpired:
+        return False, "no result after %d s" % ZEITLIMIT
     return r.returncode == 0, (r.stdout + r.stderr).strip()
 
 
 # SPIR-V opcodes and decorations used by the binding check.
 _OP_TYPE_IMAGE, _OP_TYPE_SAMPLER, _OP_TYPE_SAMPLED_IMAGE, _OP_TYPE_ARRAY = 25, 26, 27, 28
 _OP_TYPE_STRUCT, _OP_TYPE_POINTER, _OP_VARIABLE, _OP_DECORATE = 30, 32, 59, 71
+_OP_TYPE_ACCELERATION_STRUCTURE = 5341
 _DEC_BINDING, _DEC_SET = 33, 34
-_KLASSEN = (("b", 0, SHIFT_T), ("t", SHIFT_T, SHIFT_S), ("s", SHIFT_S, SHIFT_U))
+SLOT_TLAS = SHIFT_U  # the top-level acceleration structure of the ray query shaders
+_KLASSEN = (("b", 0, SHIFT_T), ("t", SHIFT_T, SHIFT_S), ("s", SHIFT_S, SHIFT_U), ("a", SLOT_TLAS, SLOT_TLAS + 1),
+            ("t", SLOT_TLAS + 1, SLOT_TLAS + 2))  # t16 (BIND_T16 in slots.hlsli)
 
 
 def bindungen(pfad):
-    """Liste von (Klasse, Satz, Bindung) der Ressourcen eines SPIR-V-Moduls; Klasse b, t, s oder ?."""
+    """List of (class, set, binding) of the resources of a SPIR-V module; class b, t, s, a (acceleration structure) or ?."""
     with open(pfad, "rb") as f:
         data = f.read()
     words = [int.from_bytes(data[i:i + 4], "little") for i in range(0, len(data) - 3, 4)]
     if len(words) < 5 or words[0] != 0x07230203:
-        raise ValueError("kein SPIR-V")
+        raise ValueError("no SPIR-V")
     typ, zeiger, variablen, binding, satz = {}, {}, [], {}, {}
     i = 5
     while i < len(words):
         op, n = words[i] & 0xFFFF, words[i] >> 16
         if n == 0:
-            raise ValueError("kaputter Befehl")
+            raise ValueError("broken command")
         w = words[i:i + n]
         if op in (_OP_TYPE_IMAGE, _OP_TYPE_SAMPLED_IMAGE):
             typ[w[1]] = "t"
         elif op == _OP_TYPE_SAMPLER:
             typ[w[1]] = "s"
+        elif op == _OP_TYPE_ACCELERATION_STRUCTURE:
+            typ[w[1]] = "a"
         elif op == _OP_TYPE_STRUCT:
             typ[w[1]] = "b"
         elif op == _OP_TYPE_ARRAY:
@@ -314,23 +420,23 @@ def bindungen(pfad):
 
 
 def pruefe_bindungen(pfad):
-    """Fehlertext, wenn eine Ressource ausserhalb des Bereichs ihrer Klasse liegt, sonst None."""
+    """Error text if a resource lies outside the range of its class, otherwise None."""
     for klasse, satz, nummer in bindungen(pfad):
         bereich = [(lo, hi) for k, lo, hi in _KLASSEN if k == klasse]
-        if not bereich or not (bereich[0][0] <= nummer < bereich[0][1]) or satz != 0:
-            return "Ressource %s in Satz %d, Bindung %d ausserhalb ihres Bereichs" % (klasse, satz, nummer)
+        if not any(lo <= nummer < hi for lo, hi in bereich) or satz != 0:
+            return "resource %s in set %d, binding %d outside its range" % (klasse, satz, nummer)
     return None
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--dxc", help="Pfad zu dxc bzw. dxc.exe")
-    ap.add_argument("--out", help="Ordner fuer die SPIR-V-Dateien (sonst temporaer)")
-    ap.add_argument("--liste", action="store_true", help="nur den Variantenkatalog ausgeben")
-    ap.add_argument("--nur", help="nur Varianten, deren Name diesen Text enthaelt")
-    ap.add_argument("-j", type=int, default=max(1, min(8, (os.cpu_count() or 2))), help="parallele Uebersetzungen")
-    ap.add_argument("--ohne-val", action="store_true", help="spirv-val auslassen")
-    ap.add_argument("--bindungen", action="store_true", help="belegte Bindungsnummern je Klasse ausgeben")
+    ap.add_argument("--dxc", help="path to dxc or dxc.exe")
+    ap.add_argument("--out", help="folder for the SPIR-V files (otherwise temporary)")
+    ap.add_argument("--liste", action="store_true", help="print only the variant catalogue")
+    ap.add_argument("--nur", help="only variants whose name contains this text")
+    ap.add_argument("-j", type=int, default=max(1, min(8, (os.cpu_count() or 2))), help="parallel translations")
+    ap.add_argument("--ohne-val", action="store_true", help="skip spirv-val")
+    ap.add_argument("--bindungen", action="store_true", help="print occupied binding numbers per class")
     a = ap.parse_args()
 
     varianten = katalog()
@@ -339,17 +445,17 @@ def main():
     if a.liste:
         for i, (d, m) in enumerate(varianten):
             print("%3d %s" % (i, variant_name(d, m)))
-        print("%d Varianten aus %d Dateien" % (len(varianten), len({d for d, _ in varianten})))
+        print("%d variants from %d files" % (len(varianten), len({d for d, _ in varianten})))
         return 0
 
     found = finde_dxc(a.dxc)
     if not found:
-        print("DXC nicht gefunden (--dxc, DXC, /opt/dxc-*/dxc.exe, dxc im Suchpfad)", file=sys.stderr)
+        print("DXC not found (--dxc, DXC, /opt/dxc-*/dxc.exe, dxc in the search path)", file=sys.stderr)
         return 2
     dxc, wine = found
     spirv_val = None if a.ohne_val else shutil.which("spirv-val")
     if not a.ohne_val and not spirv_val:
-        print("spirv-val nicht gefunden (Paket spirv-tools); --ohne-val laesst die Pruefung aus", file=sys.stderr)
+        print("spirv-val not found (package spirv-tools); --ohne-val skips the check", file=sys.stderr)
         return 2
 
     out = a.out or tempfile.mkdtemp(prefix="spirv-")
@@ -363,7 +469,7 @@ def main():
             os.remove(ziel)
         ok, text = uebersetze(dxc, wine, datei, makros, ziel)
         if not ok:
-            return i, "uebersetzt nicht", text
+            return i, "does not translate", text
         if spirv_val:
             ok, vtext = validiere(spirv_val, ziel)
             if not ok:
@@ -374,6 +480,14 @@ def main():
         belegt[i] = bindungen(ziel)
         warnung = "warning:" in text
         return i, None, text if warnung else ""
+
+    if wine:
+        # One call alone first: it creates the Wine prefix if there is none; parallel calls into a prefix that is
+        # still being set up fail.
+        env = dict(os.environ)
+        env.setdefault("WINEDEBUG", "-all")
+        env.pop("TMPDIR", None)
+        subprocess.run(dxc + ["--version"], capture_output=True, env=env, timeout=ZEITLIMIT)
 
     fehler = []
     warnungen = {}
@@ -400,22 +514,22 @@ def main():
         shutil.rmtree(out, ignore_errors=True)
 
     for (ort, text), n in sorted(warnungen.items()):
-        print("   Warnung (%dx) %s: %s" % (n, ort, text))
+        print("   warning (%dx) %s: %s" % (n, ort, text))
     for name, art, text in fehler:
-        print("   FEHLER %s (%s)" % (name, art))
+        print("   ERROR %s (%s)" % (name, art))
         for zeile in text.splitlines()[:6]:
             print("      " + zeile)
     if a.bindungen:
-        for klasse, name in (("b", "Konstantenpuffer"), ("t", "Texturen"), ("s", "Sampler")):
+        for klasse, name in (("b", "constant buffers"), ("t", "textures"), ("s", "samplers")):
             nummern = sorted({nr for res in belegt.values() for k, _, nr in res if k == klasse})
             print("   %s: %s" % (name, " ".join(str(n) for n in nummern) or "-"))
     dateien = len({d for d, _ in varianten})
     if fehler:
-        print("%d von %d Varianten (%d Dateien) nicht in Ordnung, %.0f s" % (len(fehler), len(varianten), dateien, dauer))
+        print("%d of %d variants (%d files) not in order, %.0f s" % (len(fehler), len(varianten), dateien, dauer))
         return 1
-    print("%d Varianten aus %d Dateien nach SPIR-V (Vulkan 1.3)%s, %d Warnungsstellen, %.0f s" % (
-        len(varianten), dateien, ", spirv-val ohne Befund" if spirv_val else "", len(warnungen), dauer))
-    print("Bindungen je Klasse in ihrem Bereich (b ab 0, t ab %d, s ab %d, Satz 0)" % (SHIFT_T, SHIFT_S))
+    print("%d variants from %d files to SPIR-V (Vulkan 1.3)%s, %d warning places, %.0f s" % (
+        len(varianten), dateien, ", spirv-val without findings" if spirv_val else "", len(warnungen), dauer))
+    print("Bindings per class within their range (b from 0, t from %d, s from %d, set 0)" % (SHIFT_T, SHIFT_S))
     return 0
 
 

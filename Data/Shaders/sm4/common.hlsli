@@ -142,7 +142,7 @@ cbuffer cbObject : register(SLOT_CB_OBJECT)
 	float4				o_matAmbient;
 	float4				o_matSpecular;
 	float4				o_matEmissive;
-	float4				o_matPower;			///< x = Specular Power
+	float4				o_matPower;			///< x = Specular Power, y = share of lying snow (SNOW_COVER)
 	float4				o_globalAmbient;
 	float4				o_tfactor;
 	float4				o_alphaRef;			///< x = reference value 0..1

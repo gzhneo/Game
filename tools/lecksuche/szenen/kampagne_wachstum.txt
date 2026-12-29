@@ -1,9 +1,9 @@
-# Dieselbe Kampagnenmission (USA 1, leicht) viermal: starten, eine Minute spielen, ueber das Spielmenue
-# verlassen ("Mission verlassen", Rueckfrage mit Ja), Punkteanzeige, Hauptmenue. Die ersten beiden Male fuellen die
-# Zwischenspeicher (beim zweiten Laden waechst noch einmalig etwas nach), Merkpunkt danach, Wachstum nach dem dritten
-# und vierten Mal: gleiche Inhalte, was dann noch bleibt, bleibt je Mission liegen.
+# The same campaign mission (USA 1, easy) four times: start, play for a minute, leave through the game menu
+# ("Leave mission", confirm with Yes), score screen, main menu. The first two times fill the
+# caches (a little more grows back once on the second load), set a mark after that, growth after the third
+# and fourth time: same content, what remains then stays behind per mission.
 mainMenu
-# Mission 1, erstes Mal
+# Mission 1, first time
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonUSA
 click MainMenu.wnd:ButtonEasy
@@ -19,7 +19,7 @@ mainMenu 20000
 clickIf MainMenu.wnd:ButtonSingleBack
 mainMenu
 wait 60
-# zweites Mal
+# second time
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonUSA
 click MainMenu.wnd:ButtonEasy
@@ -36,7 +36,7 @@ clickIf MainMenu.wnd:ButtonSingleBack
 mainMenu
 wait 60
 checkpoint
-# drittes Mal
+# third time
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonUSA
 click MainMenu.wnd:ButtonEasy
@@ -54,7 +54,7 @@ mainMenu
 wait 60
 growth mission3
 checkpoint
-# viertes Mal
+# fourth time
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonUSA
 click MainMenu.wnd:ButtonEasy

@@ -44,6 +44,7 @@
 #include "GameNetwork/GameLobby.h"						// for testing packet size
 #include "GameNetwork/GameLobbyCallbacks.h"	// for testing packet size
 #include "strtok_r.h"
+#include "Engine/Cp1252.h"
 
 #include <charconv>
 #include <cstring>
@@ -60,7 +61,8 @@ static void readUnsigned(const char *text, int base, UnsignedInt &target)
 	if (result.ec == std::errc()) target = value;
 }
 
-// Character set conversion for the game description (player names).
+// Character set conversion for the game description (player names): the ANSI code page of the machine on
+// Windows, code page 1252 elsewhere, so the same bytes mean the same name.
 static std::wstring MultiByteToWideCharSingleLine( const char *orig )
 {
 	if ( orig == nullptr )
@@ -68,6 +70,9 @@ static std::wstring MultiByteToWideCharSingleLine( const char *orig )
 		return std::wstring();
 	}
 
+#if !defined(_WIN32)
+	return Engine::Cp1252::toWide<wchar_t>( orig );
+#else
 	int len = MultiByteToWideChar( CP_ACP, 0, orig, -1, nullptr, 0 );
 	if ( len <= 0 )
 	{
@@ -80,6 +85,7 @@ static std::wstring MultiByteToWideCharSingleLine( const char *orig )
 		MultiByteToWideChar( CP_ACP, 0, orig, -1, &result[0], len );
 	}
 	return result;
+#endif
 }
 
 static std::string WideCharStringToMultiByte( const WideChar *orig )
@@ -89,6 +95,9 @@ static std::string WideCharStringToMultiByte( const WideChar *orig )
 		return std::string();
 	}
 
+#if !defined(_WIN32)
+	return Engine::Cp1252::fromWide( orig, wcslen( orig ) );
+#else
 	int len = WideCharToMultiByte( CP_ACP, 0, orig, -1, nullptr, 0, nullptr, nullptr );
 	if ( len <= 0 )
 	{
@@ -101,6 +110,7 @@ static std::string WideCharStringToMultiByte( const WideChar *orig )
 		WideCharToMultiByte( CP_ACP, 0, orig, -1, &result[0], len, nullptr, nullptr );
 	}
 	return result;
+#endif
 }
 
 
@@ -131,6 +141,17 @@ void GameSlot::reset()
 	m_origColor = -1;
 	m_aiKind = AI_KIND_CLASSIC;
 	m_aiPersonality = AI_PERSONALITY_STANDARD;
+	m_aiTier = AI_TIER_BRUTAL;
+}
+
+// For the new AI on Brutal only (after setAIKind); the display name gets the tier suffix, setState resets it.
+void GameSlot::setAITier( Int tier )
+{
+	const Int wanted = (isAI() && m_aiKind == AI_KIND_COMMANDER && m_state == SLOT_BRUTAL_AI && tier > AI_TIER_BRUTAL && tier < AI_TIER_COUNT)
+		? tier : AI_TIER_BRUTAL;
+	if (wanted != AI_TIER_BRUTAL && m_aiTier == AI_TIER_BRUTAL)
+		m_name.concat(TheGameText->fetch(AITierTextKey(wanted)));
+	m_aiTier = wanted;
 }
 
 // For the new AI only (after setAIKind); the display name gets the personality, setState resets both.
@@ -302,6 +323,7 @@ void GameSlot::setState( SlotState state, UnicodeString name, UnsignedInt IP )
 		m_hasMap = true;
 		m_aiKind = AI_KIND_CLASSIC;	// the kind belongs to the state; setAIKind comes after
 		m_aiPersonality = AI_PERSONALITY_STANDARD;
+		m_aiTier = AI_TIER_BRUTAL;
 		switch(state)
 		{
 		case SLOT_OPEN:
@@ -382,7 +404,7 @@ void GameInfo::init( void )
 
 void GameInfo::reset( void )
 {
-	m_crcInterval = NET_CRC_INTERVAL;
+	setCRCInterval( NET_CRC_INTERVAL );
 	m_inGame = false;
 	m_inProgress = false;
 	m_gameID = 0;
@@ -1019,6 +1041,34 @@ AsciiString GameInfoToAsciiString( const GameInfo *game )
 	if (game->getModTag().isNotEmpty())
 		optionsString.concat(std::format("MD={};", game->getModTag().str()).c_str());
 
+	// what follows the name of a human player
+	const auto humanTail = [](const GameSlot *slot) {
+		AsciiString tail;
+		tail.set(std::format(",{:X},{:d},{:c}{:c},{:d},{:d},{:d},{:d},{:d}:",
+			slot->getIP(), static_cast<int>(slot->getPort()),
+			(slot->isAccepted()?'T':'F'),
+			(slot->hasMap()?'T':'F'),
+			slot->getColor(), slot->getPlayerTemplate(),
+			slot->getStartPos(), slot->getTeamNumber(),
+			static_cast<int>(slot->getNATBehavior())).c_str());
+		return tail;
+	};
+	// The names share what the fixed parts of all slots leave free.
+	const Int MAX_AI_SLOT_LENGTH = 24;	// "CHNA2,-1,-10,-1,-1:" and some room
+	Int fixedLeft = 2;	// the trailing ';' and the end of the string
+	Int namesLeft = 0;
+	for (Int i=0; i<MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = game->getConstSlot(i);
+		if (slot && slot->isHuman())
+		{
+			fixedLeft += 1 + humanTail(slot).getLength();
+			++namesLeft;
+		}
+		else
+			fixedLeft += (slot && slot->isAI()) ? MAX_AI_SLOT_LENGTH : 2;
+	}
+
 	//add player info for each slot
 	optionsString.concat(slotListID);
 	optionsString.concat('=');
@@ -1029,18 +1079,13 @@ AsciiString GameInfoToAsciiString( const GameInfo *game )
 		AsciiString str;
 		if (slot && slot->isHuman())
 		{
-			AsciiString tmp;  //all this data goes after name
-			tmp.set(std::format(",{:X},{:d},{:c}{:c},{:d},{:d},{:d},{:d},{:d}:",
-				slot->getIP(), static_cast<int>(slot->getPort()),
-				(slot->isAccepted()?'T':'F'),
-				(slot->hasMap()?'T':'F'),
-				slot->getColor(), slot->getPlayerTemplate(),
-				slot->getStartPos(), slot->getTeamNumber(),
-				static_cast<int>(slot->getNATBehavior())).c_str());
+			const AsciiString tmp = humanTail(slot);  //all this data goes after name
 			//make sure name doesn't cause overflow of m_lanMaxOptionsLength
-			int lenCur = tmp.getLength() + optionsString.getLength() + 2;  //+2 for H and trailing ;
-			int lenRem = m_lanMaxOptionsLength - lenCur;  //length remaining before overflowing
-			int lenMax = lenRem / (MAX_SLOTS-i);  //share lenRem with all remaining slots
+			const Int lenRem = m_lanMaxOptionsLength - optionsString.getLength() - fixedLeft;
+			// At least one character: an empty name would shift the fields for the reader.
+			const Int lenMax = (std::max)(1, lenRem / namesLeft);
+			fixedLeft -= 1 + tmp.getLength();
+			--namesLeft;
 			AsciiString name = WideCharStringToMultiByte(slot->getName().str()).c_str();
 			while( name.getLength() > lenMax )
 				name.removeLastChar();  //what a horrible way to truncate.  I hate AsciiString.
@@ -1049,6 +1094,7 @@ AsciiString GameInfoToAsciiString( const GameInfo *game )
 		}
 		else if (slot && slot->isAI())
 		{
+			fixedLeft -= MAX_AI_SLOT_LENGTH;
 			Char c;
 			if (slot->getState() == SLOT_EASY_AI)
 				c = 'E';
@@ -1058,8 +1104,13 @@ AsciiString GameInfoToAsciiString( const GameInfo *game )
 				c = 'H';
 			// The new AI adds a third character ("CHN"); the classic AI writes "CH", so its replay header is
 			// unchanged. A personality other than standard adds a fourth (A, T, I).
-			static const char personalityChar[AI_PERSONALITY_COUNT] = { 0, 'A', 'T', 'I' };
-			if (slot->getAIKind() == AI_KIND_COMMANDER && slot->getAIPersonality() != AI_PERSONALITY_STANDARD)
+			// A tier above Brutal adds a fifth character, 1 or 2 ('-' stands for the standard personality before it).
+			static const char personalityChar[AI_PERSONALITY_COUNT] = { '-', 'A', 'T', 'I' };
+			if (slot->getAIKind() == AI_KIND_COMMANDER && slot->getAITier() != AI_TIER_BRUTAL)
+				str.set(std::format("C{:c}N{:c}{:d},{:d},{:d},{:d},{:d}:", c, personalityChar[slot->getAIPersonality()], slot->getAITier(),
+					slot->getColor(), slot->getPlayerTemplate(),
+					slot->getStartPos(), slot->getTeamNumber()).c_str());
+			else if (slot->getAIKind() == AI_KIND_COMMANDER && slot->getAIPersonality() != AI_PERSONALITY_STANDARD)
 				str.set(std::format("C{:c}N{:c},{:d},{:d},{:d},{:d}:", c, personalityChar[slot->getAIPersonality()],
 					slot->getColor(), slot->getPlayerTemplate(),
 					slot->getStartPos(), slot->getTeamNumber()).c_str());
@@ -1074,10 +1125,12 @@ AsciiString GameInfoToAsciiString( const GameInfo *game )
 		}
 		else if (slot && slot->getState() == SLOT_OPEN)
 		{
+			fixedLeft -= 2;
 			str = "O:";
 		}
 		else if (slot && slot->getState() == SLOT_CLOSED)
 		{
+			fixedLeft -= 2;
 			str = "X:";
 		}
 		else
@@ -1211,6 +1264,11 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 		else if (key.compare("C") == 0)
 		{
 			crc = atoi(val.str());
+			if (crc < 1)
+			{
+				optionsOk = FALSE;	// no game sends this
+				break;
+			}
 			sawCRC = TRUE;
 		}
     else if (key.compare("SR") == 0 )
@@ -1479,6 +1537,11 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 									newSlot[i].setAIPersonality(p == 'A' ? AI_PERSONALITY_AGGRESSIVE : (p == 'T' ? AI_PERSONALITY_TECHNICIAN
 										: (p == 'I' ? AI_PERSONALITY_TURTLE : AI_PERSONALITY_STANDARD)));
 								}
+								if (slotValue.getLength() > 4)
+								{
+									const char t = slotValue.str()[4];
+									newSlot[i].setAITier(t == '1' ? AI_TIER_PLUS : (t == '2' ? AI_TIER_PLUSPLUS : AI_TIER_BRUTAL));
+								}
 							}
               
 							//Read color index
@@ -1533,7 +1596,10 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 							}
 							for (Int j=0; j<i; ++j)
 							{
-								if (startPos >= 0 && startPos == newSlot[i].getStartPos())
+								// observers get the position of a player at the start of the game
+								if (startPos >= 0 && startPos == newSlot[j].getStartPos()
+									&& newSlot[i].getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER
+									&& newSlot[j].getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER)
 								{
 									isStartPosBad = TRUE; // can't have multiple people using the same start pos
 								}
@@ -1658,14 +1724,15 @@ void SkirmishGameInfo::crc( Xfer *xfer )
 void SkirmishGameInfo::xfer( Xfer *xfer )
 {
 	// Version 5 saves the AI kind per slot; without it the new AI would load as the classic one and
-	// Player::xfer would read AICommanderPlayer data with AISkirmishPlayer::xfer. Version 7: personality.
-	const XferVersion currentVersion = 7;	
+	// Player::xfer would read AICommanderPlayer data with AISkirmishPlayer::xfer. Version 7: personality. Version 8: tier.
+	const XferVersion currentVersion = 8;	
 	XferVersion version = currentVersion; 
 	xfer->xferVersion( &version, currentVersion );
 
 
 	xfer->xferInt(&m_preorderMask);
 	xfer->xferInt(&m_crcInterval);
+	setCRCInterval( m_crcInterval );
 	xfer->xferBool(&m_inGame);
 	xfer->xferBool(&m_inProgress);
 	xfer->xferBool(&m_surrendered);
@@ -1724,6 +1791,11 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
 			xfer->xferInt(&aiPersonality);
 		else
 			aiPersonality = AI_PERSONALITY_STANDARD;
+		Int aiTier = m_slot[slot]->getAITier();
+		if (version >= 8)
+			xfer->xferInt(&aiTier);
+		else
+			aiTier = AI_TIER_BRUTAL;
 
 		if( xfer->getXferMode() == XFER_LOAD ) {
 			// the ranges ParseAsciiStringToGameInfo accepts from a LAN host; save files can come
@@ -1743,6 +1815,7 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
 			m_slot[slot]->setState(static_cast<SlotState>(state), name);
 			m_slot[slot]->setAIKind(aiKind);	// after setState, which resets the kind
 			m_slot[slot]->setAIPersonality(aiPersonality);
+			m_slot[slot]->setAITier(aiTier);
 			if (isAccepted) m_slot[slot]->setAccept();
 
 			m_slot[slot]->setPlayerTemplate(origPlayerTemplate);

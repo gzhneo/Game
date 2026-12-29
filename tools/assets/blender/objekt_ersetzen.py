@@ -1,29 +1,31 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Unbewegliche Requisiten (Felsen, Deko) aus CC0-Scans.
-# Verallgemeinert den Humvee-Weg (humvee_bauen.py) für Modelle ohne bewegliche Teile. Liest keine EA-Datei: Lage und
-# Größe der Teile sowie die Zielfarbe stehen als Zahlen im Auftrag, das W3D-Gerüst schreibt w3d_geruest.py.
+# Immovable props (rocks, decoration) from CC0 scans.
+# Generalises the Humvee route (humvee_bauen.py) for models without movable parts. Reads no EA file: position and
+# size of the parts and the target colour are numbers in the job, the W3D skeleton is written by w3d_geruest.py.
 #
-# Blender ohne Oberfläche (5.2, Add-on io_mesh_w3d):
-#   blender --background --factory-startup --python objekt_ersetzen.py -- <schritt> <auftrag.json> <objekt> [--k=v ...]
+# Blender headless (5.2, add-on io_mesh_w3d):
+#   blender --background --factory-startup --python objekt_ersetzen.py -- <step> <job.json> <object> [--k=v ...]
 #
-# Der Auftrag (tools/assets/blender/natur_objekte.json) nennt je Objekt den Modellnamen der INI, die Scan-Datei und je
-# Scan-Teil die Lage im Modell ("lage": Mitte, Winkel der Hauptachse, Maßstab; berechnet mit natur_anordnen.py);
-# Arbeitsordner <arbeit>/<objekt>/.
+# The job (tools/assets/blender/natur_objekte.json) names per object the model name of the INI, the scan file and per
+# scan part the position in the model ("lage": centre, angle of the main axis, scale; computed with natur_anordnen.py);
+# work folder <work>/<object>/.
 #
-# Schritte (jeder liest das Ergebnis des vorigen):
-#   vorbereiten  Scan laden; je Teil drehen (Hauptachse der Grundfläche), gleichmäßig skalieren, an seine Mitte setzen
-#                und etwas in den Boden versenken; Niedrigpoly (Decimate) mit UV-Atlas
+# Steps (each reads the result of the previous one):
+#   vorbereiten  load the scan; per part rotate (main axis of the footprint), scale uniformly, put at its centre
+#                and sink slightly into the ground; low poly (decimate) with UV atlas
 #                -> szene.blend
-#   backen       Grundfarbe (Emission), Umgebungsverdeckung (vom Scan, mit Bodenebene), Normalen fein/grob, Abdeckung
-#   textur       Farbe x Verdeckung x Relief (Licht von oben), Farbe und Kontrast je Kanal auf die Zielwerte des
-#                Auftrags ("farbziel") angeglichen, auf die Ausgabegröße verkleinert -> textur/<textur>.png (+ Fassung)
-#   export       Niedrigpoly als Geometrieträger über das Add-on (export/<MODELL>_roh.w3d), Normalen an Nähten
-#                gemittelt, dann mit eigenem Gerüst neu geschrieben (w3d_geruest.requisit) -> export/<MODELL>.w3d;
-#                Fassungen (etwa _D) mit --fassung=<schluessel>
-#   ansicht      Kontrollbilder neu (Workbench, Textur deckend); mit --ea=<datei> daneben das EA-Modell zum Vergleich
-# Prüfen ohne Blender: python natur_bauen.py pruefen <objekt> (Sollwerte der Vorschrift)
+#   backen       base colour (emission), ambient occlusion (from the scan, with ground plane), normals fine/coarse,
+#                tangent-space normals, coverage
+#   textur       colour x occlusion x relief (light from above), colour and contrast per channel matched to the target values of the
+#                job ("farbziel"), shrunk to the output size -> textur/<texture>.png (+ version) and the normal map
+#                textur/<texture>_nrm.png (R, G tangent-space normal, B gloss 128; the engine reads <name>_nrm.dds)
+#   export       low poly as a geometry carrier through the add-on (export/<MODEL>_roh.w3d), normals at seams
+#                averaged, then rewritten with the own skeleton (w3d_geruest.requisit) -> export/<MODEL>.w3d;
+#                versions (for example _D) with --fassung=<key>
+#   ansicht      new control images (Workbench, texture opaque); with --ea=<file> the EA model next to it for comparison
+# Checking without Blender: python natur_bauen.py pruefen <object> (target values of the recipe)
 import json
 import math
 import os
@@ -51,9 +53,9 @@ ARBEIT_WURZEL = pfade.unter_werkzeuge(CFG.get('arbeit', 'cc0/arbeit'))
 ARBEIT = os.path.join(ARBEIT_WURZEL, NAME)
 MODELLE = pfade.unter_werkzeuge(CFG.get('modelle', 'cc0/modelle'))
 AUSGABE = int(CFG.get('groesse', 256))
-# Texturstufen: {"sd": 256, "hd": 1024, "uhd": 2048}; ohne Angabe nur SD = groesse.
+# texture levels: {"sd": 256, "hd": 1024, "uhd": 2048}; without a value only SD = groesse.
 STUFEN = {k: int(v) for k, v in (CFG.get('stufen') or {'sd': AUSGABE}).items()}
-# Backgröße: mindestens 1024, sonst die größte Stufe; die Stufen werden daraus verkleinert
+# bake size: at least 1024, otherwise the largest level; the levels are shrunk from it
 ATLAS = int(CFG.get('atlas', max([1024] + list(STUFEN.values()))))
 
 
@@ -114,10 +116,10 @@ def modellname(fassung=None):
 
 
 # ------------------------------------------------------------------------------------------------
-# Schritt 1: vorbereiten
+# Step 1: vorbereiten
 # ------------------------------------------------------------------------------------------------
 def grundflaeche(pts):
-    """Mitte, Winkel der Hauptachse und Ausdehnung (Länge, Breite) der Grundfläche."""
+    """Centre, angle of the main axis and extent (length, width) of the footprint."""
     xy = pts[:, :2]
     m = (xy.min(0) + xy.max(0)) / 2
     c = np.cov((xy - xy.mean(0)).T)
@@ -127,15 +129,15 @@ def grundflaeche(pts):
     r = np.array([[math.cos(-winkel), -math.sin(-winkel)], [math.sin(-winkel), math.cos(-winkel)]])
     q = (xy - m) @ r.T
     mq = (q.min(0) + q.max(0)) / 2
-    m = m + mq @ r            # Mitte der gedrehten Hülle
+    m = m + mq @ r            # centre of the rotated hull
     return m, winkel, np.ptp(q[:, 0]), np.ptp(q[:, 1])
 
 
 def einpassen(lage, obj, zu):
-    """Scan-Teil obj gleichmäßig skaliert in seine Lage bringen: Hauptachse der Grundfläche auf den Winkel, Mitte der
-    Grundfläche auf die Mitte, Unterkante um `versenken` x Höhe unter Gelände (Gelände ist nicht eben; lieber versenkt
-    als schwebend). lage = {"mitte": [x, y], "winkel": Grad, "massstab": Spieleinheiten je Meter des Scans} aus dem
-    Auftrag (natur_anordnen.py)."""
+    """Bring scan part obj uniformly scaled into its position: main axis of the footprint onto the angle, centre of the
+    footprint onto the centre, bottom edge by `versenken` x height below terrain (terrain is not level; better sunk
+    than floating). lage = {"mitte": [x, y], "winkel": degrees, "massstab": game units per metre of the scan} from the
+    job (natur_anordnen.py)."""
     q = ecken(obj)
     m_z, w_z = np.array(lage['mitte'], dtype=np.float64), math.radians(float(lage['winkel']) + float(zu.get('drehung', 0)))
     s = float(lage['massstab'])
@@ -150,12 +152,12 @@ def einpassen(lage, obj, zu):
     obj.data.transform(Matrix.Translation(Vector((0, 0, -versenken * hoehe - neu[:, 2].min()))))
     obj.data.update()
     neu = ecken(obj)
-    log('EINPASSEN %s: Massstab %.2f Winkel %.0f | Scan L %.3f B %.3f H %.3f m | neu L %.2f B %.2f z %.2f..%.2f' % (
+    log('FIT %s: scale %.2f angle %.0f | scan L %.3f W %.3f H %.3f m | new L %.2f W %.2f z %.2f..%.2f' % (
         obj.name, s, math.degrees(w_z), l_s, b_s, np.ptp(q[:, 2]), l_s * s, b_s * s, neu[:, 2].min(), neu[:, 2].max()))
 
 
 def niedrig(hp, name, ziel):
-    """Scan-Teil reduzieren: verschweißen, Decimate in mehreren Zügen, Flächen nach außen richten."""
+    """Reduce scan part: weld, decimate in several passes, orient faces outwards."""
     o = kopie(hp, name)
     o.data.materials.clear()
     for uv in list(o.data.uv_layers):
@@ -165,7 +167,7 @@ def niedrig(hp, name, ziel):
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=groesse * 1e-4)
     planar = float(CFG.get('planar', 0))
     if planar > 0:
-        # ebene Flächen vorab zusammenfassen (Gefertigtes wie Fässer): die Dreiecke gehen in Kanten und Rundungen
+        # merge flat faces beforehand (manufactured things like drums): the triangles go into edges and curves
         bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(planar), verts=bm.verts, edges=bm.edges)
         bmesh.ops.triangulate(bm, faces=bm.faces, quad_method='BEAUTY', ngon_method='BEAUTY')
     bm.to_mesh(o.data); bm.free()
@@ -183,7 +185,7 @@ def niedrig(hp, name, ziel):
     bmesh.ops.triangulate(bm, faces=bm.faces)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(o.data); bm.free()
-    log('NIEDRIG %s: %d Dreiecke' % (name, dreiecke(o)))
+    log('LOW %s: %d triangles' % (name, dreiecke(o)))
     return o
 
 
@@ -199,8 +201,8 @@ def kanten_trennen(o, winkel):
 
 
 def uv_naehte_trennen(me):
-    """Kanten an UV-Nähten trennen, so dass jede Ecke genau eine UV hat. Das Add-on trennt sonst selbst, aber grob
-    (ganze Dreiecke an jeder Naht -- aus 820 Ecken wurden 2.500)."""
+    """Separate edges at UV seams so that every vertex has exactly one UV. The add-on otherwise separates itself, but coarsely
+    (whole triangles at every seam -- 820 vertices became 2,500)."""
     bm = bmesh.new(); bm.from_mesh(me)
     uv = bm.loops.layers.uv.active
     naht = []
@@ -208,7 +210,7 @@ def uv_naehte_trennen(me):
         if len(e.link_loops) != 2:
             continue
         l1, l2 = e.link_loops
-        # l1 läuft v0->v1, l2 in Gegenrichtung: gleiche Ecke = l1 mit l2.link_loop_next
+        # l1 runs v0->v1, l2 in the opposite direction: same vertex = l1 with l2.link_loop_next
         a1, b1 = l1[uv].uv, l1.link_loop_next[uv].uv
         a2, b2 = l2.link_loop_next[uv].uv, l2[uv].uv
         if (a1 - a2).length > 1e-6 or (b1 - b2).length > 1e-6:
@@ -235,9 +237,9 @@ def uv_atlas(lp):
 
 
 def unten_verkleinern(o, faktor):
-    """UV-Inseln, die überwiegend im Boden liegen (flächengewichtete Mitte unter z 0 -- der Fels ist versenkt), auf `faktor`
-    ihrer Größe bringen: Sie sind nie zu sehen und kosteten in Runde 1 gut die Hälfte des Atlas (UV-Nutzung der
-    sichtbaren Fläche 43 %, Texeldichte unter der des EA-Felsens)."""
+    """UV islands that lie predominantly in the ground (area-weighted centre below z 0 -- the rock is sunk), bring to `faktor`
+    of their size: they are never seen and in round 1 cost a good half of the atlas (UV use of the
+    visible area 43 %, texel density below that of the EA rock)."""
     if faktor >= 1:
         return
     bm = bmesh.new(); bm.from_mesh(o.data)
@@ -272,11 +274,11 @@ def unten_verkleinern(o, faktor):
             l[uv].uv = m + (l[uv].uv - m) * faktor
         n += 1
     bm.to_mesh(o.data); bm.free()
-    log('UV %d von %d Inseln im Boden auf %.2f verkleinert' % (n, len(inseln), faktor))
+    log('UV %d of %d islands in the ground reduced to %.2f' % (n, len(inseln), faktor))
 
 
 def material_emission(mat):
-    """Kopie des Scan-Materials, die die Grundfarbe als Emission ausgibt (Backen der Farbe)."""
+    """Copy of the scan material that outputs the base colour as emission (baking the colour)."""
     emit = mat.copy()
     emit.name = mat.name + '_emit'
     emit.use_fake_user = True
@@ -328,12 +330,12 @@ def vorbereiten():
         for m in list(hp.data.materials):
             if m and not bpy.data.materials.get(m.name + '_emit'):
                 material_emission(m)
-    log('LOWPOLY %d Dreiecke, %d Ecken' % (dreiecke(lp), len(lp.data.vertices)))
+    log('LOWPOLY %d triangles, %d vertices' % (dreiecke(lp), len(lp.data.vertices)))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ARBEIT, 'szene.blend'))
 
 
 # ------------------------------------------------------------------------------------------------
-# Schritt 2: backen
+# Step 2: backen
 # ------------------------------------------------------------------------------------------------
 def backen():
     bpy.ops.wm.open_mainfile(filepath=os.path.join(ARBEIT, 'szene.blend'))
@@ -349,7 +351,7 @@ def backen():
     if sc.world is None:
         sc.world = bpy.data.worlds.new('welt')
     sc.world.light_settings.distance = float(CFG.get('ao_weite', 0.25)) * groesse
-    # Bodenebene: der Fels steht im Gelände, seine Unterkante soll im Schatten liegen
+    # ground plane: the rock stands in the terrain, its bottom edge should lie in shadow
     bpy.ops.mesh.primitive_plane_add(size=groesse * 4, location=(0, 0, 0))
     boden = bpy.context.active_object
     boden.name = 'boden'
@@ -364,7 +366,7 @@ def backen():
         if o.type == 'MESH' and o not in hps and o is not lp and o is not boden:
             o.hide_render = True
     orig = {o.name: [m for m in o.data.materials] for o in hps}
-    for pas in ('farbe', 'ao', 'normal_fein', 'normal_grob', 'abdeckung'):
+    for pas in ('farbe', 'ao', 'normal_fein', 'normal_grob', 'normal_tangente', 'abdeckung'):
         if CFG.get('paesse') and pas not in str(CFG['paesse']).split(','):
             continue
         img = bpy.data.images.new('%s' % pas, ATLAS, ATLAS, alpha=True, float_buffer=True)
@@ -385,7 +387,7 @@ def backen():
             aktiv(lp, hps)
             bpy.ops.object.bake(type='EMIT', use_selected_to_active=True)
         elif pas == 'ao':
-            # vom Scan aus: das Niedrigpoly darf nicht verdecken
+            # from the scan: the low poly must not occlude
             lp.visible_diffuse = lp.visible_glossy = lp.visible_shadow = lp.visible_transmission = False
             sc.cycles.samples = int(CFG.get('proben_ao', 128))
             aktiv(lp, hps)
@@ -398,6 +400,11 @@ def backen():
             sc.cycles.samples = 1
             aktiv(lp)
             bpy.ops.object.bake(type='NORMAL', normal_space='OBJECT', use_selected_to_active=False)
+        elif pas == 'normal_tangente':
+            # tangent space of the UV atlas (R = +U, G = +V up): what the engine's per-pixel model light reads
+            sc.cycles.samples = 4
+            aktiv(lp, hps)
+            bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT', use_selected_to_active=True)
         elif pas == 'abdeckung':
             em = bpy.data.materials.new('weiss'); em.use_nodes = True
             nt = em.node_tree
@@ -416,7 +423,7 @@ def backen():
 
 
 # ------------------------------------------------------------------------------------------------
-# Schritt 3: Textur
+# Step 3: texture
 # ------------------------------------------------------------------------------------------------
 def bild_lesen(pfad, farbraum='Non-Color'):
     img = bpy.data.images.load(pfad)
@@ -448,7 +455,7 @@ def lin_zu_srgb(x):
 
 
 def auffuellen(rgb, maske, schritte=24):
-    """Farbe über die Inselränder hinaus fortsetzen (gegen Säume in Mip-Stufen)."""
+    """Continue colour beyond the island edges (against fringes in mip levels)."""
     rgb = rgb.copy()
     m = maske.astype(np.float32)
     for _ in range(schritte):
@@ -510,21 +517,27 @@ def textur():
     ao_f = 1 - float(CFG.get('ao_staerke', 0.7)) * (1 - ao)
     rgb = srgb * (ao_f * relief)[..., None]
     rgb = auffuellen(rgb, treffer, 8)
-    # Farbangleichung je Kanal an feste Zielwerte (sRGB 0..1): Mittelwert voll, Streuung auf kontrast x Ziel
+    # colour matching per channel to fixed target values (sRGB 0..1): mean fully, spread to contrast x target
     m_z = np.array(CFG['farbziel']['mittel'], dtype=np.float32)
     s_z = np.array(CFG['farbziel']['streuung'], dtype=np.float32)
-    wahl = treffer & (ng[..., 2] > -0.3)          # was man von oben/seitlich sieht
+    wahl = treffer & (ng[..., 2] > -0.3)          # what one sees from above/the side
     m, s = rgb[wahl].mean(0), rgb[wahl].std(0)
     ziel_s = s_z * float(CFG.get('kontrast', 1.0))
     anteil = float(CFG.get('farbe_angleichen', 1.0))
-    # Kanalweise, aber die Helligkeitsstruktur des Scans bleibt: Faktor je Kanal aus der Streuung, Mittel verschoben
+    # per channel, but the brightness structure of the scan stays: factor per channel from the spread, mean shifted
     k = np.where(s > 1e-4, ziel_s / np.maximum(s, 1e-4), 1.0)
     angeglichen = (rgb - m) * k + m_z
     rgb = anteil * angeglichen + (1 - anteil) * rgb
-    log('FARBE Scan Mittel %s Streuung %s -> Ziel Mittel %s Streuung %s' % (
+    log('COLOUR scan mean %s spread %s -> target mean %s spread %s' % (
         np.round(m, 3), np.round(s, 3), np.round(m_z, 3), np.round(s_z, 3)))
     rgb = np.clip(rgb, 0, 1)
     voll = auffuellen(rgb, cov, 48)
+    nrm_voll = None
+    if os.path.exists(os.path.join(ordner, 'normal_tangente.exr')):
+        nt = lies('normal_tangente')[..., :3] * 2 - 1
+        nt[~treffer] = (0, 0, 1)
+        nt[..., :2] *= float(CFG.get('nrm_staerke', 1.0))
+        nrm_voll = auffuellen(nt, treffer, 48)
     name = CFG['textur']
     for stufe, groesse in sorted(STUFEN.items(), key=lambda x: x[1]):
         rgb = verkleinern(voll, ATLAS // groesse)
@@ -534,7 +547,16 @@ def textur():
         endung = '' if stufe == 'sd' else '_' + stufe
         bild_schreiben(os.path.join(aus, name + endung + '.png'), rgb)
         log('TEXTUR', name + endung, rgb.shape[1], 'x', rgb.shape[0], 'Mittel', np.round(rgb.reshape(-1, 3).mean(0), 3))
-        # Fassungen (beschädigt): dunkler, entsättigt, Ruß
+        nrm = None if nrm_voll is None else verkleinern(nrm_voll, ATLAS // groesse)
+        if nrm is not None:
+            nrm = nrm / np.maximum(np.linalg.norm(nrm, axis=2, keepdims=True), 1e-4)
+            glanz = np.full(nrm.shape[:2] + (1,), 128 / 255, dtype=np.float32)
+            bild_schreiben(os.path.join(aus, name + '_nrm' + endung + '.png'),
+                           np.concatenate([nrm[..., :2] * 0.5 + 0.5, glanz], axis=2))
+            for schluessel, fa in CFG.get('fassungen', {}).items():
+                bild_schreiben(os.path.join(aus, fa['textur'] + '_nrm' + endung + '.png'),
+                               np.concatenate([nrm[..., :2] * 0.5 + 0.5, glanz], axis=2))
+        # versions (damaged): darker, desaturated, soot
         for schluessel, fa in CFG.get('fassungen', {}).items():
             l = helligkeit(rgb)[..., None]
             d = (l + (rgb - l) * float(fa.get('saettigung', 0.6))) * float(fa.get('dunkel', 0.7))
@@ -543,7 +565,7 @@ def textur():
 
 
 # ------------------------------------------------------------------------------------------------
-# Schritt 4: export
+# Step 4: export
 # ------------------------------------------------------------------------------------------------
 def export():
     fassung = OPT.get('fassung')
@@ -551,11 +573,11 @@ def export():
     lp = bpy.data.objects['lp']
     textur_name = CFG['fassungen'][fassung]['textur'] if fassung else CFG['textur']
     modell = modellname(fassung)
-    # Geometrieträger: das Niedrigpoly allein in einer leeren Szene, Netz und Material nach dem Modell benannt
+    # geometry carrier: the low poly alone in an empty scene, mesh and material named after the model
     me = lp.data.copy()
     me.transform(lp.matrix_world)
     naehte = uv_naehte_trennen(me)
-    log('UV-NAEHTE %d Kanten getrennt -> %d Ecken' % (naehte, len(me.vertices)))
+    log('UV-SEAMS %d edges separated -> %d vertices' % (naehte, len(me.vertices)))
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
     img = bpy.data.images.load(os.path.join(ARBEIT, 'textur', textur_name + '.png'))
@@ -579,11 +601,11 @@ def export():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import w3d_chunks
     import w3d_geruest
-    # vom Träger zählen nur Ecken, Normalen, Dreiecke und UV; alles andere schreibt w3d_geruest nach Vorschrift
+    # of the carrier only vertices, normals, triangles and UV count; everything else is written by w3d_geruest by recipe
     daten = w3d_chunks.normalen_glaetten(open(roh, 'rb').read(), 0.85 * float(CFG.get('harte_kante', 70)))
     geo = w3d_geruest.geometrie(daten)
     if len(geo) != 1:
-        raise SystemExit('Geometrieträger mit %d Netzen' % len(geo))
+        raise SystemExit('geometry carrier with %d meshes' % len(geo))
     open(ziel, 'wb').write(w3d_geruest.requisit(modell, geo[0], textur_name + '.tga'))
     log('EXPORT', ziel, os.path.getsize(ziel), 'Bytes', len(geo[0]['dreiecke']), 'Dreiecke')
 
@@ -592,8 +614,8 @@ def export():
 # Kontrollbilder
 # ------------------------------------------------------------------------------------------------
 def ansicht():
-    """Neu, mit --ea=<datei> links daneben das EA-Modell (nur Vergleichsbild); Workbench mit Texturfarbe, Alpha der
-    Textur ignoriert."""
+    """New, with --ea=<file> the EA model to its left (comparison image only); Workbench with texture colour, alpha of the
+    texture ignored."""
     fassung = OPT.get('fassung')
     leeren()
     ea = []
@@ -610,8 +632,8 @@ def ansicht():
         for o in [o for o in bpy.data.objects if o not in vorher and o.parent is None]:
             o.location.x += versatz
         bpy.context.view_layer.update()
-    # Workbench zeigt die Texturfarbe samt Alpha (Felsentexturen ohne Deckung) -> Alpha ignorieren; die neue Textur liegt
-    # nicht neben dem Export, sie wird aus textur/ geladen
+    # Workbench shows the texture colour with alpha (rock textures without coverage) -> ignore alpha; the new texture does not lie
+    # next to the export, it is loaded from textur/
     textur_name = CFG['fassungen'][fassung]['textur'] if fassung else CFG['textur']
     stufe = OPT.get('stufe', 'sd')
     neu_bild = bpy.data.images.load(os.path.join(ARBEIT, 'textur', textur_name + ('' if stufe == 'sd' else '_' + stufe)

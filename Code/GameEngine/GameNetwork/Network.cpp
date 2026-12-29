@@ -244,3 +244,7 @@ void Network::attachTransport(Transport *transport) {
 		m_conMgr->attachTransport(transport);
 	}
 }
+
+Transport *Network::getTransport() {
+	return m_conMgr != nullptr ? m_conMgr->getTransport() : nullptr;
+}

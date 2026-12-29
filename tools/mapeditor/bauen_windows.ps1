@@ -3,41 +3,41 @@
   Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
   (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
 
-  Baut den neuen Karteneditor (MapEditor.exe, Qt 6) unter Windows.
+  Builds the new map editor (MapEditor.exe, Qt 6) under Windows.
 
-  Ablauf:
-    1. Konfigurieren mit dem Preset x64-editor (Build-Ordner build-x64-editor). Dabei baut vcpkg
-       Qt 6 aus dem Manifest-Feature "editor". Beim ersten Mal dauert das lange (Qt Debug und
-       Release); danach kommt Qt aus dem vcpkg-Binaercache (%LOCALAPPDATA%\vcpkg\archives) und
-       das Konfigurieren dauert nur noch Sekunden.
-    2. Bauen des Ziels MapEditor (Release, mit -Config Debug auch Debug).
-    3. Pruefen, dass die Qt-Plugins neben der Exe liegen (platforms\qwindows.dll usw.); fehlen
-       sie, werden sie aus vcpkg kopiert.
-    4. Selbsttest: MapEditor.exe --selftest zeichnet alle Seiten in Hell/Dunkel und Deutsch/
-       Englisch als PNG nach render-out\mapeditor\selbsttest_<Zeit> (ohne sichtbares Fenster,
-       ohne die Einstellungen des Nutzers anzufassen). Gibt es die Zero-Hour-Daten des Builds
-       (GENERALSZH_ASSETS_DIR), startet er dazu die Engine und speichert die 3D-Ansicht einer
-       EA-Karte (map3d_*.png); die Karte kommt aus den Archiven (Kopie unter render-out).
+  Procedure:
+    1. Configure with the preset x64-editor (build folder build-x64-editor). vcpkg builds
+       Qt 6 from the manifest feature "editor". The first time that takes long (Qt debug and
+       release); afterwards Qt comes from the vcpkg binary cache (%LOCALAPPDATA%\vcpkg\archives) and
+       configuring takes only seconds.
+    2. Build the target MapEditor (release, with -Config Debug also debug).
+    3. Check that the Qt plugins lie next to the exe (platforms\qwindows.dll etc.); if they are
+       missing, they are copied from vcpkg.
+    4. Self-test: MapEditor.exe --selftest draws all pages in light/dark and German/
+       English as PNG to render-out\mapeditor\selbsttest_<time> (without a visible window,
+       without touching the user's settings). If the Zero Hour data of the build exists
+       (GENERALSZH_ASSETS_DIR), it also starts the engine and saves the 3D view of an
+       EA map (map3d_*.png); the map comes from the archives (copy under render-out).
 
-  Parallelitaet: vcpkg (Qt), MSBuild und der Compiler nutzen alle logischen Kerne
-  ([Environment]::ProcessorCount, bei 16 Kernen mit SMT also 32). Qt braucht beim Uebersetzen
-  viel Speicher, grob 1 bis 1,5 GB je Job; bei knappem RAM mit -Jobs begrenzen.
+  Parallelism: vcpkg (Qt), MSBuild and the compiler use all logical cores
+  ([Environment]::ProcessorCount, so 32 with 16 cores and SMT). Qt needs a lot of memory when compiling,
+  roughly 1 to 1.5 GB per job; with little RAM limit it with -Jobs.
 
-  Aufruf (im Repo-Ordner):
+  Call (in the repo folder):
     tools\mapeditor\bauen_windows.cmd
     tools\mapeditor\bauen_windows.cmd -Config Debug
     tools\mapeditor\bauen_windows.cmd -Jobs 16 -Starten
     powershell -ExecutionPolicy Bypass -File tools\mapeditor\bauen_windows.ps1 -OhneSelbsttest
 
-  Schalter:
-    -Config Release|Debug   Konfiguration (Vorgabe Release)
-    -Jobs N                 parallele Jobs (Vorgabe: alle logischen Kerne)
-    -Neu                    neu konfigurieren (cmake --fresh), etwa nach einem abgebrochenen Lauf
-    -OhneSelbsttest         Selbsttest auslassen
-    -Ohne3D                 Selbsttest ohne Engine und 3D-Ansicht
-    -Karte <Pfad>           diese Karte fuer den 3D-Test (Vorgabe: Tournament Desert aus den Archiven)
-    -Starten                den Editor nach dem Bau starten
-    -CMake <Pfad>           cmake.exe (Vorgabe: aus PATH, sonst VS 2026 Build Tools)
+  Switches:
+    -Config Release|Debug   configuration (default Release)
+    -Jobs N                 parallel jobs (default: all logical cores)
+    -Neu                    configure anew (cmake --fresh), e.g. after an aborted run
+    -OhneSelbsttest         leave out the self-test
+    -Ohne3D                 self-test without engine and 3D view
+    -Karte <path>           this map for the 3D test (default: Tournament Desert from the archives)
+    -Starten                start the editor after the build
+    -CMake <path>           cmake.exe (default: from PATH, otherwise VS 2026 Build Tools)
 #>
 param(
 	[ValidateSet("Release", "Debug")]
@@ -64,7 +64,7 @@ $script:Fehler = 0
 
 function Titel([string]$t) { Write-Host ""; Write-Host "== $t" -ForegroundColor Cyan }
 function Gut([string]$t) { Write-Host "[OK] $t" -ForegroundColor Green }
-function Schlecht([string]$t) { Write-Host "[FEHLER] $t" -ForegroundColor Red; $script:Fehler++ }
+function Schlecht([string]$t) { Write-Host "[ERROR] $t" -ForegroundColor Red; $script:Fehler++ }
 function Hinweis([string]$t) { Write-Host "  $t" -ForegroundColor DarkGray }
 function Dauer([datetime]$t0) { $d = (Get-Date) - $t0; return ("{0:00}:{1:00}:{2:00}" -f [int][math]::Floor($d.TotalHours), $d.Minutes, $d.Seconds) }
 function CacheWert([string]$name) {
@@ -76,14 +76,14 @@ function CacheWert([string]$name) {
 }
 
 # ----------------------------------------------------------------------------------------------
-# Werkzeuge und Parallelitaet
+# Tools and parallelism
 if ($CMake -eq "") {
 	$c = Get-Command cmake -ErrorAction SilentlyContinue
 	if ($c) { $CMake = $c.Source }
 	else { $CMake = "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" }
 }
 if (-not (Test-Path $CMake)) {
-	Schlecht "cmake nicht gefunden ($CMake); mit -CMake angeben"
+	Schlecht "cmake not found ($CMake); give it with -CMake"
 	exit 1
 }
 
@@ -100,7 +100,7 @@ $env:EnforceProcessCountAcrossBuilds = "true"
 foreach ($name in @("RC", "CC", "CXX")) {
 	$wert = [Environment]::GetEnvironmentVariable($name)
 	if ($wert -and -not (Test-Path $wert) -and -not (Get-Command $wert -ErrorAction SilentlyContinue)) {
-		Write-Host "  Umgebungsvariable $name=$wert ist kein Programm und wird fuer diesen Lauf entfernt." -ForegroundColor Yellow
+		Write-Host "  Environment variable $name=$wert is not a program and is removed for this run." -ForegroundColor Yellow
 		Remove-Item "Env:$name"
 	}
 }
@@ -114,16 +114,16 @@ Hinweis "Build:      $Build ($Config)"
 Hinweis "CMake:      $CMake"
 Hinweis "Jobs:       $Jobs (logische Kerne: $Kerne, RAM: $ramGB GB)"
 if ($ramGB -gt 0 -and $ramGB -lt $Jobs) {
-	Write-Host "  Hinweis: wenig RAM fuer $Jobs Jobs; bricht der Qt-Bau mit Speichermangel ab, mit -Jobs $([math]::Max(4, $ramGB / 2)) neu starten." -ForegroundColor Yellow
+	Write-Host "  Note: little RAM for $Jobs jobs; if the Qt build aborts for lack of memory, restart with -Jobs $([math]::Max(4, $ramGB / 2))." -ForegroundColor Yellow
 }
 
 # ----------------------------------------------------------------------------------------------
-# 1. Konfigurieren (vcpkg baut dabei Qt)
-Titel "1. Konfigurieren (Preset x64-editor, vcpkg-Feature editor)"
+# 1. Configure (vcpkg builds Qt along the way)
+Titel "1. Configure (preset x64-editor, vcpkg feature editor)"
 $ersterLauf = -not (Test-Path (Join-Path $Build "vcpkg_installed\x64-windows\share\Qt6\Qt6Config.cmake"))
 if ($ersterLauf) {
-	Write-Host "  Qt ist noch nicht installiert: vcpkg baut es jetzt. Mit $Jobs Jobs grob 20 bis 60 Minuten;" -ForegroundColor Yellow
-	Write-Host "  steht Qt schon im vcpkg-Binaercache, geht es in wenigen Minuten." -ForegroundColor Yellow
+	Write-Host "  Qt is not installed yet: vcpkg builds it now. With $Jobs jobs roughly 20 to 60 minutes;" -ForegroundColor Yellow
+	Write-Host "  if Qt is already in the vcpkg binary cache, it takes a few minutes." -ForegroundColor Yellow
 }
 $t0 = Get-Date
 $confLog = Join-Path $LogDir "bauen_konfigurieren_$Stempel.log"
@@ -133,11 +133,11 @@ if ($Neu) { $confArgs += "--fresh" }
 & $CMake @confArgs 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $confLog
 $rc = $LASTEXITCODE
 if ($rc -ne 0) {
-	Schlecht "Konfigurieren, Exit $rc, $(Dauer $t0) (Log: $confLog)"
-	Hinweis "vcpkg-Fehler stehen meist in build-x64-editor\vcpkg-manifest-install.log und den dort genannten Port-Logs."
+	Schlecht "Configure, exit $rc, $(Dauer $t0) (log: $confLog)"
+	Hinweis "vcpkg errors are usually in build-x64-editor\vcpkg-manifest-install.log and the port logs named there."
 	exit 1
 }
-Gut "Konfigurieren, $(Dauer $t0)"
+Gut "Configure, $(Dauer $t0)"
 
 # ----------------------------------------------------------------------------------------------
 # 2. Bauen
@@ -151,19 +151,19 @@ if ($rc -ne 0) {
 	exit 1
 }
 $warn = @(Select-String -Path $bauLog -Pattern "warning C\d+|warning LNK\d+" | ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique)
-Gut "Bau $Config, $($warn.Count) Warnungen, $(Dauer $t0)"
+Gut "Build $Config, $($warn.Count) warnings, $(Dauer $t0)"
 
 $exe = Get-ChildItem -Path (Join-Path $Build "Code\Tools\MapEditor") -Recurse -Filter MapEditor.exe -ErrorAction SilentlyContinue |
 	Where-Object { $_.Directory.Name -eq $Config } | Select-Object -First 1
 if (-not $exe) {
-	Schlecht "MapEditor.exe nicht gefunden unter build-x64-editor\Code\Tools\MapEditor\$Config"
+	Schlecht "MapEditor.exe not found under build-x64-editor\Code\Tools\MapEditor\$Config"
 	exit 1
 }
 $ExeDir = $exe.Directory.FullName
 
 # ----------------------------------------------------------------------------------------------
-# 3. Qt-Laufzeit neben der Exe
-Titel "3. Qt-Laufzeit"
+# 3. Qt runtime next to the exe
+Titel "3. Qt runtime"
 $installed = CacheWert "VCPKG_INSTALLED_DIR"
 if ($installed -eq "") { $installed = Join-Path $Build "vcpkg_installed" }
 $installed = Join-Path ($installed -replace "/", "\") "x64-windows"
@@ -188,16 +188,16 @@ if ($pluginsFehlen) {
 	}
 	Hinweis "Qt-Plugins aus $pluginQuelle kopiert"
 }
-if (-not (Test-Path (Join-Path $ExeDir "MapEditorEngine.dll"))) { Schlecht "MapEditorEngine.dll fehlt in $ExeDir (3D-Ansicht)" }
-if (-not (Test-Path (Join-Path $ExeDir "Shaders\sm4"))) { Schlecht "Shaders\sm4 fehlt in $ExeDir (3D-Ansicht)" }
-if (-not (Get-ChildItem -Path $ExeDir -Filter "Qt6Core*.dll" -ErrorAction SilentlyContinue)) { Schlecht "Qt6Core.dll fehlt in $ExeDir" }
-elseif (-not (Get-ChildItem -Path (Join-Path $ExeDir "platforms") -Filter "qwindows*.dll" -ErrorAction SilentlyContinue)) { Schlecht "platforms\qwindows.dll fehlt in $ExeDir" }
-else { Gut "Qt-DLLs und Plugins liegen neben der Exe" }
+if (-not (Test-Path (Join-Path $ExeDir "MapEditorEngine.dll"))) { Schlecht "MapEditorEngine.dll missing in $ExeDir (3D view)" }
+if (-not (Test-Path (Join-Path $ExeDir "Shaders\sm4"))) { Schlecht "Shaders\sm4 missing in $ExeDir (3D view)" }
+if (-not (Get-ChildItem -Path $ExeDir -Filter "Qt6Core*.dll" -ErrorAction SilentlyContinue)) { Schlecht "Qt6Core.dll missing in $ExeDir" }
+elseif (-not (Get-ChildItem -Path (Join-Path $ExeDir "platforms") -Filter "qwindows*.dll" -ErrorAction SilentlyContinue)) { Schlecht "platforms\qwindows.dll missing in $ExeDir" }
+else { Gut "Qt DLLs and plugins lie next to the exe" }
 
 # ----------------------------------------------------------------------------------------------
-# 4. Selbsttest
+# 4. Self-test
 if (-not $OhneSelbsttest) {
-	Titel "4. Selbsttest"
+	Titel "4. Self-test"
 	$shots = Join-Path $LogDir "selbsttest_$Stempel"
 	$t0 = Get-Date
 	$argumente = @("--selftest", "`"$shots`"")
@@ -217,9 +217,9 @@ if (-not $OhneSelbsttest) {
 		if ($Karte -ne "") { $argumente += "`"$Karte`"" }
 		$argumente += @("--data", "`"$daten`"")
 		Hinweis "3D-Test: Daten $daten"
-		if ($Karte -ne "") { Hinweis "3D-Test: Karte $Karte" } else { Hinweis "3D-Test: Demokarte (keine EA-Karte gefunden)" }
+		if ($Karte -ne "") { Hinweis "3D test: map $Karte" } else { Hinweis "3D test: demo map (no EA map found)" }
 	} else {
-		Hinweis "3D-Test ausgelassen (-Ohne3D oder keine Zero-Hour-Daten in GENERALSZH_ASSETS_DIR)"
+		Hinweis "3D test skipped (-Ohne3D or no Zero Hour data in GENERALSZH_ASSETS_DIR)"
 	}
 	# GUI program: Start-Process -Wait, the result comes from its exit code and selftest.log.
 	$p = Start-Process -FilePath $exe.FullName -ArgumentList $argumente -WorkingDirectory $ExeDir -Wait -PassThru
@@ -227,15 +227,15 @@ if (-not $OhneSelbsttest) {
 	if (Test-Path $log) {
 		Get-Content $log | Where-Object { $_ -match "^FAIL|^engine:|map3d|images" } | ForEach-Object { Hinweis $_ }
 	}
-	if ($p.ExitCode -eq 0) { Gut "Selbsttest, Bilder in $shots, $(Dauer $t0)" }
-	else { Schlecht "Selbsttest, Exit $($p.ExitCode) (Log: $log)" }
+	if ($p.ExitCode -eq 0) { Gut "Self-test, images in $shots, $(Dauer $t0)" }
+	else { Schlecht "Self-test, exit $($p.ExitCode) (log: $log)" }
 }
 
 # ----------------------------------------------------------------------------------------------
 Titel "Ergebnis"
 Write-Host "  Editor: $($exe.FullName)"
-Write-Host "  Gesamtdauer: $(Dauer $Start)"
-if ($script:Fehler -eq 0) { Gut "fertig" } else { Schlecht "$($script:Fehler) Fehler, siehe oben" }
+Write-Host "  Total duration: $(Dauer $Start)"
+if ($script:Fehler -eq 0) { Gut "done" } else { Schlecht "$($script:Fehler) errors, see above" }
 
 if ($Starten -and $script:Fehler -eq 0) {
 	Start-Process -FilePath $exe.FullName -WorkingDirectory $ExeDir

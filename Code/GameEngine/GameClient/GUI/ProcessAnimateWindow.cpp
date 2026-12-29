@@ -57,6 +57,7 @@
 #include "GameClient/AnimateWindowManager.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/Display.h"
+#include "LogicMath/LogicMath.h"
 //-----------------------------------------------------------------------------
 // DEFINES ////////////////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
@@ -185,6 +186,7 @@ Bool ProcessAnimateWindowSlideFromRight::updateAnimateWindow( AnimateWindow *ani
 	if(curPos.x < endPos.x)
 	{
 		curPos.x = endPos.x;
+		win->winSetPosition(curPos.x, curPos.y);
 		animWin->setFinished( TRUE );
 		return TRUE;
 	}
@@ -363,6 +365,7 @@ Bool ProcessAnimateWindowSlideFromLeft::updateAnimateWindow( AnimateWindow *anim
 	if(curPos.x > endPos.x)
 	{
 		curPos.x = endPos.x;
+		win->winSetPosition(curPos.x, curPos.y);
 		animWin->setFinished( TRUE );
 		return TRUE;
 	}
@@ -1010,8 +1013,8 @@ void ProcessAnimateWindowSpiral::initAnimateWindow( AnimateWindow *animWin )
 	//set the initial positions for the window. In this case, off the Bottom of the screen
 	vel.x = 0;
 	vel.y = static_cast<Real>(m_maxR);
-	startPos.x = curPos.x = static_cast<Int>((vel.y * cos(vel.x)) + endPos.x);
-	startPos.y = curPos.y = static_cast<Int>((vel.y * sin(vel.x)) + endPos.y);
+	startPos.x = curPos.x = static_cast<Int>((vel.y * LogicMath::cosf(vel.x)) + endPos.x);
+	startPos.y = curPos.y = static_cast<Int>((vel.y * LogicMath::sinf(vel.x)) + endPos.y);
 
 
 	//set the window's position to the new start positions.
@@ -1051,8 +1054,8 @@ Bool ProcessAnimateWindowSpiral::updateAnimateWindow( AnimateWindow *animWin )
 	ICoord2D endPos = animWin->getEndPos();
 	Coord2D vel = animWin->getVel();
 	
-	curPos.x = static_cast<Int>((vel.y * cos(vel.x)) + endPos.x); 
-	curPos.y = static_cast<Int>((vel.y * sin(vel.x)) + endPos.y);
+	curPos.x = static_cast<Int>((vel.y * LogicMath::cosf(vel.x)) + endPos.x); 
+	curPos.y = static_cast<Int>((vel.y * LogicMath::sinf(vel.x)) + endPos.y);
 
 	vel.x = vel.x + m_deltaTheta;
 	vel.y -=5;
@@ -1103,8 +1106,8 @@ Bool ProcessAnimateWindowSpiral::reverseAnimateWindow( AnimateWindow *animWin )
 	ICoord2D endPos = animWin->getEndPos();
 	Coord2D vel = animWin->getVel();
 	
-	curPos.x = static_cast<Int>((vel.y * cos(vel.x)) + endPos.x); 
-	curPos.y = static_cast<Int>((vel.y * sin(vel.x)) + endPos.y);
+	curPos.x = static_cast<Int>((vel.y * LogicMath::cosf(vel.x)) + endPos.x); 
+	curPos.y = static_cast<Int>((vel.y * LogicMath::sinf(vel.x)) + endPos.y);
 
 	vel.x = vel.x - m_deltaTheta;
 	vel.y +=5;
@@ -1444,6 +1447,7 @@ Bool ProcessAnimateWindowSlideFromRightFast::updateAnimateWindow( AnimateWindow 
 	if(curPos.x < endPos.x)
 	{
 		curPos.x = endPos.x;
+		win->winSetPosition(curPos.x, curPos.y);
 		animWin->setFinished( TRUE );
 		return TRUE;
 	}

@@ -35,7 +35,11 @@
 #include "GameClient/DebugDisplay.h"
 #include "GameClient/Display.h"
 
+#if defined(_WIN32)
 #include <intrin.h>	// __rdtsc
+#else
+#include <x86intrin.h>	// __rdtsc
+#endif
 
 // __rdtsc() intrinsic; x64 has no inline assembler.
 __forceinline void ProfileGetTime(__int64 &t)

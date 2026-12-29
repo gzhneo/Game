@@ -48,9 +48,9 @@ MeDisplayOptions MainWindow::engineDisplay() const
 	o.clouds = d.clouds ? 1 : 0;
 	o.macroTexture = d.macroTexture ? 1 : 0;
 	// Cut to fit; the rest of the field stays zero.
-	const QByteArray name = d.macroTextureName.toUtf8();
+	const std::string name = ascii(d.macroTextureName);
 	const std::size_t length = std::min(static_cast<std::size_t>(name.size()), sizeof(o.macroTextureName) - 1);
-	std::memcpy(o.macroTextureName, name.constData(), length);
+	std::memcpy(o.macroTextureName, name.data(), length);
 	o.softWater = d.softWater ? 1 : 0;
 	o.wireframe = d.wireframe ? 1 : 0;
 	o.extraBlends = d.extraBlends ? 1 : 0;
@@ -148,7 +148,8 @@ void MainWindow::fillGraphicsMenu(QMenu *menu)
 		menu->addSection(T("Effects of this level"));
 		QStringList names;
 		for (const std::string &name : MapEditorCore::effectNames(l.effects))
-			names << QString::fromStdString(name);
+			if (name != "rockmantle")	// the 3D view shows the plain slopes (EngineView.cpp, applyGraphics)
+				names << QString::fromStdString(name);
 		if (l.waterQuality > 0)
 			names << QStringLiteral("water");
 		for (const QString &name : names)

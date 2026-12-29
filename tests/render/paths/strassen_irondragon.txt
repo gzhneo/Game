@@ -1,5 +1,5 @@
 # Strassen frei, Nahpruefung zh iron dragon
-# frame   x      y      zoom       drehung   neigung
+# frame   x      y      zoom       rotation   pitch
 # kreuzung3 cobblestone
 0         0.217  0.177  0.45       0         standard
 120       0.217  0.177  0.45       0         standard

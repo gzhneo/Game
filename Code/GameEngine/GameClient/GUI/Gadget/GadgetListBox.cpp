@@ -181,11 +181,11 @@ static Int getListboxTopEntry( ListboxData *list )
 	// determin which entry is at the top of the display area
 	for( entry=0; ; entry++ )
 	{
+		if( entry >= list->endPos )	// empty list, or every entry lies above the display area
+			return 0;
+
 		if( list->listData[entry].listHeight > list->displayPos )
 			return entry;
-
-		if( entry >= list->endPos )
-			return 0;
 	}
 }
 
@@ -198,14 +198,14 @@ static Int getListboxBottomEntry( ListboxData *list )
 	// determin which entry is at the top of the display area
 	for( entry=list->endPos - 1; ; entry-- )
 	{
+		if( entry < 0 )	// empty list, or every entry lies below the display area
+			return 0;
 		if( list->listData[entry].listHeight == list->displayPos + list->displayHeight )
 			return entry;
 		if( list->listData[entry].listHeight < list->displayPos + list->displayHeight && entry != list->endPos - 1)
 			return entry + 1;
 		if( list->listData[entry].listHeight < list->displayPos + list->displayHeight)
 			return entry;
-		if( entry < 0 )
-			return 0;
 	}
 }
 
@@ -215,7 +215,7 @@ static Int getListboxBottomEntry( ListboxData *list )
 //=============================================================================
 static void removeSelection( ListboxData *list, Int i )
 {
-	memcpy( &list->selections[i], &list->selections[(i+1)],
+	memmove( &list->selections[i], &list->selections[(i+1)],
 						((list->listLength - i) * sizeof(Int)) );
 
 	// put -1 at end of list just for safety
@@ -243,7 +243,7 @@ static void adjustDisplay( GameWindow *window, Int adjustment,
 	if( updateSlider )
 	{
 		if( entry > 0 )
-			list->displayPos = static_cast<Short>(list->listData[(entry - 1)].listHeight + 1);
+			list->displayPos = list->listData[(entry - 1)].listHeight + 1;
 		else
 			list->displayPos = 0;
 	}
@@ -265,7 +265,7 @@ static void adjustDisplay( GameWindow *window, Int adjustment,
 		
 		child = list->slider->winGetChild();
 		child->winGetSize( &sliderChildSize.x, &sliderChildSize.y );
-		sData->numTicks = static_cast<float>((sliderSize.y - sliderChildSize.y) / static_cast<float>(sData->maxVal));
+		sData->numTicks = static_cast<float>((sliderSize.y - sliderChildSize.y) / static_cast<float>(sData->maxVal > 0 ? sData->maxVal : 1));
 
 		if( updateSlider )
 			TheWindowManager->winSendSystemMsg( list->slider, 
@@ -319,7 +319,7 @@ static void computeTotalHeight( GameWindow *window )
 			if(cellHeight > tempHeight)
 				tempHeight = cellHeight;
 		}//for
-		list->listData[i].height = static_cast<Byte>(tempHeight);
+		list->listData[i].height = tempHeight;
 		height += (list->listData[i].height + 1);
 		list->listData[i].listHeight = height;
 	}
@@ -513,7 +513,7 @@ static Int addEntry( UnicodeString *string, Int color, Int row, Int column, Game
 		if (rowHeight > oldRowHeight)
 		{
 			totalHeight = oldTotalHeight + (rowHeight - oldRowHeight);
-			listRow->height = static_cast<Byte>(rowHeight);
+			listRow->height = rowHeight;
 			listRow->listHeight = totalHeight + rowsAdded;
 			list->totalHeight += (rowHeight - oldRowHeight) + rowsAdded;
 			adjustDisplay( window, 0, TRUE );
@@ -647,12 +647,12 @@ WindowMsgHandledType GadgetListBoxInput( GameWindow *window, UnsignedInt msg,
 							{
 								if( list->listData[list->selectPos].listHeight - list->listData[list->selectPos].height < list->displayPos )
 								{
-									list->displayPos = static_cast<Short>(list->listData[list->selectPos].listHeight +1);
+									list->displayPos = list->listData[list->selectPos].listHeight +1;
 									adjustDisplay( window, -1, TRUE );
 								}
 								else if( list->listData[list->selectPos].listHeight > list->displayPos  + list->displayHeight)
 								{
-									list->displayPos = static_cast<Short>(list->listData[list->selectPos].listHeight - list->displayHeight);
+									list->displayPos = list->listData[list->selectPos].listHeight - list->displayHeight;
 									adjustDisplay(window, 1, TRUE);
 								}
 								else
@@ -1279,7 +1279,8 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			pos = reinterpret_cast<ICoord2D *>(mData1);
 			TextAndColor *tAndC = reinterpret_cast<TextAndColor *>(mData2);
 
-			if(pos->x >= list->columns || pos->y >= list->listLength || 
+			if(pos->x < 0 || pos->y < 0 || pos->x >= list->columns || pos->y >= list->endPos || 
+					list->listData[pos->y].cell == nullptr ||
 					list->listData[pos->y].cell[pos->x].cellType != LISTBOX_TEXT)
 			{
 				tAndC->string = UnicodeString::TheEmptyString;
@@ -1360,7 +1361,7 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 					cells[j].userData = nullptr;
 					cells[j].data = nullptr;
 				}
-				delete(list->listData[i].cell);
+				delete[](list->listData[i].cell);
 				list->listData[i].cell = nullptr;
 			}
 			//zero out the header structure
@@ -1396,7 +1397,7 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 
 			ListEntryCell *cells = list->listData[mData1].cell;
 			if(cells)
-				for( i = 0; i <= list->columns; i ++ )
+				for( i = 0; i < list->columns; i ++ )
 				{
 					if( cells[i].cellType == LISTBOX_TEXT && cells[i].data )
 						TheDisplayStringManager->freeDisplayString(static_cast<DisplayString *>(cells[i].data) );	
@@ -1406,7 +1407,7 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			
 			delete [](list->listData[mData1].cell);
 
-			memcpy( &list->listData[mData1], &list->listData[(mData1+1)],
+			memmove( &list->listData[mData1], &list->listData[(mData1+1)],
 							(list->endPos - mData1 - 1) * sizeof(ListEntryRow) );
 
 			list->endPos--;
@@ -1455,7 +1456,6 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			// Special case, we're just appending and we've reached the end. 
 			if( addInfo->row == -1 && list->insertPos == list->listLength ) 
 			{
-				row = list->insertPos;
 				// Check to see if we've filled our buffer and need to scroll the window
 				if( list->insertPos == list->listLength )
 				{
@@ -1494,8 +1494,11 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 				if( list->autoScroll )
 				{
 
-					while( TRUE )
+					// An entry taller than the box never fits: stop once scrolling has no effect.
+					Int lastDisplayPos = -1;
+					while( list->displayPos != lastDisplayPos )
 					{
+						lastDisplayPos = list->displayPos;
 						// If off bottom of screen, scroll and try again.
 						// we use -1 because insertPos was increased in addEntry
 						if( row == -1 )
@@ -1674,7 +1677,7 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 
 					if( list->selectPos > 0 )
 						list->displayPos = 
-							static_cast<Short>(list->listData[list->selectPos].listHeight - list->displayHeight);
+							list->listData[list->selectPos].listHeight - list->displayHeight;
 					else
 						list->displayPos = 0;
 
@@ -1727,7 +1730,7 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 						cells[j].cellType = 0;
 					}
 				
-				delete(list->listData[i].cell);
+				delete[](list->listData[i].cell);
 				list->listData[i].cell = nullptr;
 			}
 
@@ -1735,7 +1738,7 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			//
 			// copy the cells up 
 			//
-			memcpy(list->listData, &list->listData[mData1],
+			memmove(list->listData, &list->listData[mData1],
 						(list->endPos - mData1) * sizeof(ListEntryRow) );
 
 			list->endPos = static_cast<Short>(list->endPos - static_cast<Int>(mData1));
@@ -1747,6 +1750,8 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			for(i = 0; i < static_cast<Int>(mData1); i ++)
 			{
 				list->listData[list->endPos + i].cell = nullptr;
+				list->listData[list->endPos + i].height = 0;
+				list->listData[list->endPos + i].listHeight = 0;
 			}
 
 
@@ -1756,7 +1761,7 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 
 				while( list->selections[i2] >= 0 )
 				{
-					if( static_cast<Int>(mData1) >= list->selections[i2] )
+					if( list->selections[i2] >= static_cast<Int>(mData1) )
 						list->selections[i2] -= static_cast<Int>(mData1);
 					else
 					{
@@ -1769,8 +1774,10 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			}
 			else
 			{
-				if( list->selectPos > 0 )
+				if( list->selectPos >= static_cast<Int>(mData1) )
 					list->selectPos -= static_cast<Int>(mData1);
+				else
+					list->selectPos = -1;	// the selected entry is gone
 			}
 
 			if( list->displayPos > 0 )
@@ -1861,12 +1868,12 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 				
 			}
 
-			list->displayHeight = static_cast<Short>(height);
+			list->displayHeight = height;
 			// store display height
 			if( instData->getTextLength() )
 			{
 				const Int fontHeight = TheWindowManager->winFontHeight( instData->getFont() );
-				list->displayHeight = static_cast<Short>(list->displayHeight - fontHeight);
+				list->displayHeight = list->displayHeight - fontHeight;
 			}
 
 			//
@@ -1918,13 +1925,13 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			if( mData1 > 0 )
 				// set the display to the top of a specific entry
 				// which is the previous listHeight + 1
-				list->displayPos = static_cast<Short>(list->listData[(mData1 - 1)].listHeight + 1);
+				list->displayPos = list->listData[(mData1 - 1)].listHeight + 1;
 			else
 				list->displayPos = 0;
 
 			if( list->displayPos + list->displayHeight >= list->totalHeight )
 			{
-				list->displayPos = static_cast<Short>(list->totalHeight - list->displayHeight);
+				list->displayPos = list->totalHeight - list->displayHeight;
 			}
 			adjustDisplay( window, 0, TRUE );
 			break;
@@ -2003,10 +2010,10 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 		case GSM_SLIDER_TRACK:
 		{
 			SliderData *sData = static_cast<SliderData *>(list->slider->winGetUserData());
-			list->displayPos = static_cast<Short>(sData->maxVal - static_cast<Int>(mData2)); 
+			list->displayPos = sData->maxVal - static_cast<Int>(mData2); 
 
 			if( list->displayPos > (list->totalHeight - list->displayHeight + 1) )
-				list->displayPos = (static_cast<Short>(list->totalHeight - list->displayHeight + 1));
+				list->displayPos = list->totalHeight - list->displayHeight + 1;
 			
 			if( list->displayPos < 0)
 				list->displayPos = 0;
@@ -2497,14 +2504,15 @@ void GadgetListBoxSetListLength( GameWindow *listbox, Int newLength )
 	// to the list box or removing from the listbox
 	if(newLength >= listboxData->listLength)
 	{
-		memcpy(newData,listboxData->listData,listboxData->listLength * sizeof( ListEntryRow ) );
+		if( listboxData->listLength > 0 )	// without entries there is no old array
+			memcpy(newData,listboxData->listData,static_cast<size_t>(listboxData->listLength) * sizeof( ListEntryRow ) );
 	}
 	else
 	{
 		// If we're removing entries from the listbox, we need to reset the length, 
 		// position, and selection to their new places
 		if( listboxData->displayPos >newLength)
-			listboxData->displayPos = static_cast<Short>(newLength);
+			listboxData->displayPos = newLength;
 		//if we're multiselect, just select no position
 		if(listboxData->selectPos > newLength || listboxData->multiSelect) 
 			listboxData->selectPos = -1;

@@ -817,7 +817,8 @@ TeamPrototype::TeamPrototype( TeamFactory *tf,
 	m_flags(isSingleton ? TeamPrototype::TEAM_SINGLETON : 0),
 	m_teamTemplate(d), 
 	m_productionConditionAlwaysFalse(false),
-	m_productionConditionScript(nullptr)
+	m_productionConditionScript(nullptr),
+	m_productionConditionFrame(0)
 {
 	DEBUG_ASSERTCRASH(!(m_owningPlayer == nullptr), ("bad args to TeamPrototype ctor"));
 	if (m_factory)
@@ -1134,15 +1135,15 @@ Bool TeamPrototype::evaluateProductionCondition(void)
 		// Set if we don't have a script.
 		return false;
 	}
+	// If we are doing peridic evaluation, check the frame.
+	if (TheGameLogic->getFrame()<m_productionConditionFrame) {
+		return false;
+	}
 	if (m_productionConditionScript) {
-		// If we are doing peridic evaluation, check the frame.
-		if (TheGameLogic->getFrame()<m_productionConditionScript->getFrameToEvaluate()) {
-			return false;
-		}
 		Int delaySeconds = m_productionConditionScript->getDelayEvalSeconds();
 
 		if (delaySeconds>0) {
-			m_productionConditionScript->setFrameToEvaluate(TheGameLogic->getFrame()+delaySeconds*LOGICFRAMES_PER_SECOND);
+			m_productionConditionFrame = TheGameLogic->getFrame()+delaySeconds*LOGICFRAMES_PER_SECOND;
 		}
 		return TheScriptEngine->evaluateConditions(m_productionConditionScript, nullptr, getControllingPlayer());
 	}
@@ -1179,6 +1180,10 @@ Bool TeamPrototype::evaluateProductionCondition(void)
 		// Make a copy of the script locally, just for paranoia's sake.  We can't be sure
 		// exactly what order the teams & scripts will get reset, so be safe.
 		m_productionConditionScript = pScript->duplicate();
+		// After loading a game the copy is made anew, but the interval goes on.
+		if (m_productionConditionFrame != 0 && m_productionConditionScript->getDelayEvalSeconds() > 0) {
+			m_productionConditionFrame = TheGameLogic->getFrame()+m_productionConditionScript->getDelayEvalSeconds()*LOGICFRAMES_PER_SECOND;
+		}
 		return TheScriptEngine->evaluateConditions(m_productionConditionScript, nullptr, getControllingPlayer());
 	}
 	// Couldn't find a script.
@@ -1203,7 +1208,7 @@ void TeamPrototype::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 2;
+	XferVersion currentVersion = 3;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -1220,6 +1225,8 @@ void TeamPrototype::xfer( Xfer *xfer )
 
 	// production condition
 	xfer->xferBool( &m_productionConditionAlwaysFalse );
+	if( version >= 3 )
+		xfer->xferUnsignedInt( &m_productionConditionFrame );
 
 	// team template information
 	xfer->xferSnapshot( &m_teamTemplate );
@@ -1847,6 +1854,7 @@ void Team::updateState(void)
 		// Set up info for the onDestroyed script, if needed.
 		if (!pInfo->m_scriptOnDestroyed.isEmpty() )
 		{
+			m_curUnits = 0;	// the destroyed check below may have counted already (orders held back by the start protection)
 			for (DLINK_ITERATOR<Object> iter = iterate_TeamMemberList(); !iter.done(); iter.advance())
 			{
 				m_curUnits++;

@@ -58,7 +58,7 @@ class AssaultTransportAIInterface;
 class JetAIUpdate;
 
 enum AIStateType : int;	// must match the underlying type of the definition
-enum ObjectID;
+enum ObjectID : int;
 
 
 //-------------------------------------------------------------------------------------------------
@@ -439,7 +439,10 @@ private:
 	Bool computeAttackPath(PathfindServicesInterface *pathfinder,  const Object *victim, const Coord3D* victimPos );	///< computes path to attack the current target, returns false if no path
 
 public:
-	void doPathfind( PathfindServicesInterface *pathfinder ); 
+	Bool isPathKnownToFail( const Coord3D *destination ) const;	///< TRUE if a search for this way failed not long ago
+	void searchPathAhead( PathfindServicesInterface *pathfinder ) const;	///< the searches of doPathfind(), without changing anything
+	/// TRUE if no attack path was found and the request goes on as a move towards the victim
+	Bool doPathfind( PathfindServicesInterface *pathfinder ); 
 	void requestPath( Coord3D *destination, Bool isGoalDestination );	///< Queues a request to pathfind to destination.
 	void requestAttackPath( ObjectID victimID, const Coord3D* victimPos );	///< computes path to attack the current target, returns false if no path
 	void requestApproachPath( Coord3D *destination );	///< computes path to attack the current target, returns false if no path
@@ -450,13 +453,15 @@ public:
 	void cancelPath(void); ///< Called if we no longer need the path. 
 	Path* getPath( void ) { return m_path; }				///< return the agent's current path
 	const Path* getPath( void ) const { return m_path; }				///< return the agent's current path
+	Coord3D getAttackPathTarget( const Object *victim, const Coord3D *victimPos ) const;
+	void getRepulsorPositions( Coord3D *pos1, Coord3D *pos2 ) const;
 	void destroyPath( void );												///< destroy the current path, setting it to NULL
 	UnsignedInt getPathAge( void ) const { return TheGameLogic->getFrame() - m_pathTimestamp; }	///< return the "age" of the path
 	Bool isPathAvailable( const Coord3D *destination ) const; ///< does a path exist between us and the destination
 	Bool isQuickPathAvailable( const Coord3D *destination ) const;  ///< does a path (using quick pathfind) exist between us and the destination
 	Int getNumFramesBlocked(void) const {return m_blockedFrames;}
 	Bool isBlockedAndStuck(void) const {return m_isBlockedAndStuck;}
-	Bool canComputeQuickPath(void); ///< Returns true if we can quickly comput a path.  Usually missiles & the like that just move straight to the destination.
+	Bool canComputeQuickPath(void) const; ///< Returns true if we can quickly comput a path.  Usually missiles & the like that just move straight to the destination.
 	Bool computeQuickPath(const Coord3D *destination); ///< Computes a quick path to the destination.
 
 	Bool isMoving() const;
@@ -551,6 +556,8 @@ public:
 	ObjectID getCrateID(void) const { return m_crateCreated; }
 	Object* checkForCrateToPickup();
 
+	void steerAroundTraffic( Coord3D *goalPos, Real speed ) const;	///< moves the next goal to the side when a unit is in the way
+	Bool isIgnoringCollisions( void ) const { return m_canPathThroughUnits || m_ignoreCollisionsUntil > TheGameLogic->getFrame(); }
 	void setIgnoreCollisionTime(Int frames) { m_ignoreCollisionsUntil = TheGameLogic->getFrame() + frames; }
 
 	void setQueueForPathTime(Int frames);
@@ -666,6 +673,8 @@ private:
 																									the command came from.
 																								*/
 
+	void queueForPathOrRetry( void );
+
 	GuardMode							m_guardMode;
 	GuardTargetType				m_guardTargetType[2];
 	Coord3D								m_locationToGuard;
@@ -674,6 +683,7 @@ private:
 
 	// Attack Info --------------------------------------------------------------------------------------------
 	const AttackPriorityInfo*	m_attackInfo;
+	AsciiString				m_loadedAttackName;		///< name read from a save game, resolved in loadPostProcess
 
 	// "Planning Mode" -----------------------------------------------------------------------------------------
 	enum { MAX_WAYPOINTS = 16 };
@@ -689,6 +699,10 @@ private:
 	Coord3D			m_requestedDestination2;							
 	UnsignedInt	m_pathTimestamp;						///< time of path construction
 	ObjectID		m_ignoreObstacleID;					///< ignore this obstacle when pathfinding
+	UnsignedInt	m_failedPathFrame;					///< when the last search in vain was made, 0 if there is none to remember
+	Coord3D			m_failedPathStart;					///< where the unit was then
+	Coord3D			m_failedPathGoal;						///< and where it wanted to go
+	ObjectID		m_failedPathIgnored;				///< the obstacle ignored in that search
 	Real				m_pathExtraDistance;				///< If we are following a waypoint path, there will be extra distance beyond the current path.
 	ICoord2D		m_pathfindGoalCell;					///< Cell we are moving towards.
 	ICoord2D		m_pathfindCurCell;					///< Cell we are currently occupying.

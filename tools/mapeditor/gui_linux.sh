@@ -2,15 +2,15 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Baut das Fensterprogramm des Karteneditors (Code/Tools/Editors/MapEditor/App, Qt 6) nativ unter Linux mit dem Qt
-# des Systems (qt6-base-dev, qt6-svg-dev) und führt seinen Selbsttest ohne Bildschirm aus
-# (QT_QPA_PLATFORM=offscreen): Start-, Karten- und Einstellungsseite in Hell/Dunkel und Deutsch/Englisch.
-# Ohne Engine: unter Linux gibt es keine MapEditorEngine.dll, die 3D-Ansicht bleibt aus; dafür ist kein
-# Wine und kein Windows-Qt nötig. Modell und Kern kommen aus tools/mapeditor/linux_build.sh.
+# Builds the window program of the map editor (Code/Tools/Editors/MapEditor/App, Qt 6) natively on Linux with the system
+# Qt (qt6-base-dev, qt6-svg-dev) and runs its self-test without a display
+# (QT_QPA_PLATFORM=offscreen): start, map and settings pages in light/dark and German/English.
+# Without the engine, so the 3D view stays off; in return no engine build is needed. The self-test with
+# the engine is tools/linuxnativ/editor_test.sh. Model and core come from tools/mapeditor/linux_build.sh.
 #
-#   tools/mapeditor/gui_linux.sh [Arbeitsordner]
+#   tools/mapeditor/gui_linux.sh [work folder]
 #
-# Bilder unter <Arbeitsordner>/selftest. Rückgabewert 0 bei Erfolg, 2 ohne Qt 6 oder CMake.
+# Images under <work folder>/selftest. Exit code 0 on success, 2 without Qt 6 or CMake.
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -18,7 +18,7 @@ WORK="${1:-${TMPDIR:-/tmp}/cnc-mapeditor-gui}"
 mkdir -p "$WORK"
 
 if ! pkg-config --exists Qt6Widgets Qt6Svg 2> /dev/null || ! command -v cmake > /dev/null; then
-	echo "Qt 6 (Widgets, Svg) oder CMake nicht installiert: apt-get install qt6-base-dev qt6-svg-dev cmake"
+	echo "Qt 6 (Widgets, Svg) or CMake not installed: apt-get install qt6-base-dev qt6-svg-dev cmake"
 	exit 2
 fi
 

@@ -30,7 +30,9 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include <stdlib.h>
+#if defined(_WIN32)
 #include <windows.h>
+#endif
 #include "Common/Thing.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
@@ -64,10 +66,23 @@ W3DRopeDraw::W3DRopeDraw( Thing *thing, const ModuleData* moduleData ) : DrawMod
 	m_accel = 0.0f;
 	m_wobbleLen = m_maxLen;	// huge
 	m_wobbleAmp = 0.0f;
+	m_wobbleRate = 0.0f;
 	m_segments.clear();
 	m_curWobblePhase = 0.0f;
 	m_curZOffset = 0.0f;
+	resetInterpolation();
 } 
+
+//-------------------------------------------------------------------------------------------------
+/** The state one tick earlier equals the current one: nothing moves until the next tick */
+//-------------------------------------------------------------------------------------------------
+void W3DRopeDraw::resetInterpolation()
+{
+	m_prevWobblePhase = m_curWobblePhase;
+	m_prevZOffset = m_curZOffset;
+	m_prevLen = m_curLen;
+	m_tickLen = m_curLen;
+}
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
@@ -142,6 +157,7 @@ void W3DRopeDraw::initRopeParms(Real length, Real width, const RGBColor& color, 
 	m_wobbleAmp = wobbleAmp;
 	m_wobbleRate = wobbleRate;
 	m_curZOffset = 0.0f;
+	resetInterpolation();
 
 	tossSegments();
 	buildSegments();
@@ -179,15 +195,55 @@ void W3DRopeDraw::doDrawModule(const Matrix3D* transformMtx)
 		buildSegments();
 	}
 
+	if (!GameClient_IsRenderOnlyFrame())	// wobble and speed advance only in the tick
+	{
+		m_prevWobblePhase = m_curWobblePhase;
+		m_curWobblePhase += m_wobbleRate;
+		if (m_curWobblePhase > 2*PI)
+		{
+			m_curWobblePhase -= 2*PI;
+			m_prevWobblePhase -= 2*PI;
+		}
+
+		m_prevZOffset = m_curZOffset;
+		m_curZOffset += m_curSpeed;
+		m_curSpeed += m_accel;
+		if (m_curSpeed > m_maxSpeed)
+			m_curSpeed = m_maxSpeed;
+		else if (m_curSpeed < -m_maxSpeed)
+			m_curSpeed = -m_maxSpeed;
+
+		m_prevLen = m_tickLen;
+		m_tickLen = m_curLen;
+	}
+
+	const Coord3D* pos = getDrawable()->getPosition();
+	placeSegments( Vector3(pos->x, pos->y, pos->z), m_prevWobblePhase, m_prevZOffset, m_curLen );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** From the state before the last tick (alpha = 0) to the one after it (alpha = 1) */
+//-------------------------------------------------------------------------------------------------
+void W3DRopeDraw::showInterpolated(const Matrix3D* transformMtx, Real alpha)
+{
+	placeSegments( transformMtx ? transformMtx->Get_Translation() : getDrawable()->getTransformMatrix()->Get_Translation(),
+		m_prevWobblePhase + (m_curWobblePhase - m_prevWobblePhase) * alpha,
+		m_prevZOffset + (m_curZOffset - m_prevZOffset) * alpha,
+		m_prevLen + (m_tickLen - m_prevLen) * alpha );
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void W3DRopeDraw::placeSegments(const Vector3& top, Real phase, Real zOffset, Real len)
+{
 	if (!m_segments.empty())
 	{
-		Real deflection = Sin(m_curWobblePhase) * m_wobbleAmp;
-		const Coord3D* pos = getDrawable()->getPosition();
-		Vector3 start(pos->x, pos->y, pos->z + m_curZOffset);
-		Real eachLen = m_curLen / m_segments.size();
+		Real deflection = Sin(phase) * m_wobbleAmp;
+		Vector3 start(top.X, top.Y, top.Z + zOffset);
+		Real eachLen = len / m_segments.size();
 		for (std::vector<SegInfo>::iterator it = m_segments.begin(); it != m_segments.end(); ++it)
 		{
-			Vector3 end(pos->x + deflection*it->wobbleAxisX, pos->y + deflection*it->wobbleAxisY, start.Z - eachLen);
+			Vector3 end(top.X + deflection*it->wobbleAxisX, top.Y + deflection*it->wobbleAxisY, start.Z - eachLen);
 			if (it->line)
 				(it->line)->Reset(start, end);
 			if (it->softLine)
@@ -195,19 +251,6 @@ void W3DRopeDraw::doDrawModule(const Matrix3D* transformMtx)
 			start = end;
 		}
 	}
-
-	if (GameClient_IsRenderOnlyFrame())	// wobble and speed advance only in the tick
-		return;
-	m_curWobblePhase += m_wobbleRate;
-	if (m_curWobblePhase > 2*PI)
-		m_curWobblePhase -= 2*PI;
-
-	m_curZOffset += m_curSpeed;
-	m_curSpeed += m_accel;
-	if (m_curSpeed > m_maxSpeed)
-		m_curSpeed = m_maxSpeed;
-	else if (m_curSpeed < -m_maxSpeed)
-		m_curSpeed = -m_maxSpeed;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -276,7 +319,10 @@ void W3DRopeDraw::xfer( Xfer *xfer )
 	xfer->xferReal( &m_curZOffset );
 
 	if (xfer->getXferMode() == XFER_LOAD)
+	{
 		tossSegments();
+		resetInterpolation();
+	}
 
 
 }  // end xfer

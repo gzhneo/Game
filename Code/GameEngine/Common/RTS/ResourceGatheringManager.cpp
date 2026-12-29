@@ -214,7 +214,7 @@ Object *ResourceGatheringManager::findBestSupplyCenter( Object *queryObject )
 		if( dock )
 		{
 			static const NameKeyType key_centerUpdate = NAMEKEY("SupplyCenterDockUpdate");
-			SupplyWarehouseDockUpdate *centerModule = static_cast<SupplyWarehouseDockUpdate*>(dock->findUpdateModule( key_centerUpdate ));
+			const UpdateModule *centerModule = dock->findUpdateModule( key_centerUpdate );
 			//If remotely okay, let User win.
 			if( centerModule && computeRelativeCost( queryObject, dock, nullptr ) != FLT_MAX )
 				return dock;

@@ -21,6 +21,6 @@ target_compile_options(EngineTests PRIVATE ${ENGINE_STRICT_OPTIONS} $<$<CXX_COMP
 
 find_package(Threads REQUIRED)
 find_package(ZLIB REQUIRED)
-target_link_libraries(EngineTests PRIVATE EngineCore Threads::Threads ZLIB::ZLIB)
+target_link_libraries(EngineTests PRIVATE EngineCore LogicMath Threads::Threads ZLIB::ZLIB)
 
 add_test(NAME EngineTests COMMAND EngineTests)

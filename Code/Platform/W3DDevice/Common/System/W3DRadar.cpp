@@ -607,11 +607,10 @@ void W3DRadar::drawEvents( Int pixelX, Int pixelY, Int width, Int height )
 void W3DRadar::drawIcons( Int pixelX, Int pixelY, Int width, Int height )
 {
 	// draw the hero icons
-	std::list<const Coord3D *>::const_iterator iter = m_cachedHeroPosList.begin();
-	while (iter != m_cachedHeroPosList.end())
+	for (ObjectID heroID : m_cachedHeroes)
 	{
-		drawHeroIcon( pixelX, pixelY, width, height, (*iter) );
-		++iter;
+		if (const Object *hero = TheGameLogic->findObjectByID( heroID ))
+			drawHeroIcon( pixelX, pixelY, width, height, hero->getPosition() );
 	}
 }
 
@@ -642,7 +641,7 @@ void W3DRadar::renderObjectList( const RadarObject *listHead, TextureClass *text
 	if( calcHero )
 	{
 		// clear all entries from the cached hero object list
-		m_cachedHeroPosList.clear();
+		m_cachedHeroes.clear();
 	}
 
 	for( const RadarObject *rObj = listHead; rObj; rObj = rObj->friend_getNext() )
@@ -657,7 +656,7 @@ void W3DRadar::renderObjectList( const RadarObject *listHead, TextureClass *text
 		// cache hero object positions for drawing in icon layer
 		if( calcHero && obj->isHero() )
 		{
-			m_cachedHeroPosList.push_back(obj->getPosition());
+			m_cachedHeroes.push_back(obj->getID());
 		}
     Bool skip = FALSE;
 
@@ -713,7 +712,7 @@ void W3DRadar::renderObjectList( const RadarObject *listHead, TextureClass *text
         continue;
 
 			Real alphaScale = INT_TO_REAL(TheGameLogic->getFrame() % framesForTransition) / (framesForTransition / 2.0f);
-			if( alphaScale > 0.0f )
+			if( alphaScale > 1.0f )
 				a = REAL_TO_UNSIGNEDBYTE( ((alphaScale - 1.0f) * (255.0f - minAlpha)) + minAlpha );
 			else
 				a = REAL_TO_UNSIGNEDBYTE( (alphaScale * (255.0f - minAlpha)) + minAlpha );
@@ -966,6 +965,7 @@ void W3DRadar::reset( void )
 
 	// extending functionality, call base class
 	Radar::reset();
+	m_cachedHeroes.clear();
 
 	// clear our texture data, but do not delete the resources
 	SurfaceClass *surface;
@@ -1459,7 +1459,7 @@ void W3DRadar::draw( Int pixelX, Int pixelY, Int width, Int height )
 	TheDisplay->drawImage( m_terrainImage, ul.x, ul.y, lr.x, lr.y );
 
 	// refresh the overlay texture once every so many frames
-	if( TheGameClient->getFrame() % OVERLAY_REFRESH_RATE == 0 )
+	if( TheGameClient->getFrame() % OVERLAY_REFRESH_RATE == 0 && !GameClient_IsRenderOnlyFrame() )
 	{
 
 		// reset the overlay texture
@@ -1553,7 +1553,7 @@ void W3DRadar::refreshTerrain( TerrainLogic *terrain )
 	if( calcHero )
 	{
 		// clear all entries from the cached hero object list
-		m_cachedHeroPosList.clear();
+		m_cachedHeroes.clear();
 	}
 
 	for( const RadarObject *rObj = listHead; rObj; rObj = rObj->friend_getNext() )
@@ -1571,7 +1571,7 @@ void W3DRadar::refreshTerrain( TerrainLogic *terrain )
 		// cache hero object positions for drawing in icon layer
 		if( calcHero && obj->isHero() )
 		{
-			m_cachedHeroPosList.push_back(obj->getPosition());
+			m_cachedHeroes.push_back(obj->getID());
 		}
 
 		// get the color we're going to draw in
@@ -1633,7 +1633,7 @@ void W3DRadar::refreshTerrain( TerrainLogic *terrain )
 			GameGetColorComponentsWithCheatSpy( c, &r, &g, &b, &a );//this function does not touch the low order bit in 'a' 
 
 			
-			if( alphaScale > 0.0f )
+			if( alphaScale > 1.0f )
 				a = REAL_TO_UNSIGNEDBYTE( ((alphaScale - 1.0f) * (255.0f - minAlpha)) + minAlpha );
 			else
 				a = REAL_TO_UNSIGNEDBYTE( (alphaScale * (255.0f - minAlpha)) + minAlpha );

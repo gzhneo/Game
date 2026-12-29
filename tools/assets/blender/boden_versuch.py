@@ -3,33 +3,33 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Versuch "bessere Bodentexturen mit Blender".
+"""Experiment "better ground textures with Blender".
 
-Neu erzeugt (prozedural in Blender, boden_backen.py) werden die Gelaendetexturen, die auf einer Karte die
-meiste Flaeche decken, in der Anmutung des Originals: Farbrampe aus den Helligkeitsquantilen der
-Originaltextur, Mittelwert und Streuung je Kanal angeglichen (gemessen in Originalaufloesung, damit die
-Karte aus der Ferne dieselbe Farbe hat), nahtlos kachelbar, Kachelaufteilung wie das Original (eine
-256er-TGA = 4x4 Kacheln zu 64 Pixeln, zusammen eine kachelnde Flaeche von 8x8 Kartenzellen).
+Newly generated (procedurally in Blender, boden_backen.py) are the terrain textures that cover the
+most area on a map, in the look of the original: colour ramp from the brightness quantiles of the
+original texture, mean and spread per channel matched (measured at original resolution, so that the
+map has the same colour from a distance), seamlessly tileable, tile layout like the original (a
+256 TGA = 4x4 tiles of 64 pixels, together a tiling area of 8x8 map cells).
 
-Befehle:
-  auswahl   Gelaendeklassen einer Karte nach Zellen zaehlen (BlendTileData), Terrain.ini aufloesen
-  backen    Originale holen, Farbrampen messen, Blender je Textur starten (parallel)
-  stufe     Relief schattieren, Farben angleichen, TGA mit Kennung ZHTS<s> schreiben und in BIG packen;
-            dazu die Variante "Original + Blender-Detail" und die Kachelansichten (3x3)
-  seite     Vergleichsseite aus den Spielaufnahmen (Umschalten der Fassungen, 3x-Ausschnitte, Helligkeit)
+Commands:
+  auswahl   count the terrain classes of a map by cells (BlendTileData), resolve Terrain.ini
+  backen    fetch originals, measure colour ramps, start Blender per texture (in parallel)
+  stufe     shade relief, match colours, write TGA with ID ZHTS<s> and pack into BIG;
+            plus the variant "original + Blender detail" and the tile views (3x3)
+  seite     comparison page from the game captures (switching versions, 3x sections, brightness)
 
-Beispiel (Zero Hour, Tournament Lake):
+Example (Zero Hour, Tournament Lake):
   python tools/assets/blender/boden_versuch.py auswahl --map "tournament lake"
   python tools/assets/blender/boden_versuch.py backen --arbeit render-out/blender-versuch/arbeit
   python tools/assets/blender/boden_versuch.py stufe  --arbeit render-out/blender-versuch/arbeit ^
-      --ziel <ZH-Assets>/Texturstufen/Blender-Versuch --kacheln render-out/blender-versuch/kacheln
+      --ziel <asset folder>/Texturstufen/<experiment folder> --kacheln <tile folder>
 
-Die Stufe landet in Unterordnern (je einer fuer -mod): Neu2 (128er-Kacheln, ZHTS2), Neu4 (256er, ZHTS4),
-Detail2 (Original hochskaliert + Blender-Feindetail, ZHTS2). Geladen mit
-  -textureQuality hd -mod <Asset-Verzeichnis>/Texturstufen/Blender-Versuch/Neu2
+The level ends up in subfolders (one each for -mod): Neu2 (128 tiles, ZHTS2), Neu4 (256, ZHTS4),
+Detail2 (original upscaled + Blender fine detail, ZHTS2). Loaded with
+  -textureQuality hd -mod <asset folder>/Texturstufen/Blender-Versuch/Neu2
 
-Nichts davon gehoert ins Repo: die Vorlagen sind EA-Texturen, die Ergebnisse bleiben lokal.
-Braucht numpy und Pillow; Blender 5.2 (Pfad --blender).
+None of this belongs in the repo: the templates are EA textures, the results stay local.
+Needs numpy and Pillow; Blender 5.2 (path --blender).
 """
 import argparse
 import io
@@ -56,7 +56,7 @@ ROOT_ZH = pfade.assets("zh", pflicht=False)
 BLENDER = os.environ.get('BLENDER', 'blender')
 HDKI2 = os.path.join(ROOT_ZH, "Texturstufen", "HD-KI2") if ROOT_ZH else None
 
-# Auswahl fuer Tournament Lake (Anteil der Zellen laut `auswahl`), Art des Materials und Parameter
+# selection for Tournament Lake (share of the cells according to `auswahl`), kind of material and parameters
 TEXTUREN = [
     ("TMGras12a", "gras", {"boden": 0.05}),
     ("TMDirt05a", "erde", {"kies": [[55, 0.8, 0.45], [120, 0.85, 0.42], [260, 0.7, 0.4]], "flecken": 0.35}),
@@ -71,10 +71,10 @@ QUANTILE = [0.02, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 0.98]
 
 
 # -------------------------------------------------------------------------------------------------
-# Karte lesen
+# Reading the map
 # -------------------------------------------------------------------------------------------------
 def terrain_klassen(files, kartenname):
-    """[(Klasse, Zellen, TGA)] einer Karte, nach Zellen absteigend."""
+    """[(class, cells, TGA)] of a map, in descending order of cells."""
     import map_props as mp
     key = next(k for k in files if k.endswith(".map") and kartenname.lower() in k)
     data = mp.unpack_map(files[key][1].read(key))
@@ -110,9 +110,9 @@ def terrain_klassen(files, kartenname):
 
 
 def dichteste_stelle(maske, w, h, rand, k=16):
-    """Mitte des k x k-Zellen-Fensters mit dem hoechsten Anteil der Klasse, relativ zum Spielfeld ohne Rand
-    (x, y wie in den Kamerafahrten, tests/render/paths). Achtung: y ist die Zeile der Karte; im Versuch lag
-    ein Ort damit im See -- die Richtung von y ist nicht geprueft."""
+    """Centre of the k x k cell window with the highest share of the class, relative to the playing field without border
+    (x, y as in the camera paths, tests/render/paths). Note: y is the row of the map; in the experiment
+    a place thus lay in the lake -- the direction of y is not checked."""
     m = maske.reshape(h, w)[rand:h - rand, rand:w - rand].astype(np.float64)
     H, W = m.shape
     if m.sum() == 0 or H < k or W < k:
@@ -127,13 +127,13 @@ def cmd_auswahl(a):
     files, _ = inv.effective_files(a.root)
     rows = terrain_klassen(files, a.map)
     total = sum(r[1] for r in rows) or 1
-    print(f"{'Klasse':28} {'Zellen':>7} {'Anteil':>7}  {'TGA':18} dichteste Stelle (x, y, Dichte)")
+    print(f"{'Class':28} {'Cells':>7} {'Share':>7}  {'TGA':18} densest place (x, y, density)")
     for name, cells, tga, ort in rows:
         print(f"{name:28} {cells:7} {100.0 * cells / total:6.1f}%  {str(tga):18} {ort if ort else '-'}")
 
 
 # -------------------------------------------------------------------------------------------------
-# Vorlagen und Farbrampen
+# Templates and colour ramps
 # -------------------------------------------------------------------------------------------------
 def lade_original(files, name):
     key = "art\\terrain\\" + name.lower() + ".tga"
@@ -159,7 +159,7 @@ def luminanz(rgb):
 
 
 def rampe(rgb):
-    """Farben an den Helligkeitsquantilen (Mittel eines schmalen Bands um jedes Quantil)."""
+    """Colours at the brightness quantiles (mean of a narrow band around each quantile)."""
     px = rgb.reshape(-1, 3)
     order = np.argsort(luminanz(px), kind="stable")
     n = len(order)
@@ -176,19 +176,19 @@ def saettigung(rgb):
 
 
 def auftrag(name, art, param, orig, aus, groesse, samples, seed):
-    """Auftrag fuer boden_backen.py: Grundrampe und Farbschichten aus Pixelgruppen des Originals."""
+    """Job for boden_backen.py: base ramp and colour layers from pixel groups of the original."""
     job = {"name": name, "art": art, "param": param, "groesse": groesse, "samples": samples, "seed": seed,
            "aus": aus, "rampe": rampe(orig), "schichten": []}
     px = orig.reshape(-1, 3)
     sat = saettigung(px)
     if art == "fels":
-        # Moos (gelbbraun, gesaettigt) und Stein (grau) getrennt
+        # moss (yellow-brown, saturated) and stone (grey) separately
         moos = (sat > 0.28) & (px[:, 0] > px[:, 2] + 0.06)
         job["rampe"] = rampe(px[~moos])
         job["schichten"].append({"maske": "moos", "rampe": rampe(px[moos]), "anteil": round(float(moos.mean()), 3),
                                  "weich": 0.03, "hoehe": 0.15})
     elif art == "gras":
-        # offener Boden = die am wenigsten gesaettigten Pixel; Stroh = gelblich (Rot >= Gruen); Rest gruen
+        # open ground = the least saturated pixels; straw = yellowish (red >= green); rest green
         anteil_boden = param.get("boden", 0.0)
         dunkel = luminanz(px) < np.quantile(luminanz(px), 0.6)
         boden = (sat < np.quantile(sat[dunkel], anteil_boden)) & dunkel if anteil_boden > 0 else np.zeros(len(px), bool)
@@ -231,7 +231,7 @@ def cmd_backen(a):
         r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
         fertig = [ln for ln in r.stdout.splitlines() if "BODEN_BACKEN" in ln]
         if r.returncode != 0 or not fertig:
-            return f"{name}: FEHLER {r.returncode}\n{r.stdout[-3000:]}\n{r.stderr[-2000:]}"
+            return f"{name}: ERROR {r.returncode}\n{r.stdout[-3000:]}\n{r.stderr[-2000:]}"
         return f"{name}: {time.time() - t0:.0f} s  {fertig[-1]}"
 
     with ThreadPoolExecutor(a.parallel) as ex:
@@ -240,16 +240,16 @@ def cmd_backen(a):
 
 
 # -------------------------------------------------------------------------------------------------
-# Nachbearbeitung
+# Post-processing
 # -------------------------------------------------------------------------------------------------
 def box(rgb, n):
-    """Auf n x n mitteln (ganzzahliger Faktor)."""
+    """Average to n x n (integer factor)."""
     f = rgb.shape[0] // n
     return rgb.reshape(n, f, n, f, -1).mean((1, 3))
 
 
 def relief(hoehe, staerke):
-    """Periodische Hangschattierung (Licht von links oben), flach = 1."""
+    """Periodic slope shading (light from the top left), flat = 1."""
     n = hoehe.shape[0]
     gx = (np.roll(hoehe, -1, 1) - np.roll(hoehe, 1, 1)) * 0.5 * n / 64.0
     gy = (np.roll(hoehe, -1, 0) - np.roll(hoehe, 1, 0)) * 0.5 * n / 64.0
@@ -261,8 +261,8 @@ def relief(hoehe, staerke):
 
 
 def angleichen(bild, orig):
-    """Je Kanal a*x+b so, dass das auf Originalgroesse gemittelte Bild Mittelwert und Streuung des Originals
-    hat. Feindetail oberhalb der Originalaufloesung bleibt erhalten, die Fernwirkung stimmt."""
+    """Per channel a*x+b such that the image averaged to original size has the mean and spread of the original.
+    Fine detail above the original resolution is kept, the distant effect is right."""
     klein = box(bild, orig.shape[0])
     out = np.empty_like(bild)
     for c in range(3):
@@ -273,7 +273,7 @@ def angleichen(bild, orig):
 
 
 def hochskalieren(orig, n):
-    """Periodisch (Rand durch Wiederholung) mit Lanczos auf n x n."""
+    """Periodic (edge by repetition) with Lanczos to n x n."""
     k = orig.shape[0]
     pad = 8
     big = np.pad(orig, ((pad, pad), (pad, pad), (0, 0)), mode="wrap")
@@ -284,7 +284,7 @@ def hochskalieren(orig, n):
 
 
 def hochpass(x, grenze):
-    """Periodischer Hochpass: alles oberhalb von `grenze` Schwingungen je Texturbreite (weiche Kante)."""
+    """Periodic high pass: everything above `grenze` oscillations per texture width (soft edge)."""
     n = x.shape[0]
     fy = np.fft.fftfreq(n)[:, None] * n
     fx = np.fft.fftfreq(n)[None, :] * n
@@ -301,7 +301,7 @@ def tga(rgb, s):
 
 
 def kachel3(rgb, kante):
-    """3x3 gekachelt, jede Kachel auf kante Pixel gebracht."""
+    """3x3 tiled, every tile brought to `kante` pixels."""
     im = Image.fromarray(np.uint8(np.rint(np.clip(rgb, 0, 1) * 255)))
     if im.size[0] != kante:
         im = im.resize((kante, kante), Image.LANCZOS if im.size[0] > kante else Image.BILINEAR)
@@ -330,7 +330,7 @@ def cmd_stufe(a):
     for name, art, _param in TEXTUREN:
         d = os.path.join(a.arbeit, name)
         if not os.path.exists(os.path.join(d, "albedo.npy")):
-            print(f"{name}: kein Backergebnis, uebersprungen")
+            print(f"{name}: no bake result, skipped")
             continue
         orig = lade_original(files, name)
         alb = np.load(os.path.join(d, "albedo.npy"))
@@ -340,8 +340,8 @@ def cmd_stufe(a):
         schatten = relief(hoehe, RELIEF[art])
         neu4 = angleichen(alb * schatten[..., None], orig)
         neu2 = box(neu4, 2 * k)
-        # Variante Detail: Original hochskaliert, darueber das prozedurale Feindetail (nur Frequenzen, die
-        # das Original nicht hat), als Helligkeitsfaktor
+        # variant Detail: original upscaled, above it the procedural fine detail (only frequencies that
+        # the original does not have), as a brightness factor
         up2 = hochskalieren(orig, 2 * k)
         lum = luminanz(box(neu4, 2 * k))
         detail = hochpass(lum, k / 2.0) / max(lum.mean(), 1e-3)
@@ -360,7 +360,7 @@ def cmd_stufe(a):
             Image.fromarray(np.uint8(np.rint(hd * 255))).save(os.path.join(d, "hdki2.png"))
             eintrag["hdki2"] = mittel(hd)
             eintrag["hdki2_std"] = streuung(hd)
-        # Naht: mittlere Differenz ueber die Wiederholungskante gegen die im Innern
+        # seam: mean difference across the repetition edge against that inside
         innen = np.abs(np.diff(neu4, axis=1)).mean()
         kante = np.abs(neu4[:, 0] - neu4[:, -1]).mean()
         eintrag["naht_verhaeltnis"] = round(float(kante / innen), 3)
@@ -373,7 +373,7 @@ def cmd_stufe(a):
                 if img is None:
                     continue
                 kachel3(img, kante_px).save(os.path.join(a.kacheln, f"{name}_{i}.jpg"), quality=92)
-        print(f"{name}: fertig, Naht {eintrag['naht_verhaeltnis']}", flush=True)
+        print(f"{name}: done, seam {eintrag['naht_verhaeltnis']}", flush=True)
     if a.ziel:
         for stufe, entries in stufen.items():
             if not entries:
@@ -381,13 +381,13 @@ def cmd_stufe(a):
             d = os.path.join(a.ziel, stufe)
             os.makedirs(d, exist_ok=True)
             btt.write_big(os.path.join(d, f"TexturesBlender{stufe}.big"), entries)
-            print(f"{stufe}: {len(entries)} Texturen -> {d}")
+            print(f"{stufe}: {len(entries)} textures -> {d}")
     json.dump(bericht, open(os.path.join(a.arbeit, "bericht.json"), "w", encoding="utf-8"), indent=1)
 
 
 
 # -------------------------------------------------------------------------------------------------
-# Vergleichsseite (lokal, nicht versioniert)
+# Comparison page (local, not versioned)
 # -------------------------------------------------------------------------------------------------
 FASSUNGEN = [("sd", "SD (Original)"), ("hdki2", "HD-KI2"), ("blender2", "Blender s=2"), ("blender4", "Blender s=4"),
              ("detail2", "Original + Blender-Detail s=2")]
@@ -395,8 +395,8 @@ KACHEL_TITEL = ["Original (SD)", "HD-KI2", "Blender s=2", "Blender s=4", "Origin
 
 
 def ausschnitte(bilder, anzahl=2, w=320, h=180, ui_rand=0.68):
-    """Die Fenster, in denen sich SD und Blender s=4 am staerksten unterscheiden (dort ist Boden zu sehen), ohne
-    die Befehlsleiste unten. Nicht ueberlappend."""
+    """The windows in which SD and Blender s=4 differ most (ground is visible there), without
+    the command bar at the bottom. Not overlapping."""
     a = bilder.get("sd")
     b = bilder.get("blender4") if "blender4" in bilder else bilder.get("blender2")
     if a is None or b is None:
@@ -421,7 +421,7 @@ def ausschnitte(bilder, anzahl=2, w=320, h=180, ui_rand=0.68):
 def cmd_seite(a):
     import html
     wurzel = a.aus
-    daten = {"szenen": [], "kacheln": [], "fassungen": FASSUNGEN}
+    daten = {"scenes": [], "tiles": [], "versions": FASSUNGEN}
     for szene in sorted(d for d in os.listdir(wurzel) if os.path.isdir(os.path.join(wurzel, d, "sd"))):
         sd_dir = os.path.join(wurzel, szene, "sd")
         shots = sorted(f for f in os.listdir(sd_dir) if f.startswith("shot_") and f.endswith(".bmp"))
@@ -445,41 +445,41 @@ def cmd_seite(a):
                 for i, (x, y, w, h) in enumerate(fenster):
                     Image.fromarray(img[y:y + h, x:x + w]).resize((w * 3, h * 3), Image.NEAREST).save(
                         os.path.join(ziel, f"{stem}_{key}_a{i}.png"))
-            eintraege.append({"shot": stem, "fassungen": sorted(bilder), "hell": hell, "fenster": fenster})
-        daten["szenen"].append({"name": szene, "shots": eintraege})
+            eintraege.append({"shot": stem, "versions": sorted(bilder), "bright": hell, "windows": fenster})
+        daten["scenes"].append({"name": szene, "shots": eintraege})
     bericht_pfad = os.path.join(a.arbeit, "bericht.json") if a.arbeit else None
     bericht = json.load(open(bericht_pfad, encoding="utf-8")) if bericht_pfad and os.path.exists(bericht_pfad) else {}
     kdir = os.path.join(wurzel, "kacheln")
     for name, art, _ in TEXTUREN:
         tafeln = [(KACHEL_TITEL[i], f"kacheln/{name}_{i}.jpg") for i in range(5)
                   if os.path.exists(os.path.join(kdir, f"{name}_{i}.jpg"))]
-        daten["kacheln"].append({"name": name, "art": art, "tafeln": tafeln, "bericht": bericht.get(name, {})})
+        daten["tiles"].append({"name": name, "art": art, "panels": tafeln, "report": bericht.get(name, {})})
     tpl = open(os.path.join(HIER, "vergleich_vorlage.html"), encoding="utf-8").read()
     open(os.path.join(wurzel, "index.html"), "w", encoding="utf-8").write(
         tpl.replace("/*DATEN*/null", json.dumps(daten, ensure_ascii=False)))
-    print("Seite:", os.path.join(wurzel, "index.html"), sum(len(s["shots"]) for s in daten["szenen"]), "Aufnahmen")
+    print("Seite:", os.path.join(wurzel, "index.html"), sum(len(s["shots"]) for s in daten["scenes"]), "Aufnahmen")
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--root", default=ROOT_ZH, required=ROOT_ZH is None, help="Asset-Verzeichnis (nur lesend)")
+    ap.add_argument("--root", default=ROOT_ZH, required=ROOT_ZH is None, help="asset folder (read only)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("auswahl")
     s.add_argument("--map", default="tournament lake")
     s = sub.add_parser("backen")
     s.add_argument("--arbeit", required=True)
     s.add_argument("--blender", default=BLENDER)
-    s.add_argument("--faktor", type=int, default=4, help="Backgroesse = Originalgroesse * Faktor (4 = Stufe s=4)")
+    s.add_argument("--faktor", type=int, default=4, help="bake size = original size * factor (4 = level s=4)")
     s.add_argument("--samples", type=int, default=16)
     s.add_argument("--parallel", type=int, default=3)
     s.add_argument("--nur", nargs="*")
     s = sub.add_parser("stufe")
     s.add_argument("--arbeit", required=True)
-    s.add_argument("--ziel", help="Ordner der Versuchsstufe (Unterordner Neu2, Neu4, Detail2)")
-    s.add_argument("--kacheln", help="Ordner fuer die 3x3-Kachelansichten")
-    s.add_argument("--detail", type=float, default=0.6, help="Staerke des Feindetails in der Variante Detail")
-    s = sub.add_parser("seite", help="Vergleichsseite aus den Aufnahmen <aus>/<Szene>/<Fassung>/shot_*.bmp")
-    s.add_argument("--aus", required=True, help="Ordner mit den Szenen (z. B. render-out/blender-versuch)")
-    s.add_argument("--arbeit", help="Arbeitsordner von backen/stufe (fuer die Farbwerte)")
+    s.add_argument("--ziel", help="folder of the experiment level (subfolders Neu2, Neu4, Detail2)")
+    s.add_argument("--kacheln", help="folder for the 3x3 tile views")
+    s.add_argument("--detail", type=float, default=0.6, help="strength of the fine detail in the variant Detail")
+    s = sub.add_parser("seite", help="comparison page from the captures <aus>/<scene>/<version>/shot_*.bmp")
+    s.add_argument("--aus", required=True, help="folder with the scenes (below render-out)")
+    s.add_argument("--arbeit", help="work folder of backen/stufe (for the colour values)")
     a = ap.parse_args()
     {"auswahl": cmd_auswahl, "backen": cmd_backen, "stufe": cmd_stufe, "seite": cmd_seite}[a.cmd](a)
 

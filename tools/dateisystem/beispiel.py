@@ -2,13 +2,13 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Beispielordner mit .big- und .zip-Archiven für den Vergleich der Dateisysteme.
+"""Example folder with .big and .zip archives for comparing the file systems.
 
-Jedes Archiv prüft eine Eigenheit der alten Vorrangregel oder der Mod-Ränge (lose Dateien über den
-Archiven des Mod-Ordners); die Soll-Listen stehen in pruefen.sh. Die Pfade liegen unter gzhtest/ und
-art/textures/gzhtest_*.dds, damit das Spiel sie nicht als Spieldaten liest.
+Each archive tests one peculiarity of the old precedence rule or of the mod ranks (loose files above the
+archives of the mod folder); the expected lists are in pruefen.sh. The paths are under gzhtest/ and
+art/textures/gzhtest_*.dds, so that the game does not read them as game data.
 
-    beispiel.py <Zielordner>      legt <Ziel>/spiel, <Ziel>/mod und <Ziel>/einzel.zip an
+    beispiel.py <target folder>      creates <target>/spiel, <target>/mod and <target>/single.zip
 """
 import os
 import struct
@@ -17,7 +17,7 @@ import zipfile
 
 
 def big(path, files):
-    """files: Liste (Name im Archiv, Inhalt als bytes)."""
+    """files: list (name in the archive, content as bytes)."""
     header = 16 + sum(8 + len(name) + 1 for name, _ in files)
     table, data, offset = b"", b"", header
     for name, content in files:
@@ -35,33 +35,33 @@ def main():
     spiel = os.path.join(ziel, "spiel")
     mod = os.path.join(ziel, "mod")
     t = b"x"
-    # Grundarchive: das alphabetisch erste gewinnt; "Data\INI\INIZH.big" kommt vor "INIZH.big",
-    # löscht Zero Hour aber vor dem Suchlauf
+    # base archives: the alphabetically first wins; "Data\INI\INIZH.big" comes before "INIZH.big",
+    # but Zero Hour deletes it before the search run
     big(os.path.join(spiel, "INIZH.big"), [("gzhtest\\a.txt", t), ("gzhtest\\b.txt", t)])
     big(os.path.join(spiel, "Data", "INI", "INIZH.big"), [("gzhtest\\a.txt", t)])
-    # "A1.big" vor "a\b.big": '1' sortiert vor '\'
+    # "A1.big" before "a\b.big": '1' sorts before '\'
     big(os.path.join(spiel, "A1.big"), [("gzhtest\\n1.txt", t)])
     big(os.path.join(spiel, "a", "b.big"), [("gzhtest\\n1.txt", t), ("gzhtest\\n2.txt", t)])
-    # Ordner mit Punkt im Namen durchsucht der alte Suchlauf nicht
+    # the old search does not descend into folders with a dot in the name
     big(os.path.join(spiel, "Mod.v2", "x.big"), [("gzhtest\\versteckt.txt", t)])
-    # Generals-Archive unter Zero Hour: nach allen anderen
+    # Generals archives under Zero Hour: after all others
     big(os.path.join(spiel, "ZH_Generals", "INI.big"), [("gzhtest\\b.txt", t), ("gzhtest\\g.txt", t)])
-    # beschädigtes Archiv: wird nicht benutzt
-    with open(os.path.join(spiel, "Kaputt.big"), "wb") as f:
+    # damaged archive: is not used
+    with open(os.path.join(spiel, "Broken.big"), "wb") as f:
         f.write(b"XXXX0000")
-    # Texturpaket (ab HD): das alphabetisch spätere Archiv gewinnt; ein Archiv mit anderem Inhalt wird ganz
-    # abgewiesen, eines ohne Manifest bleibt draußen; ein alter Stufenordner wird nicht gelesen
+    # texture package (from HD): the alphabetically later archive wins; an archive with different content is rejected
+    # entirely, one without a manifest stays out; an old level folder is not read
     paket = os.path.join(spiel, "Texturstufen", "Paket")
     manifest = ("texturpaket.txt", b"TEXTUREPACK 1 UHD\r\nart\\textures\\gzhtest_t.dds 4 4\r\nart\\textures\\gzhtest_h.dds 4 4\r\n")
     big(os.path.join(paket, "gzh_a.big"), [manifest, ("art\\textures\\gzhtest_t.dds", t), ("Art\\Textures\\gzhtest_h.dds", t)])
     big(os.path.join(paket, "gzh_b.big"), [manifest, ("art\\textures\\gzhtest_t.dds", t)])
-    big(os.path.join(paket, "schlecht.big"), [manifest, ("art\\textures\\gzhtest_s.dds", t), ("gzhtest\\schlecht.txt", t)])
-    big(os.path.join(paket, "ohne.big"), [("art\\textures\\gzhtest_o.dds", t)])
+    big(os.path.join(paket, "bad.big"), [manifest, ("art\\textures\\gzhtest_s.dds", t), ("gzhtest\\bad.txt", t)])
+    big(os.path.join(paket, "nomanifest.big"), [("art\\textures\\gzhtest_o.dds", t)])
     big(os.path.join(spiel, "Texturstufen", "HD", "alt.big"), [("art\\textures\\gzhtest_alt.dds", t)])
-    # Mod-Ordner: über dem Paket; sein eigenes Paket liegt über seinen Archiven und losen Dateien
+    # mod folder: above the package; its own package is above its archives and loose files
     big(os.path.join(mod, "m.big"), [("gzhtest\\b.txt", t), ("art\\textures\\gzhtest_t.dds", t)])
     big(os.path.join(mod, "Texturstufen", "Paket", "mt.big"), [manifest, ("art\\textures\\gzhtest_t.dds", t)])
-    # ZIP im Mod-Ordner (gespeichert und Deflate); lose Dateien des Mods liegen über allen seinen Archiven
+    # ZIP in the mod folder (stored and deflate); loose files of the mod are above all its archives
     with zipfile.ZipFile(os.path.join(mod, "z.zip"), "w") as z:
         z.writestr("gzhtest/z.txt", t, compress_type=zipfile.ZIP_STORED)
         z.writestr("gzhtest/l.txt", t * 100, compress_type=zipfile.ZIP_DEFLATED)
@@ -69,11 +69,11 @@ def main():
     for name in ("l.txt", "nur.txt"):
         with open(os.path.join(mod, "GzhTest", name), "wb") as f:
             f.write(t)
-    # beschädigtes ZIP im Mod-Ordner: wird nicht benutzt
-    with open(os.path.join(mod, "Kaputt.zip"), "wb") as f:
-        f.write(b"PK\x03\x04kaputt")
-    # Mod als einzelnes ZIP (-mod <Datei.zip>)
-    with zipfile.ZipFile(os.path.join(ziel, "einzel.zip"), "w", zipfile.ZIP_DEFLATED) as z:
+    # damaged ZIP in the mod folder: is not used
+    with open(os.path.join(mod, "Broken.zip"), "wb") as f:
+        f.write(b"PK\x03\x04broken")
+    # mod as a single ZIP (-mod <file.zip>)
+    with zipfile.ZipFile(os.path.join(ziel, "single.zip"), "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("gzhtest/b.txt", t)
         z.writestr("gzhtest/e.txt", t)
 

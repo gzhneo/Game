@@ -202,6 +202,13 @@ private:
 			switch ( t.type )
 			{
 				case ::Engine::TreffType::OBSERVED: t.tag = m_observeTag; break;
+				case ::Engine::TreffType::CHALLENGE:
+					if ( t.room.empty() )	// for the relay
+					{
+						t.tag = m_links.relayBindTag();
+						break;
+					}
+					[[fallthrough]];
 				case ::Engine::TreffType::REGISTER_ACK: t.tag = m_room.tag(); t.room = m_room.code(); break;
 				case ::Engine::TreffType::KNOCK: t.room = m_room.code(); break;
 				case ::Engine::TreffType::FOUND: t.tag = m_join.lookupTag; t.room = m_join.room; break;
@@ -483,6 +490,9 @@ std::vector<std::string> makeSeeds()
 		knock.lobby[0] = ::Engine::WireEndpoint::ipv4( 0xCB007108, 50000 );
 		r.push_back( { F_SERVER | F_FIXUP, encoded( knock ) } );
 		r.push_back( { F_SERVER | F_FIXUP, encoded( treff( TT::RELAY_OPENED ) ) } );
+		::Engine::TreffMessage prove = treff( TT::CHALLENGE );
+		prove.room.clear();
+		r.push_back( { F_SERVER | F_GAME | F_FIXUP, encoded( prove ) } );
 		::Engine::TreffMessage bound = treff( TT::RELAY_BOUND );
 		bound.socket = ::Engine::TreffSocket::GAME;
 		r.push_back( { F_SERVER | F_GAME | F_FIXUP, encoded( bound ) } );
@@ -578,6 +588,23 @@ int lobbyChecks( const std::string &options )
 	using ST = ::Engine::SessionType;
 	std::printf( "lobby checks\n" );
 	s_checkFailures = 0;
+	{
+		// the logic divides by the checksum interval
+		const std::size_t at = options.find( ";C=" );
+		const std::size_t end = at == std::string::npos ? at : options.find( ';', at + 1 );
+		expect( end != std::string::npos, "the options carry a checksum interval" );
+		const auto parse = [&]( const char *value, LANGameInfo &game ) {
+			return ParseAsciiStringToGameInfo( &game, AsciiString( (options.substr( 0, at + 3 ) + value + options.substr( end )).c_str() ) );
+		};
+		LANGameInfo game;
+		expect( parse( "50", game ) && game.getCRCInterval() == 50, "a checksum interval of 50 is taken over" );
+		LANGameInfo zero;
+		expect( !parse( "0", zero ) && zero.getCRCInterval() > 0, "a checksum interval of 0 is refused" );
+		LANGameInfo negative;
+		expect( !parse( "-5", negative ) && negative.getCRCInterval() > 0, "a negative checksum interval is refused" );
+		zero.setCRCInterval( 0 );
+		expect( zero.getCRCInterval() > 0, "the checksum interval cannot be set to 0" );
+	}
 	{
 		HarnessLAN lan;
 		::Engine::context().lobby = &lan;
@@ -729,7 +756,7 @@ int lobbyChecks( const std::string &options )
 
 const std::uint32_t s_ints[] = {
 	0, 1, 2, 7, 8, 9, 15, 16, 0x7F, 0x80, 0xFF, 0xFFFF, 0x7FFFFFFF, 0x80000000u, 0xFFFFFFFFu,
-	LOCAL_IP, 0x0A000002, 0x0A000003, 0xF0000000u, 0xFEFFFFFFu, GameLobbyInterface::RET_MAX, LAN_PROTOCOL_VERSION,
+	LOCAL_IP, 0x0A000002, 0x0A000003, 0xE0000000u, 0xF0000000u, 0xFEFFFFFFu, GameLobbyInterface::RET_MAX, LAN_PROTOCOL_VERSION,
 };
 
 const char *const s_texts[] = {

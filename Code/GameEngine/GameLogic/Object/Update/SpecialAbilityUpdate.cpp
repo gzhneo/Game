@@ -262,7 +262,12 @@ UpdateSleepTime SpecialAbilityUpdate::update( void )
   {
     Object* target = TheGameLogic->findObjectByID(m_targetID);
 
-    if (target != nullptr)
+    if (target == nullptr)
+    {
+      // sold or removed: like a dead one
+      shouldAbort = TRUE;
+    }
+    else
     {
       if (target->isEffectivelyDead())
         shouldAbort = TRUE;
@@ -1271,6 +1276,10 @@ void SpecialAbilityUpdate::triggerAbilityEffect()
   const SpecialPowerTemplate *spTemplate = data->m_specialPowerTemplate;
   Object *object = getObject();
 
+  // Start protection: an enemy may have taken over the target since the ability was started.
+  if( TheGameLogic->isGraceProtected( TheGameLogic->findObjectByID( m_targetID ), object, 0 ) )
+    return;
+
   //Award experience to units for triggering the ability (optional and ini specified).
   //NOTE: Be award of persistant abilities that call trigger over and over again!
   if( data->m_awardXPForTriggering )
@@ -2078,5 +2087,13 @@ void SpecialAbilityUpdate::loadPostProcess( void )
 
 	// extend base class
 	UpdateModule::loadPostProcess();
+
+	// Still preparing: sounds are not part of a saved game.
+	if( m_active && m_prepFrames > 0 )
+	{
+		m_prepSoundLoop = getSpecialAbilityUpdateModuleData()->m_prepSoundLoop;
+		m_prepSoundLoop.setObjectID( getObject()->getID() );
+		m_prepSoundLoop.setPlayingHandle( TheLogicAudio->addAudioEvent( &m_prepSoundLoop ) );
+	}
 
 }  // end loadPostProcess

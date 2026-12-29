@@ -44,6 +44,7 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/TerrainLogic.h"
+#include "GameLogic/Module/BridgeBehavior.h"
 #include "GameLogic/Module/FirestormDynamicGeometryInfoUpdate.h"
 
 //-------------------------------------------------------------------------------------------------
@@ -254,6 +255,7 @@ void FirestormDynamicGeometryInfoUpdate::doDamageScan( void )
 																																			 DistanceCalculationType::FROM_BOUNDINGSPHERE_2D, 
 																																			 nullptr );
 		MemoryPoolObjectHolder hold( iter );
+		BridgeBlastLimiter bridgeLimiter;
 		Object *other;
 		for( other = iter->first(); other; other = iter->next() )
 		{
@@ -262,6 +264,10 @@ void FirestormDynamicGeometryInfoUpdate::doDamageScan( void )
 				continue;
 
 			// do damage
+			damageInfo.in.m_amount = modData->m_damageAmount;
+			if( !bridgeLimiter.limitDamage( other, &damageInfo.in ) )
+				continue;
+
 			other->attemptDamage( &damageInfo );
 
 		}  // end for, other

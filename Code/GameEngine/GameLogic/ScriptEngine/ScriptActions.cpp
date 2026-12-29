@@ -1524,6 +1524,8 @@ void ScriptActions::doSkirmishFireSpecialPowerAtMostCost( const AsciiString &pla
 	Player *pPlayer = TheScriptEngine->getPlayerFromAsciiString(player);
 	if (pPlayer==nullptr) 
 		return;
+	if (pPlayer->leadsSpecialPower(power))
+		return;
 
 	// Generals finds the target once and fires the power of the first member with the module, even if
 	// it is not ready yet (scripts that fire on a timer only: GLA05 "Carpet Bomb01..05", GLA04 "China
@@ -1531,7 +1533,9 @@ void ScriptActions::doSkirmishFireSpecialPowerAtMostCost( const AsciiString &pla
 	if( TheGlobalData->m_scriptsLikeGenerals )
 	{
 		Coord3D location;
-		pPlayer->computeSuperweaponTarget(power, &location, enemyNdx, radius);
+		location.zero();
+		if (!pPlayer->computeSuperweaponTarget(power, &location, enemyNdx, radius))
+			return;	// no target
 
 		for (it = pPlayer->getPlayerTeams()->begin(); it != pPlayer->getPlayerTeams()->end(); ++it) {
 			for (DLINK_ITERATOR<Team> iter = (*it)->iterate_TeamInstanceList(); !iter.done(); iter.advance()) {
@@ -2061,12 +2065,15 @@ void ScriptActions::doSkirmishAttackNearestGroupWithValue( const AsciiString& te
 	Coord3D loc;
 	Coord3D groupLoc;
 	theGroup->getCenter(&groupLoc);
+	Bool found = FALSE;
 	if (comparison == Parameter::GREATER_EQUAL || comparison == Parameter::GREATER) {
-		ThePartitionManager->getNearestGroupWithValue(player->getPlayerIndex(), ALLOW_ENEMIES, ValueOrThreat::VOT_CashValue, 
+		found = ThePartitionManager->getNearestGroupWithValue(player->getPlayerIndex(), ALLOW_ENEMIES, ValueOrThreat::VOT_CashValue, 
 			&groupLoc, value, true, &loc);
 	}
 
-	theGroup->groupAttackMoveToPosition( &loc, NO_MAX_SHOTS_LIMIT, CMD_FROM_SCRIPT );
+	// Without a match loc is not set, and its content would differ between the machines of a game.
+	if (found)
+		theGroup->groupAttackMoveToPosition( &loc, NO_MAX_SHOTS_LIMIT, CMD_FROM_SCRIPT );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3182,6 +3189,8 @@ void ScriptActions::executeAction( ScriptAction *pAction )
 			return;
 		
 		case ScriptAction::TEAM_GUARD_FOR_FRAMECOUNT:
+			// Idles on purpose: the campaign maps rely on it. A guarding team is never idle, so the sequential
+			// scripts of the maps would stop at the next action that waits for the team (convoys, for example).
 			doTeamIdleForFramecount(pAction->getParameter(0)->getString(), pAction->getParameter(1)->getInt());
 			return;
 		

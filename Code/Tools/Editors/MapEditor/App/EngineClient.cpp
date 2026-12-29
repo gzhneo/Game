@@ -4,14 +4,17 @@
 **	(Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
 */
 
-// EngineClient.cpp -- loading MapEditorEngine.dll and forwarding the calls.
+// EngineClient.cpp -- loading the engine library (MapEditorEngine.dll, libMapEditorEngine.so) and
+// forwarding the calls.
 
 #include "App/EngineClient.h"
+#include "App/Common.h"
 
 #include "App/Language.h"
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 
 #include <algorithm>
 #include <array>
@@ -19,6 +22,10 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include "EditorCommon/NativeView.h"
+#include <QGuiApplication>
+#include <dlfcn.h>
 #endif
 
 namespace MapEditorApp
@@ -33,9 +40,7 @@ bool resolve(void *module, const char *name, FN &fn)
 #ifdef _WIN32
 	fn = reinterpret_cast<FN>(reinterpret_cast<void *>(GetProcAddress(static_cast<HMODULE>(module), name)));
 #else
-	(void)module;
-	(void)name;
-	fn = nullptr;
+	fn = reinterpret_cast<FN>(dlsym(module, name));
 #endif
 	return fn != nullptr;
 }
@@ -66,12 +71,26 @@ bool EngineClient::load(QString *error)
 			*error = T("The 3D view is not available: MapEditorEngine.dll could not be loaded (error %1).").arg(GetLastError());
 		return false;
 	}
+	const auto unload = [module] { FreeLibrary(module); };
+	const QString mismatch = T("The 3D view is not available: MapEditorEngine.dll does not match this editor.");
+#else
+	const QString path = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("libMapEditorEngine.so"));
+	void *module = dlopen(QFile::encodeName(path).constData(), RTLD_NOW | RTLD_LOCAL);
+	if (!module)
+	{
+		if (error)
+			*error = T("The 3D view is not available: libMapEditorEngine.so could not be loaded (%1).").arg(QString::fromLocal8Bit(dlerror()));
+		return false;
+	}
+	const auto unload = [module] { dlclose(module); };
+	const QString mismatch = T("The 3D view is not available: libMapEditorEngine.so does not match this editor.");
+#endif
 	MeApiVersionFn version = nullptr;
 	if (!resolve(module, "meApiVersion", version) || version() != ME_API_VERSION)
 	{
 		if (error)
-			*error = T("The 3D view is not available: MapEditorEngine.dll does not match this editor.");
-		FreeLibrary(module);
+			*error = mismatch;
+		unload();
 		return false;
 	}
 	const bool all = resolve(module, "meEngineStart", m_start) && resolve(module, "meEngineStop", m_stop)
@@ -114,18 +133,13 @@ bool EngineClient::load(QString *error)
 	if (!all)
 	{
 		if (error)
-			*error = T("The 3D view is not available: MapEditorEngine.dll does not match this editor.");
-		FreeLibrary(module);
+			*error = mismatch;
+		unload();
 		return false;
 	}
-	// The DLL stays loaded until the process ends: the engine cannot be started twice.
+	// The library stays loaded until the process ends: the engine cannot be started twice.
 	m_loaded = true;
 	return true;
-#else
-	if (error)
-		*error = T("The 3D view needs Windows.");
-	return false;
-#endif
 }
 
 bool EngineClient::start(Game game, const QString &dataFolder, const QString &logFile, QString *error)
@@ -194,6 +208,16 @@ bool EngineClient::attach(void *hwnd, int width, int height, QString *error)
 {
 	if (!m_started)
 		return false;
+#ifndef _WIN32
+	if (!EditorCommon::embedsNativeViews())
+	{
+		if (error)
+			*error = T("The 3D view needs X11: under Wayland it runs through XWayland, which is not available here.");
+		return false;
+	}
+	// The engine reaches the window over its own connection: the server must know it first.
+	QGuiApplication::sync();
+#endif
 	std::array<char, 1024> buffer{};
 	if (!m_attach(hwnd, width, height, buffer.data(), static_cast<int32_t>(buffer.size())))
 	{
@@ -463,8 +487,8 @@ QImage EngineClient::terrainPreview(const QString &name, int size)
 	if (!m_started)
 		return {};
 	QImage image(size, size, QImage::Format_RGBA8888);
-	const QByteArray utf8Name = name.toUtf8();
-	if (!m_terrainPreview(utf8Name.constData(), size, image.bits()))
+	const std::string engineName = ascii(name);
+	if (!m_terrainPreview(engineName.c_str(), size, image.bits()))
 		return {};
 	return image;
 }
@@ -576,7 +600,7 @@ const QStringList &EngineClient::particleNames()
 		{
 			char name[256] = {};
 			if (m_particleName(i, name, static_cast<int32_t>(sizeof(name))))
-				m_particles.push_back(QString::fromUtf8(name));
+				m_particles.push_back(latin(name));
 		}
 	}
 	return m_particles;
@@ -586,14 +610,14 @@ QString EngineClient::particleIni(const QString &name)
 {
 	if (!m_started)
 		return {};
-	const QByteArray utf8Name = name.toUtf8();
-	const int32_t length = m_particleIni(utf8Name.constData(), nullptr, 0);
+	const std::string engineName = ascii(name);
+	const int32_t length = m_particleIni(engineName.c_str(), nullptr, 0);
 	if (length <= 0)
 		return {};
 	QByteArray text(length + 1, '\0');
-	m_particleIni(utf8Name.constData(), text.data(), length + 1);
+	m_particleIni(engineName.c_str(), text.data(), length + 1);
 	text.resize(length);
-	return QString::fromLatin1(text);
+	return latin(text.toStdString());
 }
 
 bool EngineClient::applyParticleIni(const QString &text, QString *error)
@@ -601,8 +625,8 @@ bool EngineClient::applyParticleIni(const QString &text, QString *error)
 	if (!m_started)
 		return false;
 	char message[512] = {};
-	const QByteArray latin = text.toLatin1();
-	const bool ok = m_particleApply(latin.constData(), message, static_cast<int32_t>(sizeof(message))) != 0;
+	const std::string iniText = ascii(text);
+	const bool ok = m_particleApply(iniText.c_str(), message, static_cast<int32_t>(sizeof(message))) != 0;
 	if (!ok && error)
 		*error = QString::fromUtf8(message);
 	// New templates join the list.
@@ -618,7 +642,7 @@ bool EngineClient::saveAllParticles(const QString &path)
 
 bool EngineClient::previewParticle(const QString &name, float x, float y, float z)
 {
-	return m_attached && m_particlePreview(name.toUtf8().constData(), x, y, z) != 0;
+	return m_attached && m_particlePreview(ascii(name).c_str(), x, y, z) != 0;
 }
 
 void EngineClient::stopParticles()
@@ -629,14 +653,14 @@ void EngineClient::stopParticles()
 
 int EngineClient::particleChange(const QString &name)
 {
-	return m_started ? m_particleChanged(name.toUtf8().constData()) : 0;
+	return m_started ? m_particleChanged(ascii(name).c_str()) : 0;
 }
 
 int EngineClient::resetParticles(const QString &name)
 {
 	if (!m_started)
 		return 0;
-	const int count = m_particleReset(name.toUtf8().constData());
+	const int count = m_particleReset(ascii(name).c_str());
 	// Dropped new systems leave the list.
 	m_particles.clear();
 	m_particlesRead = false;
@@ -653,7 +677,7 @@ QString EngineClient::changedParticlesIni()
 	QByteArray text(length + 1, '\0');
 	m_particleChangedIni(text.data(), length + 1);
 	text.resize(length);
-	return QString::fromLatin1(text);
+	return latin(text.toStdString());
 }
 
 void EngineClient::setParticleLimit(int count)
@@ -666,14 +690,14 @@ QString EngineClient::particleOriginalIni(const QString &name)
 {
 	if (!m_started)
 		return {};
-	const QByteArray utf8Name = name.toUtf8();
-	const int32_t length = m_particleOriginalIni(utf8Name.constData(), nullptr, 0);
+	const std::string engineName = ascii(name);
+	const int32_t length = m_particleOriginalIni(engineName.c_str(), nullptr, 0);
 	if (length <= 0)
 		return {};
 	QByteArray text(length + 1, '\0');
-	m_particleOriginalIni(utf8Name.constData(), text.data(), length + 1);
+	m_particleOriginalIni(engineName.c_str(), text.data(), length + 1);
 	text.resize(length);
-	return QString::fromLatin1(text);
+	return latin(text.toStdString());
 }
 
 const QStringList &EngineClient::textureNames()
@@ -686,7 +710,7 @@ const QStringList &EngineClient::textureNames()
 		{
 			char name[260] = {};
 			if (m_textureName(i, name, static_cast<int32_t>(sizeof(name))))
-				m_textures.push_back(QString::fromUtf8(name));
+				m_textures.push_back(latin(name));
 		}
 	}
 	return m_textures;
@@ -701,7 +725,7 @@ QImage EngineClient::textureThumbnail(const QString &name, int size)
 	if (cached != m_thumbnails.end())
 		return cached->second;
 	QImage image(size, size, QImage::Format_RGBA8888);
-	if (!m_textureThumbnail(name.toUtf8().constData(), size, image.bits()))
+	if (!m_textureThumbnail(ascii(name).c_str(), size, image.bits()))
 		image = QImage();
 	m_thumbnails[key] = image;
 	return image;
@@ -747,7 +771,7 @@ const QStringList &EngineClient::macroTextures()
 		{
 			char name[96] = {};
 			if (m_macroTextureName(i, name, static_cast<int32_t>(sizeof(name))))
-				m_macroTextures.push_back(QString::fromUtf8(name));
+				m_macroTextures.push_back(latin(name));
 		}
 	}
 	return m_macroTextures;
@@ -763,7 +787,7 @@ const QStringList &EngineClient::molds()
 		{
 			char name[64] = {};
 			if (m_moldName(i, name, static_cast<int32_t>(sizeof(name))))
-				m_molds.push_back(QString::fromUtf8(name));
+				m_molds.push_back(latin(name));
 		}
 	}
 	return m_molds;
@@ -773,13 +797,13 @@ bool EngineClient::moldSample(const QString &name, float &x0, float &y0, float &
 {
 	if (!m_attached)
 		return false;
-	const QByteArray utf8Name = name.toUtf8();
+	const std::string engineName = ascii(name);
 	MeMoldGrid grid{};
-	const int32_t samples = m_moldSample(utf8Name.constData(), &grid, nullptr, 0);
+	const int32_t samples = m_moldSample(engineName.c_str(), &grid, nullptr, 0);
 	if (samples <= 0)
 		return false;
 	z.assign(static_cast<std::size_t>(samples), 0.0f);
-	if (m_moldSample(utf8Name.constData(), &grid, z.data(), samples) != samples)
+	if (m_moldSample(engineName.c_str(), &grid, z.data(), samples) != samples)
 		return false;
 	x0 = grid.x0;
 	y0 = grid.y0;
@@ -794,9 +818,9 @@ QImage EngineClient::preview(const QString &templateName, int size, float yaw, c
 	if (!m_attached)
 		return {};
 	QImage image(size, size, QImage::Format_RGBA8888);
-	const QByteArray name = templateName.toUtf8();
-	const QByteArray teamName = team.toUtf8();
-	if (!m_preview(name.constData(), size, yaw, team.isEmpty() ? nullptr : teamName.constData(), background.rgb() & 0xFFFFFFu, image.bits()))
+	const std::string name = ascii(templateName);
+	const std::string teamName = ascii(team);
+	if (!m_preview(name.c_str(), size, yaw, team.isEmpty() ? nullptr : teamName.c_str(), background.rgb() & 0xFFFFFFu, image.bits()))
 		return {};
 	return image;
 }

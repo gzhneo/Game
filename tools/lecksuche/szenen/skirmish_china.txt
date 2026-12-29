@@ -1,5 +1,5 @@
-# Skirmish ueber das Menue: China gegen eine KI (leicht), Niederlage (alle eigenen Objekte vernichtet),
-# Punkteanzeige, zurueck ueber das Skirmish-Menue ins Hauptmenue, beenden.
+# Skirmish through the menu: China against an AI (easy), defeat (all own objects destroyed),
+# score screen, back through the skirmish menu to the main menu, quit.
 mainMenu
 click MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonSkirmish

@@ -300,10 +300,13 @@ void EditorWindow::applyProperty(QTreeWidgetItem *item)
 			const std::string file = toLatin1(primary.left(std::max<qsizetype>(0, primary.indexOf(QLatin1Char(':')))));
 			if (!validName(name))
 				return refused(T("A name needs letters, digits or _ and no spaces, quotes or colons."));
-			if (full != primary && WndModel::findWindow(m_doc.layout(), toLatin1(full)))
+			if (now && name == latin1(now->name()))
+				return fillProperties();
+			if (WndModel::findWindow(m_doc.layout(), toLatin1(full)))
 				return refused(T("Another window is called %1.").arg(name));
 			if (full.size() >= WndModel::MAX_NAME_LENGTH)
 				return refused(T("The game keeps only %1 characters of a name with its file.").arg(WndModel::MAX_NAME_LENGTH - 1));
+			forgetSharedKeys();
 			change(T("Rename"), [&](WndModel::Window &w) { w.setName(file, toLatin1(name)); });
 			m_selection.removeAll(primary);
 			m_selection << full;

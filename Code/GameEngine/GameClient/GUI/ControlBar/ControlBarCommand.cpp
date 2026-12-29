@@ -996,7 +996,7 @@ static Int getRappellerCount(Object* obj)
 	{
 		for (ContainedItemsList::const_iterator it = items->begin(); it != items->end(); ++it )
 		{
-			if ((*it)->isKindOf(KINDOF_CAN_RAPPEL))
+			if (TheGameLogic->isObjectPointerLive(*it) && (*it)->isKindOf(KINDOF_CAN_RAPPEL))
 			{
 				++num;
 			}

@@ -16,7 +16,7 @@ if (Test-Path -LiteralPath $script:GzhDatei) {
 				[Environment]::SetEnvironmentVariable($n, ([string]$w).Trim(), 'Process')
 			}
 		}
-	} catch { Write-Warning "pfade.ps1: $($script:GzhDatei) nicht lesbar: $_" }
+	} catch { Write-Warning "pfade.ps1: $($script:GzhDatei) cannot be read: $_" }
 }
 $gzhRepo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 foreach ($gzhP in @(@('GZH_ASSETS_GENERALS', 'Generals'), @('GZH_ASSETS_ZH', 'GeneralsMD'))) {

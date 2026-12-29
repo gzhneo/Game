@@ -2,27 +2,27 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Dauerlauf.
+"""Endurance run.
 
-Spielt ueber Stunden KI-gegen-KI-Partien mit zufaelligen Karten und Seeds, beschleunigt und ohne
-Zeichnen (`-runner`), und sammelt jeden Absturz, jeden Assert und jeden Desync mit dem
-zugehoerigen Replay in einem Fundordner. Gedacht fuer den Lauf ueber Nacht auf dem eigenen
-Rechner -- keine CI noetig.
+Plays AI-against-AI games with random maps and seeds for hours, accelerated and without
+drawing (`-runner`), and collects every crash, every assert and every desync with the
+matching replay in a findings folder. Meant for the overnight run on the own
+machine -- no CI needed.
 
-Beispiele:
+Examples:
 
-    # zwei Stunden, 7 KI, Karten aus der Liste unten
+    # two hours, 7 AI, maps from the list below
     python tools/soak/soak.py --exe build-x64\\GeneralsMD\\Code\\Main\\Release\\GZHNeoZH.exe --hours 2
 
-    # eine feste Karte, 20 Laeufe, ASan-Build mit Paralleltest
+    # one fixed map, 20 runs, ASan build with parallel test
     python tools/soak/soak.py --exe build-asan\\...\\GZHNeoZH.exe --runs 20 ^
         --map "Tournament Desert" --extra -verifyParallel
 
-Jeder Lauf bekommt einen eigenen Unterordner in `--out` (Standard `soak-runs`) mit Replay,
-CRC-Protokoll und Prozessausgabe; nur Laeufe mit Befund bleiben erhalten (mit `--keep-all` alle).
-Am Ende steht eine Zusammenfassung in `--out/fundliste.txt`.
+Every run gets a subfolder of its own in `--out` (default `soak-runs`) with replay,
+CRC log and process output; only runs with a finding are kept (with `--keep-all` all).
+At the end there is a summary in `--out/fundliste.txt`.
 
-Exit-Code 0 = keine Funde, 1 = Funde, 2 = Aufruffehler.
+Exit code 0 = no findings, 1 = findings, 2 = usage error.
 """
 import argparse
 import os
@@ -32,7 +32,7 @@ import subprocess
 import sys
 import time
 
-# Karten mit mindestens 4 Startplaetzen (Namen wie im MapCache).
+# Maps with at least 4 start slots (names as in the MapCache).
 DEFAULT_MAPS = [
     "Tournament Desert", "Tournament Island", "Tournament Lake", "Tournament Tundra",
     "Dark Mountain", "Fallen Empire", "Golden Oasis", "Homeland Alliance",
@@ -40,15 +40,15 @@ DEFAULT_MAPS = [
     "Twilight Flame", "Whiteout",
 ]
 
-# Exit-Codes des Spiels (GameEngine.h): 0 ok, 2 Replay-Desync, 3 Replay/Karte nicht gefunden.
+# Exit codes of the game (GameEngine.h): 0 ok, 2 replay desync, 3 replay/map not found.
 EXIT_OK, EXIT_DESYNC, EXIT_NOT_FOUND = 0, 2, 3
 
 
 def crc_log_findings(path):
-    """Sucht im CRC-Protokoll nach Auffaelligkeiten (DESYNC, ERROR)."""
+    """Looks in the CRC log for anomalies (DESYNC, ERROR)."""
     findings = []
     if not os.path.isfile(path):
-        return ["kein CRC-Protokoll geschrieben"]
+        return ["no CRC log written"]
     with open(path, "r", encoding="latin-1", errors="replace") as f:
         for line in f:
             line = line.strip()
@@ -57,15 +57,15 @@ def crc_log_findings(path):
     return findings
 
 
-# Ein Absturz legt einen eigenen Ordner `Crashes\\JJJJ-MM-TT_HHMMSS` neben der
-# Exe an (Minidump, Info.txt, EngineLog.txt, Replay). Die alten Einzeldateien kann es daneben
-# weiter geben (aelterer Build, Ausnahmefilter von Windows), deshalb werden beide gesucht.
+# A crash creates a folder of its own `Crashes\\YYYY-MM-DD_HHMMSS` next to the
+# exe (minidump, Info.txt, EngineLog.txt, replay). The old single files may also exist alongside
+# (older build, Windows exception filter), so both are searched.
 CRASH_DIR = "Crashes"
 LEGACY_CRASH_FILES = ("CrashDump.dmp", "ReleaseCrashInfo.txt", "except.txt")
 
 
 def crash_folders(exe_dir):
-    """Namen der vorhandenen Absturzordner."""
+    """Names of the existing crash folders."""
     base = os.path.join(exe_dir, CRASH_DIR)
     if not os.path.isdir(base):
         return set()
@@ -73,25 +73,25 @@ def crash_folders(exe_dir):
 
 
 def log_findings(exe_dir, new_crashes):
-    """Sucht neben der Exe nach frischen Absturzberichten und Desync-Berichten."""
+    """Looks next to the exe for fresh crash reports and desync reports."""
     findings = []
     for name in sorted(new_crashes):
         findings.append(f"Absturzbericht {CRASH_DIR}\\{name}")
     for name in LEGACY_CRASH_FILES:
         if os.path.isfile(os.path.join(exe_dir, name)):
-            findings.append(f"{name} vorhanden")
+            findings.append(f"{name} present")
     for name in os.listdir(exe_dir):
         if name.startswith("DesyncReport-"):
-            findings.append(f"{name} vorhanden")
+            findings.append(f"{name} present")
     return findings
 
 
 def clear_artifacts(exe_dir):
-    """Alte Einzeldateien wegraeumen, damit ein Fund eindeutig zum Lauf gehoert.
+    """Clear away old single files so that a finding clearly belongs to the run.
 
-    Der Ordner `Crashes` wird **nicht** geleert -- dort koennen Berichte frueherer Sitzungen
-    liegen, die niemandem gehoeren, den dieses Werkzeug loeschen darf. Stattdessen merkt sich
-    one_run() die vorhandenen Ordner und wertet nur neu hinzugekommene aus.
+    The folder `Crashes` is **not** emptied -- reports of earlier sessions may lie there
+    that belong to nobody this tool may delete. Instead
+    one_run() remembers the existing folders and evaluates only newly added ones.
     """
     for name in list(os.listdir(exe_dir)):
         if name in LEGACY_CRASH_FILES or name.startswith("DesyncReport-"):
@@ -152,7 +152,7 @@ def one_run(a, index, rng):
     elif code == EXIT_DESYNC:
         findings.append("Exit-Code 2: Desync")
     elif code == EXIT_NOT_FOUND:
-        findings.append(f"Exit-Code 3: Karte '{game_map}' oder Replay nicht gefunden")
+        findings.append(f"Exit code 3: map '{game_map}' or replay not found")
     elif code != EXIT_OK:
         findings.append(f"Exit-Code {code}")
     new_crashes = crash_folders(exe_dir) - crashes_before
@@ -176,23 +176,23 @@ def one_run(a, index, rng):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--exe", required=True, help="GZHNeoZH.exe mit verlinkten Assets")
-    ap.add_argument("--out", default="soak-runs", help="Ordner fuer Laeufe mit Befund")
-    ap.add_argument("--hours", type=float, help="so lange laufen lassen")
-    ap.add_argument("--runs", type=int, help="so viele Partien (Vorgabe 10, wenn --hours fehlt)")
-    ap.add_argument("--map", help="feste Karte statt Zufallsauswahl")
-    ap.add_argument("--ai", type=int, default=7, help="KI-Gegner je Partie (Standard 7)")
-    ap.add_argument("--frames", type=int, default=36000, help="Logik-Frames je Partie (36000 = 20 min Spielzeit)")
-    ap.add_argument("--interval", type=int, default=30, help="CRC alle N Frames")
-    ap.add_argument("--timeout", type=int, default=3600, help="Sekunden je Partie, bis ein Haenger angenommen wird")
-    ap.add_argument("--workers", type=int, help="-workers N (0 = seriell)")
-    ap.add_argument("--seed", type=int, default=0, help="Seed der Seed-Auswahl (0 = Zeit)")
-    ap.add_argument("--keep-all", action="store_true", help="auch Laeufe ohne Befund behalten")
-    ap.add_argument("--extra", nargs=argparse.REMAINDER, help="weitere Spielparameter (am Ende)")
+    ap.add_argument("--exe", required=True, help="GZHNeoZH.exe with linked assets")
+    ap.add_argument("--out", default="soak-runs", help="folder for runs with a finding")
+    ap.add_argument("--hours", type=float, help="keep running this long")
+    ap.add_argument("--runs", type=int, help="this many games (default 10 if --hours is missing)")
+    ap.add_argument("--map", help="fixed map instead of random choice")
+    ap.add_argument("--ai", type=int, default=7, help="AI opponents per game (default 7)")
+    ap.add_argument("--frames", type=int, default=36000, help="logic frames per game (36000 = 20 min of game time)")
+    ap.add_argument("--interval", type=int, default=30, help="CRC every N frames")
+    ap.add_argument("--timeout", type=int, default=3600, help="seconds per game until a hang is assumed")
+    ap.add_argument("--workers", type=int, help="-workers N (0 = serial)")
+    ap.add_argument("--seed", type=int, default=0, help="seed of the seed selection (0 = time)")
+    ap.add_argument("--keep-all", action="store_true", help="also keep runs without a finding")
+    ap.add_argument("--extra", nargs=argparse.REMAINDER, help="further game parameters (at the end)")
     a = ap.parse_args()
 
     if not os.path.isfile(a.exe):
-        print(f"FEHLER: {a.exe} nicht gefunden")
+        print(f"ERROR: {a.exe} not found")
         return 2
     a.maps = DEFAULT_MAPS
     os.makedirs(os.path.abspath(a.out), exist_ok=True)
@@ -213,15 +213,15 @@ def main():
     findings = [r for r in results if r["findings"]]
     summary = os.path.join(os.path.abspath(a.out), "fundliste.txt")
     with open(summary, "w", encoding="latin-1", errors="replace") as f:
-        f.write(f"Dauerlauf: {len(results)} Partien, {len(findings)} mit Befund\n\n")
+        f.write(f"Endurance run: {len(results)} games, {len(findings)} with a finding\n\n")
         for r in findings:
             f.write(f"Lauf {r['index']:04d}  Karte {r['map']}  Seed {r['seed']}  Exit {r['code']}\n")
             for finding in r["findings"]:
                 f.write(f"    {finding}\n")
-            f.write(f"    Ordner: {r['dir']}\n\n")
+            f.write(f"    Folder: {r['dir']}\n\n")
 
-    print(f"\n{len(results)} Partien, {len(findings)} mit Befund -- Zusammenfassung: {summary}")
-    print("Funde als Befund festhalten.")
+    print(f"\n{len(results)} games, {len(findings)} with a finding -- summary: {summary}")
+    print("Record findings as defects.")
     return 1 if findings else 0
 
 

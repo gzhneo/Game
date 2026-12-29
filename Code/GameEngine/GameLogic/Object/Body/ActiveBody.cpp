@@ -430,14 +430,19 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 					}
 					else
 					{
-						//Removing the rider will scuttle the bike.
-						Object *rider = *(contain->getContainedItemsList()->begin());
-						ai->aiEvacuateInstantly( TRUE, CMD_FROM_AI );
+						//A bike that is already scuttling has lost its rider but can still be hit.
+						const ContainedItemsList *riders = contain->getContainedItemsList();
+						if( riders && !riders->empty() )
+						{
+							//Removing the rider will scuttle the bike.
+							Object *rider = riders->front();
+							ai->aiEvacuateInstantly( TRUE, CMD_FROM_AI );
 
-						//Kill the rider.
-						if (damager)
-							damager->scoreTheKill( rider );
-						rider->kill();
+							//Kill the rider.
+							if (damager)
+								damager->scoreTheKill( rider );
+							rider->kill();
+						}
 					}
 				}
 				else
@@ -1257,7 +1262,7 @@ void ActiveBody::internalAddSubdualDamage( Real delta )
 	const ActiveBodyModuleData *data = getActiveBodyModuleData();
 
 	m_currentSubdualDamage += delta;
-	m_currentSubdualDamage = min(m_currentSubdualDamage, data->m_subdualDamageCap);
+	m_currentSubdualDamage = max(min(m_currentSubdualDamage, data->m_subdualDamageCap), 0.0f);
 }
 
 //-------------------------------------------------------------------------------------------------

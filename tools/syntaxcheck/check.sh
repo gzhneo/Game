@@ -2,25 +2,25 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Syntaxpruefung einer Quelldatei aus Code/ (Pfad relativ zu Code/).
-# Gearbeitet wird im Spiegel, das Repository wird nicht angefasst.
+# Syntax check of a source file from Code/ (path relative to Code/).
+# Work happens in the mirror, the repository is not touched.
 HERE="$(cd "$(dirname "$0")" && pwd)"
 : "${SYNTAXCHECK_DIR:=${TMPDIR:-/tmp}/cnc-syntaxcheck}"
 T="$SYNTAXCHECK_DIR/tree"
-cd "$T" || { echo "Spiegel fehlt -- erst setup.sh aufrufen"; exit 2; }
+cd "$T" || { echo "mirror missing -- call setup.sh first"; exit 2; }
 SP=$T/Core
 f="$1"; shift
-# Wie im Build: GameEngineDevice bindet per /FI ForceOrder.h vorweg ein (windows.h vor
-# Lib/BaseType.h, sonst gewinnt winnt.h' BitTest), Main sieht seinen eigenen Ordner.
-# Globale Definitionen wie in der Wurzel-CMakeLists.txt; x3daudio.h fehlt in MinGW und kommt aus
-# dem Shim der UnitTests (-idirafter: echte MinGW-Header haben Vorrang); compat/mingw_compat.h
-# ergaenzt, was MinGW gegenueber dem Windows-10-SDK fehlt.
+# As in the build: GameEngineDevice includes ForceOrder.h up front via /FI (windows.h before
+# Lib/BaseType.h, otherwise winnt.h's BitTest wins), Main sees its own folder.
+# Global definitions as in the root CMakeLists.txt; x3daudio.h is missing in MinGW and comes from
+# the UnitTests shim (-idirafter: real MinGW headers take precedence); compat/mingw_compat.h
+# supplies what MinGW lacks compared with the Windows 10 SDK.
 extra=()
 case "$f" in
   Platform/*) extra+=(-include "$T/Platform/ForceOrder.h" -I"$T/App") ;;
   App/*)             extra+=(-I"$T/App" '-DGAME_EDITION_NAME="Syntaxcheck"') ;;
 esac
-# SYNTAXCHECK_WARNINGS="-W..." ersetzt das pauschale -w (Fehlersuche mit ausgewaehlten Warnungen).
+# SYNTAXCHECK_WARNINGS="-W..." replaces the blanket -w (bug hunt with selected warnings).
 exec clang++ --target=x86_64-w64-mingw32 -fsyntax-only -std=c++20 ${SYNTAXCHECK_WARNINGS:--w} \
   -fms-extensions -fdelayed-template-parsing \
   -Wno-c++11-narrowing -Wno-non-pod-varargs -Wno-register -ferror-limit=200 \

@@ -53,8 +53,8 @@ bool isStartPosition(const std::string &name)
 QString displayName(const MapModel::MapObject &o)
 {
 	if (const auto waypoint = o.properties.getAscii("waypointName"))
-		return utf8(*waypoint);
-	return utf8(o.templateName);
+		return latin(*waypoint);
+	return latin(o.templateName);
 }
 
 QString kindName(const MapModel::MapObject &o)
@@ -245,7 +245,7 @@ void MainWindow::selectInvalidTeams()
 	}
 	QStringList names;
 	for (const std::string &team : teams)
-		names << (team.empty() ? T("(none)") : QString::fromStdString(team));
+		names << (team.empty() ? T("(none)") : latin(team));
 	toast(T("%1 objects with teams the map lacks: %2").arg(found.size()).arg(names.join(QStringLiteral(", "))));
 }
 
@@ -344,7 +344,10 @@ void MainWindow::endDragSelection(bool cancel)
 	m_dragStart.clear();
 	// The drag already changed the model; the command only records it.
 	if (!moves.empty())
+	{
 		m_state.map->history.record(std::make_unique<MapEditorCore::MoveObjects>(std::move(moves)));
+		changeRecorded();
+	}
 	applyOverlay();
 	updateSelectionStatus();
 	refreshSelectionValues();
@@ -455,6 +458,7 @@ void MainWindow::endRotateSelection(bool cancel)
 	{
 		const std::string name = edits.size() == 1 ? "Rotate object" : "Rotate objects";
 		m_state.map->history.record(std::make_unique<MapEditorCore::EditObjects>(name, std::move(edits)));
+		changeRecorded();
 	}
 	applyOverlay();
 	updateSelectionStatus();
@@ -545,7 +549,7 @@ bool MainWindow::toSystemClipboard(const MapEditorCore::Clipboard &clipboard)
 		return false;
 	QStringList names;
 	for (const MapModel::MapObject &o : clipboard.objects)
-		names << utf8(o.templateName);
+		names << latin(o.templateName);
 	QClipboard *system = QGuiApplication::clipboard();
 	for (int attempt = 0; attempt < CLIPBOARD_TRIES; ++attempt)
 	{
@@ -650,6 +654,21 @@ void MainWindow::insertCopies(const MapEditorCore::Clipboard &clipboard, const s
 // ------------------------------------------------------------------------------------------------
 // Undo and redo
 
+bool MainWindow::dragInProgress() const
+{
+	return m_stroke.active || m_shapeDrag.active || m_areaDrag.active || m_roadDrag.active || m_boundaryDrag.active || m_buildDrag.active
+		|| !m_dragStart.empty() || !m_turnStart.empty();
+}
+
+void MainWindow::finishToolDrag()
+{
+	m_shapeDrag = ShapeDrag{};
+	if (m_viewport)
+		m_viewport->finishTool();
+	if (m_overview)
+		m_overview->finishTool();
+}
+
 void MainWindow::undo()
 {
 	// Undo while a mold is shown only takes the mold away.
@@ -658,24 +677,29 @@ void MainWindow::undo()
 		finishMold(false);
 		return;
 	}
-	if (m_state.map && m_state.map->history.canUndo() && m_dragStart.empty() && m_turnStart.empty())
+	if (m_state.map && m_state.map->history.canUndo() && !dragInProgress())
 		applyChanges(m_state.map->history.undo(m_state.map->map()));
 }
 
 void MainWindow::redo()
 {
 	finishMold(false);
-	if (m_state.map && m_state.map->history.canRedo() && m_dragStart.empty() && m_turnStart.empty())
+	if (m_state.map && m_state.map->history.canRedo() && !dragInProgress())
 		applyChanges(m_state.map->history.redo(m_state.map->map()));
 }
 
-void MainWindow::applyChanges(const MapEditorCore::Changes &changes)
+void MainWindow::changeRecorded()
 {
 	++m_editSerial;
 	refreshHistoryWindow();
 	if (m_searchWindow)
 		m_searchWindow->mapChanged();
 	scheduleProblemCheck();
+}
+
+void MainWindow::applyChanges(const MapEditorCore::Changes &changes)
+{
+	changeRecorded();
 	if (changes.size)
 	{
 		mapResized();
@@ -952,7 +976,7 @@ void MainWindow::fillSelectionPanel()
 	box->addWidget(name);
 	QString meta = kindName(*o);
 	if (const auto owner = o->properties.getAscii("originalOwner"); owner && !owner->empty())
-		meta += QStringLiteral(" \u00b7 ") + T("Team %1").arg(utf8(*owner));
+		meta += QStringLiteral(" \u00b7 ") + T("Team %1").arg(latin(*owner));
 	box->addWidget(label(meta, "Meta"));
 
 	auto *grid = new QGridLayout;

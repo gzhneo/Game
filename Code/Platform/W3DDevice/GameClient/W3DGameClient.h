@@ -54,9 +54,15 @@
 #else
 #include "VideoDevice/FFmpeg/FFmpegVideoPlayer.h"
 #endif
+#if defined(_WIN32)
 #include "Win32Device/GameClient/Win32Keyboard.h"
 #include "Win32Device/GameClient/Win32Mouse.h"
 #include "W3DDevice/GameClient/W3DMouse.h"
+#else
+#include "SdlDevice/GameClient/SdlKeyboard.h"
+#include "SdlDevice/GameClient/SdlMouse.h"
+#include "WW3D2/Common/renderdevice.h"
+#endif
 #include "W3DDevice/GameClient/W3DSnow.h"
 
 class ThingTemplate;
@@ -132,6 +138,7 @@ protected:
 
 };  // end class W3DGameClient
 
+#if defined(_WIN32)
 inline Keyboard *W3DGameClient::createKeyboard( void ) { return NEW Win32Keyboard; }
 inline Mouse *W3DGameClient::createMouse( void )
 {
@@ -140,5 +147,14 @@ inline Mouse *W3DGameClient::createMouse( void )
 	::Engine::context().win32Mouse = mouse;   ///< global cheat for the WndProc()
 	return mouse;
 }
+#else
+inline Keyboard *W3DGameClient::createKeyboard( void ) { return NEW SdlKeyboard; }
+inline Mouse *W3DGameClient::createMouse( void )
+{
+	// The cursors are the system's (the .ani files); W3DMouse's other drawing modes are not there.
+	SdlMouse::setWindowToRender( &RenderDevice::Window_To_Render );
+	return NEW SdlMouse;
+}
+#endif
 
 #endif  // end __W3DGAMEINTERFACE_H_

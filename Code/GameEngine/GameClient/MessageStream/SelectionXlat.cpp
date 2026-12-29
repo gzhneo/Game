@@ -520,7 +520,7 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 					selectMore->appendBooleanArgument(FALSE);
 					for (DrawableListIt it = listOfSelectedDrawables.begin(); it != listOfSelectedDrawables.end(); ++it) {
 						Drawable *draw = *it;
-						if (draw && draw->isSelectable()) {
+						if (draw && draw->isSelectable() && draw->getObject() && draw->getObject()->isLocallyControlled()) {
 							TheInGameUI->selectDrawable(draw);
 							selectMore->appendObjectIDArgument(draw->getObject()->getID());
 						}
@@ -1185,6 +1185,10 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 						TheInGameUI->deselectAllDrawables();
 					}
 
+					// a selected unit of somebody else would keep the whole selection from taking orders
+					if( draw && (draw->getObject() == nullptr || !draw->getObject()->isLocallyControlled()) )
+						TheInGameUI->deselectAllDrawables();
+
 					// no need to send two messages for selecting the same group.
 					TheMessageStream->appendMessage(static_cast<GameMessage::Type>(GameMessage::MSG_ADD_TEAM0 + group));
 					Player *player = ThePlayerList->getLocalPlayer();
@@ -1197,7 +1201,8 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 							Int numObjs = static_cast<Int>(objlist.size());
 							for (Int i = 0; i < numObjs; ++i)
 							{
-								TheInGameUI->selectDrawable(objlist[i]->getDrawable());
+								if( objlist[i]->isLocallyControlled() )
+									TheInGameUI->selectDrawable(objlist[i]->getDrawable());
 							}
 						}
 					}
@@ -1222,7 +1227,7 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 		case GameMessage::MSG_META_VIEW_TEAM9:
 		{
 			Int group = t - GameMessage::MSG_META_VIEW_TEAM0;
-			if ( group >= 1 && group <= 10 )
+			if ( group >= 0 && group < 10 )
 			{
 				DEBUG_LOG(("META: view team %d\n",group));
 				Player *player = ThePlayerList->getLocalPlayer();

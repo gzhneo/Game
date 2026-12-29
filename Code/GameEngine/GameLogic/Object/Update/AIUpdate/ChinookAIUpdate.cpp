@@ -177,7 +177,7 @@ public:
 		return STATE_CONTINUE;
 	}
 
-	void onExit()
+	virtual void onExit( StateExitType status ) override
 	{
 		Object *owner = getMachineOwner();
 		owner->clearStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_RIDER8 ) );
@@ -514,6 +514,10 @@ public:
 		for (Int i = 0; i < numRopes; ++i)
 		{
 			RopeInfo info;
+			info.ropeID = INVALID_DRAWABLE_ID;
+			info.ropeSpeed = 0.0f;
+			info.ropeLen = 0.0f;
+			info.ropeLenMax = 0.0f;
 
 			obj->convertBonePosToWorldPos( nullptr, &dropMtx[i], nullptr, &info.dropStartMtx );
 			
@@ -691,18 +695,21 @@ protected:
 	virtual void xfer( Xfer *xfer ) override
 	{
 		// version
-		XferVersion currentVersion = 1;
+		// 2: the running move
+		XferVersion currentVersion = 2;
 		XferVersion version = currentVersion;
 		xfer->xferVersion( &version, currentVersion );
 
 		xfer->xferReal(&m_oldPreferredHeight);
 		xfer->xferReal(&m_newPreferredHeight);
 		xfer->xferReal(&m_destZ);
+		if (version >= 2)
+			AIMoveToState::xfer( xfer );
 	}
 
 	virtual void loadPostProcess() override
 	{
-		// empty
+		AIMoveToState::loadPostProcess();
 	}
 
 public:

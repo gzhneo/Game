@@ -2,28 +2,28 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Determinismus-Werkzeug fuer Replays.
+"""Determinism tool for replays.
 
-Zwei Befehle:
+Two commands:
 
-  record  Startet einen Skirmish ohne Menue (lokaler Spieler Beobachter, N KI-Gegner), laesst ihn
-          ungebremst bis --frames laufen und legt dabei das Replay (.rep) und den CRC-Verlauf
-          (.crc) als Referenz ab.
+  record  Starts a skirmish without a menu (local player observer, N AI opponents), lets it
+          run unthrottled up to --frames and records the replay (.rep) and the CRC history
+          (.crc) as a reference.
 
-  check   Spielt ein Replay mit -runner ab und vergleicht den CRC-Verlauf mit der Referenz-.crc.
-          Exit-Code 0 = identisch, 1 = Abweichung/Fehler.
+  check   Plays a replay with -runner and compares the CRC history with the reference .crc.
+          Exit code 0 = identical, 1 = deviation/error.
 
-Beispiele:
+Examples:
   python tools/determinism/runner.py record --exe build-x64-profile/Generals/Code/Main/Release/GZHNeo.exe ^
       --map "Alpine Assault" --ai 3 --seed 1 --frames 9000 --out tests/replays/alpine-4ai-seed1
   python tools/determinism/runner.py check --exe ... --replay tests/replays/alpine-4ai-seed1.rep
   python tools/determinism/runner.py check --exe ... --all tests/replays
 
-Hinweise:
-  - Das Spiel laesst nur eine Instanz zu (Mutex). Laeufe sind deshalb seriell; ein parallel
-    laufendes GZHNeo.exe laesst den Start sofort scheitern.
-  - Das Fenster darf nicht minimiert werden (minimiert pausiert die Engine), Fokus ist egal.
-  - Debug-Builds brauchen --extra -ignoreAsserts, sonst blockieren Assert-Dialoge.
+Notes:
+  - The game allows only one instance (mutex). Runs are therefore serial; a GZHNeo.exe
+    running in parallel makes the start fail at once.
+  - The window must not be minimised (minimising pauses the engine), focus does not matter.
+  - Debug builds need --extra -ignoreAsserts, otherwise assert dialogs block.
 """
 import argparse
 import os
@@ -38,7 +38,7 @@ WINDOW_ARGS = ["-win", "-xres", "800", "-yres", "600"]
 
 
 def read_crc(path):
-    """Liefert (crc-Zeilen als Liste von (frame, crc), sonstige Zeilen)."""
+    """Returns (crc lines as a list of (frame, crc), other lines)."""
     crcs, other = [], []
     with open(path, "r", encoding="ascii", errors="replace") as f:
         for raw in f:
@@ -54,7 +54,7 @@ def read_crc(path):
 
 
 def crash_reports(game_dir):
-    """Ordner der Absturzberichte (CrashReport.cpp legt sie unter Crashes\\ im Arbeitsordner an)."""
+    """Folder of the crash reports (CrashReport.cpp puts them under Crashes\\ in the working folder)."""
     root = os.path.join(game_dir, "Crashes")
     try:
         return {n for n in os.listdir(root) if os.path.isdir(os.path.join(root, n))}
@@ -63,10 +63,10 @@ def crash_reports(game_dir):
 
 
 def run_game(exe, args, timeout, extra):
-    """Liefert (Exit-Code oder None bei Zeitlimit, Sekunden, neue Absturzberichte als Pfade).
+    """Returns (exit code or None on timeout, seconds, new crash reports as paths).
 
-    Der Watchdog schreibt bei einem Haenger einen Absturzbericht, ohne das Spiel zu beenden; der
-    Exit-Code bleibt dann 0. Neue Berichtsordner zaehlen deshalb eigens als Fehler."""
+    On a hang the watchdog writes a crash report without ending the game; the
+    exit code then stays 0. New report folders therefore count as errors in their own right."""
     exe = os.path.abspath(exe)
     game_dir = os.path.dirname(exe)
     cmd = [exe] + WINDOW_ARGS + args + list(extra or [])
@@ -82,7 +82,7 @@ def run_game(exe, args, timeout, extra):
 
 
 def crash_message(crashes):
-    return "Absturzbericht " + ", ".join(crashes)
+    return "crash report " + ", ".join(crashes)
 
 
 def cmd_record(a):
@@ -94,19 +94,19 @@ def cmd_record(a):
             "-crcLogInterval", str(a.interval)]
     code, secs, crashes = run_game(a.exe, args, a.timeout, a.extra)
     if code is None:
-        print(f"FEHLER: Zeitlimit {a.timeout} s ueberschritten")
+        print(f"ERROR: time limit {a.timeout} s exceeded")
         return 1
     if crashes:
-        print(f"FEHLER: {crash_message(crashes)}")
+        print(f"ERROR: {crash_message(crashes)}")
         return 1
     if code != 0:
-        print(f"FEHLER: Exit-Code {code}")
+        print(f"ERROR: exit code {code}")
         return 1
     if not os.path.isfile(rep) or not os.path.isfile(crc):
-        print("FEHLER: Replay oder CRC-Datei fehlt")
+        print("ERROR: replay or CRC file missing")
         return 1
     crcs, other = read_crc(crc)
-    print(f"aufgenommen: {rep} ({os.path.getsize(rep)} Byte), {len(crcs)} CRC-Werte bis Frame "
+    print(f"recorded: {rep} ({os.path.getsize(rep)} bytes), {len(crcs)} CRC values up to frame "
           f"{crcs[-1][0] if crcs else 0}, {secs:.1f} s; {'; '.join(other)}")
     return 0
 
@@ -115,16 +115,16 @@ def check_one(a, rep):
     rep = os.path.abspath(rep)
     ref = os.path.splitext(rep)[0] + ".crc"
     if not os.path.isfile(ref):
-        print(f"{os.path.basename(rep)}: FEHLER keine Referenz {ref}")
+        print(f"{os.path.basename(rep)}: ERROR no reference {ref}")
         return False
     want_ref, _ = read_crc(ref)
     fd, log = tempfile.mkstemp(suffix=".crc")
     os.close(fd)
     try:
         if a.audio and want_ref:
-            # --audio (2026-09-18): -runner schaltet den Ton ab (-noAudio), dann laeuft kein
-            # Logik-Audio-Ereignis (TheLogicAudio, E-4b) durch. Ohne -runner mit Ton, festem
-            # Zeitschritt und Ende per -quitAfter kurz nach dem letzten Referenz-Frame.
+            # --audio (2026-09-18): -runner turns the sound off (-noAudio), so no
+            # logic audio event (TheLogicAudio, E-4b) runs through. Without -runner with sound, fixed
+            # time step and end by -quitAfter shortly after the last reference frame.
             args = ["-fixedTimeStep", "-replay", rep, "-crcLog", log, "-crcLogInterval", str(a.interval),
                     "-quitAfter", str(want_ref[-1][0] + 5)]
         else:
@@ -141,28 +141,28 @@ def check_one(a, rep):
     want, _ = read_crc(ref)
     name = os.path.basename(rep)
     if code is None:
-        print(f"{name}: FEHLER Zeitlimit {a.timeout} s")
+        print(f"{name}: ERROR time limit {a.timeout} s")
         return False
-    # Die Referenz aus 'record' endet mit dem letzten Frame vor dem Abbruch; das Replay laeuft bis
-    # zu seinem letzten Befehl weiter. Verglichen wird der gemeinsame Abschnitt, er muss die ganze
-    # Referenz abdecken.
+    # The reference from 'record' ends with the last frame before the abort; the replay goes on until
+    # its last command. The common section is compared, it must cover the whole
+    # reference.
     n = min(len(got), len(want))
     for i in range(n):
         if got[i] != want[i]:
-            print(f"{name}: ABWEICHUNG bei Frame {want[i][0]}: Referenz {want[i][1]}, jetzt {got[i][1]} "
-                  f"(Frame im Lauf {got[i][0]})")
+            print(f"{name}: DEVIATION at frame {want[i][0]}: reference {want[i][1]}, now {got[i][1]} "
+                  f"(frame in the run {got[i][0]})")
             return False
     if len(got) < len(want):
-        print(f"{name}: FEHLER Lauf endete nach {len(got)} von {len(want)} CRC-Werten; "
-              f"Exit-Code {code}; {'; '.join(got_other)}")
+        print(f"{name}: ERROR run ended after {len(got)} of {len(want)} CRC values; "
+              f"exit code {code}; {'; '.join(got_other)}")
         return False
     if code != 0:
-        print(f"{name}: FEHLER Exit-Code {code}; {'; '.join(got_other)}")
+        print(f"{name}: ERROR exit code {code}; {'; '.join(got_other)}")
         return False
     if crashes:
-        print(f"{name}: FEHLER {crash_message(crashes)}")
+        print(f"{name}: ERROR {crash_message(crashes)}")
         return False
-    print(f"{name}: OK, {len(want)} CRC-Werte identisch, {secs:.1f} s")
+    print(f"{name}: OK, {len(want)} CRC values identical, {secs:.1f} s")
     return True
 
 
@@ -174,7 +174,7 @@ def cmd_check(a):
         reps += sorted(os.path.join(a.all, n) for n in os.listdir(a.all)
                        if n.lower().endswith(".rep") and os.path.isfile(os.path.join(a.all, os.path.splitext(n)[0] + ".crc")))
     if not reps:
-        print("keine Replays mit Referenz gefunden")
+        print("no replays with a reference found")
         return 1
     ok = all([check_one(a, r) for r in reps])
     return 0 if ok else 1
@@ -185,28 +185,28 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--exe", required=True, help="GZHNeo.exe (mit verlinkten Assets im selben Ordner)")
-    common.add_argument("--interval", type=int, default=30, help="CRC alle N Logik-Frames (Standard 30)")
-    common.add_argument("--timeout", type=int, default=1800, help="Sekunden pro Lauf")
-    common.add_argument("--extra", nargs=argparse.REMAINDER, help="weitere Spielparameter (am Ende angeben)")
+    common.add_argument("--exe", required=True, help="GZHNeo.exe (with linked assets in the same folder)")
+    common.add_argument("--interval", type=int, default=30, help="CRC every N logic frames (default 30)")
+    common.add_argument("--timeout", type=int, default=1800, help="seconds per run")
+    common.add_argument("--extra", nargs=argparse.REMAINDER, help="further game parameters (give at the end)")
 
-    r = sub.add_parser("record", parents=[common], help="Referenz-Replay aufnehmen")
-    r.add_argument("--map", required=True, help='z. B. "Alpine Assault"')
+    r = sub.add_parser("record", parents=[common], help="record a reference replay")
+    r.add_argument("--map", required=True, help='e.g. "Alpine Assault"')
     r.add_argument("--ai", default="3",
-                   help='Zahl der KI-Gegner oder Belegung je Platz wie -skirmishAI, z. B. "N1,N1,K2,K2" (neue KI)')
+                   help='number of AI opponents or assignment per slot like -skirmishAI, e.g. "N1,N1,K2,K2" (new AI)')
     r.add_argument("--seed", type=int, default=1)
-    r.add_argument("--frames", type=int, default=9000, help="Logik-Frames (30 = 1 s Spielzeit)")
-    r.add_argument("--out", required=True, help="Pfad ohne Endung; legt .rep und .crc an")
+    r.add_argument("--frames", type=int, default=9000, help="logic frames (30 = 1 s of game time)")
+    r.add_argument("--out", required=True, help="path without extension; creates .rep and .crc")
 
-    c = sub.add_parser("check", parents=[common], help="Replay gegen Referenz pruefen")
+    c = sub.add_parser("check", parents=[common], help="check a replay against the reference")
     c.add_argument("--replay")
-    c.add_argument("--all", help="Ordner: alle .rep mit gleichnamiger .crc")
-    c.add_argument("--keep", action="store_true", help="CRC-Protokoll des Laufs nicht loeschen")
+    c.add_argument("--all", help="folder: all .rep with a .crc of the same name")
+    c.add_argument("--keep", action="store_true", help="do not delete the CRC log of the run")
     c.add_argument("--audio", action="store_true",
-                   help="mit Ton und festem Zeitschritt statt -runner (prueft Logik-Audio, dauert laenger)")
+                   help="with sound and fixed time step instead of -runner (checks logic audio, takes longer)")
 
-    # ctest uebergibt fuer nicht zutreffende Generatorausdruecke (z. B. Debug-Zusatz im Release-Build)
-    # leere Argumente; die werden hier verworfen.
+    # for generator expressions that do not apply (e.g. a debug addition in the release build) ctest passes
+    # empty arguments; they are discarded here.
     a = ap.parse_args([arg for arg in sys.argv[1:] if arg != ""])
     return cmd_record(a) if a.cmd == "record" else cmd_check(a)
 

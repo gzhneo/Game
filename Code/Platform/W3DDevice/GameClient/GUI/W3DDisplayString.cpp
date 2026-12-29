@@ -167,10 +167,13 @@ void W3DDisplayString::draw( Int x, Int y, Color color, Color dropColor, Int xDr
 	if( getTextLength() == 0 )	
 		return;  // nothing to draw
 	
-	// After a device reset the glyph textures are empty: build the sentence again.
+	// After a device reset the glyph textures are empty: drop the old renderers (they still point at
+	// the lost textures, as in notifyTextChanged) and build the sentence again.
 	if( m_deviceResets != RenderDevice::Get_Device_Reset_Count() )
 	{
 		m_deviceResets = RenderDevice::Get_Device_Reset_Count();
+		m_textRenderer.Reset();
+		m_textRendererHotKey.Reset();
 		m_textChanged = TRUE;
 	}
 

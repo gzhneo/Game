@@ -63,7 +63,7 @@ class Money : public Snapshot
 
 public:
 
-	inline Money() : m_money(0), m_playerIndex(0), m_frozen(FALSE)
+	inline Money() : m_money(0), m_playerIndex(0), m_frozen(FALSE), m_totalWithdrawn(0), m_totalDeposited(0)
 	{
 	}
 
@@ -72,6 +72,10 @@ public:
 		m_money = 0;
 		m_frozen = FALSE;
 	}
+
+	/// Running totals since the game started, for the AI money report only (not in xfer, crc or the game state).
+	inline UnsignedInt totalWithdrawn() const { return m_totalWithdrawn; }
+	inline UnsignedInt totalDeposited() const { return m_totalDeposited; }
 
 	inline UnsignedInt countMoney() const 
 	{ 
@@ -108,6 +112,8 @@ private:
 	UnsignedInt m_money;	///< amount of money
 	Int m_playerIndex;	///< what is my player index?
 	Bool m_frozen;	///< Test aid: spending deducts nothing
+	UnsignedInt m_totalWithdrawn;	///< sum of all withdrawals (measurement, wraps around)
+	UnsignedInt m_totalDeposited;	///< sum of all deposits (measurement, wraps around)
 };
 
 #endif // _MONEY_H_

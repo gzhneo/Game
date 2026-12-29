@@ -24,7 +24,8 @@ inline constexpr double RAD_TO_DEG = 57.29577951308232;
 // Owner the game gives objects of no player.
 inline constexpr const char *NEUTRAL_TEAM = "team";
 
-// Names in the map (templates, teams, scripts) are Latin-1 in the game.
+// Every AsciiString of the map and the engine (names, comments, INI text) is CP1252. These two are the only
+// way between it and the interface; what CP1252 cannot hold becomes '?'.
 [[nodiscard]] std::string ascii(const QString &s);
 [[nodiscard]] QString latin(const std::string &s);
 // A path the standard library opens with every character (Windows: wide).

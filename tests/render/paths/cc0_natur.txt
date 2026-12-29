@@ -1,8 +1,8 @@
 # CC0-Naturobjekte: Tournament Lake (Zero Hour), Replay e0zh-tournament-lake-3ai-seed2
-# oder Skirmish. Orte aus den Kartendaten (tools/render/map_objekte.py): Felsgruppe bei 0,56/0,255 (Rocks1, Rocks3,
-# RockClusterMedium01 dicht beieinander), Kiefernwald bei 0,449/0,369 (TreePine, TreePine2), Felsen bei 0,69/0,30.
-# Je Halt zwei Bilder (alle 60 Frames): Spielsicht, näher, ganz nah, gedreht.
-# frame   x      y      zoom       drehung   neigung
+# or skirmish. Places from the map data (tools/render/map_objekte.py): rock group at 0.56/0.255 (Rocks1, Rocks3,
+# RockClusterMedium01 close together), pine forest at 0.449/0.369 (TreePine, TreePine2), rocks at 0.69/0.30.
+# Two images per stop (every 60 frames): game view, closer, very close, rotated.
+# frame   x      y      zoom       rotation   pitch
 60        0.560  0.255  standard   0         standard
 179       0.560  0.255  standard   0         standard
 180       0.560  0.255  0.45       0         standard

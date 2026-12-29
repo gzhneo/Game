@@ -14,13 +14,14 @@
 #
 # Each instance runs in its own network namespace (10.79.0.1 host, 10.79.0.2 guest), with its own Wine prefix and its
 # own copy of a freshly generated data set. Needs root and iproute2. CNC_WINE_DIR selects the build
-# (tools/wine/build_game.sh). The result is in <output folder>/ergebnis.txt, exit code 0 if it is as expected.
+# (tools/wine/build_game.sh), GZH_NATIVE the native Linux game. The result is in <output folder>/ergebnis.txt, exit code 0 if it is as expected.
 set -u
 OUT=$1; INDEX=${2:-2}
 HERE="$(cd "$(dirname "$0")" && pwd)"
-command -v ip >/dev/null || { echo "ip fehlt (Paket iproute2)"; exit 2; }
-[ "$(id -u)" = 0 ] || { echo "braucht root (ip netns)"; exit 2; }
-BAU="${CNC_WINE_DIR:-${TMPDIR:-/tmp}/cnc-wine}"
+. "$HERE/game_env.sh"
+command -v ip >/dev/null || { echo "ip missing (package iproute2)"; exit 2; }
+[ "$(id -u)" = 0 ] || { echo "needs root (ip netns)"; exit 2; }
+BAU="$(gzh_work_dir)"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 
@@ -40,7 +41,7 @@ for i in 1 2; do
 done
 
 DATA="$OUT/testdaten"
-rm -rf "$DATA" && python3 "$HERE/testdaten/generate.py" "$DATA" > /dev/null || { echo "Generator fehlgeschlagen"; exit 1; }
+rm -rf "$DATA" && python3 "$HERE/testdaten/generate.py" "$DATA" > /dev/null || { echo "Generator failed"; exit 1; }
 
 # The host sets the limit before the guest joins (a change resets the guest's acceptance), waits for the guest and
 # starts (the guest's choice is disabled, so the test sequence cannot list it there). Both zoom out by 40 wheel notches in the game (more than enough for the highest limit) and quit.
@@ -68,8 +69,8 @@ replay_ablauf() {
 for i in 1 2; do
 	D="$OUT/daten$i"
 	rm -rf "$D" && cp -r "$DATA" "$D"
-	rm -f "$D/GZHNeoZH.exe" "$D/Shaders" "$D/ProjectData"
-	U="$BAU/wineprefix-zoom$i/drive_c/users/${WINEUSER_CNC:-$(id -un)}/Documents/GZH Neo/Zero Hour"
+	gzh_unlink_build "$D"
+	U="$(gzh_user_folder "$D" "$BAU/wineprefix-zoom$i")"
 	mkdir -p "$U"
 	rm -f "$U/Replays/00000000.rep"
 	printf '[Lan]\r\nUserName = Spieler%d\r\n' "$i" > "$U/State.ini"
@@ -85,7 +86,7 @@ for i in 1 2; do
 done
 wait "$P1" "$P2"
 
-REP="$BAU/wineprefix-zoom1/drive_c/users/${WINEUSER_CNC:-$(id -un)}/Documents/GZH Neo/Zero Hour/Replays/00000000.rep"
+REP="$(gzh_user_folder "$OUT/daten1" "$BAU/wineprefix-zoom1")/Replays/00000000.rep"
 cp "$REP" "$OUT/partie.rep" 2>/dev/null
 if [ -s "$OUT/partie.rep" ]; then
 	replay_ablauf > "$OUT/daten1/replay_ablauf.txt"
@@ -121,20 +122,20 @@ falsch = [f for f in gemeinsam if h[f] != g[f]]
 fehler = [l for l in host + gast + rep if 'TESTSCRIPT ERROR' in l]
 kopf = open(os.path.join(out, 'partie.rep'), 'rb').read(4096).decode('latin-1') if os.path.exists(os.path.join(out, 'partie.rep')) else ''
 zm = re.search(r'ZM=(\d+);', kopf)
-text = ['Gastgeber-Wert: Eintrag %d = %d %%' % (index, percent),
-        'Hoehe nach dem Herauszoomen: Gastgeber %s, Gast %s, Replay %s' % (hoehen(host), hoehen(gast), hoehen(rep)),
-        'ZOOMLIMIT: Gastgeber %s | Gast %s | Replay %s' % tuple(
+text = ['Host value: entry %d = %d %%' % (index, percent),
+        'Height after zooming out: host %s, guest %s, replay %s' % (hoehen(host), hoehen(gast), hoehen(rep)),
+        'ZOOMLIMIT: host %s | guest %s | replay %s' % tuple(
             ([l for l in z if l.startswith('ZOOMLIMIT')] or ['-'])[0] for z in (host, gast, rep)),
-        'Replay-Kopf: %s' % (zm.group(0) if zm else ('kein ZM' if kopf else 'kein Replay')),
-        'CRC: gemeinsame Frames %d, abweichend %d' % (len(gemeinsam), len(falsch)),
-        'Testablauf-Fehler: %d%s' % (len(fehler), (' (%s)' % fehler[0]) if fehler else '')]
+        'Replay header: %s' % (zm.group(0) if zm else ('no ZM' if kopf else 'no replay')),
+        'CRC: common frames %d, differing %d' % (len(gemeinsam), len(falsch)),
+        'test sequence errors: %d%s' % (len(fehler), (' (%s)' % fehler[0]) if fehler else '')]
 alle = hoehen(host) + hoehen(gast) + hoehen(rep)
 soll = 310.0 * percent / 100.0
 ok = (len(alle) == 3 and all(abs(x - soll) <= 0.01 * soll for x in alle) and bool(gemeinsam) and not falsch and not fehler and bool(kopf)
       and ((zm is None) if percent == 100 else (zm is not None and int(zm.group(1)) == percent)))
 if percent < 125:
     ok = ok and all(any(l.startswith('ZOOMLIMIT') for l in z) for z in (host, gast, rep))
-text.append('OK' if ok else 'FEHLER')
+text.append('OK' if ok else 'ERROR')
 open(os.path.join(out, 'ergebnis.txt'), 'w').write('\n'.join(text) + '\n')
 print('\n'.join(text))
 sys.exit(0 if ok else 1)

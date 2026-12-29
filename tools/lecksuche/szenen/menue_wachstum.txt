@@ -1,8 +1,8 @@
-# Menues wiederholt: Optionen, LAN-Lobby mit eigenem Spiel, Replays, Spielstaende, Skirmish-Menue -- fuenf Runden.
-# Merkpunkt nach der ersten Runde (alles einmal geladen), Wachstum nach der fuenften: was je Menuebesuch liegen
-# bleibt und erst beim Beenden frei wird, waechst hier viermal.
+# Menus repeatedly: options, LAN lobby with own game, replays, save games, skirmish menu -- five rounds.
+# Mark after the first round (everything loaded once), growth after the fifth: what stays behind per menu visit
+# and is only freed on exit grows four times here.
 mainMenu
-# Runde 1
+# Round 1
 click MainMenu.wnd:ButtonOptions
 window OptionsMenu.wnd:ButtonBack
 wait 30
@@ -46,7 +46,7 @@ clickIf MainMenu.wnd:ButtonSingleBack
 mainMenu
 wait 60
 checkpoint
-# Runde 2
+# Round 2
 click MainMenu.wnd:ButtonOptions
 window OptionsMenu.wnd:ButtonBack
 wait 30
@@ -89,7 +89,7 @@ mainMenu
 clickIf MainMenu.wnd:ButtonSingleBack
 mainMenu
 wait 60
-# Runde 3
+# Round 3
 click MainMenu.wnd:ButtonOptions
 window OptionsMenu.wnd:ButtonBack
 wait 30
@@ -132,7 +132,7 @@ mainMenu
 clickIf MainMenu.wnd:ButtonSingleBack
 mainMenu
 wait 60
-# Runde 4
+# Round 4
 click MainMenu.wnd:ButtonOptions
 window OptionsMenu.wnd:ButtonBack
 wait 30
@@ -175,7 +175,7 @@ mainMenu
 clickIf MainMenu.wnd:ButtonSingleBack
 mainMenu
 wait 60
-# Runde 5
+# Round 5
 click MainMenu.wnd:ButtonOptions
 window OptionsMenu.wnd:ButtonBack
 wait 30
@@ -218,5 +218,5 @@ mainMenu
 clickIf MainMenu.wnd:ButtonSingleBack
 mainMenu
 wait 60
-growth runden2bis5
+growth rounds2to5
 quit

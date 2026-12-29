@@ -257,6 +257,7 @@ struct Reader
 				{
 					cell.kind = Cell::Kind::Number;
 					cell.number = d;
+					cell.text = text;
 				}
 			}
 		}
@@ -303,14 +304,16 @@ std::vector<std::uint8_t> writeOds(const Sheet &sheet)
 		 "<office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" "
 		 "xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" "
 		 "xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" "
-		 "xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\" office:version=\"1.2\">"
+		 "xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\" office:version=\"1.2\">"
 		 "<office:font-face-decls><style:font-face style:name=\"Arial\" svg:font-family=\"Arial\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\"/></office:font-face-decls>"
 		 "<office:automatic-styles>";
 	for (std::size_t c = 0; c < sheet.columns.size(); ++c)
 		x += "<style:style style:name=\"co" + std::to_string(c + 1) + "\" style:family=\"table-column\"><style:table-column-properties style:column-width=\"" +
 			cm(sheet.columns[c].width) + "\"/></style:style>";
+	// The editable column is text: without it "50%" or "1/2" would turn into a number or a date.
+	x += "<number:text-style style:name=\"N100\"><number:text-content/></number:text-style>";
 	const auto cellStyle = [&x](const char *name, const char *align, bool wrap, bool editable, bool bold, bool header) {
-		x += std::string("<style:style style:name=\"") + name + "\" style:family=\"table-cell\"><style:table-cell-properties style:vertical-align=\"" +
+		x += std::string("<style:style style:name=\"") + name + "\" style:family=\"table-cell\"" + (editable && !header ? " style:data-style-name=\"N100\"" : "") + "><style:table-cell-properties style:vertical-align=\"" +
 			(header ? "bottom" : "top") + "\"" + (wrap ? " fo:wrap-option=\"wrap\"" : "") + (editable ? " style:cell-protect=\"none\"" : " style:cell-protect=\"protected\"") +
 			(header ? " fo:border-bottom=\"1.1pt double #000000\"" : " fo:border-left=\"0.06pt solid #000000\" fo:border-right=\"0.06pt solid #000000\"") +
 			"/><style:paragraph-properties fo:text-align=\"" + align + "\"/>" +

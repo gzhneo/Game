@@ -193,17 +193,13 @@ Bool SpectreGunshipUpdate::initiateIntentToDoSpecialPower(const SpecialPowerTemp
 		return FALSE;
 	}
 
-	if( !BitTest( commandOptions, COMMAND_FIRED_BY_SCRIPT ) )
-	{
-		m_initialTargetPosition.set( targetPos );
-		m_overrideTargetDestination.set( targetPos );
-    m_gattlingTargetPosition.set( targetPos );
-	}
-	else
+	m_initialTargetPosition.set( targetPos );
+	m_overrideTargetDestination.set( targetPos );
+	m_gattlingTargetPosition.set( targetPos );
+	if( BitTest( commandOptions, COMMAND_FIRED_BY_SCRIPT ) )
 	{
 		UnsignedInt now = TheGameLogic->getFrame();
 		m_specialPowerModule->setReadyFrame( now );
-   	m_initialTargetPosition.set( targetPos );
 		setLogicalStatus( GUNSHIP_STATUS_INSERTING );
 	}
 
@@ -511,7 +507,7 @@ UpdateSleepTime SpectreGunshipUpdate::update()
         {
 
           // ONLY EVERY FEW FRAMES DO WE RE_EVALUATE THE TARGET OBJECT
-          if ( TheGameLogic->getFrame() %data->m_howitzerFiringRate < ONE )
+          if ( data->m_howitzerFiringRate == 0 || TheGameLogic->getFrame() % data->m_howitzerFiringRate < ONE )
           { 
 
             m_positionToShootAt = m_overrideTargetDestination; // unless we get a hit, below
@@ -885,12 +881,10 @@ void SpectreGunshipUpdate::xfer( Xfer *xfer )
 
 	if( version < 2 )
 	{
-		xfer->xferUser( &m_attackAreaDecal, sizeof( RadiusDecal ) );
-		xfer->xferUser( &m_targetingReticleDecal, sizeof( RadiusDecal ) );
-		
-#if defined TRACKERS
-		xfer->xferUser( &m_howitzerTrackerDecal, sizeof( RadiusDecal ) );
-#endif
+		// Old games were saved by the 32-bit program and hold the two decals as raw memory with
+		// pointers (12 bytes each). Skip them; the decals are created again.
+		UnsignedByte rawDecals[ 2 * 12 ];
+		xfer->xferUser( rawDecals, sizeof( rawDecals ) );
 	}
 
 	if( version >= 2 )
@@ -911,5 +905,13 @@ void SpectreGunshipUpdate::loadPostProcess( void )
 
 	// extend base class
 	UpdateModule::loadPostProcess();
+
+	// sounds are not part of a saved game
+	const Drawable *draw = getObject()->getDrawable();
+	if( draw && draw->getModelConditionFlags().test( MODELCONDITION_JETAFTERBURNER ) )
+	{
+		m_afterburnerSound.setObjectID( getObject()->getID() );
+		m_afterburnerSound.setPlayingHandle( TheLogicAudio->addAudioEvent( &m_afterburnerSound ) );
+	}
 
 }  // end loadPostProcess

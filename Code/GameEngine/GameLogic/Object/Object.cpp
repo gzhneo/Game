@@ -2839,6 +2839,7 @@ void Object::removeUpgrade( const UpgradeTemplate *upgradeT )
 
 		// Whoa, please note that while the function is called Object::RemoveUpgrade, it is not removing anything
 		// in the sense of undoing the effects.  It is just resetting the upgrade so it may be run again.
+		// Only modules that add a bonus take it back, or it would grow with every new purchase.
 		upgrade->resetUpgrade( upgradeT->getUpgradeMask() );
 	}
 }

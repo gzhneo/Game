@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "Core/WndEdit.h"
 #include "Model/WndLayout.h"
 
 #include <QColor>
@@ -27,6 +28,13 @@ namespace GuiEditorApp
 inline QString latin1(const std::string &s)
 {
 	return QString::fromLatin1(s.data(), static_cast<qsizetype>(s.size()));
+}
+
+// A window's key (WndEdit.h) for reading: "OptionsMenu.wnd: #3".
+inline QString shownKey(const QString &key)
+{
+	QString out = key;
+	return out.replace(QLatin1Char(WndModel::KEY_MARK), QStringLiteral(" #"));
 }
 
 inline std::string toLatin1(const QString &s)

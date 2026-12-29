@@ -27,7 +27,17 @@
 #include "colorspace.h"
 #include "WW3D2/Common/rendercaps.h"	// BC7 only if the backend supports it
 #include <string.h>
+#if defined(_WIN32)
 #include <ddraw.h>
+#else
+// The values of ddraw.h that the DDS header uses.
+#define MAKEFOURCC(a, b, c, d) (static_cast<unsigned>(static_cast<unsigned char>(a)) | \
+	(static_cast<unsigned>(static_cast<unsigned char>(b)) << 8) | \
+	(static_cast<unsigned>(static_cast<unsigned char>(c)) << 16) | \
+	(static_cast<unsigned>(static_cast<unsigned char>(d)) << 24))
+#define DDSCAPS2_CUBEMAP 0x00000200u
+#define DDSCAPS2_VOLUME 0x00200000u
+#endif
 
 // ----------------------------------------------------------------------------
 
@@ -50,9 +60,14 @@ DDSFileClass::DDSFileClass(const char* name,unsigned reduction_factor)
 	CubeFaceSize(0),
 	HeaderSize(0)
 {
-	strncpy(Name,name,sizeof(Name));
+	strncpy(Name,name,sizeof(Name)-1);
+	Name[sizeof(Name)-1]=0;
 	// The name could be given in .tga or .dds format, so ensure we're opening .dds...
 	int len=static_cast<int>(strlen(Name));
+	if (len < 3)
+	{
+		return;
+	}
 	Name[len-3]='d';
 	Name[len-2]='d';
 	Name[len-1]='s';
@@ -66,7 +81,7 @@ DDSFileClass::DDSFileClass(const char* name,unsigned reduction_factor)
 	int result=file->Open();
 	if (!result)
 	{
-		WWASSERT("File would not open\n");
+		WWASSERT(!"File would not open\n");
 		return;
 	}
 
@@ -76,7 +91,7 @@ DDSFileClass::DDSFileClass(const char* name,unsigned reduction_factor)
 	unsigned read_bytes=file->Read(header,4);
 	if (!read_bytes)
 	{
-		WWASSERT("File loading failed trying to read header\n");
+		WWASSERT(!"File loading failed trying to read header\n");
 		return;
 	}
 	// Now, we read DDSURFACEDESC2 defining the compressed data
@@ -213,14 +228,13 @@ DDSFileClass::DDSFileClass(const char* name,unsigned reduction_factor)
 	LevelSizes=W3DNEWARRAY unsigned[MipLevels];
 	LevelOffsets=W3DNEWARRAY unsigned[MipLevels];
 	unsigned level;
-	if (Format==WW3D_FORMAT_BC7)
+	if (Format==WW3D_FORMAT_BC7 || Type!=DDS_VOLUME)
 	{
-		// Level sizes computed exactly from the edges (blocks rounded up). The DXT path below simply
-		// divides by 4, which is off for the smallest levels of non-square textures; it stays as is so
-		// DXT output remains identical to the reference images.
+		// Level sizes computed exactly from the edges (blocks rounded up); dividing the previous size
+		// by 4 is off for the smallest levels of non-square textures.
 		for (level=0;level<MipLevels;++level)
 		{
-			LevelSizes[level]=BC7_Level_Size(level+ReductionFactor);
+			LevelSizes[level]=Exact_Level_Size(level+ReductionFactor);
 			LevelOffsets[level]=level_offset;
 			level_offset+=LevelSizes[level];
 		}
@@ -305,14 +319,11 @@ unsigned DDSFileClass::Get_Level_Size(unsigned level) const
 	return LevelSizes[level];
 }
 
-// Size of level `level` (counted from the unreduced image) of a BC7 texture, 16 bytes per 4x4 block.
-unsigned DDSFileClass::BC7_Level_Size(unsigned level) const
+// Size of level `level` (counted from the unreduced image) of a non-volume block-compressed texture:
+// 8 bytes per 4x4 block for DXT1, 16 for the other formats.
+unsigned DDSFileClass::Exact_Level_Size(unsigned level) const
 {
-	unsigned w=SurfaceDesc.Width>>level;
-	unsigned h=SurfaceDesc.Height>>level;
-	if (!w) w=1;
-	if (!h) h=1;
-	return ((w+3)/4)*((h+3)/4)*16;
+	return Block_Level_Size(SurfaceDesc.Width,SurfaceDesc.Height,level,Format==WW3D_FORMAT_DXT1 ? 8 : 16);
 }
 
 // For some reason DX-Tex tool doesn't fill the surface size field, so we need to calculate it...
@@ -374,7 +385,7 @@ bool DDSFileClass::Load()
 	unsigned skipped_offset=0;
 	for (unsigned i=0;i<ReductionFactor;++i)
 	{
-		if (Format==WW3D_FORMAT_BC7) level_size=BC7_Level_Size(i);
+		if (Format==WW3D_FORMAT_BC7 || Type!=DDS_VOLUME) level_size=Exact_Level_Size(i);
 		skipped_offset+=level_size;
 		if (level_size>=size)
 		{
@@ -506,7 +517,7 @@ void DDSFileClass::Copy_Level_To_Surface
 	// If the format and size is a match just copy the contents
 	bool has_hsv_shift = hsv_shift[0]!=0.0f || hsv_shift[1]!=0.0f || hsv_shift[2]!=0.0f;
 
-	// BC7 is only copied 1:1 into a BC7 texture. The block size is exact per level (BC7_Level_Size),
+	// BC7 is only copied 1:1 into a BC7 texture. The block size is exact per level (Exact_Level_Size),
 	// even for levels below 4 pixels. There is no recoloring or decompression for BC7.
 	if (Format==WW3D_FORMAT_BC7) {
 		if (dest_format==WW3D_FORMAT_BC7) {

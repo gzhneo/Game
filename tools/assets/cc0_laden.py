@@ -1,16 +1,16 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# CC0-Modelle von Poly Haven herunterladen und die Herkunft festhalten.
+# Download CC0 models from Poly Haven and record their origin.
 #
 #   python tools/assets/cc0_laden.py <asset-id>... [--format gltf|blend] [--aufloesung 1k|2k|4k] [--ziel <ordner>]
 #   python tools/assets/cc0_laden.py --quelle ambientcg LeafSet012 Bark012 [--aufloesung 2k]   (ambientCG, PNG-Zip)
 #
-# Lädt je Asset die Datei samt allen Begleitdateien (Texturen, .bin) über die offene API api.polyhaven.com nach
-# <ziel>\<asset-id>\ (Vorgabe <GZH_WERKZEUGE>\cc0\modelle, außerhalb des Repos) und trägt Name, Autoren, Lizenz,
-# Adresse und Abrufdatum in <ziel>\LIZENZEN.md ein (eine Zeile je Asset, vorhandene Zeile wird ersetzt).
-# Poly Haven stellt alle Assets unter CC0 1.0 (https://polyhaven.com/license); die Nennung ist nicht verlangt,
-# wir führen sie trotzdem (ASSET_CREDITS.md).
+# For each asset downloads the file with all companion files (textures, .bin) through the open API api.polyhaven.com to
+# <target>\<asset-id>\ (default <GZH_WERKZEUGE>\cc0\modelle, outside the repo) and enters name, authors, licence,
+# address and retrieval date in <target>\LIZENZEN.md (one line per asset, an existing line is replaced).
+# Poly Haven puts all assets under CC0 1.0 (https://polyhaven.com/license); credit is not required,
+# we give it anyway (ASSET_CREDITS.md).
 import argparse
 import datetime
 import json
@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import pfade  # noqa: E402
 
 API = 'https://api.polyhaven.com'
-KOPF = {'User-Agent': 'cnc-generals-modernisierung (single request)'}
+KOPF = {'User-Agent': 'cnc-generals-modernization (single request)'}
 
 
 def hole(url):
@@ -46,7 +46,7 @@ def laden(asset, fmt, res, ziel):
         daten = hole(url)
         with open(datei, 'wb') as f:
             f.write(daten)
-        print('geladen %-60s %10d' % (pfad, len(daten)))
+        print('loaded %-60s %10d' % (pfad, len(daten)))
     json.dump(info, open(os.path.join(ordner, 'info.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     autoren = ', '.join('%s (%s)' % (n, r) for n, r in info.get('authors', {}).items())
     zeile = '| `%s` | %s | %s | CC0 1.0 | https://polyhaven.com/a/%s | %s, %s %s | %s |' % (
@@ -67,8 +67,8 @@ def lizenz_zeile(ziel, asset, zeile):
 
 
 def laden_ambientcg(asset, res, ziel):
-    """ambientCG (Blattsätze, Rinde): <id>_<RES>-PNG.zip über die offene API laden und entpacken. Lizenz CC0 1.0
-    für alle Assets (https://docs.ambientcg.com/license/); die Zeile in LIZENZEN.md nennt Adresse und Abrufdatum."""
+    """ambientCG (leaf sets, bark): load <id>_<RES>-PNG.zip through the open API and unpack it. Licence CC0 1.0
+    for all assets (https://docs.ambientcg.com/license/); the line in LIZENZEN.md gives address and retrieval date."""
     import io
     import zipfile
     meta = json.loads(hole('https://ambientcg.com/api/v2/full_json?id=%s&include=tagData,displayData' % asset))
@@ -79,7 +79,7 @@ def laden_ambientcg(asset, res, ziel):
     if not any(n.lower().endswith('.png') for n in os.listdir(ordner)):
         daten = hole('https://ambientcg.com/get?file=' + datei)
         zipfile.ZipFile(io.BytesIO(daten)).extractall(ordner)
-        print('geladen %-40s %10d' % (datei, len(daten)))
+        print('loaded %-40s %10d' % (datei, len(daten)))
     info = {'name': a.get('displayName', asset), 'tags': a.get('tags', []), 'quelle': 'ambientCG',
             'lizenz': 'CC0 1.0 Universal', 'seite': 'https://ambientcg.com/view?id=' + asset, 'datei': datei}
     json.dump(info, open(os.path.join(ordner, 'info.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)

@@ -42,6 +42,7 @@
 #include <ole2.h>
 #include <dbt.h>
 #include <shellapi.h>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,7 @@
 #include "Common/GlobalData.h"
 #include "Common/GameEngine.h"
 #include "Engine/ModCatalog.h"
+#include "Engine/Watchdog.h"
 #include "Common/GameSounds.h"
 #include "Common/Debug.h"
 #include "Common/GameMemory.h"
@@ -332,6 +334,9 @@ static const char *messageToString(unsigned int message)
 }
 #endif
 
+// Set while Windows runs its own message loop (title bar held, menu open).
+static std::unique_ptr<::Engine::WatchdogSuspension> s_modalLoopWatchdog;
+
 // WndProc ====================================================================
 /** Window Procedure */
 //=============================================================================
@@ -406,6 +411,19 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
                     break;
             }
             break;
+
+			// ------------------------------------------------------------------------
+			// Windows runs its own message loop while the user holds the title bar or a menu is open;
+			// the game stands still until then.
+			case WM_ENTERSIZEMOVE:
+			case WM_ENTERMENULOOP:
+				if (s_modalLoopWatchdog == nullptr)
+					s_modalLoopWatchdog = std::make_unique<::Engine::WatchdogSuspension>();
+				break;
+			case WM_EXITSIZEMOVE:
+			case WM_EXITMENULOOP:
+				s_modalLoopWatchdog.reset();
+				break;
 
 			// ------------------------------------------------------------------------
 			case WM_QUERYENDSESSION:
@@ -896,6 +914,15 @@ char *nextParam(char *newSource, const char *seps)
 		{
 			source = end+1;
 			*end = 0;
+			if (firstChar[0] == '"')
+			{
+				// "C:\My Data\\": backslashes before the closing quote come doubled from whoever quoted the argument
+				// for CommandLineToArgvW (our own restart does).
+				size_t backslashes = 0;
+				while (end - backslashes > first && end[-1 - static_cast<ptrdiff_t>(backslashes)] == '\\')
+					++backslashes;
+				end[-static_cast<ptrdiff_t>(backslashes / 2)] = 0;
+			}
 
 			if (!*source)
 				source = nullptr;
@@ -1081,6 +1108,15 @@ static bool reportMissingGameData( bool automated )
 	return true;
 }
 
+// An exception that leaves the main loop, start-up or shutdown: write the crash information and end with an
+// error. No normal return, because the statics must not be torn down while the engine is still alive.
+static void endAfterException( const char *reason )
+{
+	ENGINE_LOG( ::Engine::LOG_CAT_CLIENT, ::Engine::LOG_ERROR, "fatal: %s", reason );
+	RELEASE_CRASH( reason );	// ends the process; returns only if the global data is gone already
+	_exit( 1 );
+}
+
 Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
                       LPSTR lpCmdLine, Int nCmdShow )
 {
@@ -1208,14 +1244,13 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 			Int i;
 			DEBUG_LOG(("\n--- DX STACK DUMP\n"));
 			for (i=2; i<argc; i++) {
-				Int pc;
-				pc = 0;
-				sscanf(argv[i], "%x",  &pc);
+				unsigned long long pc = 0;
+				sscanf(argv[i], "%llx", &pc);
 				char name[_MAX_PATH], file[_MAX_PATH];
 				unsigned int line;
-				unsigned int addr;
-				GetFunctionDetails(reinterpret_cast<void*>(static_cast<uintptr_t>(static_cast<UnsignedInt>(pc))), name, sizeof(name), file, sizeof(file), &line, &addr);
-				DEBUG_LOG(("0x%x - %s, %s, line %d address 0x%x\n", pc, name, file, line, addr));
+				std::uintptr_t addr;
+				GetFunctionDetails(reinterpret_cast<void*>(static_cast<uintptr_t>(pc)), name, sizeof(name), file, sizeof(file), &line, &addr);
+				DEBUG_LOG(("0x%llx - %s, %s, line %u address 0x%llx\n", pc, name, file, line, static_cast<unsigned long long>(addr)));
 			}
 			DEBUG_LOG(("\n--- END OF DX STACK DUMP\n"));
 			return 0;
@@ -1359,9 +1394,13 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		// BGC - shut down COM
 	//	OleUninitialize();
 	}	
-	catch (...) 
-	{ 
-	
+	catch (const std::exception &e)
+	{
+		endAfterException( e.what() );
+	}
+	catch (...)
+	{
+		endAfterException( "Uncaught exception outside of the logic tick" );
 	}
 
 	// The engine locks live until process exit (see Common/CriticalSection.h).

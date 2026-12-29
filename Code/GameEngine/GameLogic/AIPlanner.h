@@ -61,7 +61,8 @@ struct AIPlanObject
 		CAN_ATTACK	= 0x80,
 		SUPERWEAPON	= 0x100,	///< superweapon building
 		ECONOMY			= 0x200,	///< supply centre (cash generator)
-		REMEMBERED	= 0x400		///< enemy unit out of sight, taken from the memory
+		REMEMBERED	= 0x400,	///< enemy unit out of sight, taken from the memory
+		PARKED			= 0x800		///< an aircraft on the ground (only with setMarkParked)
 	};
 
 	UnsignedInt	id;					///< ObjectID
@@ -107,6 +108,7 @@ struct AIPlanInput
 	Int					worldHeight = 0;
 	std::vector<UnsignedInt> mission;	///< ObjectIDs of the running attack, empty without one
 	std::vector<UnsignedInt> raid;		///< ObjectIDs of the raid squad (transport and riders), empty without one
+	Bool				siteSupport = TRUE;	///< set once per game (setSiteSupport), not saved
 	std::vector<AIPlanObject> objects;		///< in the order of the game logic object list
 	std::vector<AIPlanCandidate> candidates;	///< buildable army units, in factory and button order
 };
@@ -194,6 +196,12 @@ public:
 	void setInputs( const std::vector<AIPlanCandidate> &candidates, Int focusEnemy, const std::vector<UnsignedInt> &mission,
 		const std::vector<UnsignedInt> &raid, const std::vector<AIPlanObject> &memory );
 
+	/// The forecast of a running attack counts the own and allied units next to the force (not saved, set at the start).
+	void setSiteSupport( Bool on ) { m_input.siteSupport = on; }
+
+	/// Aircraft on the ground do not count as defenders (not saved, set at the start).
+	void setMarkParked( Bool on ) { m_markParked = on; }
+
 	/// Every logic frame: take the result over when due, start the next job when due.
 	void update( Player *self );
 
@@ -235,6 +243,7 @@ private:
 	std::vector<AIPlanObject> m_nextMemory;
 	Int						m_nextFocusEnemy;
 	Int						m_plans;					///< plans taken over (log rate)
+	Bool					m_markParked = TRUE;	///< see setMarkParked
 	AIPlanInput		m_input;				///< read by the running job
 	AIPlanResult	m_jobResult;		///< written by the running job
 	AIPlanResult	m_last;					///< last result taken over

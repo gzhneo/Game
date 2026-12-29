@@ -44,6 +44,9 @@ public:
 		}
 	}
 
+	INIException(const INIException &other) : INIException(other.mFailureMessage) {}
+	INIException &operator=(const INIException &) = delete;
+
 	~INIException()
 	{
 		if (mFailureMessage) {

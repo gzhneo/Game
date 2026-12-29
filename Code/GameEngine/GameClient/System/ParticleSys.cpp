@@ -53,6 +53,7 @@
 #include "GameLogic/TerrainLogic.h"
 
 #include <bit>
+#include "LogicMath/LogicMath.h"
 
 //------------------------------------------------------------------------------ Performance Timers 
 //#include "Common/PerfMetrics.h"
@@ -279,6 +280,8 @@ static Bool updateParticleState( ParticleState &s, const ParticleKeys &k, const 
 	s.vel.y *= s.velDamping;
 	s.vel.z *= s.velDamping;
 
+	const Coord3D before = s.pos;
+
 	// integrate velocity into position
 	s.pos.x += s.vel.x + step.drift.x;
 	s.pos.y += s.vel.y + step.drift.y;
@@ -321,6 +324,10 @@ static Bool updateParticleState( ParticleState &s, const ParticleKeys &k, const 
 
 		}  // end if
 	}
+
+	s.move.x = s.pos.x - before.x;
+	s.move.y = s.pos.y - before.y;
+	s.move.z = s.pos.z - before.z;
 
 	// update orientation
 	s.angleZ += s.angularRateZ;
@@ -553,6 +560,11 @@ ParticleSystem::ParticleSystem( const ParticleSystemTemplate *sysTemplate,
 	m_isIdentity = true;
 	m_transform.Make_Identity();
   m_skipParentXfrm = false;
+	m_lastEmission.Set( 0.0f, 0.0f, 0.0f );
+	m_lastEmitterPos.Set( 0.0f, 0.0f, 0.0f );
+	m_hasEmitted = false;
+	m_shownEmitter.Set( 0.0f, 0.0f, 0.0f );
+	m_shownEmitterImage = 0;
 
 	m_isStopped = false;
 	m_isDestroyed = false;
@@ -913,8 +925,8 @@ const Coord3D *ParticleSystem::computeParticleVelocity( const Coord3D *pos )
 			radialSpeed = m_emissionVelocity.cylindrical.radial.getValue();
 
 			angle = GameClientRandomValueReal( 0, 2.0f*PI );
-			newVel.x = radialSpeed * cos( angle );
-			newVel.y = radialSpeed * sin( angle );
+			newVel.x = radialSpeed * LogicMath::cosf( angle );
+			newVel.y = radialSpeed * LogicMath::sinf( angle );
 
 			newVel.z = m_emissionVelocity.cylindrical.normal.getValue();
 			break;
@@ -1068,8 +1080,8 @@ const Coord3D *ParticleSystem::computeParticlePosition( void )
 			else
 				radius = GameClientRandomValueReal( 0.0f, m_emissionVolume.cylinder.radius );
 
-			newPos.x = radius * cos( angle );
-			newPos.y = radius * sin( angle );
+			newPos.x = radius * LogicMath::cosf( angle );
+			newPos.y = radius * LogicMath::sinf( angle );
 
 			Real halfLength = m_emissionVolume.cylinder.length/2.0f;
 			newPos.z = GameClientRandomValueReal( -halfLength, halfLength );
@@ -1103,7 +1115,7 @@ const Coord3D *ParticleSystem::computeParticlePosition( void )
 				// 1 is left , 4 is right
 				// 2 is front, 5 is right back
 
-				int side = GameClientRandomValue(0, 6);
+				int side = GameClientRandomValue(0, 5);	// both ends inclusive
 				if (side % 3 == 0) {
 					// generate X, Y
 					newPos.x = GameClientRandomValueReal( -m_emissionVolume.box.halfSize.x, m_emissionVolume.box.halfSize.x );
@@ -1235,6 +1247,13 @@ Particle *ParticleSystem::createParticle( const ParticleInfo *info,
 }
 
 // ------------------------------------------------------------------------------------------------
+Vector3 ParticleSystem::getEmissionLag( Int particleNum, Int particleCount ) const
+{
+	const Real part = 1 - (INT_TO_REAL(particleNum) / particleCount);
+	return Vector3( part * (m_pos.x - m_lastPos.x), part * (m_pos.y - m_lastPos.y), part * (m_pos.z - m_lastPos.z) );
+}
+
+// ------------------------------------------------------------------------------------------------
 /** Generate a new, random set of ParticleInfo
  * particleNum and particleCount are used to get 'tween frame particles emitted in the correct
  * place. (jkmcd) */
@@ -1259,7 +1278,6 @@ const ParticleInfo *ParticleSystem::generateParticleInfo( Int particleNum, Int p
 		// transform particle position to world coordinates
 		Vector3 p, pr;
 		
-		Coord3D emissionAdjustment;	// this is the adjustment for inter-frame emission
 		// @todo : This should work, if m_lastPos = m_pos is removed from here but it doesn't. 
 		// @todo : Investigate why. jkmcd
 		if (m_isFirstPos) {
@@ -1267,9 +1285,7 @@ const ParticleInfo *ParticleSystem::generateParticleInfo( Int particleNum, Int p
 			m_isFirstPos = false;
 		}
 		
-		emissionAdjustment.x = (1 - (INT_TO_REAL(particleNum) / particleCount)) * (m_pos.x - m_lastPos.x);
-		emissionAdjustment.y = (1 - (INT_TO_REAL(particleNum) / particleCount)) * (m_pos.y - m_lastPos.y);
-		emissionAdjustment.z = (1 - (INT_TO_REAL(particleNum) / particleCount)) * (m_pos.z - m_lastPos.z);
+		const Vector3 lag = getEmissionLag( particleNum, particleCount );	// this is the adjustment for inter-frame emission
 
 		p.X = info.m_pos.x;
 		p.Y = info.m_pos.y;
@@ -1277,9 +1293,9 @@ const ParticleInfo *ParticleSystem::generateParticleInfo( Int particleNum, Int p
 
 		m_transform.mulVector3(p, pr);
 
-		info.m_pos.x = pr.X - emissionAdjustment.x;
-		info.m_pos.y = pr.Y - emissionAdjustment.y;
-		info.m_pos.z = pr.Z - emissionAdjustment.z;
+		info.m_pos.x = pr.X - lag.X;
+		info.m_pos.y = pr.Y - lag.Y;
+		info.m_pos.z = pr.Z - lag.Z;
 
 		// transform particle velocity to world coordinates
 		Vector3 v, vr;
@@ -1511,6 +1527,15 @@ Bool ParticleSystem::update( Int localPlayerIndex  )
 							Particle *p = createParticle( info, priority );
 							if (p == nullptr)
 								continue;
+
+							m_hasEmitted = true;
+							m_lastEmitterPos.Set( 0.0f, 0.0f, 0.0f );
+							m_lastEmission = m_lastEmitterPos;
+							if (!m_isIdentity)
+							{
+								m_lastEmitterPos = m_transform.Get_Translation();
+								m_lastEmission = m_lastEmitterPos - getEmissionLag( i, count );
+							}
 
 							if (m_attachedSystemName.isEmpty() == false)
 							{
@@ -1789,6 +1814,64 @@ void ParticleSystem::updateParticles( void )
 }
 
 // ------------------------------------------------------------------------------------------------
+void ParticleSystem::setShownEmitter( const Vector3 &pos )
+{
+	m_shownEmitter = pos;
+	m_shownEmitterImage = TheGameClient->getInterpolatedImage();
+}
+
+// ------------------------------------------------------------------------------------------------
+Bool ParticleSystem::getShownEmitterOffset( Coord3D *offset ) const
+{
+	const ParticleSystem *emitter = m_masterSystem ? m_masterSystem : this;
+	if (!emitter->m_hasEmitted || emitter->m_controlParticle || TheGameClient->getInterpolatedImage() == 0)
+		return FALSE;
+
+	Vector3 shown;
+	if (emitter->m_shownEmitterImage == TheGameClient->getInterpolatedImage())
+		shown = emitter->m_shownEmitter;
+	else
+	{
+		if (emitter->m_skipParentXfrm)
+			return FALSE;
+		const Drawable *parent = nullptr;
+		if (emitter->m_attachedToDrawableID)
+			parent = TheGameClient->findDrawableByID( emitter->m_attachedToDrawableID );
+		else if (emitter->m_attachedToObjectID)
+		{
+			const Object *obj = TheGameLogic->findObjectByID( emitter->m_attachedToObjectID );
+			if (obj)
+				parent = obj->getDrawable();
+		}
+		if (parent == nullptr)
+			return FALSE;
+		Matrix3D mtx;
+		parent->getShownTransform( &mtx );
+		if (emitter->m_isLocalIdentity)
+			shown = mtx.Get_Translation();
+		else
+			mtx.mulVector3( emitter->m_localTransform.Get_Translation(), shown );
+	}
+
+	shown -= m_masterSystem ? emitter->m_lastEmitterPos : emitter->m_lastEmission;
+	const Real length2 = shown.Length2();
+	if (length2 == 0.0f || length2 >= RENDER_INTERPOLATION_SNAP_DIST * RENDER_INTERPOLATION_SNAP_DIST)
+		return FALSE;
+	offset->x = shown.X;
+	offset->y = shown.Y;
+	offset->z = shown.Z;
+	return TRUE;
+}
+
+// ------------------------------------------------------------------------------------------------
+Bool ParticleSystem::isEmitting( Bool burstNextTick ) const
+{
+	const ParticleSystem *emitter = m_masterSystem ? m_masterSystem : this;
+	return !emitter->m_isDestroyed && !emitter->m_isStopped && (emitter->m_isForever || emitter->m_systemLifetimeLeft > 0)
+		&& (!burstNextTick || emitter->m_burstDelayLeft == 0);
+}
+
+// ------------------------------------------------------------------------------------------------
 /** Close the gaps left by removed particles, keeping the order */
 // ------------------------------------------------------------------------------------------------
 void ParticleSystem::compactParticles( void )
@@ -1830,6 +1913,9 @@ void ParticleSystem::addParticle( Particle *particleToAdd, const ParticleInfo *i
 
 	s.pos = info->m_pos;
 	s.vel = info->m_vel;
+	s.move.x = s.vel.x + m_driftVelocity.x;
+	s.move.y = s.vel.y + m_driftVelocity.y;
+	s.move.z = s.vel.z + m_driftVelocity.z;
 	s.accel.zero();
 	s.velDamping = info->m_velDamping;
 	s.angleZ = info->m_angleZ;
@@ -1896,9 +1982,7 @@ ParticleInfo ParticleSystem::mergeRelatedParticleSystems( ParticleSystem *master
 {
 	if (!masterParticleSystem || !slaveParticleSystem) {
 		DEBUG_CRASH(("masterParticleSystem or slaveParticleSystem was NULL. Should not happen. JKMCD"));
-		ParticleInfo bogus;
-		memset( &bogus, 0, sizeof( bogus ) );
-		return bogus;
+		return ParticleInfo();
 	}
 
 	// copy info

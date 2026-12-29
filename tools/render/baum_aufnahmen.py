@@ -2,18 +2,18 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Aufnahmen fuer die freien Baeume: Kamerafahrten zu Waeldern, Laeufe ueber die Warteschlange
-(tools/abnahme/slot.py), Pixelvergleich zweier Fassungen und die Vergleichsseite mit Schieber.
+"""Captures for the free trees: camera paths to forests, runs through the queue
+(tools/abnahme/slot.py), pixel comparison of two versions and the comparison page with slider.
 
-Szenen: die drei Pilotkarten (ForgottenForestZH, Red Rock, Tournament Lake) und drei weitere fuer den Nachweis, dass
-der Baum-Puffer ohne freie Baeume pixelgleich zeichnet (Alpine Assault, Fortress Avalanche, Shell-Map).
+Scenes: the three pilot maps (ForgottenForestZH, Red Rock, Tournament Lake) and three more as proof that
+the tree buffer draws pixel-identically without free trees (Alpine Assault, Fortress Avalanche, shell map).
 
-Aufruf:
+Usage:
   python tools/render/baum_aufnahmen.py lauf --fassung vorher --zh <GZHNeoZH.exe> [--nur wald,tl] [--stufe hd]
         [--mod <ordner>] [--extra ...]
-  python tools/render/baum_aufnahmen.py vergleich vorher nachher      abweichende Pixel je Bild (0 = pixelgleich)
+  python tools/render/baum_aufnahmen.py `vergleich` vorher nachher      differing pixels per image (0 = pixel-identical)
   python tools/render/baum_aufnahmen.py seite --links ea --rechts frei [--titel ...]
-Bilder: render-out/baeume/raw/<szene>/<fassung>/shot_*.bmp, Seite render-out/baeume/seite/baeume_vergleich.html
+Images: render-out/baeume/raw/<scene>/<version>/shot_*.bmp, page render-out/baeume/seite/baeume_vergleich.html
 """
 import argparse
 import base64
@@ -29,11 +29,11 @@ sys.path.insert(0, os.path.join(REPO, "tools", "abnahme"))
 PFADE = os.path.join(REPO, "tests", "render", "paths")
 AUS = os.path.join(REPO, "render-out", "baeume")
 
-# Szene: (Szene des Runners, Karte, Pfad, Takt, Titel)
+# scene: (runner scene, map, path, tick, title)
 SZENEN = {
     "wald":     ("skirmish", "ForgottenForestZH",  "baum_wald.txt",    60,  "ForgottenForestZH (Hartriegel, Herbsteichen)"),
-    "redrock":  ("skirmish", "Red Rock",           "baum_redrock.txt", 60,  "Red Rock (Tannen, Fichten, Ahorn; Hartriegel 2)"),
-    "tl":       ("skirmish", "Tournament Lake",    "baum_tl.txt",      60,  "Tournament Lake (Hartriegel 4/5, Kiefern)"),
+    "redrock":  ("skirmish", "Red Rock",           "baum_redrock.txt", 60,  "Red Rock (firs, spruces, maple; dogwood 2)"),
+    "tl":       ("skirmish", "Tournament Lake",    "baum_tl.txt",      60,  "Tournament Lake (dogwood 4/5, pines)"),
     "iron":     ("skirmish", "Iron Dragon",        "baum_iron.txt",    60,  "Iron Dragon (Herbstkarte, Herbsteichen)"),
     "alpine":   ("skirmish", "Alpine Assault",     "berge_alpine.txt", 120, "Alpine Assault (Schnee-Nadelbaeume)"),
     "fortress": ("skirmish", "Fortress Avalanche", "fels_fortress.txt", 120, "Fortress Avalanche"),
@@ -41,7 +41,7 @@ SZENEN = {
 }
 PILOT = ("tl", "wald", "redrock", "iron")
 EFFEKTE = "fxaa,sharpen,softparticles,colorgrade,ssao,shadowmap=4096,terraindetail"
-LEISTE = 0.78		# Anteil der Bildhoehe ueber der Befehlsleiste
+LEISTE = 0.78		# share of the image height above the command bar
 
 
 def roh(name, fassung):
@@ -71,7 +71,7 @@ def cmd_lauf(a):
 
 
 def cmd_vergleich(a):
-    """Pixelvergleich zweier Fassungen je Szene (vorher gegen nachher ohne freie Baeume: muss 0 sein)."""
+    """Pixel comparison of two versions per scene (before against after without free trees: must be 0)."""
     import numpy as np
     from PIL import Image
     gesamt = 0
@@ -82,7 +82,7 @@ def cmd_vergleich(a):
             continue
         for f in sorted(x for x in os.listdir(d1) if x.startswith("shot_") and x.endswith(".bmp")):
             if not os.path.exists(os.path.join(d2, f)):
-                print(name, f, "fehlt")
+                print(name, f, "missing")
                 gesamt += 1
                 continue
             x = np.asarray(Image.open(os.path.join(d1, f)).convert("RGB")).astype(int)
@@ -90,8 +90,8 @@ def cmd_vergleich(a):
             n = int((np.abs(x - y).max(axis=2) > 0).sum())
             gesamt += n
             bilder += 1
-            print("%-9s %s  abweichende Pixel %d" % (name, f, n))
-    print("GESAMT %d Bilder, abweichende Pixel %d" % (bilder, gesamt))
+            print("%-9s %s  differing pixels %d" % (name, f, n))
+    print("TOTAL %d images, differing pixels %d" % (bilder, gesamt))
     return 0 if gesamt == 0 and bilder else 1
 
 
@@ -106,7 +106,7 @@ def jpeg(img, breite):
 
 
 def cmd_seite(a):
-    """Eine Datei mit eingebetteten Bildern: je Szene und Halt links/rechts waehlbar, Schieber dazwischen."""
+    """One file with embedded images: per scene and stop left/right selectable, slider in between."""
     import numpy as np
     from PIL import Image
     fassungen = [f.split("=", 1) for f in a.fassungen.split(",")]
@@ -127,7 +127,7 @@ def cmd_seite(a):
                 hoehe, breite = img.shape[:2]
                 daten["%s_%s_%s" % (name, s[5:11].lstrip("0"), k)] = jpeg(img, a.breite)
     if not szenen:
-        raise SystemExit("keine Bilder")
+        raise SystemExit("no images")
     tpl = open(os.path.join(HIER, "baum_seite.html"), encoding="utf-8").read()
     html = (tpl.replace("/*TITEL*/", a.titel).replace("/*TEXT*/", a.text or "")
             .replace("/*FUSS*/", a.fuss or "").replace("/*SEITENVERHAELTNIS*/", "%d/%d" % (breite, hoehe))
@@ -148,7 +148,7 @@ def main():
     l.add_argument("--fassung", required=True)
     l.add_argument("--zh", default=os.path.join(REPO, "build-x64", "GeneralsMD", "Code", "Main", "Release", "GZHNeoZH.exe"))
     l.add_argument("--stufe", default="hd", choices=("sd", "hd", "uhd", "auto"))
-    l.add_argument("--mod", help="Ordner mit dem Testarchiv (-mod)")
+    l.add_argument("--mod", help="folder with the test archive (-mod)")
     l.add_argument("--xres", type=int, default=1920)
     l.add_argument("--yres", type=int, default=1080)
     l.add_argument("--effekte", default=EFFEKTE)
@@ -158,9 +158,9 @@ def main():
     v.add_argument("a")
     v.add_argument("b")
     s = sub.add_parser("seite")
-    s.add_argument("--fassungen", default="ea=EA,frei=frei", help="ordner=Anzeigename,... (erste zwei sind links/rechts)")
+    s.add_argument("--fassungen", default="ea=EA,frei=frei", help="folder=display name,... (the first two are left/right)")
     s.add_argument("--nur")
-    s.add_argument("--titel", default="Bäume frei: EA gegen frei")
+    s.add_argument("--titel", default="Trees free: EA against free")
     s.add_argument("--text")
     s.add_argument("--fuss")
     s.add_argument("--breite", type=int, default=1280)

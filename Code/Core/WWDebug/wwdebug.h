@@ -125,7 +125,11 @@ void					WWDebug_Printf_Error(const char * format,...) ENGINE_PRINTF_FORMAT(1, 2
 ** The WWDEBUG_BREAK macro will cause the application to break into
 ** the debugger...
 */
+#if defined(_WIN32)
 #include <intrin.h>	// __debugbreak
+#else
+#include "Lib/GzhCompat.h"	// __debugbreak
+#endif
 #define WWDEBUG_BREAK							__debugbreak()	// intrinsic, x64 has no inline assembler
 
 /*

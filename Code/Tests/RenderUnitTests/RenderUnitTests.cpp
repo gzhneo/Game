@@ -14,6 +14,8 @@
 //   renderstates.cpp  state shadow -> D3D11 descriptions, declaration types, semantics,
 //                    primitive topologies
 //   renderfvf.cpp    FVF -> WW3DVertexElement[]
+//   lightsources.cpp visible part of a beam, small lights as one, a wide cloud as several lights
+//   rtclassify.cpp   which shadow casters go into the ray traced scene, the cache of their structures, the matrix layout
 //   vulkanrequirements.cpp  what the Vulkan backend needs from a device and which device it takes
 //   TerrainTileImage.cpp  terrain tile files (TGA, DDS) to BGRA; the DDS test files are encoded
 //                    with DirectXTex
@@ -23,9 +25,17 @@
 // ------------------------------------------------------------------------------------------------
 
 #include "WW3D2/Common/renderformat.h"
+#include "WW3D2/Material/ddsfile.h"
 #include "WW3D2/Common/renderstates.h"
 #include "WW3D2/Common/renderfvf.h"
+#include "WW3D2/Common/lightsources.h"
+#include "WW3D2/Common/rtclassify.h"
+#include "WW3D2/Common/cloudfield.h"
+#include "WW3D2/Common/snowfield.h"
+#include "WW3D2/Common/skylight.h"
+#include "WW3D2/Common/smokerecord.h"
 #include "presentlayout.h"
+#include "WW3D2/Buffers/drawpieces.h"
 #include "WW3D2/Common/gpuadapter.h"
 #include "WW3D2/Vulkan/vulkanrequirements.h"
 #include "WW3D2/Vulkan/vulkanspirv.h"
@@ -33,6 +43,7 @@
 
 #include <DirectXTex.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -573,6 +584,28 @@ static void tileDifference(const TerrainTileImage::Image &a, const TerrainTileIm
 	meanDiff = a.bgra.empty() ? 0.0 : sum / static_cast<double>(a.bgra.size());
 }
 
+// Mip level sizes of block-compressed DDS files: exact from the edges, also for non-square textures
+static bool test_Dds_Block_Level_Size(void)
+{
+	// 256x64 DXT5 (16 bytes per block): 64x16 blocks, ..., level 5 is 8x2 = 2 blocks, level 6 is 4x1 = 1 block
+	CHECK(DDSFileClass::Block_Level_Size(256, 64, 0, 16) == 64 * 16 * 16, "256x64 level 0");
+	CHECK(DDSFileClass::Block_Level_Size(256, 64, 4, 16) == 4 * 1 * 16, "256x64 level 4 (16x4)");
+	CHECK(DDSFileClass::Block_Level_Size(256, 64, 5, 16) == 2 * 1 * 16, "256x64 level 5 (8x2) is two blocks");
+	CHECK(DDSFileClass::Block_Level_Size(256, 64, 6, 16) == 16, "256x64 level 6 (4x1)");
+	CHECK(DDSFileClass::Block_Level_Size(256, 64, 8, 16) == 16, "256x64 level 8 (1x1)");
+	// DXT1 uses 8 bytes per block
+	CHECK(DDSFileClass::Block_Level_Size(256, 64, 5, 8) == 2 * 8, "DXT1 256x64 level 5");
+	// square textures: same as repeatedly dividing by 4 down to one block
+	CHECK(DDSFileClass::Block_Level_Size(64, 64, 0, 16) == 16 * 16 * 16, "64x64 level 0");
+	CHECK(DDSFileClass::Block_Level_Size(64, 64, 3, 16) == 4 * 16, "64x64 level 3 (8x8)");
+	CHECK(DDSFileClass::Block_Level_Size(64, 64, 5, 16) == 16, "64x64 level 5 (2x2)");
+	CHECK(DDSFileClass::Block_Level_Size(64, 64, 6, 16) == 16, "64x64 level 6 (1x1)");
+	// a very narrow texture
+	CHECK(DDSFileClass::Block_Level_Size(512, 4, 0, 8) == 128 * 8, "512x4 level 0");
+	CHECK(DDSFileClass::Block_Level_Size(512, 4, 3, 8) == 16 * 8, "512x4 level 3 (64x1)");
+	return true;
+}
+
 static bool test_TerrainTile_Dds_Extent(void)
 {
 	CHECK(TerrainTileImage::ddsTileExtent(256, 4) == 64, "4 x 4 tiles of 64");
@@ -859,6 +892,784 @@ static bool test_Vulkan_Requirements(void)
 	return true;
 }
 
+// Ray tracing is optional: a device without it stays usable, and what it lacks is named.
+static bool test_Vulkan_Ray_Tracing(void)
+{
+	VulkanDeviceInfo d = Vk_Usable_Device("rt", VULKAN_DEVICE_DISCRETE, 1ull << 33);
+	CHECK(Vulkan_Missing_Ray_Tracing(d) == ((1u << VULKAN_RT_MISSING_COUNT) - 1),
+		  "a device without the ray tracing fields reports 0x%X", Vulkan_Missing_Ray_Tracing(d));
+	CHECK(Vulkan_Missing_Requirements(d) == 0, "the mandatory part depends on ray tracing");
+
+	d.rt_acceleration_structure_ext = d.rt_ray_query_ext = d.rt_deferred_host_ext = true;
+	d.rt_buffer_device_address = d.rt_acceleration_structure = d.rt_ray_query = true;
+	CHECK(Vulkan_Missing_Ray_Tracing(d) == 0, "complete device reports 0x%X", Vulkan_Missing_Ray_Tracing(d));
+
+	struct { bool VulkanDeviceInfo::*field; unsigned bit; } parts[] = {
+		{ &VulkanDeviceInfo::rt_acceleration_structure_ext, VULKAN_RT_MISSING_ACCELERATION_STRUCTURE_EXT },
+		{ &VulkanDeviceInfo::rt_ray_query_ext,              VULKAN_RT_MISSING_RAY_QUERY_EXT },
+		{ &VulkanDeviceInfo::rt_deferred_host_ext,          VULKAN_RT_MISSING_DEFERRED_HOST_EXT },
+		{ &VulkanDeviceInfo::rt_buffer_device_address,      VULKAN_RT_MISSING_BUFFER_DEVICE_ADDRESS },
+		{ &VulkanDeviceInfo::rt_acceleration_structure,     VULKAN_RT_MISSING_ACCELERATION_STRUCTURE },
+		{ &VulkanDeviceInfo::rt_ray_query,                  VULKAN_RT_MISSING_RAY_QUERY },
+	};
+	for (const auto& p : parts) {
+		VulkanDeviceInfo m = d;
+		m.*(p.field) = false;
+		CHECK(Vulkan_Missing_Ray_Tracing(m) == p.bit, "bit 0x%X, got 0x%X", p.bit, Vulkan_Missing_Ray_Tracing(m));
+		CHECK(Vulkan_Missing_Requirements(m) == 0, "a missing ray tracing part makes the device unusable");
+	}
+
+	char text[256];
+	Vulkan_Describe_Ray_Tracing(0, text, sizeof(text));
+	CHECK(text[0] == 0, "nothing missing gives '%s'", text);
+	Vulkan_Describe_Ray_Tracing(VULKAN_RT_MISSING_RAY_QUERY_EXT | VULKAN_RT_MISSING_RAY_QUERY, text, sizeof(text));
+	CHECK(strcmp(text, "ray tracing: missing VK_KHR_ray_query, rayQuery") == 0, "got '%s'", text);
+	for (unsigned bit = 0; bit < VULKAN_RT_MISSING_COUNT; ++bit) {
+		Vulkan_Describe_Ray_Tracing(1u << bit, text, sizeof(text));
+		CHECK(strncmp(text, "ray tracing: missing ", 21) == 0 && strlen(text) > 21 && strchr(text, ',') == nullptr, "bit %u gives '%s'", bit, text);
+	}
+	char short_text[24];
+	Vulkan_Describe_Ray_Tracing(0xFFFFFFFFu, short_text, sizeof(short_text));
+	CHECK(strlen(short_text) < sizeof(short_text), "not terminated");
+	return true;
+}
+
+// Which shader macros turn a variant into a ray query shader (ps_6_5 with the SPIR-V extension).
+static bool test_Vulkan_Ray_Query_Macro(void)
+{
+	CHECK(Vulkan_Is_Ray_Query_Macro("RAYQUERY"), "RAYQUERY");
+	CHECK(Vulkan_Is_Ray_Query_Macro("RAYQUERY_SELFTEST"), "prefix");
+	CHECK(Vulkan_Is_Ray_Query_Macro("RAYQUERY_SHADOWS"), "prefix 2");
+	CHECK(Vulkan_Is_Ray_Query_Macro("SHADOWS_RAYQUERY"), "suffix");
+	CHECK(Vulkan_Is_Ray_Query_Macro("_RAYQUERY"), "suffix alone");
+	CHECK(Vulkan_Is_Ray_Query_Macro("SHADOW_RAYQUERY"), "the shadow mask variant");
+	CHECK(!Vulkan_Is_Ray_Query_Macro("RAYQUER"), "too short");
+	CHECK(!Vulkan_Is_Ray_Query_Macro("MY_RAYQUERY_X"), "in the middle");
+	CHECK(!Vulkan_Is_Ray_Query_Macro("rayquery"), "lower case");
+	CHECK(!Vulkan_Is_Ray_Query_Macro("XRAYQUERY"), "suffix without the underscore");
+	CHECK(!Vulkan_Is_Ray_Query_Macro("HAS_NORMAL"), "game macro");
+	CHECK(!Vulkan_Is_Ray_Query_Macro(""), "empty");
+	CHECK(!Vulkan_Is_Ray_Query_Macro(nullptr), "null");
+	return true;
+}
+
+// ==================================================================================================
+// Ray traced shadows: classification, cache, matrix
+// ==================================================================================================
+
+static RtCasterTraits Rt_Rigid_Traits(void)
+{
+	RtCasterTraits t = {};
+	t.indexed = true;
+	t.triangle_list = true;
+	t.position_ok = true;
+	t.count = 300;
+	t.vb_stride = 32;
+	t.vb_bytes = 32 * 1000;
+	t.vb_offset = 0;
+	t.base_vertex = 0;
+	return t;
+}
+
+static bool test_Rt_Classify(void)
+{
+	RtCasterTraits t = Rt_Rigid_Traits();
+	CHECK(Rt_Classify(t) == RT_REASON_RIGID, "a rigid indexed triangle list is traced");
+
+	// Each property names its class: terrain and buffers that change from frame to frame are traced as well, the rest
+	// keeps its reason for the shadow map; the first in the order of the plan wins.
+	struct { void (*apply)(RtCasterTraits&); RtReason reason; } cases[] = {
+		{ [](RtCasterTraits& c) { c.ground = true; },          RT_REASON_GROUND },
+		{ [](RtCasterTraits& c) { c.indexed = false; },        RT_REASON_DYNAMIC },
+		{ [](RtCasterTraits& c) { c.trees = true; },           RT_REASON_TREES },
+		{ [](RtCasterTraits& c) { c.skin_count = 20; },        RT_REASON_SKIN },
+		{ [](RtCasterTraits& c) { c.alpha_test = true; },      RT_REASON_ALPHA },
+		{ [](RtCasterTraits& c) { c.triangle_list = false; },  RT_REASON_TOPOLOGY },
+		{ [](RtCasterTraits& c) { c.dynamic_buffers = true; }, RT_REASON_DYNAMIC },
+		{ [](RtCasterTraits& c) { c.preserved = true; },       RT_REASON_DYNAMIC },
+		{ [](RtCasterTraits& c) { c.position_ok = false; },    RT_REASON_LAYOUT },
+		{ [](RtCasterTraits& c) { c.count = 2; },              RT_REASON_LAYOUT },
+		{ [](RtCasterTraits& c) { c.base_vertex = -1; },       RT_REASON_LAYOUT },
+		{ [](RtCasterTraits& c) { c.vb_stride = 8; },          RT_REASON_LAYOUT },
+	};
+	for (const auto& c : cases) {
+		RtCasterTraits m = Rt_Rigid_Traits();
+		c.apply(m);
+		CHECK(Rt_Classify(m) == c.reason, "reason %d expected, got %d", static_cast<int>(c.reason), static_cast<int>(Rt_Classify(m)));
+	}
+
+	// Several properties: trees and skins before the alpha test, those before the topology, all before the buffer kind.
+	t = Rt_Rigid_Traits();
+	t.alpha_test = true; t.skin_count = 4;
+	CHECK(Rt_Classify(t) == RT_REASON_SKIN, "skin before alpha");
+	t = Rt_Rigid_Traits();
+	t.triangle_list = false; t.dynamic_buffers = true; t.indexed = false;
+	CHECK(Rt_Classify(t) == RT_REASON_TOPOLOGY, "strips stay in the map whatever the buffer");
+	// Terrain is traced like an object: unchanging buffers keep their cache entry, rewritten ones go dynamic, and
+	// terrain with alpha test or a skin stays in the map.
+	t = Rt_Rigid_Traits();
+	t.ground = true; t.dynamic_buffers = true;
+	CHECK(Rt_Classify(t) == RT_REASON_DYNAMIC, "terrain in a rewritten buffer is a dynamic structure");
+	t = Rt_Rigid_Traits();
+	t.ground = true; t.alpha_test = true;
+	CHECK(Rt_Classify(t) == RT_REASON_ALPHA, "terrain with alpha test");
+	// Draws without index buffer count their own vertices; a stride below 12 or fewer than three vertices is no layout.
+	t = Rt_Rigid_Traits();
+	t.indexed = false; t.count = 11; t.vb_bytes = 0; t.base_vertex = 0;
+	CHECK(Rt_Classify(t) == RT_REASON_DYNAMIC && Rt_Vertex_Count(t) == 9, "non-indexed: %u vertices", Rt_Vertex_Count(t));
+	t.count = 2;
+	CHECK(Rt_Classify(t) == RT_REASON_LAYOUT && Rt_Vertex_Count(t) == 0, "fewer than three vertices");
+
+	for (unsigned r = 0; r < RT_REASON_COUNT; ++r)
+		CHECK(Rt_Reason_Name(static_cast<RtReason>(r))[0] != 0 && strcmp(Rt_Reason_Name(static_cast<RtReason>(r)), "?") != 0, "reason %u has no name", r);
+	CHECK(strcmp(Rt_Reason_Name(RT_REASON_COUNT), "?") == 0, "out of range reason");
+	return true;
+}
+
+// Reflections take trees and alpha tested objects as cutouts; nothing else may change its class there.
+static bool test_Rt_Classify_Cutout(void)
+{
+	RtCasterTraits t = Rt_Rigid_Traits();
+	CHECK(Rt_Classify_Cutout(t) == RT_REASON_RIGID, "a solid caster keeps its class");
+	t.alpha_test = true;
+	CHECK(Rt_Classify_Cutout(t) == RT_REASON_RIGID && Rt_Classify(t) == RT_REASON_ALPHA, "a fence");
+	t.dynamic_buffers = true;
+	CHECK(Rt_Classify_Cutout(t) == RT_REASON_DYNAMIC, "a fence in a rewritten buffer");
+	t.triangle_list = false;
+	CHECK(Rt_Classify_Cutout(t) == RT_REASON_TOPOLOGY, "strips are not traced");
+	t = Rt_Rigid_Traits();
+	t.trees = true; t.alpha_test = true;
+	CHECK(Rt_Classify_Cutout(t) == RT_REASON_RIGID && Rt_Classify(t) == RT_REASON_TREES, "trees");
+	t.preserved = true;
+	CHECK(Rt_Classify_Cutout(t) == RT_REASON_DYNAMIC, "trees whose buffer was written after the draw");
+	t = Rt_Rigid_Traits();
+	t.skin_count = 4; t.alpha_test = true;
+	CHECK(Rt_Classify_Cutout(t) == RT_REASON_SKIN, "GPU skins stay out");
+	t = Rt_Rigid_Traits();
+	t.ground = true; t.alpha_test = true;
+	CHECK(Rt_Classify_Cutout(t) == RT_REASON_ALPHA, "alpha tested ground stays out");
+	CHECK((RT_MASK_CUTOUTS & (RT_MASK_OBJECTS | RT_MASK_GROUND | RT_MASK_ROCK)) == 0 && RT_MASK_CUTOUTS <= 0xFF, "shadow rays do not see cutouts");
+	return true;
+}
+
+// The mask shader asks for objects and terrain separately: a wrong mask would give terrain the object rules.
+static bool test_Rt_Instance_Mask(void)
+{
+	RtCasterTraits t = Rt_Rigid_Traits();
+	CHECK(Rt_Instance_Mask(t) == RT_MASK_OBJECTS && RT_MASK_OBJECTS == 1, "objects");
+	t.ground = true;
+	CHECK(Rt_Instance_Mask(t) == RT_MASK_GROUND && RT_MASK_GROUND == 2, "terrain");
+	t.rock = true;
+	CHECK(Rt_Instance_Mask(t) == RT_MASK_ROCK && RT_MASK_ROCK == 8, "rock mantle");
+	t.rock = false;
+	// The mask follows the terrain flag in every class, also in a dynamic structure.
+	t.dynamic_buffers = true;
+	CHECK(Rt_Classify(t) == RT_REASON_DYNAMIC && Rt_Instance_Mask(t) == RT_MASK_GROUND, "dynamic terrain");
+	CHECK((RT_MASK_OBJECTS & RT_MASK_GROUND) == 0 && ((RT_MASK_OBJECTS | RT_MASK_GROUND) & RT_MASK_ROCK) == 0 && (RT_MASK_OBJECTS | RT_MASK_GROUND | RT_MASK_ROCK) <= 0xFF, "disjoint bits of the 8-bit mask");
+	return true;
+}
+
+// Triangles of the structures built anew in a frame: what does not fit stays in the map and takes nothing.
+static bool test_Rt_Budget(void)
+{
+	unsigned used = 0;
+	CHECK(Rt_Budget_Take(used, 100, 60) && used == 60, "fits");
+	CHECK(!Rt_Budget_Take(used, 100, 41) && used == 60, "does not fit, nothing taken");
+	CHECK(Rt_Budget_Take(used, 100, 40) && used == 100, "exactly full");
+	CHECK(!Rt_Budget_Take(used, 100, 1) && used == 100, "full");
+	CHECK(Rt_Budget_Take(used, 100, 0) && used == 100, "nothing to take");
+	used = 0xFFFFFFF0u;
+	CHECK(!Rt_Budget_Take(used, 100, 5) && used == 0xFFFFFFF0u, "above the limit already");
+	used = 0;
+	CHECK(!Rt_Budget_Take(used, RT_FRAME_TRIANGLES, 0xFFFFFFFFu) && used == 0, "no overflow");
+	return true;
+}
+
+// The cone of the sun for several rays per pixel: the count is limited, the directions the mask shader builds from the
+// axes and the points (normalize(axis + x * u + y * v), the points turned in the disk) stay inside the cone.
+static bool test_Cloud_Noise(void)
+{
+	const int n = CLOUD_NOISE_SIZE;
+	std::vector<unsigned char> a(static_cast<size_t>(n) * n), b(a.size());
+	Cloud_Noise(a.data());
+	Cloud_Noise(b.data());
+	CHECK(a == b, "same bytes on every call");
+	unsigned count[256] = {}, hash = 2166136261u;
+	for (unsigned char v : a) { ++count[v]; hash = (hash ^ v) * 16777619u; }
+	bool even = true;
+	for (unsigned c : count) even = even && c == a.size() / 256;
+	CHECK(even, "every value equally often");
+	CHECK(hash == 0x46B0452Du, "the same bytes with every compiler (0x%08X)", hash);
+	// Tiling and smooth: the step across the border is no larger than the steps inside.
+	int inside = 0, border = 0;
+	for (int y = 0; y < n; ++y) {
+		for (int x = 0; x < n; ++x) {
+			const int here = a[static_cast<size_t>(y * n + x)];
+			const int dx = abs(here - a[static_cast<size_t>(y * n + (x + 1) % n)]);
+			const int dy = abs(here - a[static_cast<size_t>(((y + 1) % n) * n + x)]);
+			int &mx = (x == n - 1) ? border : inside, &my = (y == n - 1) ? border : inside;
+			if (dx > mx) mx = dx;
+			if (dy > my) my = dy;
+		}
+	}
+	CHECK(border <= inside && inside < 40, "tiles without a seam (inside %d, border %d)", inside, border);
+	return true;
+}
+
+static bool test_Cloud_Field_Constants(void)
+{
+	const float sun[3] = { 0.6f, 0.0f, 0.8f }, color[3] = { 0.5f, 0.6f, 0.7f };
+	CloudFieldConstants c;
+	Cloud_Field_Constants(sun, 1.0f, 0, color, c);
+	CHECK(fabsf(c.sun[0] - 0.75f) < 1e-6f && c.sun[1] == 0.0f, "way toward the sun per unit of height");
+	CHECK(c.sun[3] > 0.0f && c.sun[3] < 1.0f && c.color[1] == 0.6f, "strength and color");
+	CHECK(c.drift[0] == 0.0f && c.drift[3] == 0.0f, "no drift at time 0");
+	Cloud_Field_Constants(sun, 0.0f, 0, color, c);
+	CHECK(c.sun[3] == 0.0f, "off");
+	Cloud_Field_Constants(sun, 2.0f, 4000000000u, color, c);
+	CHECK(c.sun[3] == 1.0f, "never more than a full shadow");
+	for (float d : c.drift) CHECK(d >= 0.0f && d <= 1.0f, "offsets stay small after weeks");
+	const float low[3] = { 0.0f, 1.0f, 0.01f };
+	Cloud_Field_Constants(low, 1.0f, 0, color, c);
+	CHECK(fabsf(c.sun[1]) <= 4.001f, "a low sun does not throw the shadow away");
+	CHECK(Cloud_Cover(c, 0.0f, 0.0f) == 0.0f && Cloud_Cover(c, 1.0f, 1.0f) == 1.0f, "gaps and full cloud");
+	// Share of the map under clouds: neither overcast nor clear, about even over the drift.
+	std::vector<unsigned char> noise(static_cast<size_t>(CLOUD_NOISE_SIZE) * CLOUD_NOISE_SIZE);
+	Cloud_Noise(noise.data());
+	double sum = 0.0;
+	for (int y = 0; y < 128; ++y)
+		for (int x = 0; x < 128; ++x)
+			sum += Cloud_Cover(c, noise[static_cast<size_t>(y * 2 * CLOUD_NOISE_SIZE + x * 2)] / 255.0f,
+				noise[static_cast<size_t>(((y * 5 + 31) & 255) * CLOUD_NOISE_SIZE + ((x * 5 + 77) & 255))] / 255.0f);
+	sum /= 128.0 * 128.0;
+	CHECK(sum > 0.25 && sum < 0.5, "cover %.3f", sum);
+	return true;
+}
+
+static bool test_Sky_Directions(void)
+{
+	float d[SKY_DIRECTIONS][4];
+	Sky_Directions(d);
+	float sum[3] = {}, low = 1.0f, quadrant[4] = {};
+	for (int i = 0; i < SKY_DIRECTIONS; ++i) {
+		const float (&v)[4] = d[i];
+		CHECK(fabsf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2] - 1.0f) < 1e-4f && v[2] > 0.0f && v[3] == 0.0f, "direction %d", i);
+		for (int k = 0; k < 3; ++k) sum[k] += v[k] / static_cast<float>(SKY_DIRECTIONS);
+		if (v[2] < low) low = v[2];
+		quadrant[(v[0] < 0.0f ? 1 : 0) + (v[1] < 0.0f ? 2 : 0)] += 1.0f;
+		for (int j = 0; j < i; ++j) CHECK(v[0] * d[j][0] + v[1] * d[j][1] + v[2] * d[j][2] < 0.999f, "directions %d and %d are the same", j, i);
+	}
+	// As dense as the cosine: the mean is 2/3 up and leans to no side.
+	CHECK(fabsf(sum[2] - 2.0f / 3.0f) < 0.01f && fabsf(sum[0]) < 0.05f && fabsf(sum[1]) < 0.05f, "mean %f %f %f",
+		static_cast<double>(sum[0]), static_cast<double>(sum[1]), static_cast<double>(sum[2]));
+	CHECK(low < 0.2f, "directions close to the surface");
+	for (const float q : quadrant) CHECK(q >= 6.0f && q <= 10.0f, "%f directions in a quarter", static_cast<double>(q));
+	// The rays of one pixel differ in height.
+	for (int k = 0; k < 16; ++k) CHECK(fabsf(d[k * SKY_RAYS][2] - d[k * SKY_RAYS + 1][2]) > 0.1f, "rays of pattern %d", k);
+	return true;
+}
+
+static bool test_Smoke_Record(void)
+{
+	static SmokeRecord record;
+	static RenderParticleInstance in[SMOKE_MAX_PARTICLES], out[SMOKE_MAX_PARTICLES];
+	for (int i = 0; i < SMOKE_MAX_PARTICLES; ++i) in[i].x = static_cast<float>(i);
+	int texture[SMOKE_MAX_GROUPS + 1] = {};
+	const float whole[4][2] = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { 0, 0 } }, half[4][2] = { { 0.5f, 0 }, { 0.5f, 1 }, { 0, 1 }, { 0, 0 } };
+	// Runs in sorted drawing order: a texture comes back, the same one with another frame is a group of its own.
+	CHECK(Smoke_Add(record, &texture[0], whole, in, 3), "first texture");
+	CHECK(Smoke_Add(record, &texture[1], whole, in + 3, 2), "second texture");
+	CHECK(!Smoke_Add(record, &texture[0], whole, in + 5, 4), "first texture again");
+	CHECK(Smoke_Add(record, &texture[0], half, in + 9, 1), "another frame");
+	CHECK(!Smoke_Add(record, nullptr, whole, in, 5) && !Smoke_Add(record, &texture[2], whole, in, 0), "nothing to add");
+	CHECK(record.groups == 3 && record.count == 10, "%u groups, %u particles", record.groups, record.count);
+	Smoke_Sort(record, out);
+	const float order[10] = { 0, 1, 2, 5, 6, 7, 8, 3, 4, 9 };
+	for (int i = 0; i < 10; ++i) CHECK(out[i].x == order[i], "place %d holds %f", i, static_cast<double>(out[i].x));
+	CHECK(record.group[0].first == 0 && record.group[0].count == 7 && record.group[1].first == 7 && record.group[1].count == 2 &&
+		record.group[2].first == 9 && record.group[2].count == 1, "ranges of the groups");
+	// Too many textures, then too many particles: the rest is left out.
+	for (int i = 1; i <= SMOKE_MAX_GROUPS; ++i) Smoke_Add(record, &texture[i], whole, in, 1);
+	CHECK(record.groups == SMOKE_MAX_GROUPS && record.count == 10 + SMOKE_MAX_GROUPS - 2, "%u groups, %u particles", record.groups, record.count);
+	Smoke_Add(record, &texture[0], whole, in, SMOKE_MAX_PARTICLES);
+	CHECK(record.count == SMOKE_MAX_PARTICLES, "%u particles", record.count);
+	CHECK(!Smoke_Add(record, &texture[0], whole, in, 1) && record.count == SMOKE_MAX_PARTICLES, "full");
+	Smoke_Sort(record, out);
+	const SmokeGroup& last = record.group[record.groups - 1];
+	CHECK(last.first + last.count == SMOKE_MAX_PARTICLES, "groups cover everything");
+	return true;
+}
+
+static bool test_Snow_Field(void)
+{
+	SnowFieldInput in = { { 1000.0f, 2000.0f, 400.0f }, { 0.6f, 0.0f, -0.8f }, 0, 1.0f, 1.0f, 4.0f, 5.0f };
+	SnowFieldConstants a, b;
+	Snow_Field_Constants(in, a);
+	CHECK(a.flakes > 0 && a.layer[SNOW_LAYERS - 1][0] == static_cast<float>(a.flakes), "the last layer ends with the last flake");
+	CHECK(a.layer[0][0] < a.layer[1][0] && a.layer[1][0] < a.layer[2][0], "layers in order");
+	for (const float (&p)[4] : a.phase) CHECK(p[0] == 0.0f && p[1] == 0.0f && p[2] == 0.0f, "no way at time 0");
+	CHECK(fabsf(a.center[0][2] + 0.5f * a.layer[0][2] - 408.0f) < 0.01f, "the wide layer ends just above the camera");
+	// Later the same way in every layer: phase times box, whatever the box.
+	in.milliseconds = 10000;
+	Snow_Field_Constants(in, b);
+	for (int l = 0; l < SNOW_LAYERS; ++l) {
+		for (int c = 0; c < SNOW_CLASSES; ++c) {
+			const float* p = b.phase[l * SNOW_CLASSES + c];
+			const float* q = b.phase[c];
+			CHECK(fabsf((1.0f - p[2]) * b.layer[l][2] - (1.0f - q[2]) * b.layer[0][2]) < 0.05f, "same fall in layer %d class %d", l, c);
+			CHECK(fabsf(p[0] * b.layer[l][1] - q[0] * b.layer[0][1]) < 0.05f, "same drift in layer %d class %d", l, c);
+		}
+	}
+	// Weeks later everything is still in range, the most snow is limited and none is none.
+	in.milliseconds = 4000000000u;
+	in.strength = 100.0f;
+	in.density = 100.0f;
+	Snow_Field_Constants(in, b);
+	for (const float (&p)[4] : b.phase)
+		for (int k = 0; k < 3; ++k) CHECK(p[k] >= 0.0f && p[k] < 1.0f, "phase %f", static_cast<double>(p[k]));
+	for (float s : b.swirl) CHECK(s >= 0.0f && s <= 6.2832f, "angle");
+	CHECK(b.flakes <= a.flakes * 3, "limit");
+	in.strength = 0.0f;
+	Snow_Field_Constants(in, b);
+	CHECK(b.flakes == 0, "off");
+	// The wind has gusts but never turns back.
+	double last = Snow_Wind_Way(0.0), slow = 1e9, fast = 0.0;
+	CHECK(last == 0.0, "starts at 0");
+	for (int i = 1; i <= 1000; ++i) {
+		const double way = Snow_Wind_Way(i * 0.1), step = (way - last) * 10.0;
+		if (step < slow) slow = step;
+		if (step > fast) fast = step;
+		last = way;
+	}
+	CHECK(slow > 0.0 && fast > 2.0 * slow, "wind %.2f to %.2f", slow, fast);
+	return true;
+}
+
+static bool test_Ground_Smooth(void)
+{
+	CHECK(Ground_Blocks(0) == 0 && Ground_Blocks(1) == 1 && Ground_Blocks(4) == 1 && Ground_Blocks(5) == 2, "blocks");
+	std::vector<unsigned char> h(static_cast<size_t>(41 * 23), static_cast<unsigned char>(40));
+	std::vector<float> out(static_cast<size_t>(Ground_Blocks(41) * Ground_Blocks(23)));
+	Ground_Smooth(h.data(), 41, 23, 0.625f, out.data());
+	bool flat = true;
+	for (float v : out) flat = flat && fabsf(v - 25.0f) < 1e-4f;
+	CHECK(flat, "a plain stays a plain, also at the border");
+	h[static_cast<size_t>(8 * 41 + 20)] = 255;		// a single peak hardly lifts the ground
+	Ground_Smooth(h.data(), 41, 23, 0.625f, out.data());
+	float top = 0.0f;
+	for (float v : out) top = (v > top) ? v : top;
+	CHECK(top > 25.0f && top < 28.0f, "peak smoothed (%.2f)", top);
+	return true;
+}
+
+static bool test_Rt_Choose_Lights(void)
+{
+	// Strength decides; at most limit lights, and no more than there are.
+	const RtLightRank lights[4] = { { 0.0f, 0.0f, 0.0f, 100.0f, 10.0f }, { 500.0f, 0.0f, 0.0f, 100.0f, 8.0f },
+									{ 0.0f, 500.0f, 0.0f, 100.0f, 6.0f }, { 900.0f, 0.0f, 0.0f, 100.0f, 30.0f } };
+	bool chosen[4];
+	CHECK(Rt_Choose_Lights(lights, 4, 2, nullptr, 0, chosen) == 2, "as many as the limit");
+	CHECK(chosen[0] && !chosen[1] && !chosen[2] && chosen[3], "the strongest two");
+	CHECK(Rt_Choose_Lights(lights, 4, 9, nullptr, 0, chosen) == 4 && chosen[0] && chosen[1] && chosen[2] && chosen[3], "fewer than the limit: all");
+	CHECK(Rt_Choose_Lights(lights, 4, 0, nullptr, 0, chosen) == 0 && !chosen[0] && !chosen[3], "limit 0: none");
+	CHECK(Rt_Choose_Lights(lights, 0, 2, nullptr, 0, chosen) == 0, "no lights");
+
+	// A light that had a shadow keeps it against a slightly stronger one, not against a much stronger one.
+	const RtLightRank previous[1] = { { 510.0f, 0.0f, 0.0f, 100.0f, 8.0f } };
+	CHECK(Rt_Choose_Lights(lights, 3, 1, previous, 1, chosen) == 1 && chosen[1] && !chosen[0], "keeps its shadow");
+	CHECK(Rt_Choose_Lights(lights, 4, 1, previous, 1, chosen) == 1 && chosen[3] && !chosen[1], "a much stronger light takes it");
+	const RtLightRank elsewhere[1] = { { 530.0f, 0.0f, 0.0f, 100.0f, 8.0f } };
+	CHECK(Rt_Choose_Lights(lights, 3, 1, elsewhere, 1, chosen) == 1 && chosen[0], "another place is another light");
+	return true;
+}
+
+static bool test_Light_Longest_Run(void)
+{
+	unsigned first = 99, last = 99;
+	const bool none[3] = { false, false, false };
+	CHECK(!Light_Longest_Run(none, 3, first, last) && !Light_Longest_Run(none, 0, first, last), "nothing in sight");
+	const bool all[3] = { true, true, true };
+	CHECK(Light_Longest_Run(all, 3, first, last) && first == 0 && last == 2, "all in sight");
+	const bool gaps[8] = { true, false, true, true, true, false, true, true };
+	CHECK(Light_Longest_Run(gaps, 8, first, last) && first == 2 && last == 4, "the longest part");
+	const bool end[4] = { true, false, true, true };
+	CHECK(Light_Longest_Run(end, 4, first, last) && first == 2 && last == 3, "up to the end");
+	const bool equal[5] = { true, true, false, true, true };
+	CHECK(Light_Longest_Run(equal, 5, first, last) && first == 0 && last == 1, "the first of equal ones");
+	return true;
+}
+
+static bool test_Light_Merge_Spots(void)
+{
+	CHECK(Light_Merge_Spots(nullptr, 0, 40.0f, 2.0f) == 0, "no spots");
+	LightSpot spots[5] = { { 0.0f, 0.0f, 10.0f, 0.2f, 0.1f, 0.0f, 1 }, { 300.0f, 0.0f, 0.0f, 0.4f, 0.4f, 0.4f, 1 },
+						   { 20.0f, 0.0f, 10.0f, 0.2f, 0.1f, 0.0f, 1 }, { 10.0f, 30.0f, 10.0f, 0.2f, 0.1f, 0.0f, 1 },
+						   { 10.0f, 10.0f, 10.0f, 0.2f, 0.1f, 0.0f, 1 } };
+	CHECK(Light_Merge_Spots(spots, 5, 40.0f, 1.5f) == 2, "one group and one alone");
+	CHECK(spots[0].count == 4 && spots[1].count == 1, "sizes");
+	CHECK(fabsf(spots[0].x - 10.0f) < 1e-4f && fabsf(spots[0].y - 10.0f) < 1e-4f && fabsf(spots[0].z - 10.0f) < 1e-4f, "mean position");
+	CHECK(fabsf(spots[0].r - 0.3f) < 1e-6f && fabsf(spots[0].g - 0.15f) < 1e-6f, "four are at most 1.5 times as bright");
+	CHECK(spots[1].x == 300.0f && spots[1].r == 0.4f, "the one alone is unchanged");
+	LightSpot two[2] = { { 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1 }, { 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1 } };
+	CHECK(Light_Merge_Spots(two, 2, 40.0f, 9.0f) == 1 && fabsf(two[0].r - sqrtf(2.0f)) < 1e-6f, "square root of the count");
+	return true;
+}
+
+static bool test_Light_Split_Cloud(void)
+{
+	unsigned char part[8];
+	const LightPoint dark[2] = { { 0.0f, 0.0f, 0.0f, 0.0f }, { 9.0f, 0.0f, 0.0f, 0.0f } };
+	CHECK(Light_Split_Cloud(dark, 2, part) == 0.0f && part[0] == 0 && part[1] == 0, "no weight");
+
+	// A ring on the ground: cut across x and y, one part per quarter.
+	const LightPoint ring[4] = { { 110.0f, 60.0f, 5.0f, 1.0f }, { 90.0f, 60.0f, 5.0f, 1.0f }, { 110.0f, 40.0f, 5.0f, 1.0f }, { 90.0f, 40.0f, 5.0f, 1.0f } };
+	CHECK(fabsf(Light_Split_Cloud(ring, 4, part) - sqrtf(200.0f)) < 1e-3f, "distance from the center");
+	CHECK(part[0] == 3 && part[1] == 2 && part[2] == 1 && part[3] == 0, "quarters of the ring");
+
+	// A column: cut across its height and the wider ground axis.
+	const LightPoint column[4] = { { 0.0f, 4.0f, 0.0f, 1.0f }, { 0.0f, -4.0f, 0.0f, 1.0f }, { 1.0f, 4.0f, 200.0f, 1.0f }, { 1.0f, -4.0f, 200.0f, 1.0f } };
+	Light_Split_Cloud(column, 4, part);
+	CHECK(part[0] == 1 && part[1] == 0 && part[2] == 3 && part[3] == 2, "bottom and top of the column");
+
+	// The weight moves the center.
+	const LightPoint heavy[2] = { { 0.0f, 0.0f, 0.0f, 3.0f }, { 40.0f, 0.0f, 0.0f, 1.0f } };
+	CHECK(fabsf(Light_Split_Cloud(heavy, 2, part) - sqrtf(300.0f)) < 1e-3f, "weighted");
+	return true;
+}
+
+static bool test_Rt_Cone(void)
+{
+	CHECK(RT_MAX_RAYS == 8, "the shader array holds eight points");
+	CHECK(Rt_Ray_Count(0) == 0 && Rt_Ray_Count(1) == 1 && Rt_Ray_Count(4) == 4 && Rt_Ray_Count(8) == 8, "within the limit");
+	CHECK(Rt_Ray_Count(9) == 8 && Rt_Ray_Count(0xFFFFFFFFu) == 8, "above the limit");
+
+	CHECK(fabsf(Rt_Cone_Radius(0.04f, 1.0f) - 0.02f) < 1e-7f, "half the penumbra width per distance");
+	CHECK(fabsf(Rt_Cone_Radius(0.04f, 2.0f) - 0.04f) < 1e-7f, "scales with softshadows");
+	CHECK(Rt_Cone_Radius(0.0f, 1.0f) == 0.0f && Rt_Cone_Radius(0.04f, 0.0f) == 0.0f && Rt_Cone_Radius(-1.0f, 1.0f) == 0.0f, "no width, no cone");
+
+	// One ray is the sun's direction itself, whatever the axes.
+	float points[RT_MAX_RAYS][2];
+	Rt_Cone_Points(1, points);
+	CHECK(points[0][0] == 0.0f && points[0][1] == 0.0f, "one ray in the center");
+	Rt_Cone_Points(0, points);
+	CHECK(points[0][0] == 0.0f && points[0][1] == 0.0f, "none: zero points");
+	Rt_Cone_Points(100, points);
+	CHECK(points[7][0] != 0.0f || points[7][1] != 0.0f, "more than the limit: the limit");
+
+	const float radius = 0.02f;
+	const float cos_limit = 1.0f / sqrtf(1.0f + radius * radius);
+	const float axes[4][3] = { { 0.0f, 0.0f, 1.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, { 0.3f, -0.5f, 0.8124038f } };
+	for (int a = 0; a < 4; ++a) {
+		const float (&axis)[3] = axes[a];
+		float u[3], v[3];
+		Rt_Cone_Basis(axis, radius, u, v);
+		const float uv = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+		const float ua = u[0] * axis[0] + u[1] * axis[1] + u[2] * axis[2];
+		const float va = v[0] * axis[0] + v[1] * axis[1] + v[2] * axis[2];
+		const float ul = sqrtf(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+		const float vl = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+		CHECK(fabsf(uv) < 1e-6f && fabsf(ua) < 1e-6f && fabsf(va) < 1e-6f, "axes %d perpendicular", a);
+		CHECK(fabsf(ul - radius) < 1e-6f && fabsf(vl - radius) < 1e-6f, "axes %d as long as the radius", a);
+
+		for (unsigned n = 1; n <= RT_MAX_RAYS; ++n) {
+			Rt_Cone_Points(n, points);
+			float widest = 0.0f;
+			for (unsigned i = 0; i < n; ++i) {
+				const float r2 = points[i][0] * points[i][0] + points[i][1] * points[i][1];
+				CHECK(r2 < 1.0f, "n %u point %u inside the unit disk", n, i);
+				if (n > 1) CHECK(fabsf(r2 - (static_cast<float>(i) + 0.5f) / static_cast<float>(n)) < 1e-5f, "n %u point %u: equal area", n, i);
+				for (unsigned j = 0; j < i; ++j)
+					CHECK(fabsf(points[i][0] - points[j][0]) + fabsf(points[i][1] - points[j][1]) > 0.05f || n == 1, "n %u points %u and %u apart", n, i, j);
+				// The turn per pixel (the shader's 4x4 pattern) must keep the direction inside the cone.
+				for (int k = 0; k < 16; ++k) {
+					const float turn = static_cast<float>(k) * (6.2831853f / 16.0f);
+					const float c = cosf(turn), s = sinf(turn);
+					const float x = c * points[i][0] - s * points[i][1], y = s * points[i][0] + c * points[i][1];
+					float d[3];
+					for (int m = 0; m < 3; ++m) d[m] = axis[m] + u[m] * x + v[m] * y;
+					const float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+					for (int m = 0; m < 3; ++m) d[m] /= len;
+					const float cosine = d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2];
+					CHECK(fabsf(sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) - 1.0f) < 1e-6f, "unit length");
+					CHECK(cosine >= cos_limit - 1e-6f, "n %u point %u turn %d inside the cone (cos %.6f)", n, i, k, cosine);
+					if (n == 1) CHECK(cosine > 1.0f - 1e-6f, "one ray goes to the sun");
+				}
+				if (r2 > widest) widest = r2;
+			}
+			// The points fill the disk: the outermost lies near its edge.
+			if (n >= 4) CHECK(widest > 0.7f, "n %u fills the disk (outermost r^2 %.3f)", n, widest);
+		}
+	}
+	return true;
+}
+
+static bool test_Rt_Vertex_Count(void)
+{
+	RtCasterTraits t = Rt_Rigid_Traits();
+	CHECK(Rt_Vertex_Count(t) == 1000, "whole buffer: %u", Rt_Vertex_Count(t));
+	t.base_vertex = 100;
+	CHECK(Rt_Vertex_Count(t) == 900, "from the base vertex: %u", Rt_Vertex_Count(t));
+	t.vb_offset = 64;
+	CHECK(Rt_Vertex_Count(t) == 898, "after the stream offset: %u", Rt_Vertex_Count(t));
+	t.base_vertex = 998;
+	CHECK(Rt_Vertex_Count(t) == 0, "fewer than three vertices left: %u", Rt_Vertex_Count(t));
+	t.base_vertex = 0; t.vb_stride = 0;
+	CHECK(Rt_Vertex_Count(t) == 0, "no stride");
+	t.vb_stride = 32; t.vb_offset = t.vb_bytes + 1;
+	CHECK(Rt_Vertex_Count(t) == 0, "offset behind the buffer");
+	// The vertices the structure reads never reach past the buffer.
+	t = Rt_Rigid_Traits(); t.vb_bytes = 32 * 10 + 20; t.base_vertex = 3;
+	const unsigned n = Rt_Vertex_Count(t);
+	CHECK(n == 7 && (3 + n) * 32 <= t.vb_bytes, "partial last vertex: %u", n);
+	return true;
+}
+
+// The engine multiplies row vectors (v * M); the acceleration structure multiplies columns (T * v).
+static bool test_Rt_Transform(void)
+{
+	// Rotation about z by 90 degrees, a scale and a translation: row 0 maps x to (0, sx, 0).
+	const float m[4][4] = {
+		{  0.0f, 2.0f, 0.0f, 0.0f },
+		{ -3.0f, 0.0f, 0.0f, 0.0f },
+		{  0.0f, 0.0f, 4.0f, 0.0f },
+		{ 10.0f, 20.0f, 30.0f, 1.0f },
+	};
+	float t[3][4];
+	Rt_Transform_From_Row_Matrix(m, t);
+	const float points[][3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 5.0f, -7.0f, 11.0f } };
+	for (const auto& p : points) {
+		float expected[3], got[3];
+		for (int j = 0; j < 3; ++j) expected[j] = p[0] * m[0][j] + p[1] * m[1][j] + p[2] * m[2][j] + m[3][j];
+		for (int j = 0; j < 3; ++j) got[j] = t[j][0] * p[0] + t[j][1] * p[1] + t[j][2] * p[2] + t[j][3];
+		for (int j = 0; j < 3; ++j)
+			CHECK(fabsf(expected[j] - got[j]) < 1e-5f, "point (%g,%g,%g) component %d: %g, expected %g", p[0], p[1], p[2], j, got[j], expected[j]);
+	}
+	CHECK(t[0][3] == 10.0f && t[1][3] == 20.0f && t[2][3] == 30.0f, "translation in the last column");
+	CHECK(t[0][1] == -3.0f && t[1][0] == 2.0f, "not transposed twice");
+
+	const float identity[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
+	Rt_Transform_From_Row_Matrix(identity, t);
+	for (int r = 0; r < 3; ++r)
+		for (int c = 0; c < 4; ++c) CHECK(t[r][c] == (r == c ? 1.0f : 0.0f), "identity (%d,%d)", r, c);
+	return true;
+}
+
+static bool test_Rt_Key(void)
+{
+	int a = 0, b = 0;
+	const RtKey k = { &a, &b, 16, 32, 6, 300, 4 };
+	RtKey o = k;
+	CHECK(Rt_Key_Equal(k, o), "equal keys");
+	o = k; o.vb = &b; CHECK(!Rt_Key_Equal(k, o), "vertex buffer");
+	o = k; o.ib = &a; CHECK(!Rt_Key_Equal(k, o), "index buffer");
+	o = k; o.vb_offset = 0; CHECK(!Rt_Key_Equal(k, o), "vertex offset");
+	o = k; o.vb_stride = 36; CHECK(!Rt_Key_Equal(k, o), "stride");
+	o = k; o.start = 0; CHECK(!Rt_Key_Equal(k, o), "first index");
+	o = k; o.count = 3; CHECK(!Rt_Key_Equal(k, o), "index count");
+	o = k; o.base_vertex = -4; CHECK(!Rt_Key_Equal(k, o), "base vertex");
+	return true;
+}
+
+struct RtCacheCounter
+{
+	unsigned released;
+	void*	 last;
+};
+
+static void Rt_Count_Release(void* user, void* handle)
+{
+	RtCacheCounter* c = static_cast<RtCacheCounter*>(user);
+	++c->released;
+	c->last = handle;
+}
+
+static bool test_Rt_Blas_Cache(void)
+{
+	RtCacheCounter counter = {};
+	char buffers[6];
+	int handles[8];
+	RtKey k0 = { &buffers[0], &buffers[1], 0, 32, 0, 30, 0 };
+	RtKey k1 = { &buffers[0], &buffers[1], 0, 32, 30, 30, 0 };		// same buffers, another range
+	RtKey k2 = { &buffers[2], &buffers[3], 0, 32, 0, 30, 0 };
+	{
+		RtBlasCache cache(3, 600, Rt_Count_Release, &counter);
+		CHECK(cache.Find(k0, 1) == nullptr && cache.Size() == 0, "empty cache");
+		CHECK(cache.Add(k0, &handles[0], 1) && cache.Add(k1, &handles[1], 1) && cache.Add(k2, &handles[2], 1), "adding");
+		CHECK(cache.Size() == 3 && cache.Find(k1, 2) == &handles[1], "find");
+		CHECK(cache.Uses_Buffer(&buffers[0]) && cache.Uses_Buffer(&buffers[3]) && !cache.Uses_Buffer(&buffers[4]), "buffers in use");
+
+		// Full: everything was used in frame 2 or 1; frame 2 touched only k1, so in frame 2 the older ones can go.
+		RtKey k3 = { &buffers[4], &buffers[5], 0, 32, 0, 30, 0 };
+		CHECK(cache.Add(k3, &handles[3], 2), "the unused entry makes room");
+		CHECK(counter.released == 1 && (counter.last == &handles[0] || counter.last == &handles[2]), "oldest unused entry released");
+		CHECK(cache.Size() == 3 && cache.Find(k1, 2) == &handles[1], "the entry used in this frame stays");
+		// Entries all used in this frame: no room, the handle is not taken (and not released by the cache).
+		RtKey k4 = { &buffers[4], &buffers[0], 0, 32, 3, 30, 0 };
+		cache.Find(k3, 3);
+		unsigned survivors = 0;
+		for (RtKey* k : { &k0, &k2 }) if (cache.Find(*k, 3)) ++survivors;
+		CHECK(survivors == 1 && cache.Find(k1, 3) == &handles[1], "one of the two old entries was replaced");
+		CHECK(!cache.Add(k4, &handles[4], 3), "full of entries used in this frame");
+		CHECK(counter.released == 1, "a refused handle stays with the caller");
+
+		// A written buffer takes every entry built from it.
+		counter = RtCacheCounter();
+		cache.Buffer_Written(&buffers[1]);			// index buffer of k0 and k1
+		CHECK(cache.Find(k1, 4) == nullptr && cache.Find(k0, 4) == nullptr, "entries of the written buffer gone");
+		CHECK(counter.released >= 1 && !cache.Uses_Buffer(&buffers[1]), "released");
+		const unsigned before = counter.released;
+		cache.Buffer_Written(&buffers[1]);
+		cache.Buffer_Written(nullptr);
+		CHECK(counter.released == before, "a buffer without entries releases nothing");
+
+		counter = RtCacheCounter();
+		const unsigned left = cache.Size();
+		cache.Clear();
+		CHECK(cache.Size() == 0 && counter.released == left, "clear releases what is left: %u of %u", counter.released, left);
+	}
+
+	// Expiry: not used for more than the idle limit.
+	counter = RtCacheCounter();
+	{
+		RtBlasCache cache(8, 10, Rt_Count_Release, &counter);
+		CHECK(cache.Add(k0, &handles[0], 100) && cache.Add(k2, &handles[2], 100), "adding");
+		cache.Find(k2, 105);
+		cache.Expire(110);
+		CHECK(counter.released == 0 && cache.Size() == 2, "idle for exactly the limit stays");
+		cache.Expire(111);
+		CHECK(counter.released == 1 && counter.last == &handles[0] && cache.Size() == 1, "idle for more than the limit goes");
+		cache.Find(k2, 4000000000u);
+		cache.Expire(4000000005u);
+		CHECK(cache.Size() == 1, "recently used");
+		cache.Expire(5u);				// frame counter wrapped around: 11 frames idle
+		CHECK(cache.Size() == 0 && counter.released == 2, "wrap-around of the frame counter");
+	}
+	// The destructor releases what is left.
+	counter = RtCacheCounter();
+	{
+		RtBlasCache cache(8, 10, Rt_Count_Release, &counter);
+		cache.Add(k0, &handles[0], 1);
+		cache.Add(k1, &handles[1], 1);
+	}
+	CHECK(counter.released == 2, "destructor released %u", counter.released);
+	return true;
+}
+
+// Structures of one scene pass (RenderCore::rt_frame_cache, no idle frames): equal draws share one, nothing is released
+// before the owner clears the cache at the end of the pass, and every structure is released exactly once.
+struct RtOrderLog
+{
+	int		order[16];
+	unsigned count;
+};
+
+static void Rt_Log_Release(void* user, void* handle)
+{
+	RtOrderLog* log = static_cast<RtOrderLog*>(user);
+	if (log->count < 16) log->order[log->count++] = *static_cast<int*>(handle);
+}
+
+static bool test_Rt_Frame_Lifetime(void)
+{
+	RtOrderLog log = {};
+	char buffers[4];
+	int blas[3] = { 1, 2, 3 };
+	const RtKey a = { &buffers[0], &buffers[1], 0, 32, 0, 30, 0 };
+	const RtKey b = { &buffers[0], &buffers[1], 0, 32, 30, 30, 0 };		// the same buffers, the next range
+	const RtKey c = { &buffers[2], nullptr, 256, 32, 0, 9, 0 };			// a draw without index buffer
+	RtBlasCache frame(64, 0, Rt_Log_Release, &log);
+	for (unsigned pass = 0; pass < 3; ++pass) {
+		const unsigned f = 10 + pass;
+		log = RtOrderLog();
+		CHECK(frame.Find(a, f) == nullptr && frame.Size() == 0, "pass %u starts empty", pass);
+		CHECK(frame.Add(a, &blas[0], f) && frame.Add(b, &blas[1], f) && frame.Add(c, &blas[2], f), "adding");
+		CHECK(frame.Find(a, f) == &blas[0] && frame.Find(c, f) == &blas[2], "equal draws share a structure");
+		CHECK(frame.Uses_Buffer(&buffers[0]) && frame.Uses_Buffer(&buffers[2]) && !frame.Uses_Buffer(&buffers[3]), "buffers in use");
+		frame.Expire(f);			// the same pass: used in this frame, nothing is idle
+		CHECK(log.count == 0 && frame.Size() == 3, "nothing is released during the pass");
+		frame.Clear();
+		CHECK(log.count == 3 && frame.Size() == 0, "all released once: %u", log.count);
+		CHECK(!frame.Uses_Buffer(&buffers[0]) && !frame.Uses_Buffer(&buffers[2]), "no buffer in use after the pass");
+		frame.Clear();
+		CHECK(log.count == 3, "a second clear releases nothing");
+	}
+	return true;
+}
+
+// The index buffer of a terrain tile: the pattern HeightMapRenderObjClass fills its index buffer with, four vertices per cell.
+static bool test_Rt_Take_Instance(void)
+{
+	// The fullest scene: every tile, then every caster the recording holds. Each gets its own entry inside the list.
+	unsigned count = 0;
+	for (unsigned i = 0; i < RT_TILE_MAX + 8192u; ++i) {
+		const unsigned id = Rt_Take_Instance(count);
+		CHECK(id == i && id < RT_INSTANCE_MAX && count == i + 1, "entry %u: id %u, count %u", i, id, count);
+	}
+	// Beyond that there is none, and the count stays the number of valid entries.
+	for (unsigned i = 0; i < 3; ++i) {
+		CHECK(Rt_Take_Instance(count) == RT_INSTANCE_MAX && count == RT_INSTANCE_MAX, "full list, count %u", count);
+	}
+	return true;
+}
+
+static bool test_Rt_Tile_Indices(void)
+{
+	static unsigned short ib[RT_TILE_INDICES];
+	Rt_Tile_Indices(ib);
+	// Every vertex of the tile (4 per cell) lies in the cell's own four.
+	for (unsigned i = 0; i < RT_TILE_INDICES; ++i)
+		CHECK(ib[i] / 4u == i / 6, "index %u points into cell %u instead of %u", i, ib[i] / 4u, i / 6);
+	const unsigned short first[6] = { 0, 2, 3, 0, 1, 2 };
+	const unsigned short second[6] = { 4, 6, 7, 4, 5, 6 };
+	CHECK(memcmp(ib, first, sizeof(first)) == 0 && memcmp(ib + 6, second, sizeof(second)) == 0, "the pattern of the first cells");
+	CHECK(ib[RT_TILE_INDICES - 1] == RT_TILE_VERTICES - 2 && ib[RT_TILE_INDICES - 6] == RT_TILE_VERTICES - 4, "the last cell");
+	CHECK(RT_TILE_VERTICES == RT_TILE_CELLS * RT_TILE_CELLS * 4 && RT_TILE_INDICES == RT_TILE_CELLS * RT_TILE_CELLS * 6, "sizes");
+	return true;
+}
+
+// Tiles by position: a version change drops the old buffer, idle tiles expire, everything is released once.
+static bool test_Rt_Tile_Table(void)
+{
+	int handles[4] = { 1, 2, 3, 4 };
+	RtCacheCounter counter = {};
+	{
+		RtTileTable table(10, Rt_Count_Release, &counter);
+		CHECK(table.Find(0, 0, 1, 100) == nullptr && table.Size() == 0, "empty");
+		table.Add(0, 0, 1, &handles[0], 100);
+		table.Add(32, 0, 1, &handles[1], 100);
+		table.Add(0, 32, 5, &handles[2], 100);
+		CHECK(table.Size() == 3, "three tiles");
+		CHECK(table.Find(0, 0, 1, 101) == &handles[0] && table.Find(32, 0, 1, 101) == &handles[1], "same version found");
+		CHECK(table.Find(0, 32, 5, 101) == &handles[2] && counter.released == 0, "the position and the version both count");
+		CHECK(table.Find(-32, 0, 1, 101) == nullptr && table.Find(0, -32, 1, 101) == nullptr, "negative positions are other tiles");
+		// Another version: the buffer goes, the tile is gone until it is stored again.
+		CHECK(table.Find(0, 0, 2, 102) == nullptr, "new version");
+		CHECK(counter.released == 1 && counter.last == &handles[0] && table.Size() == 2, "old buffer released");
+		CHECK(table.Find(0, 0, 1, 102) == nullptr, "the old version does not come back");
+		table.Add(0, 0, 2, &handles[3], 102);
+		CHECK(table.Find(0, 0, 2, 103) == &handles[3], "stored with the new version");
+		// Storing over a tile releases what was there.
+		counter = RtCacheCounter();
+		table.Add(32, 0, 9, &handles[0], 103);
+		CHECK(counter.released == 1 && counter.last == &handles[1], "replaced buffer released");
+		// Expiry: the tile at (0, 32) was used last in frame 101, the other two in 103.
+		counter = RtCacheCounter();
+		table.Expire(112);
+		CHECK(counter.released == 1 && counter.last == &handles[2] && table.Size() == 2, "idle for more than the limit goes");
+		table.Expire(113);
+		CHECK(counter.released == 1 && table.Size() == 2, "idle for exactly the limit stays");
+		table.Expire(114);
+		CHECK(counter.released == 3 && table.Size() == 0, "everything idle goes");
+		table.Add(64, 64, 1, &handles[1], 200);
+		table.Add(64, 64, 1, &handles[1], 201);
+		counter = RtCacheCounter();
+		table.Add(0, 0, 1, nullptr, 201);
+		CHECK(table.Size() == 1 && counter.released == 0, "no handle, no entry; the same handle twice is not released");
+	}
+	CHECK(counter.released == 1, "the destructor released what was left");
+	return true;
+}
+
 static bool test_Vulkan_Describe_Missing(void)
 {
 	char text[256];
@@ -1073,6 +1884,46 @@ static bool test_Spirv_Prepare(void)
 	return true;
 }
 
+// The acceleration structure of ray queries sits at binding 48: it is reported, keeps its number and only moves to the
+// set of the stage; the other register classes stay as before. t16 follows at 49, nothing past it is accepted.
+static bool test_Spirv_Acceleration_Structure(void)
+{
+	SpirvReflection r;
+	char error[160];
+	SpirvBuilder plain = Spirv_Pixel_Shader(3, 0);
+	CHECK(Spirv_Prepare(plain.words, 1, r, error, sizeof(error)) && !r.accel, "a shader without ray queries reports the structure");
+
+	SpirvBuilder ps = Spirv_Pixel_Shader(3, 0);
+	ps.Op(OP_DECORATE, { 40, DEC_SET, 0 });
+	ps.Op(OP_DECORATE, { 40, DEC_BINDING, SPIRV_BINDING_ACCEL });
+	ps.Op(OP_VARIABLE, { 6, 40, 0 });	// UniformConstant
+	CHECK(Spirv_Prepare(ps.words, 1, r, error, sizeof(error)), "binding 48 rejected: %s", error);
+	CHECK(r.accel, "structure not reported");
+	CHECK(r.cb_mask == (1u << 3) && r.srv_mask == (1u << 2) && r.sampler_mask == (1u << 1),
+		  "masks %x %x %x", r.cb_mask, r.srv_mask, r.sampler_mask);
+	CHECK(Spirv_Decoration(ps.words, 40, DEC_SET) == 1, "set not moved");
+	CHECK(Spirv_Decoration(ps.words, 40, DEC_BINDING) == 48, "binding changed");
+
+	SpirvBuilder beyond = Spirv_Pixel_Shader(3, 0);
+	beyond.Op(OP_DECORATE, { 40, DEC_SET, 0 });
+	beyond.Op(OP_DECORATE, { 40, DEC_BINDING, SPIRV_BINDING_SRV_HIGH + 1 });
+	beyond.Op(OP_VARIABLE, { 6, 40, 0 });
+	CHECK(!Spirv_Prepare(beyond.words, 1, r, error, sizeof(error)), "binding 50 accepted");
+	SpirvBuilder high = Spirv_Pixel_Shader(3, 0);
+	high.Op(OP_DECORATE, { 40, DEC_SET, 0 });
+	high.Op(OP_DECORATE, { 40, DEC_BINDING, SPIRV_BINDING_SRV_HIGH });
+	high.Op(OP_VARIABLE, { 6, 40, 0 });
+	CHECK(Spirv_Prepare(high.words, 1, r, error, sizeof(error)), "binding 49 rejected: %s", error);
+	CHECK(!r.accel && r.srv_mask == ((1u << 2) | (1u << 16)) && r.sampler_mask == (1u << 1), "t16: masks %x %x", r.srv_mask, r.sampler_mask);
+	CHECK(Spirv_Srv_Binding(15) == 31 && Spirv_Srv_Binding(16) == 49, "bindings of t15 and t16");
+	SpirvBuilder space = Spirv_Pixel_Shader(3, 0);
+	space.Op(OP_DECORATE, { 40, DEC_SET, 1 });
+	space.Op(OP_DECORATE, { 40, DEC_BINDING, SPIRV_BINDING_ACCEL });
+	space.Op(OP_VARIABLE, { 6, 40, 0 });
+	CHECK(!Spirv_Prepare(space.words, 1, r, error, sizeof(error)), "structure in another set accepted");
+	return true;
+}
+
 static bool test_Spirv_Link_Inputs(void)
 {
 	SpirvBuilder ps = Spirv_Pixel_Shader(3, 0);
@@ -1109,6 +1960,34 @@ static bool test_Spirv_Link_Inputs(void)
 
 // ==================================================================================================
 
+// More triangles and vertices than 16 bit counts hold: the pieces cover the run without gaps, in order, and
+// none is larger than one pass takes.
+static bool test_Triangle_Pieces_Over_16_Bit()
+{
+	const unsigned kMax = 65535u / 3u;
+	const unsigned runs[][2] = { { 0u, 10u }, { 3u, kMax }, { 0u, kMax + 1u }, { 6u, 100000u }, { 70000u, 250000u } };
+	for (const auto& run : runs) {
+		unsigned expectedStart = run[0];
+		unsigned total = 0;
+		unsigned pieces = 0;
+		bool ok = true;
+		For_Each_Triangle_Piece(run[0], run[1], kMax, [&](unsigned start, unsigned count) {
+			if (start != expectedStart || count == 0 || count > kMax) ok = false;
+			expectedStart = start + count * 3u;
+			total += count;
+			++pieces;
+		});
+		CHECK(ok, "pieces of %u triangles from %u are not contiguous or too large", run[1], run[0]);
+		CHECK(total == run[1], "pieces cover %u of %u triangles", total, run[1]);
+		CHECK(pieces == (run[1] + kMax - 1u) / kMax, "piece count %u for %u triangles", pieces, run[1]);
+		CHECK(expectedStart == run[0] + run[1] * 3u, "run ends at index %u", expectedStart);
+	}
+	unsigned calls = 0;
+	For_Each_Triangle_Piece(0u, 0u, kMax, [&](unsigned, unsigned) { ++calls; });
+	CHECK(calls == 0, "empty run made %u calls", calls);
+	return true;
+}
+
 int main(void)
 {
 	struct TestCase { const char* name; bool (*fn)(void); };
@@ -1129,6 +2008,7 @@ int main(void)
 		{ "Color_To_Float4",              test_Color_To_Float4 },
 		{ "FVF_To_Vertex_Elements",       test_FVF_To_Vertex_Elements },
 		{ "Present_Layout",               test_Present_Layout },
+		{ "Dds_Block_Level_Size",         test_Dds_Block_Level_Size },
 		{ "TerrainTile_Dds_Extent",       test_TerrainTile_Dds_Extent },
 		{ "TerrainTile_Tga_Variants",     test_TerrainTile_Tga_Variants },
 		{ "TerrainTile_Dds_Rgba8_Equals_Tga", test_TerrainTile_Dds_Rgba8_Equals_Tga },
@@ -1138,11 +2018,38 @@ int main(void)
 		{ "TerrainTile_Package_MipLevel", test_TerrainTile_Package_MipLevel },
 		{ "Vulkan_Requirements",          test_Vulkan_Requirements },
 		{ "Vulkan_Describe_Missing",      test_Vulkan_Describe_Missing },
+		{ "Vulkan_Ray_Tracing",           test_Vulkan_Ray_Tracing },
+		{ "Vulkan_Ray_Query_Macro",       test_Vulkan_Ray_Query_Macro },
+		{ "Rt_Classify",                  test_Rt_Classify },
+		{ "Rt_Classify_Cutout",           test_Rt_Classify_Cutout },
+		{ "Rt_Vertex_Count",              test_Rt_Vertex_Count },
+		{ "Rt_Instance_Mask",             test_Rt_Instance_Mask },
+		{ "Rt_Budget",                    test_Rt_Budget },
+		{ "Rt_Cone",                      test_Rt_Cone },
+		{ "Cloud_Noise",                  test_Cloud_Noise },
+		{ "Cloud_Field_Constants",        test_Cloud_Field_Constants },
+		{ "Ground_Smooth",                test_Ground_Smooth },
+		{ "Snow_Field",                   test_Snow_Field },
+		{ "Sky_Directions",               test_Sky_Directions },
+		{ "Smoke_Record",                 test_Smoke_Record },
+		{ "Rt_Choose_Lights",             test_Rt_Choose_Lights },
+		{ "Light_Longest_Run",            test_Light_Longest_Run },
+		{ "Light_Merge_Spots",            test_Light_Merge_Spots },
+		{ "Light_Split_Cloud",            test_Light_Split_Cloud },
+		{ "Rt_Frame_Lifetime",            test_Rt_Frame_Lifetime },
+		{ "Rt_Transform",                 test_Rt_Transform },
+		{ "Rt_Key",                       test_Rt_Key },
+		{ "Rt_Blas_Cache",                test_Rt_Blas_Cache },
+		{ "Rt_Take_Instance",             test_Rt_Take_Instance },
+		{ "Rt_Tile_Indices",              test_Rt_Tile_Indices },
+		{ "Rt_Tile_Table",                test_Rt_Tile_Table },
 		{ "Vulkan_Choose_Device",         test_Vulkan_Choose_Device },
 		{ "Gpu_Adapter_Choose",           test_Gpu_Adapter_Choose },
 		{ "Vulkan_Choose_Device_Preferred", test_Vulkan_Choose_Device_Preferred },
 		{ "Spirv_Prepare",                test_Spirv_Prepare },
+		{ "Spirv_Acceleration_Structure", test_Spirv_Acceleration_Structure },
 		{ "Spirv_Link_Inputs",            test_Spirv_Link_Inputs },
+		{ "Triangle_Pieces_Over_16_Bit",  test_Triangle_Pieces_Over_16_Bit },
 	};
 
 	int failCount = 0;

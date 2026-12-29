@@ -71,6 +71,16 @@ namespace UserDataFiles
 	bool copyFile(const std::filesystem::path &from, const std::filesystem::path &to, bool overwrite);
 	bool readFile(const std::filesystem::path &path, std::string &bytes);
 
+	enum class ReadResult
+	{
+		Ok,
+		Missing,	///< there is no such file
+		Failed		///< it is there but cannot be read (locked, no access): its content must not be replaced
+	};
+	/// As readFile, but tells a missing file from an unreadable one. A virus scanner or a synchronisation
+	/// client locks a file only briefly, so it tries again for about half a second before giving up.
+	ReadResult readExisting(const std::filesystem::path &path, std::string &bytes);
+
 	/// Entries of dir whose name matches pattern ('*', '?'), in the order the file system gives; no "."
 	/// and "..". A missing folder gives an empty list.
 	std::vector<UserDataEntry> list(const std::filesystem::path &dir, std::string_view pattern);

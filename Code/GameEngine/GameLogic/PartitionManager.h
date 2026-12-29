@@ -54,6 +54,7 @@
 //           Includes                                                      
 //-----------------------------------------------------------------------------
 #include "Common/GameCommon.h"	// ensure we get DUMP_PERF_STATS, or not
+#include <memory>
 #include "GameLogic/ObjectIter.h"
 #include "Common/ObjectStatusTypes.h"
 #include "Common/KindOf.h"
@@ -1235,6 +1236,20 @@ protected:
 	system. It maintains the set of PartitionCells that correspond to the world system,
 	and updates the PartitionDatas as needed during update phase.
 */
+/// Cost of the collision check over the whole run, collected only with -crcLog (not saved, not in the CRC).
+struct CollisionStatistics
+{
+	UnsignedInt ticks = 0;
+	double cellsMs = 0.0;				///< cells touched by objects that moved
+	double pairsMs = 0.0;				///< collecting the pairs that share a cell
+	double contactsMs = 0.0;		///< testing the pairs, including onCollide
+	double onCollideMs = 0.0;
+	double maxMs = 0.0;					///< longest tick
+	double objects = 0.0;				///< objects checked
+	double pairs = 0.0;
+	double touching = 0.0;			///< pairs that really collide
+};
+
 class PartitionManager : public SubsystemInterface, public Snapshot
 {
 
@@ -1267,6 +1282,9 @@ private:
 	Bool m_loadedOrderPending;
 
 	void xferOrder( Xfer *xfer );
+
+	CollisionStatistics m_collisionStats;
+	std::unique_ptr<PartitionContactList> m_contactList;	///< used only during update()
 
 #ifdef FASTER_GCO
 	Int							m_maxGcoRadius;
@@ -1328,6 +1346,10 @@ protected:
 public:
 
 	PartitionManager( void );
+
+	/// COLLISIONS line of the runner log: time per tick and part of the check, pairs and contacts (empty without -crcLog).
+	void formatCollisionStatistics( char *text, size_t size ) const;
+
 	virtual ~PartitionManager( void ) override;
 
 	// --------------- inherited from Subsystem interface -------------
@@ -1549,7 +1571,8 @@ public:
 	Real getGroundOrStructureHeight(Real posx, Real posy);
 
 	void getMostValuableLocation( Int playerIndex, UnsignedInt whichPlayerTypes, ValueOrThreat valType, Coord3D *outLocation );
-	void getNearestGroupWithValue( Int playerIndex, UnsignedInt whichPlayerTypes, ValueOrThreat valType, const Coord3D *sourceLocation,
+	/// Returns FALSE and leaves outLocation alone if no cell matches.
+	Bool getNearestGroupWithValue( Int playerIndex, UnsignedInt whichPlayerTypes, ValueOrThreat valType, const Coord3D *sourceLocation,
 																 Int valueRequired, Bool greaterThan, Coord3D *outLocation );
 
 	// If saveToFog is true, then we are writing STORE_FOG. 

@@ -60,6 +60,11 @@ void CaveSystem::update()
 
 Bool CaveSystem::canSwitchIndexToIndex( Int oldIndex, Int newIndex )
 {
+	// The new index comes from a map script and sizes the vector in registerNewCave.
+	const Int maxCaveIndex = 0xFFFF;
+	if( newIndex < 0 || newIndex > maxCaveIndex )
+		return FALSE;
+
 	// When I grant permission, you need to do it.  ie call Unregister and then re-register with the new number
 	TunnelTracker *oldTracker = nullptr;
 	TunnelTracker *newTracker = nullptr;
@@ -84,14 +89,18 @@ Bool CaveSystem::canSwitchIndexToIndex( Int oldIndex, Int newIndex )
 
 void CaveSystem::registerNewCave( Int theIndex )
 {
+	if( theIndex < 0 || theIndex > 0xFFFF )
+	{
+		DEBUG_CRASH(( "Cave index %d is out of range", theIndex ));
+		throw INI_INVALID_DATA;	// from the INI of the cave; it sizes the vector
+	}
+
 	Bool needToCreate = FALSE;
 	if( theIndex >= m_tunnelTrackerVector.size() )
 	{
-		// You are new and off the edge, so I will fill NULLs up to you and then make a newTracker at that spot
+		// You are new and off the edge, so I will fill up to you. The gaps get trackers too: xfer writes one per index.
 		while( theIndex >= m_tunnelTrackerVector.size() )
-			m_tunnelTrackerVector.emplace_back();
-
-		needToCreate = TRUE;
+			m_tunnelTrackerVector.emplace_back( newInstance(TunnelTracker) );
 	}
 	else
 	{

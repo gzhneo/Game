@@ -38,11 +38,14 @@ struct Watchdog::Impl
 		std::atomic<unsigned>	lastHeartbeatMs{0};
 		std::atomic<int>		suspendDepth{0};
 		std::atomic<bool>		stallReported{false};
+		std::atomic<unsigned>	graceUntilMs{0};	// 0: no grace period running
 	};
 
 	Subject					subjects[WATCHDOG_SUBJECT_COUNT];
 	std::atomic<unsigned>	timeoutMs{10000};
 	std::atomic<unsigned>	pollMs{250};
+	std::atomic<unsigned>	graceMs{0};
+	std::atomic<unsigned>	graceLimitMs{0};
 	std::atomic<bool>		running{false};
 	std::atomic<unsigned>	stalls{0};
 	std::thread				thread;
@@ -67,7 +70,15 @@ struct Watchdog::Impl
 				if (last == 0)
 					continue;	// never reported: nothing to monitor
 				const unsigned stalled = elapsedSince(now, last);
-				if (stalled < timeoutMs.load(std::memory_order_relaxed))
+				unsigned limit = timeoutMs.load(std::memory_order_relaxed);
+				const unsigned graceUntil = subject.graceUntilMs.load(std::memory_order_relaxed);
+				if (graceUntil != 0 && static_cast<int>(graceUntil - now) > 0)
+				{
+					const unsigned graceLimit = graceLimitMs.load(std::memory_order_relaxed);
+					if (graceLimit > limit)
+						limit = graceLimit;
+				}
+				if (stalled < limit)
 				{
 					subject.stallReported.store(false, std::memory_order_relaxed);
 					continue;
@@ -79,7 +90,7 @@ struct Watchdog::Impl
 				stalls.fetch_add(1, std::memory_order_relaxed);
 				Log::write(LOG_CAT_ENGINE, LOG_ERROR,
 					"%s hung for %u ms (limit %u ms)",
-					subjectName(static_cast<WatchdogSubject>(i)), stalled, timeoutMs.load(std::memory_order_relaxed));
+					subjectName(static_cast<WatchdogSubject>(i)), stalled, limit);
 
 				WatchdogCallback callbackCopy;
 				{
@@ -91,6 +102,8 @@ struct Watchdog::Impl
 			}
 
 			std::unique_lock<std::mutex> lock(sleepMutex);
+			if (!running.load(std::memory_order_acquire))
+				break;
 			sleep.wait_for(lock, std::chrono::milliseconds(pollMs.load(std::memory_order_relaxed)));
 		}
 	}
@@ -119,7 +132,7 @@ Watchdog &Watchdog::get()
 
 const char *Watchdog::subjectName(WatchdogSubject subject)
 {
-	static const char *names[WATCHDOG_SUBJECT_COUNT] = { "Hauptthread", "Sim-Thread" };
+	static const char *names[WATCHDOG_SUBJECT_COUNT] = { "main thread", "sim thread" };
 	return (subject >= 0 && subject < WATCHDOG_SUBJECT_COUNT) ? names[subject] : "?";
 }
 
@@ -132,6 +145,7 @@ void Watchdog::start(unsigned timeoutMs, unsigned pollMs)
 	{
 		m_impl->subjects[i].lastHeartbeatMs.store(0);
 		m_impl->subjects[i].stallReported.store(false);
+		m_impl->subjects[i].graceUntilMs.store(0);
 	}
 	m_impl->running.store(true, std::memory_order_release);
 	Impl *impl = m_impl;
@@ -144,7 +158,10 @@ void Watchdog::stop()
 {
 	if (!m_impl->running.load(std::memory_order_acquire))
 		return;
-	m_impl->running.store(false, std::memory_order_release);
+	{
+		std::lock_guard<std::mutex> lock(m_impl->sleepMutex);
+		m_impl->running.store(false, std::memory_order_release);
+	}
 	m_impl->sleep.notify_all();
 	if (m_impl->thread.joinable())
 		m_impl->thread.join();
@@ -188,9 +205,27 @@ void Watchdog::resume(WatchdogSubject subject)
 	}
 	if (current > 1)
 		return;
+	// A subject that never reported stays unmonitored; nothing would report for it from here on.
+	if (m_impl->subjects[subject].lastHeartbeatMs.load(std::memory_order_relaxed) == 0)
+	{
+		depth.store(0, std::memory_order_relaxed);
+		return;
+	}
 	heartbeat(subject);
 	m_impl->subjects[subject].stallReported.store(false, std::memory_order_relaxed);
+	const unsigned grace = m_impl->graceMs.load(std::memory_order_relaxed);
+	if (grace != 0)
+	{
+		const unsigned until = Clock::milliseconds() + grace;
+		m_impl->subjects[subject].graceUntilMs.store(until != 0 ? until : 1, std::memory_order_relaxed);
+	}
 	depth.store(0, std::memory_order_relaxed);
+}
+
+void Watchdog::setResumeGrace(unsigned graceMs, unsigned limitMs)
+{
+	m_impl->graceMs.store(graceMs, std::memory_order_relaxed);
+	m_impl->graceLimitMs.store(limitMs, std::memory_order_relaxed);
 }
 
 unsigned Watchdog::stallCount() const

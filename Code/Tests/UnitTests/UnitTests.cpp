@@ -22,6 +22,8 @@
 #include "XAudio2Device/WavParser.h"
 #include "Compression.h"
 #include "Common/crc.h"
+#include "Engine/QuotedText.h"
+#include "Engine/Utf16.h"
 // Only for comparing the key codes; the game itself does not include dinput.h
 #ifndef DIRECTINPUT_VERSION
 #define DIRECTINPUT_VERSION 0x0800
@@ -191,6 +193,112 @@ static bool test_StlStyleStringHash_ContentBased(void)
 	}
 
 	return true;
+}
+
+//-------------------------------------------------------------------------------------------------
+// The replay header text is written with the UTF-16 helper. The recorder used fwprintf and fputwc on a
+// binary file before; both must give the same bytes with the 16 bit wchar_t of Windows, and the reader
+// (fgetwc before) must read the same text.
+//-------------------------------------------------------------------------------------------------
+static std::vector<unsigned char> readBytesOf(const char *path)
+{
+	std::vector<unsigned char> bytes;
+	FILE *f = fopen(path, "rb");
+	if (f) {
+		unsigned char buffer[512];
+		size_t n;
+		while ((n = fread(buffer, 1, sizeof(buffer), f)) > 0) {
+			bytes.insert(bytes.end(), buffer, buffer + n);
+		}
+		fclose(f);
+	}
+	return bytes;
+}
+
+static bool test_Utf16_ReplayHeaderTextBytes(void)
+{
+	static_assert(sizeof(wchar_t) == 2, "this test is for the Windows wchar_t");
+	const wchar_t *texts[] = { L"", L"Last Replay", L"Gr\u00FC\u00DFe \u20AC", L"\xD83D\xDE00 x", L"1.04" };
+	const char *oldFile = "unittest_utf16_old.bin";
+	const char *newFile = "unittest_utf16_new.bin";
+	for (const wchar_t *text : texts) {
+		FILE *a = fopen(oldFile, "wb");
+		FILE *b = fopen(newFile, "wb");
+		if (!a || !b) {
+			printf("FAIL test_Utf16_ReplayHeaderTextBytes: cannot create files\n");
+			return false;
+		}
+		// %ls is the wide string conversion of every wide printf; the recorder spelled it %ws, which MSVC takes
+		// the same way (MinGW prints it literally)
+		fwprintf(a, L"%ls", text);
+		fputwc(0, a);
+		Engine::Utf16::writeZeroTerminated(b, text, wcslen(text));
+		fclose(a);
+		fclose(b);
+		if (readBytesOf(oldFile) != readBytesOf(newFile) || readBytesOf(newFile).size() != (wcslen(text) + 1) * 2) {
+			printf("FAIL test_Utf16_ReplayHeaderTextBytes: bytes differ for text of %zu characters\n", wcslen(text));
+			return false;
+		}
+		// reading: fgetwc loop of the old reader against the new one
+		FILE *r1 = fopen(newFile, "rb");
+		std::wstring oldRead;
+		for (;;) {
+			const wint_t c = fgetwc(r1);
+			if (c == WEOF || c == 0)
+				break;
+			oldRead.push_back(static_cast<wchar_t>(c));
+		}
+		fclose(r1);
+		FILE *r2 = fopen(newFile, "rb");
+		const std::wstring newRead = Engine::Utf16::readZeroTerminated(r2, 1023);
+		fclose(r2);
+		if (oldRead != newRead || newRead != text) {
+			printf("FAIL test_Utf16_ReplayHeaderTextBytes: read text differs\n");
+			return false;
+		}
+	}
+	remove(oldFile);
+	remove(newFile);
+	return true;
+}
+
+//-------------------------------------------------------------------------------------------------
+// Quoted-printable of wide text: fixed bytes, the same as the native test with a 32 bit wchar_t.
+//-------------------------------------------------------------------------------------------------
+static bool test_QuotedText_FixedBytes(void)
+{
+	bool ok = Engine::Quoted::fromWide(L"A\u00E9", 2) == "A_00_E9_00"
+		&& Engine::Quoted::fromWide(L"Hi!", 3) == "H_00i_00_21_00"
+		&& Engine::Quoted::fromWide(L"\u20AC", 1) == "_AC_20"
+		&& Engine::Quoted::fromWide(L"x\xD83D\xDE00", 3) == "x_00_3D_D8_00_DE"
+		&& Engine::Quoted::toWide("x_00_3D_D8_00_DE") == L"x\xD83D\xDE00"
+		&& Engine::Quoted::toWide("A_00_E9_00") == L"A\u00E9"
+		&& Engine::Quoted::toWide("A") == L"A"
+		&& Engine::Quoted::toWide("_").empty()
+		&& Engine::Quoted::fromNarrow("a b") == "a_20b"
+		&& Engine::Quoted::toNarrow("Hello_20World") == "Hello World"
+		&& Engine::Quoted::fromWide(std::wstring(300, L'x').data(), 300).size() == 1020;
+	if (!ok) {
+		printf("FAIL test_QuotedText_FixedBytes\n");
+	}
+	return ok;
+}
+
+//-------------------------------------------------------------------------------------------------
+// The content hash of text is a 32 bit sum (a Windows unsigned long): fixed values.
+//-------------------------------------------------------------------------------------------------
+static bool test_StlStyleStringHash_FixedValues(void)
+{
+	const bool ok = rts::stlStyleStringHash("ChinaVehicleSupplyTruck") == 0x567B8835u
+		&& rts::stlStyleStringHash(L"ChinaVehicleSupplyTruck") == 0x567B8835u
+		&& rts::stlStyleStringHash("ChinaVehicleSupplyTruckWithAVeryLongName") == 0x9DD08245u
+		&& rts::stlStyleStringHash(L"Gr\u00FC\u00DFe") == 0x1025Du
+		&& rts::stlStyleStringHash(L"\xD83D\xDE00") == 0x51731u
+		&& rts::stlStyleStringHash("") == 0u;
+	if (!ok) {
+		printf("FAIL test_StlStyleStringHash_FixedValues\n");
+	}
+	return ok;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -981,6 +1089,9 @@ int main(void)
 		{ "Matrix3D_GetInverse_RoundTrip", test_Matrix3D_GetInverse_RoundTrip },
 		{ "BezierSegment_StraightLine", test_BezierSegment_StraightLine },
 		{ "StlStyleStringHash_ContentBased", test_StlStyleStringHash_ContentBased },
+		{ "StlStyleStringHash_FixedValues", test_StlStyleStringHash_FixedValues },
+		{ "Utf16_ReplayHeaderTextBytes", test_Utf16_ReplayHeaderTextBytes },
+		{ "QuotedText_FixedBytes", test_QuotedText_FixedBytes },
 		{ "WavParser_Pcm", test_WavParser_Pcm },
 		{ "WavParser_ImaAdpcm", test_WavParser_ImaAdpcm },
 		{ "WavParser_ImaAdpcmStereo", test_WavParser_ImaAdpcmStereo },

@@ -52,6 +52,7 @@
 #include "GameLogic/PartitionManager.h"
 
 #include <algorithm>
+#include "LogicMath/LogicMath.h"
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
@@ -542,7 +543,7 @@ public:
 				// THE RESULT SHOULD LOOK LIKE THE DIRECTION OF THE "ATTACK" IS CARRIED THROUGH LIKE A RICOCHET
 				Real deltaX = primary->getPosition()->x - secondary->getPosition()->x;
 				Real deltaY = primary->getPosition()->y - secondary->getPosition()->y;
-				Real aimingAngle = atan2(deltaY, deltaX);
+				Real aimingAngle = LogicMath::atan2f(deltaY, deltaX);
 				Matrix3D aimingMatrix(1);
 				aimingMatrix.Rotate_Z( aimingAngle );
 
@@ -608,8 +609,8 @@ protected:
 					Real radius = m_radius.getValue();
 					Real angle = GameClientRandomValueReal( 0.0f, 2.0f * PI );
 
-					newPos.x = primary->x + offset.x + radius * cos(angle);
-					newPos.y = primary->y + offset.y + radius * sin(angle);
+					newPos.x = primary->x + offset.x + radius * LogicMath::cosf(angle);
+					newPos.y = primary->y + offset.y + radius * LogicMath::sinf(angle);
 					if( m_createAtGroundHeight && TheTerrainLogic )
 					{
 						//old way:

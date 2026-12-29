@@ -222,6 +222,7 @@ ControlBar::ControlBar( void )
 	for( i = 0; i < MAX_COMMANDS_PER_SET; i++)
 	{
 		m_commonCommands[i] = 0;
+		m_commonConflict[i] = FALSE;
 	}
 	
 	m_currContext = ControlBarContext::CB_CONTEXT_NONE;
@@ -257,12 +258,17 @@ ControlBar::ControlBar( void )
 	}
 
 	m_specialPowerShortcutParent = nullptr;
+	m_specialPowerShortcutScroll = 0;
+	m_specialPowerShortcutCollapsed = FALSE;
+	m_specialPowerShortcutToggle = nullptr;
+	m_specialPowerShortcutScrollUp = nullptr;
+	m_specialPowerShortcutScrollDown = nullptr;
 	m_specialPowerLayout = nullptr;
 	m_scienceLayout = nullptr;
 	m_rightHUDWindow = nullptr;
 	m_rightHUDCameoWindow = nullptr;
 	for( i = 0; i < MAX_RIGHT_HUD_UPGRADE_CAMEOS; i++ )
-		m_rightHUDUpgradeCameos[i];
+		m_rightHUDUpgradeCameos[i] = nullptr;
 	m_rightHUDUnitSelectParent = nullptr;
 	m_communicatorButton = nullptr;
 	m_currentSelectedDrawable = nullptr;

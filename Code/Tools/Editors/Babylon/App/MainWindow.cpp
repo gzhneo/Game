@@ -536,7 +536,11 @@ void MainWindow::importSheet(const QString &given)
 		return;
 	}
 	PromptVerifier verifier(*m_prompts, this);
-	const ImportResult r = Babylon::importSheet(m_project.db, sheet, verifier);
+	// On a copy: an import that stops halfway must leave the database as it was.
+	Babylon::Database imported = m_project.db;
+	const ImportResult r = Babylon::importSheet(imported, sheet, verifier);
+	if (r.ok)
+		m_project.db = std::move(imported);
 	if (r.ok)
 		log(T("  Language: %1").arg(languageName(r.lang)));
 	logLines(r.log);
@@ -590,10 +594,18 @@ void MainWindow::importGameFile(const QString &given)
 	std::vector<std::uint8_t> bytes;
 	std::vector<StrOutLabel> labels;
 	std::string error;
-	if (!readFile(toPath(file), bytes, error) || !readGameFile(bytes, labels, error))
+	Lang fileLanguage = Lang::Unknown;
+	if (!readFile(toPath(file), bytes, error) || !readGameFile(bytes, labels, error, &fileLanguage))
 	{
 		log(T("  FAILED: %1").arg(QString::fromStdString(error)));
 		m_prompts->message(this, QStringLiteral("Babylon"), T("The file cannot be read: %1").arg(QString::fromStdString(error)));
+		return;
+	}
+	if (fileLanguage != Lang::Unknown && fileLanguage != m_lang
+		&& !m_prompts->yesNo(this, QStringLiteral("Babylon"),
+			T("The file says its language is %1, but %2 is chosen. Overwrite the %2 texts with it?").arg(languageName(fileLanguage), languageName(m_lang))))
+	{
+		log(T("  Not imported: the file is in %1.").arg(languageName(fileLanguage)));
 		return;
 	}
 	logLines(Babylon::importGameFile(m_project.db, m_lang, labels).log);

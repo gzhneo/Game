@@ -42,16 +42,18 @@
 
 using uint8 = unsigned char;
 using uint16 = unsigned short;
-using uint32 = unsigned long;
 using uint = unsigned int;
 
 using sint8 = signed char;
 using sint16 = signed short;
-using sint32 = signed long;
 using sint = signed int;
 
 using float32 = float;
 using float64 = double;
+
+#if defined(_WIN32)
+using uint32 = unsigned long;
+using sint32 = signed long;
 
 using DWORD = unsigned long;
 using WORD = unsigned short;
@@ -61,5 +63,11 @@ using USHORT = unsigned short;
 using LPCSTR = const char *;
 using UINT = unsigned int;
 using ULONG = unsigned long;
+#else
+// Fixed widths: unsigned long is 64 bits here, the data formats use 32.
+#include "Lib/GzhTypes.h"
+using uint32 = uint32_t;
+using sint32 = int32_t;
+#endif
 
 #endif //BITTYPE_H

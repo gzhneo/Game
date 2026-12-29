@@ -1,92 +1,92 @@
-# Einheitentests unter Linux ausführen
+# Running unit tests on Linux
 
-`tools/syntaxcheck` übersetzt Dateien nur (`-fsyntax-only`) — es linkt nicht und führt nichts aus.
-Damit fallen fehlende Symbole, falsche Quelllisten in CMake und jeder Laufzeitfehler durch. Dieses
-Verzeichnis schließt die Lücke für die Einheitentests: Es baut
-`Code/Tests/UnitTests` (je Spiel; unter CMake seit 2026-09-23 ein Ziel `UnitTests` für beide) mit dem
-**MinGW-Cross-Compiler** gegen die echten
-Windows-Header zu einer `.exe` und führt sie unter **Wine** aus.
+`tools/syntaxcheck` only compiles files (`-fsyntax-only`) -- it does not link and does not run anything.
+Missing symbols, wrong source lists in CMake and every runtime error slip through. This
+directory closes the gap for the unit tests: it builds
+`Code/Tests/UnitTests` (per game; under CMake a target `UnitTests` for both since 2026-09-23) with the
+**MinGW cross compiler** against the real
+Windows headers into an `.exe` and runs it under **Wine**.
 
-Damit sind die zwoelf Tests auch ohne Windows-Rechner nachvollziehbar — und sie decken die Bibliotheken ab, die
-die Angleichung angefasst hat, sowie die Stellen, an denen
-Phase 4 den Determinismus berührt:
+So the twelve tests can also be reproduced without a Windows machine -- and they cover the libraries that
+the alignment touched, as well as the places where
+phase 4 touches determinism:
 
-| Test | prüft |
+| Test | Checks |
 |---|---|
-| `Vector4_AddSub` | WWMath (der 1997er Tippfehler) |
+| `Vector4_AddSub` | WWMath (the 1997 typo) |
 | `Matrix3D_GetInverse_RoundTrip` | WWMath |
 | `BezierSegment_StraightLine` | GameEngine/Common |
 | `StlStyleStringHash_ContentBased` | `STLTypedefs.h` |
-| `WavParser_Pcm`, `WavParser_ImaAdpcm` | GameEngineDevice, dazu `AsciiString` |
-| `CompressionManager_RefPack`, `CompressionManager_ZLib` | Compression (die Dekoder) |
-| `CRC_KnownVector` | `Common/crc.h` -- die Prüfsumme, mit der der Replay-Test misst; Zero Hour hat dafür eine zweite, inline Fassung |
-| `RealToInt_Truncation` | `REAL_TO_INT` aus `Lib/BaseType.h`, in der ganzen Spiellogik benutzt |
-| `RealToIntCeilFloor_ExactIntegers` | `REAL_TO_INT_CEIL`/`_FLOOR` (Pathfinder, PartitionManager) |
-| `Coord2D_ToAngle` | `Coord2D::toAngle` aus `Lib/BaseType.h`, Vergleich gegen `atan2` in `double` |
-| `KeyDefs_DInput` | Scancode-Zuordnung der Tastatur (`GameClient/KeyScanCode.h`) |
-| `StrTrim_BothEnds` | `strtrim`/`wcstrim` aus WWLib (hinterer Leerraum nach führendem blieb stehen) |
+| `WavParser_Pcm`, `WavParser_ImaAdpcm` | GameEngineDevice, plus `AsciiString` |
+| `CompressionManager_RefPack`, `CompressionManager_ZLib` | Compression (the decoders) |
+| `CRC_KnownVector` | `Common/crc.h` -- the checksum the replay test measures with; Zero Hour has a second, inline version of it |
+| `RealToInt_Truncation` | `REAL_TO_INT` from `Lib/BaseType.h`, used throughout the game logic |
+| `RealToIntCeilFloor_ExactIntegers` | `REAL_TO_INT_CEIL`/`_FLOOR` (pathfinder, PartitionManager) |
+| `Coord2D_ToAngle` | `Coord2D::toAngle` from `Lib/BaseType.h`, compared against `atan2` in `double` |
+| `KeyDefs_DInput` | scan code mapping of the keyboard (`GameClient/KeyScanCode.h`) |
+| `StrTrim_BothEnds` | `strtrim`/`wcstrim` from WWLib (trailing whitespace after leading whitespace stayed) |
 
-## Voraussetzungen (Debian/Ubuntu)
+## Requirements (Debian/Ubuntu)
 
     apt-get install -y g++-mingw-w64-x86-64 libz-mingw-w64-dev wine64 clang mingw-w64-x86-64-dev
 
-## Benutzung
+## Usage
 
     tools/linuxtests/run.sh
 
-Ausgabe wie unter Windows (`[PASS] …`, am Ende `All 12 tests passed.`), Rückgabewert 0 bei Erfolg.
-`LINUXTESTS_DIR` wählt einen anderen Ablageort für Spiegel und Objektdateien.
+Output as under Windows (`[PASS] …`, at the end `All 12 tests passed.`), return value 0 on success.
+`LINUXTESTS_DIR` selects another location for mirror and object files.
 
-`RenderUnitTests` lesen Geländekacheln aus DDS mit DirectXTex. Die MinGW-Fassung baut
-`tools/wine/build_game.sh --nur-deps` beim ersten Lauf (holt DirectXMath, DirectX-Headers und DirectXTex von
-github.com/microsoft) in die Wine-Ablage `CNC_WINE_DIR`, ohne sie nach `<LINUXTESTS_DIR>/wine`; danach kostet der
-Schritt Sekunden.
+`RenderUnitTests` read terrain tiles from DDS with DirectXTex. The MinGW version is built by
+`tools/wine/build_game.sh --nur-deps` on the first run (fetches DirectXMath, DirectX-Headers and DirectXTex from
+github.com/microsoft) into the Wine output folder `CNC_WINE_DIR`, without it to `<LINUXTESTS_DIR>/wine`; afterwards the
+step takes seconds.
 
-Stand 2026-09-17: **12 von 12** (damals je Baum; seit Phase 8 Schritt 6/7 gibt es den Test einmal). Gegenprobe, dass der Lauf überhaupt fehlschlagen kann:
-`W -= v.W` in `vector4.h` zu `W = v.W` geändert — 2 Tests fallen um, Rückgabewert 1.
+Status 2026-09-17: **12 of 12** (back then per tree; since phase 8 step 6/7 the test exists once). Counter-check that the run can fail at all:
+`W -= v.W` in `vector4.h` changed to `W = v.W` -- 2 tests fail, return value 1.
 
-## Wie es funktioniert
+## How it works
 
-1. **Spiegel.** `tools/syntaxcheck/setup.sh` baut den Symlink-Spiegel mit den
-   Groß-/Kleinschreib-Aliasen (`Lib/Basetype.h` -> `Lib/BaseType.h`) und den Harness-Patches
-   aus `patches.py`. Dasselbe Werkzeug wie die Syntaxprüfung, eine Quelle der Wahrheit.
-   Der Quelltext kommt aus `Code/` (`SYNTAXCHECK_SHARED`), siehe `tools/syntaxcheck/README.md`.
-2. **Systemheader.** `sysalias.py` legt Aliase für Systemheader an, die der Bestand anders
-   schreibt als MinGW sie ablegt (`<EXCPT.H>`, `<TCHAR.H>`). Durchsucht wird `Code/`.
-3. **Bibliotheken.** `sources.py` liest die Quelllisten aus den `CMakeLists.txt` der
-   Bibliotheken, damit hier keine zweite Liste entsteht, die veralten kann. Übersetzt wird zu
-   `libengine.a`; der Linker nimmt daraus nur, was er braucht.
-   `WWDownload` (EA-FTP-Patchdownload) ist entfernt.
-4. **Testziel.** Quellen wie in `Code/Tests/UnitTests/CMakeLists.txt`, dazu `poolstubs.cpp`.
-5. **Ausführen** unter Wine, in einem eigenen `WINEPREFIX`.
+1. **Mirror.** `tools/syntaxcheck/setup.sh` builds the symlink mirror with the
+   upper/lower case aliases (`Lib/Basetype.h` -> `Lib/BaseType.h`) and the harness patches
+   from `patches.py`. The same tool as the syntax check, one source of truth.
+   The source comes from `Code/` (`SYNTAXCHECK_SHARED`), see `tools/syntaxcheck/README.md`.
+2. **System headers.** `sysalias.py` creates aliases for system headers that the code base
+   spells differently from how MinGW stores them (`<EXCPT.H>`, `<TCHAR.H>`). `Code/` is searched.
+3. **Libraries.** `sources.py` reads the source lists from the `CMakeLists.txt` of the
+   libraries, so that no second list arises that can go stale. Everything is compiled into
+   `libengine.a`; the linker takes only what it needs from it.
+   `WWDownload` (EA FTP patch download) is removed.
+4. **Test target.** Sources as in `Code/Tests/UnitTests/CMakeLists.txt`, plus `poolstubs.cpp`.
+5. **Run** under Wine, in its own `WINEPREFIX`.
 
-Statisch gelinkt (`-static`), sonst sucht die `.exe` `libstdc++-6.dll` und Wine bricht mit 53 ab,
-bevor ein Test läuft.
+Statically linked (`-static`), otherwise the `.exe` looks for `libstdc++-6.dll` and Wine aborts with 53
+before a test runs.
 
-## Was hier Ersatz ist — und was nicht
+## What is a substitute here -- and what is not
 
-Geprüft wird **echter Bestandscode**: WWMath, Compression, Bezier, WavParser und `AsciiString`
-werden aus dem Repo übersetzt und ausgeführt. Ersetzt sind nur Dinge, die der Test ohnehin nicht
-prüft:
+**Real existing code** is tested: WWMath, Compression, Bezier, WavParser and `AsciiString`
+are compiled from the repo and executed. Only things the test does not check anyway are
+replaced:
 
-- `poolstubs.cpp` reicht den Speicherpool an `malloc`/`free` durch. `GameMemory.cpp` zöge über
-  `GlobalData.h`/`ClientRandomValue.h` die halbe Engine mit — aus demselben Grund steht in
-  `Code/Tests/UnitTests/UnitTestStubs.cpp` schon ein Stub für die `new`/`delete`-Overloads. Die
-  Klassenlayouts kommen unverändert aus den echten Headern.
-- `shim/xaudio2.h` und `shim/x3daudio.h`: MinGW liefert die XAudio2-Header nicht mit.
-  `WavParser.h` bindet `XAudio2AudioManager.h` nur wegen `WaveFormatInfo` ein. Der Stub
-  deklariert nur; gelinkt wird gegen XAudio2 nie. Weicht die Schnittstelle ab, scheitert
-  `XAudio2SoundCallback` am `override` — der Fehler fällt sofort auf.
+- `poolstubs.cpp` passes the memory pool through to `malloc`/`free`. `GameMemory.cpp` would pull in
+  half the engine through `GlobalData.h`/`ClientRandomValue.h` -- for the same reason
+  `Code/Tests/UnitTests/UnitTestStubs.cpp` already has a stub for the `new`/`delete` overloads. The
+  class layouts come unchanged from the real headers.
+- `shim/xaudio2.h` and `shim/x3daudio.h`: MinGW does not ship the XAudio2 headers.
+  `WavParser.h` includes `XAudio2AudioManager.h` only for `WaveFormatInfo`. The stub
+  only declares; XAudio2 is never linked. If the interface deviates, `XAudio2SoundCallback` fails
+  at `override` -- the error is noticed immediately.
 
-## Grenzen
+## Limits
 
-- **Kein Ersatz für den Windows-Build.** MinGW ist nicht MSVC: andere STL, andere Warnungen,
-  kein `/permissive-`. Was hier läuft, kann unter MSVC trotzdem scheitern (und umgekehrt).
-- 22 der 145 Bibliotheksquellen übersetzt MinGW nicht (alte MSVC-Konstrukte: `_asm`,
-  `__try/__except`, unvollständige `enum`-Vorwärtsdeklarationen). Sie landen in `skipped.txt`.
-  Solange keines der ausgelassenen Symbole gebraucht wird, linkt es; sonst bricht der Lauf
-  hörbar ab. Die Liste ist damit auch eine Messlatte für die C++20-Modernisierung.
-- Das Spiel selbst lässt sich so **nicht** bauen oder starten: Direct3D, MFC-Werkzeuge und
-  die Spieldaten (`*.big`) fehlen. Für einen Replay- oder Bildvergleich braucht es weiter
-  Windows. DXVK hilft dabei nicht — es übersetzt D3D nach Vulkan, ersetzt aber weder Compiler
-  noch Spieldaten.
+- **No substitute for the Windows build.** MinGW is not MSVC: different STL, different warnings,
+  no `/permissive-`. What runs here can still fail under MSVC (and vice versa).
+- MinGW cannot compile 22 of the 145 library sources (old MSVC constructs: `_asm`,
+  `__try/__except`, incomplete `enum` forward declarations). They end up in `skipped.txt`.
+  As long as none of the omitted symbols is needed, it links; otherwise the run aborts
+  audibly. The list is thus also a yardstick for the C++20 modernization.
+- The game itself can **not** be built or started this way: Direct3D, MFC tools and
+  the game data (`*.big`) are missing. A replay or image comparison still needs
+  Windows. DXVK does not help -- it translates D3D to Vulkan but replaces neither compiler
+  nor game data.

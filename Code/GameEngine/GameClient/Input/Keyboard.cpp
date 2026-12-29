@@ -330,6 +330,7 @@ void Keyboard::initKeyNames( void )
 
 	_set_keyname_(L' ',		L' ',		L'\0',	KEY_SPACE  );
 
+#if defined(_WIN32)
 	HKL kLayout = GetKeyboardLayout(0);
 
 	Int low = static_cast<UnsignedInt>(reinterpret_cast<uintptr_t>(kLayout) & 0xFFFF);
@@ -340,6 +341,11 @@ void Keyboard::initKeyNames( void )
 		 || low == 0x100c
 		 || low == 0x140c)
 		currentLanguage = LANGUAGE_ID_FRENCH;
+#else
+	LanguageID currentLanguage = OurLanguage;
+	if( PlatformLayoutIsFrench() )
+		currentLanguage = LANGUAGE_ID_FRENCH;
+#endif
 
 	switch( currentLanguage )
 	{
@@ -685,6 +691,7 @@ void Keyboard::initKeyNames( void )
 /** Characters of one key in the given layout with the given modifier keys held. Returns 0 when
 	* the key gives no single character. A dead key gives its spacing character. */
 //-------------------------------------------------------------------------------------------------
+#if defined(_WIN32)
 static WideChar layoutChar( UINT virtualKey, UINT scanCode, Bool shift, Bool altGr, HKL layout )
 {
 	BYTE state[ 256 ] = {};
@@ -700,6 +707,7 @@ static WideChar layoutChar( UINT virtualKey, UINT scanCode, Bool shift, Bool alt
 		return buffer[ 0 ];
 	return 0;
 }
+#endif
 
 //-------------------------------------------------------------------------------------------------
 /** Replace the table entries of the typing block with the characters of the active layout, so the
@@ -707,12 +715,15 @@ static WideChar layoutChar( UINT virtualKey, UINT scanCode, Bool shift, Bool alt
 //-------------------------------------------------------------------------------------------------
 void Keyboard::applyLayoutKeyNames( void )
 {
+#if defined(_WIN32)
 	HKL layout = GetKeyboardLayout( 0 );
+#endif
 	for( UINT scanCode = 0; scanCode < 0x80; ++scanCode )
 	{
 		if( !Engine::isLayoutLabelKey( scanCode ) )
 			continue;
 
+#if defined(_WIN32)
 		const UINT virtualKey = MapVirtualKeyExW( scanCode, MAPVK_VSC_TO_VK_EX, layout );
 		if( virtualKey == 0 )
 			continue;
@@ -723,6 +734,14 @@ void Keyboard::applyLayoutKeyNames( void )
 
 		const WideChar shifted = layoutChar( virtualKey, scanCode, TRUE, FALSE, layout );
 		const WideChar altGr = layoutChar( virtualKey, scanCode, FALSE, TRUE, layout );
+#else
+		const WideChar plain = PlatformLayoutKeyChar( static_cast<Int>( scanCode ), FALSE, FALSE );
+		if( !Engine::isUsableLayoutChar( static_cast<UnsignedInt>( plain ) ) )
+			continue;
+
+		const WideChar shifted = PlatformLayoutKeyChar( static_cast<Int>( scanCode ), TRUE, FALSE );
+		const WideChar altGr = PlatformLayoutKeyChar( static_cast<Int>( scanCode ), FALSE, TRUE );
+#endif
 		m_keyNames[ scanCode ].stdKey = plain;
 		m_keyNames[ scanCode ].shifted = Engine::isUsableLayoutChar( shifted ) ? shifted : L'\0';
 		m_keyNames[ scanCode ].shifted2 = Engine::isUsableLayoutChar( altGr ) ? altGr : L'\0';

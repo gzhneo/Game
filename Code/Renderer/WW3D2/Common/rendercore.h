@@ -36,9 +36,18 @@
 #include "renderbackend.h"
 
 struct FFPDynLightsCB;
+struct FFPFloat4;
+struct FFPParticleCB;
+struct FFPShadowApplyCB;
+struct RenderShadowCaster;
+struct RtCasterTraits;		// rtclassify.h
+class RtBlasCache;
 
 struct WW3DBufferCommon;	// d3d11d3d.h
 class GpuOutput;
+class GpuAccelStructure;
+class GpuShaderResourceView;
+struct RenderShadowCaster;
 struct GpuLayerInfo;
 
 class RenderCore : public RenderBackend
@@ -158,11 +167,14 @@ public:
 	// Graphics effects (soft particles, scene copies, post processing), section 8 in the .cpp
 	virtual void Set_Soft_Particles(bool enable) override;
 	virtual void Scene_Opaque_Done() override;
+	virtual void Scene_Effects_Begin() override;
 	virtual void Scene_3D_Done(int x, int y, int width, int height) override;
 	virtual void Scene_3D_Begin(int x, int y, int width, int height) override;	///< internal render resolution, section 15
 	virtual void Get_Render_Scale(float* sx, float* sy) override;
 	virtual void Request_Scene_Copies(unsigned flags) override;
 	virtual void Set_Dynamic_Lights(const RenderDynamicLight* lights, unsigned count) override;
+	virtual void Set_Shock_Waves(const RenderShockWave* waves, unsigned count) override;
+	virtual bool Lights_In_Scene_Pass() override;
 	virtual WW3DTextureHandle Get_Scene_Depth_Copy() override;
 	virtual WW3DTextureHandle Get_Scene_Color_Copy() override;
 	virtual void Get_Effect_Statistics(char* text, unsigned size) override;
@@ -171,7 +183,25 @@ public:
 	// Sun shadows via shadow map, section 9 in the .cpp
 	virtual void Shadow_Scene_Begin(const RenderShadowParams& params) override;
 	virtual bool Shadow_Maps_Active() override;
+	virtual bool Cloud_Field_Active() override;
+	virtual void Set_Snow_Cover(bool on) override;
+	virtual bool Set_Snow_Tracks(bool on) override;
+	virtual float Flat_Snow_Share() override;
+	virtual bool Use_Cloud_Field(float* constants) override;
+	virtual bool Draw_Snow(const RenderSnowParams& params) override;	///< rendercore_snow.cpp
 	virtual void Set_Shadow_Caster_Only(bool enable) override;
+	virtual void Set_Shadow_Receiver(bool enable) override;
+	virtual bool Ray_Reflections_Active() override;
+	virtual void Set_Ray_Reflections(const RenderRayReflections* reflections) override;
+	virtual void Set_Ground_Colors(const RenderGroundColors* colors) override;
+	virtual void Set_Water_Map(const RenderWaterMap* map) override;
+	virtual bool Bind_Water_Map(bool bind) override;
+	virtual void Set_Water_Waves(const RenderWaterWaves* waves) override;
+	virtual WW3DTextureHandle Bind_Water_Waves(bool bind) override;
+	virtual void Set_Water_Ripples(const RenderWaterRipples* ripples) override;
+	virtual bool Bind_Water_Ripples(bool bind) override;
+	virtual bool Bind_Water_Lights(bool bind) override;
+	virtual void Set_Shore_Wash(const RenderShoreWash* wash) override;
 	virtual void Scene_Terrain_Done() override;		///< terrain shadows
 	virtual void Gpu_Pass_Mark(unsigned pass, bool end) override;	///< GPU time of a part of the frame
 
@@ -192,14 +222,24 @@ public:
 	// Terrain tessellation with displacement, section 11c in the .cpp
 	virtual void Set_Terrain_Tessellation(bool enable) override;
 	virtual float Terrain_Tess_Max_Displacement() override;
+	virtual bool Terrain_Mantle_Available() override;
+	virtual bool Terrain_Mantle_Rays() override;
+	virtual void Set_Terrain_Mantle(RenderMantlePass pass) override;
+	virtual void Trace_Terrain_Mantle() override;
+	virtual void Set_Terrain_Ground_Cells(const RenderTerrainCellTexture* cells, int width, int height) override;
+	virtual bool Terrain_Ground_Cells_Missing() override;
 	virtual void Set_Terrain_Tess_Data(const RenderTerrainTessData& data, bool active) override;
 	virtual void Set_Terrain_Tess_Mask(const unsigned char* mask, int width, int height) override;
 
 	// Dynamic terrain lights, section 12 in the .cpp
 	virtual bool Supports_Terrain_Dynamic_Lights() override;
-	virtual void Set_Terrain_Dynamic_Lights(const RenderTerrainDynamicLight* lights, unsigned count) override;
+	virtual void Set_Terrain_Dynamic_Lights(const RenderTerrainDynamicLight* lights, unsigned count, unsigned terrain_count) override;
 	virtual void Enable_Terrain_Dynamic_Lights(bool enable) override;
 	virtual void Set_Terrain_Static_Lighting(const RenderTerrainStaticLighting* lighting) override;
+
+	// Terrain tiles in the ray traced scene, rendercore_raytracing.cpp
+	virtual bool Wants_Terrain_Ray_Tiles() override;
+	virtual bool Set_Terrain_Ray_Tiles(const RenderTerrainRayTiles* tiles) override;
 
 	// Skinning on the GPU, section 13 in the .cpp
 	virtual unsigned Max_Skin_Bones() override;
@@ -235,6 +275,37 @@ private:
 	void	Restore_Buffer_Contents();			///< after a lost device: static buffers get their contents again
 	bool	Prepare_Draw(unsigned primitive_type);	///< bind everything a draw needs
 	void	Ud_Draw();							///< upload diagnosis: line of the prepared draw (rendercore_diagnosis.cpp)
+	void	Rt_Self_Test();						///< ray tracing self-test (rendercore_rtselftest.cpp), result in the device statistics
+	void	Rt_Build();							///< ray traced shadows: classify the casters, build the structures (rendercore_raytracing.cpp)
+	void	Rt_Build_Scene();
+	void	Rt_Release_Scene();					///< drop this scene pass's top-level structure
+	void	Rt_Release_Resources();				///< cache, shader and scene
+	void	Rt_Buffer_Written(void* buffer);	///< GpuBuffer*: structures built from it are out of date
+	bool	Rt_Add_Terrain_Tiles(GpuRayTracing* rt, unsigned frame, unsigned& instances, unsigned& built);	///< instances for the reported terrain tiles
+	GpuAccelStructure* Rt_Build_Rock_Scene();	///< terrain tiles and rock mantle alone, own reference (Trace_Terrain_Mantle); nullptr: none
+	GpuAccelStructure* Rt_Caster_Structure(GpuRayTracing* rt, const RenderShadowCaster& r, const RtCasterTraits& t, RtBlasCache* cache, bool dynamic, bool& built);	///< bottom-level structure of a caster from the cache, built if missing
+	RtCasterTraits Rt_Traits(const RenderShadowCaster& r, bool ground) const;
+	void	Rt_Ensure_Caches();
+	bool	Rt_Wanted();						///< something uses the ray traced scene: sun shadows, shadows of the lights, reflections, shadows on smoke
+	bool	Rt_Sun_Wanted() const;				///< ray traced sun shadows (rt_shadows)
+	bool	Rt_Lights_Wanted();					///< ray traced shadows of the dynamic lights (rt_lights), the device offers ray tracing
+	bool	Rt_Reflections_Wanted() const;		///< available and water is in view
+	bool	Rr_Available() const;				///< on and the device lets shaders read addresses
+	// Ray traced reflections (rendercore_reflections.cpp)
+	void	Rr_Record(unsigned caster);			///< keeps texture and light of the draw just recorded
+	bool	Rr_Has_Texture(unsigned caster) const;	///< its texture and texture coordinate are known
+	void	Rr_Describe(unsigned instance, GpuAccelStructure* blas, const RenderShadowCaster* caster);	///< its record in the table; nullptr: ground
+	void	Rr_Finish();						///< draws new thumbnails, hands the table to the shaders if there is a traced scene
+	unsigned Rr_Thumbnail(GpuShaderResourceView* texture, bool large);	///< its cell in the atlas, 0xFFFF: not there yet
+	bool	Rr_Ensure_Atlas();
+	void	Rr_Draw_Thumbnail(unsigned cell);
+	void	Rr_Bind();
+	void	Rr_Release_Records();
+	void	Rr_Release_Resources();
+	bool	Rt_Smoke_Wanted();					///< ray traced sun shadows on smoke and dust (rt_smoke), the device offers ray tracing
+	bool	Rt_Ensure_Mask_Target();			///< the target of the several-ray mask (scene size)
+	void	Rt_Release_Mask_Target();
+	void	Rt_Statistics(char* text, unsigned size);	///< runner line
 	void	Bind_State_Objects();				///< blend/depth-stencil/rasterizer from the state shadow
 	void	Find_State_Objects();				///< state objects for the current render states (cached)
 	void	Sa_Select();						///< destination alpha of a scene target without alpha: mode of the draw
@@ -267,6 +338,7 @@ private:
 	void	Fx_Release_Targets();				///< size-dependent targets (together with the scene target)
 	void	Fx_Release_Resources();				///< shaders, buffers, states, queries
 	void	Fx_Copy_Depth();
+	bool	Fx_Upload_Shock_Waves();			///< cbShockWaves for the waves in front of the camera; false: nothing to draw
 	void	Fx_Run_SSAO();
 	void	Fx_Run_GTAO();						///< rendercore_gtao.cpp
 	bool	Fx_Ensure_GTAO_Target();
@@ -276,8 +348,13 @@ private:
 	bool	Taa_Wanted() const;					///< rendercore_taa.cpp
 	void	Taa_Scene_Begin();
 	void	Taa_Scene_End();
+	void	Taa_Effects_Mask(GpuShaderResourceView* scene);	///< where the effects brightened the scene, for Fx_Run_TAA
+	void	Taa_Smooth_Bloom();					///< finest bloom level of the jittered float scene, blended with its history
 	const WW3DMatrixRaw& Taa_Jitter_Projection();
+	bool	Taa_Ensure_Shaders();
 	bool	Taa_Ensure_Resources();
+	bool	Taa_Ensure_Effects_Targets();
+	void	Taa_Release_Effects_Targets();
 	void	Fx_Run_TAA(int x0, int y0, int x1, int y1);
 	void	Taa_Release_Targets();
 	void	Taa_Release_Resources();
@@ -285,8 +362,21 @@ private:
 	void	Fx_Run_Bloom_Down(void* scene_srv);	///< threshold and downsample/upsample chain from the scene
 	void	Fx_Run_Bloom_Composite(int x0, int y0, int x1, int y1);
 	void	Fx_Run_Heat_Mask(void* scene_srv);
-	bool	Fx_Ensure_Light_Buffer();
-	unsigned Fx_Build_Lights(FFPDynLightsCB& out);
+	bool	Lt_Ensure_Buffer();					///< rendercore_lights.cpp
+	unsigned Lt_Build(FFPDynLightsCB& out, unsigned* source = nullptr, bool mirrored = false);	///< source: index into dl_lights per light; mirrored: for the water
+	bool	Lt_Ensure_Ray_Shaders();
+	bool	Lt_Ensure_Ray_Target();
+	bool	Lt_Prepare_Rays(FFPDynLightsCB& cb, const unsigned* source, unsigned count);	///< chooses the lights with a shadow
+	bool	Lt_Ensure_Shaders();
+	bool	Lt_Ensure_Targets();
+	void	Lt_Release_Shaders();
+	void	Lt_Release_Targets();
+	void	Lt_Run();							///< dynamic lights on the opaque scene
+	bool	Sl_Ensure_Resources();				///< ray traced sky light (rendercore_skylight.cpp)
+	bool	Sl_Ensure_Targets();
+	void	Sl_Release_Targets();
+	void	Sl_Release_Resources();
+	bool	Sl_Run();							///< false: did not run, the ambient occlusion takes over
 	void*	Fx_Glow_Shader(unsigned index);		///< bloom.ps.hlsl / heat.ps.hlsl passes (FX_GLOW_*)
 	void*	Fx_Post_Shader(unsigned variant);	///< GpuPixelShader* of the permutation (FX_POST_*)
 	void*	Fx_SSAO_Shader(unsigned pass);
@@ -311,7 +401,7 @@ private:
 	void	Fx_Bind_Soft_Particles(int mode);
 	WW3DPixelShaderHandle Get_FFP_Soft_Pixel_Shader();
 	WW3DPixelShaderHandle Get_FFP_Coverage_Pixel_Shader();	///< ffp.ps.hlsl with ALPHA_COVERAGE
-	WW3DPixelShaderHandle Get_FFP_Light_Pixel_Shader(bool coverage);	///< ffp.ps.hlsl with PIXEL_LIGHT
+	WW3DPixelShaderHandle Get_FFP_Light_Pixel_Shader(bool coverage, bool snow = false);	///< ffp.ps.hlsl with PIXEL_LIGHT
 	void	Fx_Timestamp(unsigned index);
 	void	Fx_End_Frame();						///< from Present: frame counter, collect queries
 	bool	Fx_Timing_Wanted();					///< GPU timestamps: an effect, a render scale below 1 or -gpuTiming
@@ -338,15 +428,73 @@ private:
 	void	Sh_Before_Write(WW3DBufferCommon* buffer, unsigned offset, unsigned size, bool discard, bool index);
 	void	Sh_Preserve(void* buffer, unsigned lo, unsigned hi, bool index);	///< GpuBuffer*
 	void	Sh_Render_Map();					///< replay the recording from the sun's view into the shadow map
-	unsigned Sh_Draw_Casters(unsigned first, unsigned last);	///< casters [first, last) into the bound target
+	void	Sh_Bind_Map_States(unsigned size);	///< viewport, states and constants of a caster pass
+	bool	Sh_Fill_Instances();				///< matrices of all casters into the instance stream
+	void	Sh_End_Map();						///< the engine's buffers and target again
+	void	Sh_Caster_Matrix(const RenderShadowCaster& r, WW3DMatrixRaw& out) const;	///< for the bound map
+	void	Sh_Add_Ray_Casters();				///< ray traced casters into the finished map, for the sun shafts
+	/// casters [first, last) into the bound target: those of the maps, or those of the ray tracing scene
+	unsigned Sh_Draw_Casters(unsigned first, unsigned last, bool ray_traced = false);
 	bool	Sh_Ensure_Terrain();				///< terrain shadows: map and depth copy of the terrain
 	bool	Sh_Ensure_Near();					///< near cascade map (same size as the far map)
 	void	Sh_Near_Matrix(const WW3DMatrixRaw& far_matrix, WW3DMatrixRaw& out) const;
 	float	Sh_Distance();						///< shadow range: the setting, twice that with cascades
 	void	Sh_Release_Terrain();
 	void	Sh_Apply();							///< apply shadows to the scene target (shadowmask.ps.hlsl)
+	bool	Sh_Sun_Shafts_Wanted() const;		///< Sh_Atmosphere will read the shadow map
 	void	Sh_Atmosphere();					///< height fog and sun shafts after the occlusion (ATMOSPHERE)
 	void	Sh_Clear_Records();
+
+	// --- Cloud field and ground mist (rendercore_clouds.cpp) ----------------------------------------
+	void	Cf_Begin(const RenderShadowParams& params);	///< constants of this scene pass
+	bool	Cf_Ensure_Noise();
+	bool	Cf_Ensure_Masks();					///< shadow mask with the clouds
+	void	Cf_Release_Resources();
+	bool	Gm_Wanted();						///< the marched path replaces the shafts of Sh_Atmosphere
+	bool	Gm_Ensure_Shaders(bool rays);
+	bool	Gm_Ensure_Target();
+	void	Gm_Release_Target();
+	void	Gm_Ensure_Ground();					///< smoothed ground height from the height field copy
+	bool	Gm_Run(FFPShadowApplyCB& a, const WW3DMatrixRaw& view_to_world, bool shafts);	///< false: nothing drawn
+
+	// --- Smoke shadows (rendercore_smoke.cpp) -------------------------------------------------------
+	bool	Ss_Ensure_Resources();
+	void	Ss_Release_Resources();
+	void	Ss_Clear_Record();
+	bool	Ss_Collecting();
+	void	Ss_Collect(const RenderParticleInstance* particles, unsigned count, const RenderParticleSetup& setup);	///< drawn smoke, for the next frame
+	void	Ss_Keep_Batch(const RenderParticleInstance* particles, unsigned count);
+	void	Ss_Collect_Batch(unsigned first, unsigned count, const RenderParticleSetup& setup);
+	void	Ss_Render_Map();					///< smoke of the frame before into the smoke map
+	bool	Ss_Bind_Particles(FFPParticleCB& cb);	///< shadows on smoke: constants and maps
+	void	Ss_Unbind();
+
+	// --- Lying snow (rendercore_snowcover.cpp) ------------------------------------------------------
+	float	Ls_Strength();						///< share of snow on the current model, 0 = none
+	bool	Ls_Ensure_Buffer();
+	void	Ls_Upload();
+	void	Ls_Bind();							///< constants and height map for a model with lying snow
+	void	Ls_Run_Glitter();
+	void	Ls_Release_Resources();
+
+	// --- Falling snow (rendercore_snow.cpp) ---------------------------------------------------------
+	bool	Sn_Ensure_Resources();
+	bool	Sn_Ensure_Cover();					///< height map from above
+	void	Sn_Render_Cover();					///< recorded shadow casters into the height map, every few frames
+	bool	Sn_Cover_Constants(FFPFloat4& cover, FFPFloat4& range);	///< false: no current height map
+	void	Sn_Release_Resources();
+
+	// --- Water (rendercore_water.cpp) ---------------------------------------------------------------
+	WW3DPixelShaderHandle Sr_Pixel_Shader(WW3DPixelShaderHandle base, bool rays, bool reflections);	///< SCENE_SHADOW permutation or NULL
+	void	Sr_Bind();							///< maps, constants and ray traced scene for a SCENE_SHADOW draw
+	void	Sr_Unbind();
+	void	Sr_End();							///< the maps and the ray traced scene are no longer for receivers
+	void	Wm_Release_Map();
+	void	Ww_Release_Waves();
+	void	Wk_Release_Ripples();
+	bool	Sw_Ensure_Resources();
+	void	Sw_Release_Resources();
+	void	Sw_Run();							///< wet ground and run-up over the opaque scene (shorewash.ps.hlsl)
 
 	// --- Terrain detail -----------------------------------------------------------------------------
 	bool	Td_Active();						///< switch on, table present, scene target, resources created
@@ -360,6 +508,10 @@ private:
 	bool	Tr_Ensure_Resources();				///< rock textures, height field, samplers, constant buffer
 	bool	Pa_Ensure_Resources();				///< particle vertex shader, input layout, constant buffers
 	void	Pa_Release_Resources();
+	WW3DVertexShaderHandle Pa_Create_Vertex_Shader(const GPU_SHADER_MACRO* macros, const char* profile);
+	bool	Pa_Ensure_Ray_Shader();
+	void	Pa_Take_Lights(const unsigned* source, unsigned count);	///< the lights of this frame's light pass for smoke and dust; source: indices into dl_lights
+	void	Pa_Update_Lights(bool terrain);		///< cbParticleLights up to date
 	bool	Mi_Capture(unsigned type, int base_vertex, unsigned min_index, unsigned num_vertices,
 					   unsigned start_index, unsigned index_count);	///< collects the draw; false: draw it now
 	bool	Mi_Upload(unsigned count);			///< instance matrices to the GPU
@@ -370,6 +522,7 @@ private:
 	bool	Tl_Ensure_Buffer();					///< cbTerrainLights with the height field constants, uploaded
 	void	Tr_Release_Resources();
 	WW3DPixelShaderHandle Tr_Pixel_Shader(WW3DPixelShaderHandle base, bool with_detail);	///< TERRAIN_ROCK permutation or NULL
+	float	Tr_Snow_Share();					///< share of flat snow asked for, 0 on maps without snow ground
 	void	Tr_Bind(bool with_detail);			///< constants, textures and samplers for a rock draw
 
 	// --- Terrain relief -----------------------------------------------------------------------------
@@ -380,9 +533,20 @@ private:
 	void	Tn_Bind();							///< constants, relief atlas, height field for a relief draw
 
 	// --- Terrain light per pixel (rendercore_boden.cpp) ------------------------------------------------
-	bool	Tb_Active();						///< switch on, lit terrain draw with the prelighting in the shader, scene target
-	WW3DPixelShaderHandle Tb_Pixel_Shader(WW3DPixelShaderHandle base, bool with_detail, bool with_rock, bool with_normal);	///< TERRAIN_LIGHT permutation or NULL
+	bool	Tb_Possible();						///< lit terrain draw with the prelighting in the shader, scene target
+	bool	Tb_Active();						///< switch on and Tb_Possible
+	WW3DPixelShaderHandle Tb_Pixel_Shader(WW3DPixelShaderHandle base, bool with_detail, bool with_rock, bool with_normal, bool with_mantle, bool with_extra);	///< TERRAIN_LIGHT permutation or NULL; with_extra: MANTLE_LIGHT for the mantle, TERRAIN_FOOT for the ground
 	bool	Tb_Select(WW3DPixelShaderHandle& ps, bool with_detail, bool with_rock, bool with_normal);	///< replaces ps by its TERRAIN_LIGHT permutation
+	bool	Tm_Select(WW3DPixelShaderHandle& ps, bool with_detail, bool with_rock, bool with_normal);	///< the same for the rock mantle (TERRAIN_MANTLE); false: it cannot be drawn
+	bool	Tm_Foot_Active();					///< the ground takes part in the material of the rock mantle
+	void	Tm_Bind(bool light);				///< maps around the rock, with light also the ray traced light
+	void	Tm_Release_Ground();
+	void	Tm_Scene_Begin();					///< a new scene pass: no copies, no light
+	void	Tm_Copy_Depth_Before();				///< depth copy before the mantle
+	bool	Tm_Ensure_Rays();					///< shaders, constants and targets of the ray traced light
+	bool	Tm_Shoot(GpuAccelStructure* scene);	///< the two passes into tm_light_*
+	void	Tm_Release_Targets();
+	void	Tm_Release_Rays();
 	void	Tb_Bind();							///< terrain lights, height field and its sampler in the pixel stage
 
 	// --- Terrain tessellation -----------------------------------------------------------------------

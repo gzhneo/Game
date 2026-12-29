@@ -74,6 +74,7 @@ public:
 	}
 
 	virtual Bool shouldExit(const StateMachine* machine) const override;
+	void xferConditions( Xfer *xfer );
 };
 
 
@@ -137,8 +138,9 @@ private:
 	AITNGuardMachine* getGuardMachine() { return static_cast<AITNGuardMachine*>(getMachine()); }
 
 	TunnelNetworkExitConditions m_exitConditions; 
-	Bool			m_scanForEnemy;
+	Bool			m_scanForEnemy = FALSE;
 	AIAttackState *m_attackState;
+	Bool m_reenterAfterLoad = FALSE;		///< the save game does not hold the attack
 };
 
 //--------------------------------------------------------------------------------------
@@ -146,7 +148,7 @@ class AITNGuardIdleState : public State
 {
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(AITNGuardIdleState, "AITNGuardIdleState")		
 public:
-	AITNGuardIdleState( StateMachine *machine ) : State( machine, "AITNGuardIdleState" ) { }
+	AITNGuardIdleState( StateMachine *machine ) : State( machine, "AITNGuardIdleState" ) { m_guardeePos.zero(); }
 	virtual StateReturnType onEnter( void ) override;
 	virtual StateReturnType update( void ) override;
 	virtual void onExit( StateExitType status ) override;
@@ -185,6 +187,7 @@ private:
 
 	TunnelNetworkExitConditions m_exitConditions; 
 	AIAttackState *m_attackState;
+	Bool m_reenterAfterLoad = FALSE;		///< the save game does not hold the attack
 };
 
 //--------------------------------------------------------------------------------------
@@ -244,6 +247,7 @@ private:
 	AITNGuardMachine* getGuardMachine() { return static_cast<AITNGuardMachine*>(getMachine()); }
 	TunnelNetworkExitConditions m_exitConditions; 
 	AIAttackState *m_attackState;
+	Bool m_reenterAfterLoad = FALSE;		///< the save game does not hold the attack
 };
 
 //--------------------------------------------------------------------------------------

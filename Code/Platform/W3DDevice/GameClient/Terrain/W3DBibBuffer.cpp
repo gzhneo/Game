@@ -266,8 +266,8 @@ void W3DBibBuffer::freeBibBuffers(void)
 //=============================================================================
 void W3DBibBuffer::allocateBibBuffers(void)
 {
-	m_vertexBib=NEW_REF(DeviceVertexBufferClass,(RENDER_FVF_XYZDUV1,static_cast<unsigned short>(m_vertexBibSize+4),DeviceVertexBufferClass::USAGE_DYNAMIC));
-	m_indexBib=NEW_REF(DeviceIndexBufferClass,(static_cast<unsigned short>(m_indexBibSize+4), DeviceIndexBufferClass::USAGE_DYNAMIC));
+	m_vertexBib=NEW_REF(DeviceVertexBufferClass,(RENDER_FVF_XYZDUV1,static_cast<unsigned>(m_vertexBibSize+4),DeviceVertexBufferClass::USAGE_DYNAMIC));
+	m_indexBib=NEW_REF(DeviceIndexBufferClass,(static_cast<unsigned>(m_indexBibSize+4), DeviceIndexBufferClass::USAGE_DYNAMIC));
 	m_curNumBibVertices=0;
 	m_curNumBibIndices=0;
 }
@@ -436,12 +436,12 @@ void W3DBibBuffer::renderBibs()
 	RenderDevice::Set_Shader(detailAlphaShader);
 	if (m_curNumNormalBibIndices) {
 		RenderDevice::Set_Texture(0,m_bibTexture);
-		RenderDevice::Draw_Triangles(	0, static_cast<unsigned short>(m_curNumNormalBibIndices/3), 0,	static_cast<unsigned short>(m_curNumNormalBibVertex));
+		RenderDevice::Draw_Triangles(	0, static_cast<unsigned>(m_curNumNormalBibIndices/3), 0,	static_cast<unsigned>(m_curNumNormalBibVertex));
 	}
 	if (m_curNumBibIndices>m_curNumNormalBibIndices) {
 		RenderDevice::Set_Texture(0,m_highlightBibTexture);
-		RenderDevice::Draw_Triangles(	static_cast<unsigned short>(m_curNumNormalBibIndices), static_cast<unsigned short>((m_curNumBibIndices-m_curNumNormalBibIndices)/3), 
-						static_cast<unsigned short>(m_curNumNormalBibVertex),	static_cast<unsigned short>(m_curNumBibVertices-m_curNumNormalBibVertex));
+		RenderDevice::Draw_Triangles(	static_cast<unsigned>(m_curNumNormalBibIndices), static_cast<unsigned>((m_curNumBibIndices-m_curNumNormalBibIndices)/3), 
+						static_cast<unsigned>(m_curNumNormalBibVertex),	static_cast<unsigned>(m_curNumBibVertices-m_curNumNormalBibVertex));
 	}
 }
 

@@ -9,6 +9,7 @@
 // by typing parts of their names. It replaces the old WorldBuilder's waypoint list and menu search.
 
 #include "App/MainWindow.h"
+#include "App/Common.h"
 
 #include "App/Language.h"
 #include "App/Widgets.h"
@@ -133,9 +134,9 @@ std::vector<MainWindow::PaletteEntry> MainWindow::paletteEntries()
 			const std::optional<std::string> name = o.properties.getAscii("objectName");
 			QString text;
 			if (waypoint && !waypoint->empty())
-				text = T("Go to waypoint %1").arg(utf8(*waypoint));
+				text = T("Go to waypoint %1").arg(latin(*waypoint));
 			else if (name && !name->empty())
-				text = T("Go to object %1 (%2)").arg(utf8(*name), utf8(o.templateName));
+				text = T("Go to object %1 (%2)").arg(latin(*name), latin(o.templateName));
 			else
 				continue;
 			const auto index = static_cast<std::int32_t>(i);
@@ -162,7 +163,7 @@ std::vector<MainWindow::PaletteEntry> MainWindow::paletteEntries()
 			if (area.name.empty() || area.points.empty())
 				continue;
 			const int index = static_cast<int>(i);
-			entries.push_back({T("Go to area %1").arg(utf8(area.name)), QString(), [this, index] { goToArea(index); }});
+			entries.push_back({T("Go to area %1").arg(latin(area.name)), QString(), [this, index] { goToArea(index); }});
 		}
 	}
 	return entries;

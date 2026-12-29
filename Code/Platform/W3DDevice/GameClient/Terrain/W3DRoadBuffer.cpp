@@ -184,8 +184,8 @@ void RoadType::loadTexture(AsciiString path, Int ID)
 	m_roadTexture->Get_Filter().Set_U_Addr_Mode(TextureFilterClass::TEXTURE_ADDRESS_REPEAT);
 	m_roadTexture->Get_Filter().Set_V_Addr_Mode(TextureFilterClass::TEXTURE_ADDRESS_REPEAT);
 
-	m_vertexRoad=NEW_REF(DeviceVertexBufferClass,(RENDER_FVF_XYZDUV1,static_cast<unsigned short>(TheGlobalData->m_maxRoadVertex+4), (s_dynamic?DeviceVertexBufferClass::USAGE_DYNAMIC:DeviceVertexBufferClass::USAGE_DEFAULT)));
-	m_indexRoad=NEW_REF(DeviceIndexBufferClass,(static_cast<unsigned short>(TheGlobalData->m_maxRoadIndex+4), (s_dynamic?DeviceIndexBufferClass::USAGE_DYNAMIC:DeviceIndexBufferClass::USAGE_DEFAULT)));
+	m_vertexRoad=NEW_REF(DeviceVertexBufferClass,(RENDER_FVF_XYZDUV1,static_cast<unsigned>(TheGlobalData->m_maxRoadVertex+4), (s_dynamic?DeviceVertexBufferClass::USAGE_DYNAMIC:DeviceVertexBufferClass::USAGE_DEFAULT)));
+	m_indexRoad=NEW_REF(DeviceIndexBufferClass,(static_cast<unsigned>(TheGlobalData->m_maxRoadIndex+4), (s_dynamic?DeviceIndexBufferClass::USAGE_DYNAMIC:DeviceIndexBufferClass::USAGE_DEFAULT)));
 	m_numRoadVertices=0;
 	m_numRoadIndices=0;
 
@@ -332,6 +332,32 @@ Int RoadSegment::GetIndices(UnsignedShort *destination_ib, Int numToCopy, Int of
 }
 
 //=============================================================================
+// RoadSegment::covers
+//=============================================================================
+/** Tests the triangles from above. */
+//=============================================================================
+Bool RoadSegment::covers(Real x, Real y) const
+{
+	if (m_vb == nullptr || m_ib == nullptr || sqr(x - m_bounds.Center.X) + sqr(y - m_bounds.Center.Y) > sqr(m_bounds.Radius))
+		return false;
+	for (Int i = 0; i + 2 < m_numIndex; i += 3)
+	{
+		const VertexFormatXYZDUV1 *v[3] = { m_vb + m_ib[i], m_vb + m_ib[i+1], m_vb + m_ib[i+2] };
+		Bool left = false, right = false;
+		for (Int k = 0; k < 3; ++k)
+		{
+			const VertexFormatXYZDUV1 *a = v[k], *b = v[(k+1) % 3];
+			const Real side = (b->x - a->x)*(y - a->y) - (b->y - a->y)*(x - a->x);
+			left = left || side > 0.0f;
+			right = right || side < 0.0f;
+		}
+		if (left != right)
+			return true;
+	}
+	return false;
+}
+
+//=============================================================================
 // RoadSegment::updateSegLighting
 //=============================================================================
 /** Updates the diffuse lighting in the vertex buffer. */
@@ -347,6 +373,18 @@ void RoadSegment::updateSegLighting(void)
 		y += borderSizeInLine;
 		m_vb[i].diffuse = (255<<24)|TheTerrainRenderObject->getStaticDiffuse(x, y);
 	}
+}
+
+Bool W3DRoadBuffer::isRoadAt(Real x, Real y) const
+{
+	if (m_roads == nullptr)
+		return false;
+	for (Int i = 0; i < m_numRoads; ++i)
+	{
+		if (m_roads[i].covers(x, y))
+			return true;
+	}
+	return false;
 }
 
 //-----------------------------------------------------------------------------
@@ -698,7 +736,7 @@ void W3DRoadBuffer::loadFloat4PtSection(RoadSegment *pRoad, Vector2 loc,
 			// Write out the vertices.
 			for (j=0; j<vCount; j++) {
 				Real U, V;
-				if (numRoadVertices >= MAX_SEG_INDEX) {
+				if (numRoadVertices >= MAX_SEG_VERTEX) {
 					break;
 				}
 				curVector.Set(curColumn.vtx[j].X - loc.X, curColumn.vtx[j].Y - loc.Y);
@@ -720,7 +758,7 @@ void W3DRoadBuffer::loadFloat4PtSection(RoadSegment *pRoad, Vector2 loc,
 					break;
 				}
 			}
-			if (numRoadVertices >= MAX_SEG_INDEX) {
+			if (numRoadVertices >= MAX_SEG_VERTEX) {
 				break;
 			}
 			if (i>1) {
@@ -728,7 +766,7 @@ void W3DRoadBuffer::loadFloat4PtSection(RoadSegment *pRoad, Vector2 loc,
 				j = 0;
 				k = 0;
 				while (j<vCount-1 && k<vCount-1) {
-					if (numRoadIndices >= MAX_SEG_INDEX) {
+					if (numRoadIndices + 6 > MAX_SEG_INDEX) {	// up to two triangles
 						break;
 					}
 					UnsignedShort *curIb = ib+numRoadIndices;
@@ -762,7 +800,7 @@ void W3DRoadBuffer::loadFloat4PtSection(RoadSegment *pRoad, Vector2 loc,
 			}	else if (i==0) {
 				prevColumn = curColumn;
 			}
-			if (numRoadIndices >= MAX_SEG_INDEX) {
+			if (numRoadIndices + 6 > MAX_SEG_INDEX) {
 				break;
 			}
 		}
@@ -1002,7 +1040,7 @@ void W3DRoadBuffer::loadLit4PtSection(RoadSegment *pRoad, UnsignedShort *ib, Ver
 					break;
 				}
 			}
-			if (m_curNumRoadVertices >= MAX_SEG_INDEX) {
+			if (m_curNumRoadVertices >= m_maxRoadVertex) {
 				break;
 			}
 			if (i>1 && (!prevColumn.collapsed || !curColumn.collapsed)) {
@@ -1010,7 +1048,7 @@ void W3DRoadBuffer::loadLit4PtSection(RoadSegment *pRoad, UnsignedShort *ib, Ver
 				j = 0;
 				k = 0;
 				while (j<vCount-1 && k<vCount-1) {
-					if (m_curNumRoadIndices >= m_maxRoadIndex) {
+					if (m_curNumRoadIndices + 6 > m_maxRoadIndex) {	// up to two triangles
 						break;
 					}
 					UnsignedShort *curIb = ib+m_curNumRoadIndices;
@@ -1044,7 +1082,7 @@ void W3DRoadBuffer::loadLit4PtSection(RoadSegment *pRoad, UnsignedShort *ib, Ver
 			}	else if (i==0) {
 				prevColumn = curColumn;
 			}
-			if (m_curNumRoadIndices >= MAX_SEG_INDEX) {
+			if (m_curNumRoadIndices + 6 > m_maxRoadIndex) {
 				break;
 			}
 		}
@@ -3086,7 +3124,9 @@ W3DRoadBuffer::W3DRoadBuffer(void)	:
 	m_maxRoadTypes(8),
 	m_maxRoadVertex(1000),
 	m_maxRoadIndex(2000),
-	m_curRoadType(0)
+	m_curRoadType(0),
+	m_updateBuffers(false),
+	m_lightingChanged(false)
 
 {
 	allocateRoadBuffers();
@@ -3261,7 +3301,7 @@ void W3DRoadBuffer::updateLighting(void)
 	for (curRoad=0; curRoad<m_numRoads; curRoad++) {
 		m_roads[curRoad].updateSegLighting();
 	}	
-	m_updateBuffers = true;
+	m_lightingChanged = true;
 }
 
 //=============================================================================
@@ -3331,7 +3371,11 @@ void W3DRoadBuffer::drawRoads(CameraClass * camera, TextureClass *cloudTexture, 
 			loadBuffers = true;
 		}
 	}
+	if (m_lightingChanged) {
+		loadBuffers = true;
+	}
 	m_updateBuffers = false;
+	m_lightingChanged = false;
 
 	for (stacking=0; stacking <= maxStacking; stacking++) {
 		for (i=0; i<m_maxRoadTypes; i++) {
@@ -3356,7 +3400,7 @@ void W3DRoadBuffer::drawRoads(CameraClass * camera, TextureClass *cloudTexture, 
 				if (!wireframe)
 		 			W3DShaderManager::setShader(st, pass);
 				//Draw all this road type.
-				RenderDevice::Draw_Triangles(	0, static_cast<unsigned short>(m_roadTypes[i].getNumIndices()/3), 0,	static_cast<unsigned short>(m_roadTypes[i].getNumVertices()));
+				RenderDevice::Draw_Triangles(	0, static_cast<unsigned>(m_roadTypes[i].getNumIndices()/3), 0,	static_cast<unsigned>(m_roadTypes[i].getNumVertices()));
 #ifdef LOG_STATS
 				polys += m_roadTypes[i].getNumIndices()/3;
 #endif

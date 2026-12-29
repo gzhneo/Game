@@ -38,6 +38,7 @@
 #include "GameLogic/GameLogic.h"
 
 #include "GameClient/Drawable.h"
+#include "LogicMath/LogicMath.h"
 
 
 
@@ -102,7 +103,7 @@ UpdateSleepTime FloatUpdate::update( void )
 		const Coord3D *pos = getObject()->getPosition();
 		
 		// get the height of the water here
-		Real waterZ;
+		Real waterZ = pos->z;	// stays where it is without water
 		TheTerrainLogic->isUnderwater( pos->x, pos->y, &waterZ );
 
 		// snap to the water surface
@@ -119,8 +120,8 @@ UpdateSleepTime FloatUpdate::update( void )
 	{
 
 		Real angle = INT_TO_REAL(TheGameLogic->getFrame());
-		Real yaw = sin(angle * 0.0291f) * 0.05f;
-		Real pitch = sin(angle * 0.0515f) * 0.05f;
+		Real yaw = LogicMath::sinf(angle * 0.0291f) * 0.05f;
+		Real pitch = LogicMath::sinf(angle * 0.0515f) * 0.05f;
 
 		Matrix3D mx = *draw->getInstanceMatrix();
 

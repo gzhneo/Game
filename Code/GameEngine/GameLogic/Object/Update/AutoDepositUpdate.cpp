@@ -171,7 +171,7 @@ UpdateSleepTime AutoDepositUpdate::update( void )
 		if( modData->m_isActualMoney )
 		{
 			getObject()->getControllingPlayer()->getMoney()->deposit( moneyAmount );
-			getObject()->getControllingPlayer()->getScoreKeeper()->addMoneyEarned( modData->m_depositAmount);
+			getObject()->getControllingPlayer()->getScoreKeeper()->addMoneyEarned( moneyAmount );
 		}
 		
 		Bool displayMoney = moneyAmount > 0 ? TRUE : FALSE;
@@ -230,7 +230,7 @@ Int AutoDepositUpdate::getUpgradedSupplyBoost() const
 		upgradePair info = *it;
 
 		// Check if the player has the desired upgrade. If so return the boost
-		static const UpgradeTemplate *upgradeTemplate = TheUpgradeCenter->findUpgrade( info.type.c_str() );
+		const UpgradeTemplate *upgradeTemplate = TheUpgradeCenter->findUpgrade( info.type.c_str() );
 		if (player && upgradeTemplate && player->hasUpgradeComplete(upgradeTemplate))
 		{
 			return info.amount;

@@ -9,16 +9,20 @@
 #include "Engine/UserDataFiles.h"
 
 #include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <cwchar>
 #include <system_error>
+#include <thread>
 
 #if defined(_WIN32)
 	#include <windows.h>
 	#include <fcntl.h>
 	#include <io.h>
 #else
+	#include <errno.h>
 	#include <fcntl.h>
+	#include <sys/stat.h>
 	#include <unistd.h>
 #endif
 
@@ -117,7 +121,24 @@ static bool toAnsi(const std::wstring &wide, std::string &out)
 
 std::filesystem::path pathFromNarrow(std::string_view narrow)
 {
-	return std::filesystem::path(widen(narrow, isUtf8WithNonAscii(narrow) ? CP_UTF8 : CP_ACP));
+	if (isUtf8WithNonAscii(narrow))
+		return std::filesystem::path(widen(narrow, CP_UTF8));
+	// Joined from parts that were narrowed one by one (user folder and file name), a path can hold both
+	// forms: each part decides for itself. Not in double-byte code pages, where a backslash can be the
+	// second half of a character.
+	CPINFO info;
+	if (::GetACP() == CP_UTF8 || !::GetCPInfo(CP_ACP, &info) || info.MaxCharSize != 1)
+		return std::filesystem::path(widen(narrow, CP_ACP));
+	std::wstring wide;
+	for (std::size_t start = 0; start < narrow.size();)
+	{
+		std::size_t end = narrow.find_first_of("\\/", start);
+		end = end == std::string_view::npos ? narrow.size() : end + 1;
+		const std::string_view part = narrow.substr(start, end - start);
+		wide += widen(part, isUtf8WithNonAscii(part) ? CP_UTF8 : CP_ACP);
+		start = end;
+	}
+	return std::filesystem::path(wide);
 }
 
 std::string narrowFromPath(const std::filesystem::path &path)
@@ -160,9 +181,21 @@ int openFileDescriptor(std::string_view narrow, int flags, int permissions)
 
 #else	// not _WIN32: narrow paths are UTF-8
 
+// The engine writes its paths with '\' between the parts; the operating system takes '/'. A narrow path
+// becomes a real one here, and openFileDescriptor goes through the same function: this is where the two
+// spellings meet. A file name that really holds a '\' cannot be named through this.
+static std::string withNativeSeparators(std::string_view narrow)
+{
+	std::string path(narrow);
+	for (char &c : path)
+		if (c == '\\')
+			c = '/';
+	return path;
+}
+
 std::filesystem::path pathFromNarrow(std::string_view narrow)
 {
-	return std::filesystem::path(std::string(narrow));
+	return std::filesystem::path(withNativeSeparators(narrow));
 }
 
 std::string narrowFromPath(const std::filesystem::path &path)
@@ -182,7 +215,16 @@ std::FILE *openFile(const std::filesystem::path &path, const char *mode)
 
 int openFileDescriptor(std::string_view narrow, int flags, int permissions)
 {
-	return ::open(std::string(narrow).c_str(), flags, permissions);
+	const int descriptor = ::open(withNativeSeparators(narrow).c_str(), flags, permissions);
+	// Linux opens a folder for reading; Windows does not.
+	struct stat info;
+	if (descriptor >= 0 && ::fstat(descriptor, &info) == 0 && S_ISDIR(info.st_mode))
+	{
+		::close(descriptor);
+		errno = EISDIR;
+		return -1;
+	}
+	return descriptor;
 }
 
 #endif
@@ -250,15 +292,7 @@ void clearRoot()
 
 std::filesystem::path resolve(std::string_view narrowRelative)
 {
-#if defined(_WIN32)
 	return s_root ? *s_root / pathFromNarrow(narrowRelative) : pathFromNarrow(narrowRelative);
-#else
-	std::string relative(narrowRelative);
-	for (char &c : relative)
-		if (c == '\\')
-			c = '/';
-	return s_root ? *s_root / pathFromNarrow(relative) : pathFromNarrow(relative);
-#endif
 }
 
 static void setError(std::string *error, std::string text)
@@ -325,12 +359,9 @@ bool copyFile(const std::filesystem::path &from, const std::filesystem::path &to
 #endif
 }
 
-bool readFile(const std::filesystem::path &path, std::string &bytes)
+// Appends the rest of the file to bytes and closes it.
+static bool readAndClose(std::FILE *file, std::string &bytes)
 {
-	bytes.clear();
-	std::FILE *file = openFile(path, "rb");
-	if (!file)
-		return false;
 	char buffer[16384];
 	std::size_t count = 0;
 	while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
@@ -338,6 +369,37 @@ bool readFile(const std::filesystem::path &path, std::string &bytes)
 	const bool ok = std::ferror(file) == 0;
 	std::fclose(file);
 	return ok;
+}
+
+bool readFile(const std::filesystem::path &path, std::string &bytes)
+{
+	bytes.clear();
+	std::FILE *file = openFile(path, "rb");
+	return file && readAndClose(file, bytes);
+}
+
+ReadResult readExisting(const std::filesystem::path &path, std::string &bytes)
+{
+	const int ATTEMPTS = 6;
+	for (int attempt = 1; ; ++attempt)
+	{
+		bytes.clear();
+		errno = 0;
+		std::FILE *file = openFile(path, "rb");
+		if (file)
+		{
+			if (readAndClose(file, bytes))
+				return ReadResult::Ok;
+		}
+		else if (errno == ENOENT || errno == ENOTDIR)
+			return ReadResult::Missing;
+		if (attempt == ATTEMPTS)
+		{
+			bytes.clear();
+			return ReadResult::Failed;
+		}
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	}
 }
 
 std::vector<UserDataEntry> list(const std::filesystem::path &dir, std::string_view pattern)

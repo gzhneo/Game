@@ -41,7 +41,7 @@
 
 
 #include "refcount.h"
-#include <windows.h>
+#include "Lib/GzhTypes.h"
 
 
 #ifndef NDEBUG

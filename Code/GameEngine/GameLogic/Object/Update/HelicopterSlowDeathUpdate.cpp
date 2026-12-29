@@ -559,4 +559,15 @@ void HelicopterSlowDeathBehavior::loadPostProcess( void )
 	// extend base class
 	SlowDeathBehavior::loadPostProcess();
 
+	// Still falling: sounds are not part of a saved game.
+	if( isSlowDeathActivated() && m_hitGroundFrame == 0 )
+	{
+		m_deathSound = getHelicopterSlowDeathBehaviorModuleData()->m_deathSound;
+		if( m_deathSound.getEventName().isNotEmpty() )
+		{
+			m_deathSound.setObjectID( getObject()->getID() );
+			m_deathSound.setPlayingHandle( TheLogicAudio->addAudioEvent( &m_deathSound ) );
+		}
+	}
+
 }  // end loadPostProcess

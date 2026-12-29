@@ -2,41 +2,41 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Baut das Texturpaket aus der eigenen Installation.
+"""Builds the texture package from our own installation.
 
-Ein Paket statt drei Stufen: jede Textur liegt einmal in ihrer hoechsten Aufloesung mit voller Mip-Kette im
-Paket, dazu ein Manifest mit der Originalgroesse (SD) jeder Textur. Das Spiel waehlt die Stufe wie bisher, laedt
-das Paket mit Vorrang und ueberspringt beim Laden nur die oberen Mip-Stufen (Engine::TexturePackage,
-ArchiveFileSystem::loadTextureTiers, TextureLoader). Ergebnis:
+One package instead of three levels: every texture is stored once in its highest resolution with a full mip chain in the
+package, plus a manifest with the original size (SD) of every texture. The game chooses the level as before, loads
+the package with precedence and skips only the upper mip levels when loading (Engine::TexturePackage,
+ArchiveFileSystem::loadTextureTiers, TextureLoader). Result:
 
-    <Ziel>\\Texturstufen\\Paket\\TexturesPaket.big (ab 1,5 GB geteilt: TexturesPaket2.big, ...)
+    <target>\\Texturstufen\\Paket\\TexturesPaket.big (split from 1.5 GB: TexturesPaket2.big, ...)
 
-jedes Archiv mit texturpaket.txt an der Wurzel:
+every archive with texturpaket.txt at the root:
 
-    TEXTUREPACK 1 <hoechste Stufe SD|HD|UHD>
-    <Pfad im Archiv> <Breite SD> <Hoehe SD>
+    TEXTUREPACK 1 <highest level SD|HD|UHD>
+    <path in archive> <width SD> <height SD>
 
-Quelle der Fassungen sind die vorhandenen Stufenarchive (Texturstufen\\HD und \\UHD, mit --hd/--uhd andere Ordner,
-etwa HD-KI2); je Textur gewinnt die hoechste Stufe. Die Originalgroesse kommt aus dem wirksamen Bestand der
-EA-Archive (erster Treffer gewinnt, wie im Spiel; texture_inventory.py). Liest alles nur.
+Source of the versions are the existing level archives (Texturstufen\\HD and \\UHD, with --hd/--uhd other folders,
+for example HD-KI2); per texture the highest level wins. The original size comes from the effective stock of the
+EA archives (first hit wins, as in the game; texture_inventory.py). Only reads.
 
-Regeln:
-  * nur Texturen (.dds/.tga) unter Art\\Textures, Art\\Terrain und Data\\<Sprache>\\Art\\Textures;
-  * Teamfarben: ZHCD bleibt draussen (Palette in der obersten Zeile, exakte Pixel; die Engine reduziert sie nie);
-    ZHCA (Alpha-Maske, im Pixel-Shader eingefaerbt) kommt wie jede andere Textur hinein;
-  * DDS ausserhalb von Art\\Terrain nur als DXT1 bis DXT5 oder BC7 (sonst liest die Engine sie nicht);
-  * eine Fassung, die nicht groesser als das Original ist oder deren Seitenverhaeltnis abweicht, bleibt draussen
-    (das Original gilt);
-  * DDS mit unvollstaendiger Mip-Kette (DXT1/DXT5) bekommt eine volle Kette (Pillow, Box-Filter); BC7 ohne volle
-    Kette bleibt, wie es ist, und wird gemeldet -- die Engine laedt sie dann in ihrer Dateigroesse;
-  * TGA (Gelaende, Baeume, Oberflaeche, Teamfarben-freie Modelle) bleibt TGA: die Engine halbiert Kacheln und
-    Texturen beim Laden (TerrainTileImage, TextureLoader).
+Rules:
+  * only textures (.dds/.tga) under Art\\Textures, Art\\Terrain and Data\\<language>\\Art\\Textures;
+  * team colours: ZHCD stays out (palette in the top row, exact pixels; the engine never reduces them);
+    ZHCA (alpha mask, tinted in the pixel shader) goes in like any other texture;
+  * DDS outside Art\\Terrain only as DXT1 to DXT5 or BC7 (otherwise the engine cannot read it);
+  * a version that is not larger than the original or whose aspect ratio differs stays out
+    (the original applies);
+  * DDS with an incomplete mip chain (DXT1/DXT5) gets a full chain (Pillow, box filter); BC7 without a full
+    chain stays as it is and is reported -- the engine then loads it at its file size;
+  * TGA (terrain, trees, interface, models without team colours) stays TGA: the engine halves tiles and
+    textures when loading (TerrainTileImage, TextureLoader).
 
-Nichts davon verlaesst den Rechner: die Texturen sind EAs Eigentum.
+Nothing of this leaves the machine: the textures are EA's property.
 
-Aufruf:
-    python tools/assets/build_texture_package.py --dir <Asset-Verzeichnis>
-    python tools/assets/build_texture_package.py --dir <Asset-Verzeichnis> --hd Texturstufen\\HD-KI2 --uhd Texturstufen\\UHD-KI2
+Usage:
+    python tools/assets/build_texture_package.py --dir <asset folder>
+    python tools/assets/build_texture_package.py --dir <asset folder> --hd Texturstufen\\HD-KI2 --uhd Texturstufen\\UHD-KI2
     python tools/assets/build_texture_package.py --selftest
 """
 import argparse
@@ -57,7 +57,7 @@ TIER_NAMES = ("SD", "HD", "UHD")
 
 
 def allowed_path(name):
-    """Textur unter den Pfaden, die die Engine im Paket annimmt (TextureTiers.cpp, isAllowedTierEntry)."""
+    """Texture under the paths that the engine accepts in the package (TextureTiers.cpp, isAllowedTierEntry)."""
     if not inv.is_texture(name):
         return False
     if name.startswith("art\\textures\\") or name.startswith("art\\terrain\\"):
@@ -70,8 +70,8 @@ def stem_path(name):
 
 
 def tier_files(folder):
-    """Name -> (Archiv, BigArchive) der Archive eines Stufenordners; das Spiel laedt sie nach Namen sortiert mit
-    Vorrang, also gewinnt das letzte."""
+    """Name -> (archive, BigArchive) of the archives of a level folder; the game loads them sorted by name with
+    precedence, so the last one wins."""
     result = {}
     if not os.path.isdir(folder):
         return result
@@ -87,8 +87,8 @@ def header(data, name):
 
 
 def supported_dds(head):
-    """Formate, die der DDS-Leser der Modelltexturen kennt (ddsfile.cpp): DXT1 bis DXT5 und BC7. Gelaende liest
-    DirectXTex (TerrainTileImage) und nimmt dazu unkomprimiertes RGBA."""
+    """Formats that the DDS reader of the model textures knows (ddsfile.cpp): DXT1 to DXT5 and BC7. Terrain reads
+    DirectXTex (TerrainTileImage) and in addition takes uncompressed RGBA."""
     try:
         fourcc = tiers.parse_dds(head)[0]
     except (ValueError, struct.error):
@@ -101,7 +101,7 @@ def full_chain(width, height):
 
 
 def complete_mips(data, name, report):
-    """DDS mit voller Mip-Kette; DXT1/DXT5 werden ergaenzt, alles andere bleibt und wird gemeldet."""
+    """DDS with a full mip chain; DXT1/DXT5 are completed, everything else stays and is reported."""
     fmt, w, h, mips = header(data, name)
     if not name.endswith(".dds") or mips >= full_chain(w, h):
         return data
@@ -117,7 +117,7 @@ def complete_mips(data, name, report):
 
 
 def plan(sd_files, tier_sets):
-    """Je Textur die hoechste Fassung: Liste (Pfad im Archiv, Daten-Lieferant, SD-Breite, SD-Hoehe, Stufe) und Bericht."""
+    """Per texture the highest version: list (path in archive, data supplier, SD width, SD height, level) and report."""
     sd_by_stem = {}
     for name in sd_files:
         if allowed_path(name):
@@ -162,7 +162,7 @@ def build(root, hd_dir, uhd_dir, out_root, limit=None):
     if limit:
         entries = entries[:limit]
     if not entries:
-        print("Keine Fassung groesser als das Original gefunden -- kein Paket geschrieben.")
+        print("No version larger than the original found -- no package written.")
         return 1, report
     highest = max(e[4] for e in entries)
     files, lines = [], []
@@ -183,15 +183,15 @@ def build(root, hd_dir, uhd_dir, out_root, limit=None):
         tiers.write_big(archive, group + [(MANIFEST, manifest_text(highest, own))])
     per_tier = {t: sum(1 for e in entries if e[4] == t) for t in (1, 2)}
     total = sum(len(d) for _, d in files)
-    print(f"Paket: {len(entries)} Texturen (HD {per_tier[1]}, UHD {per_tier[2]}), hoechste Stufe {TIER_NAMES[highest]}, "
-          f"{total / 1048576:.1f} MB in {len(groups)} Archiv(en) unter {out_dir}")
+    print(f"Package: {len(entries)} textures (HD {per_tier[1]}, UHD {per_tier[2]}), highest level {TIER_NAMES[highest]}, "
+          f"{total / 1048576:.1f} MB in {len(groups)} archive(s) under {out_dir}")
     for key, items in sorted(report.items()):
-        print(f"  {key}: {len(items)}" + (f" (etwa {items[0]})" if items else ""))
+        print(f"  {key}: {len(items)}" + (f" (e.g. {items[0]})" if items else ""))
     return 0, report
 
 
 # =================================================================================================
-# Selbsttest ohne EA-Daten
+# Self-test without EA data
 # =================================================================================================
 def _tga(width, height, ident=b""):
     head = struct.pack("<BBBHHBHHHHBB", len(ident), 0, 2, 0, 0, 0, 0, 0, width, height, 32, 8)
@@ -216,7 +216,7 @@ def selftest():
     def check(cond, what):
         if not cond:
             fails.append(what)
-            print("  FEHLGESCHLAGEN:", what)
+            print("  FAILED:", what)
 
     with tempfile.TemporaryDirectory() as tmp:
         root = os.path.join(tmp, "assets")
@@ -231,77 +231,77 @@ def selftest():
             ("Art\\Textures\\Schief.dds", _dds(32, 32, 6)),
             ("Art\\Textures\\Roh.tga", _tga(32, 32)),
             ("Art\\Terrain\\Gras.tga", _tga(128, 128)),
-            ("Data\\INI\\Object.ini", b"; keine Textur\r\n"),
+            ("Data\\INI\\Object.ini", b"; no texture\r\n"),
         ])
         tiers.write_big(os.path.join(root, "Texturstufen", "HD", "TexturesHD.big"), [
             ("Art\\Textures\\Panzer.dds", _dds(128, 64, 8)),
             ("Art\\Textures\\Leiste.tga", _tga(64, 32)),
             ("Art\\Textures\\ZHCA_Infanterie.tga", _tga(32, 32)),
             ("Art\\Textures\\ZHCD_Fahne.tga", _tga(32, 32)),
-            ("Art\\Textures\\Klein.dds", _dds(16, 16, 5)),		# nicht groesser
-            ("Art\\Textures\\Schief.dds", _dds(64, 32, 7)),		# anderes Seitenverhaeltnis
-            ("Art\\Textures\\Neu.dds", _dds(64, 64, 7)),			# ohne Original
-            ("Art\\Textures\\Roh.dds", _rgba_dds(64, 64)),			# unkomprimiert
+            ("Art\\Textures\\Klein.dds", _dds(16, 16, 5)),		# not larger
+            ("Art\\Textures\\Schief.dds", _dds(64, 32, 7)),		# other aspect ratio
+            ("Art\\Textures\\Neu.dds", _dds(64, 64, 7)),			# without original
+            ("Art\\Textures\\Roh.dds", _rgba_dds(64, 64)),			# uncompressed
             ("Art\\Terrain\\Gras.tga", _tga(256, 256, b"ZHTS2")),
         ])
         tiers.write_big(os.path.join(root, "Texturstufen", "UHD", "TexturesUHD.big"), [
-            ("Art\\Textures\\Panzer.dds", _dds(256, 128, 3)),		# Kette unvollstaendig
+            ("Art\\Textures\\Panzer.dds", _dds(256, 128, 3)),		# chain incomplete
             ("Art\\Terrain\\Gras.tga", _tga(512, 512, b"ZHTS4")),
         ])
         out = os.path.join(tmp, "out")
         rc, report = build(root, os.path.join(root, "Texturstufen", "HD"), os.path.join(root, "Texturstufen", "UHD"), out)
-        check(rc == 0, "Bau: Rueckgabewert")
+        check(rc == 0, "Build: return value")
         archive = os.path.join(out, PACKAGE_DIR, ARCHIVE_STEM + ".big")
-        check(os.path.isfile(archive), "Bau: Archiv geschrieben")
+        check(os.path.isfile(archive), "Build: archive written")
         big = inv.BigArchive(archive)
         names = sorted(big.entries)
         check(names == ["art\\terrain\\gras.tga", "art\\textures\\leiste.tga", "art\\textures\\panzer.dds",
                          "art\\textures\\zhca_infanterie.tga", MANIFEST],
               "Auswahl: %s" % names)
         text = big.read(MANIFEST).decode("latin-1").split("\r\n")
-        check(text[0] == "TEXTUREPACK 1 UHD", "Manifest: Kopf %r" % text[0])
+        check(text[0] == "TEXTUREPACK 1 UHD", "Manifest: header %r" % text[0])
         check("art\\textures\\panzer.dds 64 32" in text and "art\\terrain\\gras.tga 128 128" in text
               and "art\\textures\\leiste.tga 32 16" in text, "Manifest: Originalgroessen %r" % text)
-        check(header(big.read("art\\terrain\\gras.tga"), "x.tga")[1] == 512, "Gelaende: UHD-Fassung gewinnt")
+        check(header(big.read("art\\terrain\\gras.tga"), "x.tga")[1] == 512, "Terrain: UHD version wins")
         check(header(big.read("art\\textures\\leiste.tga"), "x.tga")[1] == 64, "Oberflaeche: HD-Fassung, TGA bleibt TGA")
-        check(report.get("teamfarbe") == ["art\\textures\\zhcd_fahne.tga"], "Teamfarbe mit Palette ausgeschlossen")
-        check("art\\textures\\zhca_infanterie.tga 16 16" in text, "Teamfarbe mit Maske im Paket")
-        check(len(report.get("nicht_groesser", [])) == 2, "nicht groesser / Seitenverhaeltnis: %s" % report.get("nicht_groesser"))
-        check(report.get("ohne_original") == ["art\\textures\\neu.dds"], "ohne Original")
-        check(report.get("format") == ["art\\textures\\roh.dds"], "unkomprimiertes DDS ausgeschlossen")
+        check(report.get("teamfarbe") == ["art\\textures\\zhcd_fahne.tga"], "team colour with palette excluded")
+        check("art\\textures\\zhca_infanterie.tga 16 16" in text, "team colour with mask in the package")
+        check(len(report.get("nicht_groesser", [])) == 2, "not larger / aspect ratio: %s" % report.get("nicht_groesser"))
+        check(report.get("ohne_original") == ["art\\textures\\neu.dds"], "without original")
+        check(report.get("format") == ["art\\textures\\roh.dds"], "uncompressed DDS excluded")
         panzer = big.read("art\\textures\\panzer.dds")
         _, w, h, mips = header(panzer, "x.dds")
         if tiers.HAVE_IMAGING:
-            check((w, h, mips) == (256, 128, 9), "Mip-Kette ergaenzt: %dx%d, %d Stufen" % (w, h, mips))
+            check((w, h, mips) == (256, 128, 9), "Mip chain completed: %dx%d, %d levels" % (w, h, mips))
             check(len(panzer) == 128 + sum(tiers.dxt_level_size(a, b, "DXT1") for a, b in tiers.mip_dims(256, 128)),
-                  "Mip-Kette: Dateigroesse")
-            check(report.get("kette_ergaenzt") == ["art\\textures\\panzer.dds"], "Bericht: Kette ergaenzt")
+                  "Mip chain: file size")
+            check(report.get("kette_ergaenzt") == ["art\\textures\\panzer.dds"], "Report: chain completed")
         else:
-            print("  (ohne numpy/Pillow: Mip-Ergaenzung nicht geprueft)")
-        # leerer Bestand: kein Paket
+            print("  (without numpy/Pillow: mip completion not checked)")
+        # empty stock: no package
         empty = os.path.join(tmp, "leer")
         os.makedirs(empty)
         tiers.write_big(os.path.join(empty, "Textures.big"), [("Art\\Textures\\a.dds", _dds(8, 8, 4))])
         rc, _ = build(empty, os.path.join(empty, "x"), os.path.join(empty, "y"), os.path.join(tmp, "out2"))
-        check(rc == 1 and not os.path.exists(os.path.join(tmp, "out2", PACKAGE_DIR)), "ohne Stufen: kein Paket")
+        check(rc == 1 and not os.path.exists(os.path.join(tmp, "out2", PACKAGE_DIR)), "without levels: no package")
 
-    print("Selbsttest: " + ("bestanden" if not fails else f"{len(fails)} Fehler"))
+    print("Self-test: " + ("passed" if not fails else f"{len(fails)} errors"))
     return 0 if not fails else 1
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dir", help="Asset-Verzeichnis (EA-Archive und Texturstufen)")
-    ap.add_argument("--hd", default=os.path.join("Texturstufen", "HD"), help="Stufenordner HD, relativ zu --dir")
-    ap.add_argument("--uhd", default=os.path.join("Texturstufen", "UHD"), help="Stufenordner UHD, relativ zu --dir")
-    ap.add_argument("--out", help="Ziel statt des Asset-Verzeichnisses (darunter Texturstufen\\Paket)")
-    ap.add_argument("--limit", type=int, help="nur die ersten N Texturen (Test)")
-    ap.add_argument("--selftest", action="store_true", help="Selbsttest ohne EA-Daten")
+    ap.add_argument("--dir", help="asset folder (EA archives and texture levels)")
+    ap.add_argument("--hd", default=os.path.join("Texturstufen", "HD"), help="level folder HD, relative to --dir")
+    ap.add_argument("--uhd", default=os.path.join("Texturstufen", "UHD"), help="level folder UHD, relative to --dir")
+    ap.add_argument("--out", help="target instead of the asset folder (below it Texturstufen\\Paket)")
+    ap.add_argument("--limit", type=int, help="only the first N textures (test)")
+    ap.add_argument("--selftest", action="store_true", help="self-test without EA data")
     a = ap.parse_args()
     if a.selftest:
         return selftest()
     if not a.dir:
-        ap.error("--dir fehlt")
+        ap.error("--dir missing")
     rc, _ = build(a.dir, os.path.join(a.dir, a.hd), os.path.join(a.dir, a.uhd), a.out or a.dir, a.limit)
     return rc
 

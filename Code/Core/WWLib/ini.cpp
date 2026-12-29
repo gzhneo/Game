@@ -1903,7 +1903,11 @@ void INIClass::DuplicateCRCError(const char *message, const char *section, const
 	const std::string buffer = std::format("{} - Duplicate Entry \"{}\" in section \"{}\" ({})\n",
 		message, entry, section, Filename);
 
+#if defined(_WIN32)
 	OutputDebugString(buffer.c_str());
+#else
+	fputs(buffer.c_str(), stderr);
+#endif
 	assert(0);
 
 #ifdef NDEBUG

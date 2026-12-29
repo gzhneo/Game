@@ -16,6 +16,13 @@
 	#include <windows.h>
 	#include <dxgi1_4.h>
 	#include <d3d11.h>
+#elif __has_include(<vulkan/vulkan_core.h>)
+	#include <dlfcn.h>
+	#ifndef VK_NO_PROTOTYPES
+	#define VK_NO_PROTOTYPES
+	#endif
+	#include <vulkan/vulkan_core.h>
+	#include <vector>
 #endif
 
 namespace Engine
@@ -122,6 +129,116 @@ namespace
 		releaseCom(factory);
 		::FreeLibrary(dxgi);
 	}
+#elif __has_include(<vulkan/vulkan_core.h>)
+	/// The same question over Vulkan, before the renderer exists: the loader is opened here and closed
+	/// again. The adapter is the first discrete one, else the first; a device that shares the memory
+	/// of the processor reports it as shared memory, as DXGI does.
+	void queryVulkan(VideoMemoryInfo &info)
+	{
+		void *loader = ::dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
+		if (loader == nullptr)
+			return;
+		const auto getProc = reinterpret_cast<PFN_vkGetInstanceProcAddr>(::dlsym(loader, "vkGetInstanceProcAddr"));
+		const auto createInstance = getProc == nullptr ? nullptr
+			: reinterpret_cast<PFN_vkCreateInstance>(getProc(VK_NULL_HANDLE, "vkCreateInstance"));
+		VkApplicationInfo application = {};
+		application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+		application.apiVersion = VK_API_VERSION_1_1;
+		VkInstanceCreateInfo create = {};
+		create.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+		create.pApplicationInfo = &application;
+		VkInstance instance = VK_NULL_HANDLE;
+		// The loader stays loaded: unloading it unloads the driver, which the renderer loads again.
+		if (createInstance == nullptr || createInstance(&create, nullptr, &instance) != VK_SUCCESS)
+			return;
+		const auto destroyInstance = reinterpret_cast<PFN_vkDestroyInstance>(getProc(instance, "vkDestroyInstance"));
+		const auto enumerate = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(getProc(instance, "vkEnumeratePhysicalDevices"));
+		const auto properties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(getProc(instance, "vkGetPhysicalDeviceProperties"));
+		const auto memory = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties2>(getProc(instance, "vkGetPhysicalDeviceMemoryProperties2"));
+		const auto extensions = reinterpret_cast<PFN_vkEnumerateDeviceExtensionProperties>(getProc(instance, "vkEnumerateDeviceExtensionProperties"));
+
+		std::uint32_t count = 0;
+		std::vector<VkPhysicalDevice> devices;
+		if (enumerate(instance, &count, nullptr) == VK_SUCCESS && count > 0)
+		{
+			devices.resize(count);
+			if (enumerate(instance, &count, devices.data()) < 0)
+				count = 0;
+			devices.resize(count);
+		}
+		VkPhysicalDevice chosen = VK_NULL_HANDLE;
+		VkPhysicalDeviceProperties chosenProperties = {};
+		for (VkPhysicalDevice device : devices)
+		{
+			VkPhysicalDeviceProperties described = {};
+			properties(device, &described);
+			if (chosen == VK_NULL_HANDLE
+				|| (described.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU && chosenProperties.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU))
+			{
+				chosen = device;
+				chosenProperties = described;
+			}
+		}
+		if (chosen != VK_NULL_HANDLE)
+		{
+			bool budget = false;
+			std::uint32_t extensionCount = 0;
+			if (extensions(chosen, nullptr, &extensionCount, nullptr) == VK_SUCCESS && extensionCount > 0)
+			{
+				std::vector<VkExtensionProperties> list(extensionCount);
+				if (extensions(chosen, nullptr, &extensionCount, list.data()) >= 0)
+				{
+					for (std::uint32_t i = 0; i < extensionCount; ++i)
+						budget = budget || std::strcmp(list[i].extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME) == 0;
+				}
+			}
+			VkPhysicalDeviceMemoryBudgetPropertiesEXT budgets = {};
+			budgets.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT;
+			VkPhysicalDeviceMemoryProperties2 heaps = {};
+			heaps.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2;
+			heaps.pNext = budget ? &budgets : nullptr;
+			memory(chosen, &heaps);
+
+			info.valid = true;
+			info.vendorId = chosenProperties.vendorID;
+			info.deviceId = chosenProperties.deviceID;
+			std::strncpy(info.adapterName, chosenProperties.deviceName, sizeof(info.adapterName) - 1);
+			info.umaKnown = chosenProperties.deviceType != VK_PHYSICAL_DEVICE_TYPE_OTHER
+				&& chosenProperties.deviceType != VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU;
+			info.unifiedMemory = chosenProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
+				|| chosenProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
+			// the largest heap of each kind
+			std::uint64_t local = 0;
+			std::uint64_t other = 0;
+			for (std::uint32_t i = 0; i < heaps.memoryProperties.memoryHeapCount; ++i)
+			{
+				const VkMemoryHeap &heap = heaps.memoryProperties.memoryHeaps[i];
+				if ((heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0)
+				{
+					if (heap.size > local)
+					{
+						local = heap.size;
+						info.budgetKnown = budget;
+						info.localBudget = budget ? budgets.heapBudget[i] : 0;
+						info.localUsage = budget ? budgets.heapUsage[i] : 0;
+					}
+				}
+				else if (heap.size > other)
+				{
+					other = heap.size;
+					info.nonLocalBudget = budget ? budgets.heapBudget[i] : 0;
+				}
+			}
+			if (info.unifiedMemory)
+				info.sharedSystemMemory = local;
+			else
+			{
+				info.dedicatedVideoMemory = local;
+				info.sharedSystemMemory = other;
+			}
+		}
+		destroyInstance(instance, nullptr);
+	}
 #endif
 }
 
@@ -171,6 +288,8 @@ const VideoMemoryInfo &VideoMemoryInfo::get()
 		queried = true;
 #if defined(_WIN32)
 		queryWindows(info);
+#elif __has_include(<vulkan/vulkan_core.h>)
+		queryVulkan(info);
 #endif
 	}
 	return info;
@@ -222,7 +341,11 @@ void VideoMemoryInfo::describe(char *buffer, unsigned bufferSize) const
 		return;
 	if (!valid)
 	{
+#if defined(_WIN32)
 		formatInto(buffer, bufferSize, "no DXGI adapter");
+#else
+		formatInto(buffer, bufferSize, "no Vulkan adapter");
+#endif
 		return;
 	}
 	formatInto(buffer, bufferSize,

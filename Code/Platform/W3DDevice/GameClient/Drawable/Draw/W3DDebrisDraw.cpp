@@ -256,6 +256,17 @@ void W3DDebrisDraw::doDrawModule(const Matrix3D* transformMtx)
 	}
 }
 
+//-------------------------------------------------------------------------------------------------
+void W3DDebrisDraw::showInterpolated(const Matrix3D* transformMtx, Real alpha)
+{
+	if (m_renderObject == nullptr || transformMtx == nullptr)
+		return;
+	Matrix3D mtx = *transformMtx;
+	if (getDrawable()->getInstanceScale() != 1.0f)
+		mtx.Scale(getDrawable()->getInstanceScale());
+	m_renderObject->Set_Transform(mtx);
+}
+
 // ------------------------------------------------------------------------------------------------
 /** CRC */
 // ------------------------------------------------------------------------------------------------

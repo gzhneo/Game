@@ -240,6 +240,14 @@ GZH:InternetOnlyHost
 "Nur der Host eines Spiels entscheidet, ob es öffentlich gelistet wird."
 END
 
+GZH:InternetHostPrivate
+"Dein Spiel ist privat: Andere finden es nur mit dem Einladungscode. Mit „Öffentlich listen“ (oder /public) erscheint es in der Spieleliste."
+END
+
+GZH:InternetHostPrivateChat
+"Dein Spiel ist privat: Andere finden es nur mit dem Einladungscode. Mit /public erscheint es in der Spieleliste."
+END
+
 GZH:InternetListed
 "Dein Spiel wird öffentlich gelistet: Spieler in der Internet-Lobby sehen es und können beitreten."
 END
@@ -346,6 +354,14 @@ END
 
 GZH:AIBeaconComing
 "Hilfe kommt"
+END
+
+GZH:AITierPlus
+"+"
+END
+
+GZH:AITierPlusPlus
+"++"
 END
 
 GZH:AIPersonalityAggressive
@@ -688,6 +704,10 @@ GZH:OptionsEffectTerrainRock
 "Felshänge"
 END
 
+GZH:OptionsEffectRockMantle
+"Felswände"
+END
+
 GZH:OptionsEffectTerrainNormal
 "Bodenrelief"
 END
@@ -772,6 +792,58 @@ GZH:OptionsNextMapNote
 "* wirkt ab der nächsten Karte"
 END
 
+GZH:OptionsNextMapRayNote
+"* wirkt ab der nächsten Karte, Raytracing nach einem Neustart"
+END
+
+GZH:OptionsEffectRtShadows
+"Raytracing-Schatten"
+END
+
+GZH:OptionsEffectRtRock
+"Raytracing-Fels"
+END
+
+GZH:OptionsEffectRay
+"1 Strahl"
+END
+
+GZH:OptionsEffectRays
+"%d Strahlen"
+END
+
+GZH:OptionsEffectRtReflections
+"Raytracing-Reflexe"
+END
+
+GZH:OptionsRtReasonWater
+"Reflexe brauchen Wasser auf Hoch"
+END
+
+GZH:OptionsRtReasonNotVulkan
+"Braucht den Vulkan-Renderer"
+END
+
+GZH:OptionsRtReasonNoRayQueries
+"Karte ohne Ray Queries"
+END
+
+GZH:OptionsRtReasonNoShadowMap
+"Braucht die Schattenkarte"
+END
+
+GZH:OptionsRtReasonNoShadows
+"Fels: braucht Raytracing-Schatten"
+END
+
+GZH:OptionsRtReasonNoWalls
+"Fels: braucht die Felswände"
+END
+
+GZH:OptionsEffectRtOn
+"Ein (2 Strahlen)"
+END
+
 GZH:ModProblemsTitle
 "Mods"
 END
@@ -818,6 +890,50 @@ END
 
 GZH:HardwareHintCpu
 "Dieser Rechner hat %d Kerne und %d Threads."
+END
+
+GZH:OptionsWeaponsButton
+"Waffeneffekte ..."
+END
+
+GZH:OptionsHeaderWeapons
+"Waffen"
+END
+
+GZH:OptionsHeaderRayTracing
+"Raytracing"
+END
+
+GZH:OptionsWeaponBeamGlow
+"Laserglanz"
+END
+
+GZH:OptionsWeaponShockWaves
+"Druckwellen"
+END
+
+GZH:OptionsWeaponEmbers
+"Glühende Krater"
+END
+
+GZH:OptionsWeaponRtLights
+"Lichtschatten"
+END
+
+GZH:OptionsWeaponRtLightCount
+"%d Lichter"
+END
+
+GZH:OptionsWeaponRtSmoke
+"Rauch im Schatten"
+END
+
+GZH:OptionsRtReasonNoLights
+"Braucht Lichter"
+END
+
+GZH:OptionsRtReasonNoParticleLight
+"Braucht Partikellicht"
 END
 
 GZH:OptionsHeaderMods
@@ -972,3 +1088,19 @@ GZH:OptionsRestartLater
 "Einige Änderungen wirken erst beim nächsten Start des Spiels."
 END
 
+
+GZH:ShortcutBarCollapse
+"Kurzwahlleiste einklappen"
+END
+
+GZH:ShortcutBarExpand
+"Kurzwahlleiste ausklappen"
+END
+
+GZH:ShortcutBarScrollUp
+"Kurzwahlleiste nach oben blättern"
+END
+
+GZH:ShortcutBarScrollDown
+"Kurzwahlleiste nach unten blättern"
+END

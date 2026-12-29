@@ -2,7 +2,7 @@
 // Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour (Electronic Arts).
 // Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
 //
-// Network packet tests (MinGW build, runs under Wine; tools/fuzz/netpacket/run.sh):
+// Network packet tests (MinGW build under Wine, or the native Linux build; tools/fuzz/netpacket/run.sh):
 //   round trip  every command type is written with NetPacket::addCommand, read back with
 //               getCommandList and written again; both byte strings must match, and they must match
 //               the reference bytes in golden.txt (the wire format must not change by accident).
@@ -10,6 +10,8 @@
 //               command, all read*Message functions) and to getCommandList (whole packet). Each input
 //               ends right before an inaccessible page, so any read past the packet faults.
 //
+//   players     commands of several players in one packet keep their player.
+//   wrapper     chunks of large commands: wrapped IDs that do not match, two players with the same ID.
 //   diff        random command sequences written and read by NetPacket and by the reference
 //               implementation (RefNetPacket, NetPacketDiff.cpp) must agree byte for byte.
 //   leaks       reading each reference packet and freeing its commands, and every fuzz input, must
@@ -22,16 +24,31 @@
 #include "GameNetwork/NetCommandMsg.h"
 #include "GameNetwork/NetCommandList.h"
 #include "GameNetwork/NetCommandRef.h"
+#include "GameNetwork/NetCommandWrapperList.h"
 #include "GameNetwork/NetworkDefs.h"
 #include "Common/NameKeyGenerator.h"
 
+#if defined(_WIN32)
 #include <windows.h>
+#else
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
 
+#if defined(GZH_NO_PACKET_DIFF)
+// The build without NetPacketDiff.cpp: asking for the differential test is a failure, not a pass.
+static int runDiff(UnsignedInt, UnsignedInt)
+{
+	printf("[FAIL] built without the differential test\n");
+	return 1;
+}
+#else
 int runDiff(UnsignedInt sequences, UnsignedInt seed);	// NetPacketDiff.cpp
+#endif
 
 // Live allocations: global new here (declared in GameMemory.h without noexcept), pool blocks and dynamic memory in tools/linuxtests/poolstubs.cpp.
 extern long g_poolStubLiveBlocks;
@@ -388,20 +405,31 @@ std::string hex(const std::vector<UnsignedByte> &b)
 	return s;
 }
 
-// Input placed so that its last byte is followed by a PAGE_NOACCESS page.
+// Input placed so that its last byte is followed by an inaccessible page.
 struct GuardedBuffer
 {
 	UnsignedByte *base = nullptr;
-	SIZE_T pageSize = 0;
+	size_t pageSize = 0;
 
 	GuardedBuffer()
 	{
+#if defined(_WIN32)
 		SYSTEM_INFO si;
 		GetSystemInfo(&si);
 		pageSize = si.dwPageSize;
 		base = static_cast<UnsignedByte *>(VirtualAlloc(nullptr, 2 * pageSize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
 		DWORD old = 0;
 		VirtualProtect(base + pageSize, pageSize, PAGE_NOACCESS, &old);
+#else
+		pageSize = static_cast<size_t>(sysconf(_SC_PAGESIZE));
+		void *pages = mmap(nullptr, 2 * pageSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+		if (pages == MAP_FAILED || mprotect(static_cast<char *>(pages) + pageSize, pageSize, PROT_NONE) != 0)
+		{
+			printf("no guard page\n");
+			exit(1);
+		}
+		base = static_cast<UnsignedByte *>(pages);
+#endif
 	}
 	UnsignedByte *place(const std::vector<UnsignedByte> &data)
 	{
@@ -411,6 +439,112 @@ struct GuardedBuffer
 		return p;
 	}
 };
+
+// Consecutive frame counts and acks of different players: 'Z' would give them all to the first one.
+Int checkMixedPlayers()
+{
+	std::vector<Cmd> cmds;
+	for (UnsignedInt p = 0; p < 4; ++p)
+		cmds.push_back({frameCmd(p, static_cast<UnsignedShort>(10 + p), 100 + p, 0), 0x0E});
+	for (UnsignedInt p = 0; p < 4; ++p)
+		cmds.push_back({ackBothCmd(p, static_cast<UnsignedShort>(50 + p), 3), 0x0E});
+	for (UnsignedInt p = 0; p < 4; ++p)
+		cmds.push_back({ack1Cmd(p, static_cast<UnsignedShort>(70 + p), 3), 0x0E});
+
+	std::vector<std::vector<UnsignedByte>> sent, received;
+	for (const Cmd &c : cmds)
+		sent.push_back(writeOne(c.msg));
+	for (const std::vector<UnsignedByte> &packet : writeSequence(cmds))
+	{
+		NetCommandList *list = readPacket(packet);
+		for (NetCommandRef *r = list->getFirstMessage(); r != nullptr; r = r->getNext())
+			received.push_back(writeOne(r->getCommand()));
+		freeList(list);
+	}
+	for (const Cmd &c : cmds)
+		c.msg->detach();
+	std::sort(sent.begin(), sent.end());
+	std::sort(received.begin(), received.end());
+	if (sent != received)
+	{
+		printf("[FAIL] commands of several players: %d sent, %d received, not the same\n", static_cast<int>(sent.size()), static_cast<int>(received.size()));
+		return 1;
+	}
+	return 0;
+}
+
+// One chunk of a wrapped command, through the packet writer and reader into the list.
+void feedChunk(NetCommandWrapperList &wrappers, UnsignedInt player, UnsignedShort wrappedID, const std::vector<UnsignedByte> &raw,
+	UnsignedInt chunk, UnsignedInt chunks)
+{
+	static UnsignedShort outerID = 1;
+	const UnsignedInt size = static_cast<UnsignedInt>(raw.size());
+	const UnsignedInt from = size * chunk / chunks, to = size * (chunk + 1) / chunks;
+	NetWrapperCommandMsg *m = cmd(newInstance(NetWrapperCommandMsg), NETCOMMANDTYPE_WRAPPER, player, outerID++, 0);
+	m->setWrappedCommandID(wrappedID);
+	m->setNumChunks(chunks);
+	m->setChunkNumber(chunk);
+	m->setTotalDataLength(size);
+	m->setDataOffset(from);
+	m->setData(const_cast<UnsignedByte *>(raw.data()) + from, to - from);
+	NetCommandList *list = readPacket(writeOne(m));
+	for (NetCommandRef *r = list->getFirstMessage(); r != nullptr; r = r->getNext())
+		wrappers.processWrapper(r);
+	freeList(list);
+	m->detach();
+}
+
+Int readyCommands(NetCommandWrapperList &wrappers)
+{
+	NetCommandList *list = wrappers.getReadyCommands();
+	const Int n = list->length();
+	freeList(list);
+	return n;
+}
+
+std::vector<UnsignedByte> rawLoadComplete(UnsignedInt player, UnsignedShort id)
+{
+	return { 'T', NETCOMMANDTYPE_LOADCOMPLETE, 'R', 1, 'P', static_cast<UnsignedByte>(player),
+		'C', static_cast<UnsignedByte>(id), static_cast<UnsignedByte>(id >> 8), 'D' };
+}
+
+Int checkWrappers()
+{
+	Int failures = 0;
+	auto expect = [&failures](Int got, Int wanted, const char *what)
+	{
+		if (got != wanted)
+		{
+			printf("[FAIL] wrapper: %s: %d commands ready instead of %d\n", what, got, wanted);
+			++failures;
+		}
+	};
+	NetCommandWrapperList *wrappers = newInstance(NetCommandWrapperList);
+	wrappers->init();
+
+	feedChunk(*wrappers, 2, 100, rawLoadComplete(2, 100), 0, 1);
+	feedChunk(*wrappers, 2, 101, rawLoadComplete(2, 101), 0, 1);
+	expect(readyCommands(*wrappers), 2, "two commands");
+
+	// the same command under two wrapped IDs
+	feedChunk(*wrappers, 2, 200, rawLoadComplete(2, 500), 0, 1);
+	feedChunk(*wrappers, 2, 201, rawLoadComplete(2, 500), 0, 1);
+	expect(readyCommands(*wrappers), 0, "wrapped ID and command ID differ");
+	expect(readyCommands(*wrappers), 0, "dropped commands are gone");
+
+	// two players use the same command ID; the one complete first must not take the other along
+	const std::vector<UnsignedByte> three = rawLoadComplete(3, 300), two = rawLoadComplete(2, 300);
+	feedChunk(*wrappers, 3, 300, three, 0, 2);
+	feedChunk(*wrappers, 2, 300, two, 0, 2);
+	feedChunk(*wrappers, 3, 300, three, 1, 2);
+	expect(readyCommands(*wrappers), 1, "first of two players with the same ID");
+	expect(readyCommands(*wrappers), 0, "it is delivered once");
+	feedChunk(*wrappers, 2, 300, two, 1, 2);
+	expect(readyCommands(*wrappers), 1, "second of two players with the same ID");
+
+	wrappers->deleteInstance();
+	return failures;
+}
 
 struct Rng
 {
@@ -607,6 +741,8 @@ int main(int argc, char **argv)
 		freeList(list);
 		packet->deleteInstance();
 	}
+	failures += checkMixedPlayers();
+	failures += checkWrappers();
 	printf("round trip: %d command types, %d failures\n", static_cast<int>(samples.size()), failures);
 
 	// --- leaks: reading a packet and freeing its commands returns every allocation
@@ -645,7 +781,15 @@ int main(int argc, char **argv)
 				++accepted;
 				ref->deleteInstance();
 			}
-			freeList(readPacket(d));
+			NetCommandList *read = readPacket(d);
+			NetCommandWrapperList *wrappers = newInstance(NetCommandWrapperList);
+			wrappers->init();
+			for (NetCommandRef *r = read->getFirstMessage(); r != nullptr; r = r->getNext())
+				if (r->getCommand()->getNetCommandType() == NETCOMMANDTYPE_WRAPPER)
+					wrappers->processWrapper(r);
+			readyCommands(*wrappers);
+			wrappers->deleteInstance();
+			freeList(read);
 			if (liveAllocations() != before && leakingInputs++ < 5)
 				printf("[FAIL] leak: fuzz input %u keeps %ld allocations\n", it, liveAllocations() - before);
 		}

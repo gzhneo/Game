@@ -1,13 +1,13 @@
-# Zero Hour: Menues durchklicken (mit Generals-Herausforderung), jedes Untermenue auf und wieder zu. Ende ueber den Knopf "Beenden" des
-# Hauptmenues (quitCallback), also den Weg, den ein Spieler nimmt.
+# Zero Hour: click through menus (with the Generals Challenge), open and close every submenu. End through the quit button of the
+# main menu (quitCallback), that is, the way a player takes.
 mainMenu
-# Optionen (die Tastaturbelegung ist in den EA-Daten verborgen)
+# Options (the key bindings are hidden in the EA data)
 click MainMenu.wnd:ButtonOptions
 window OptionsMenu.wnd:ButtonBack
 wait 60
 click OptionsMenu.wnd:ButtonBack
 mainMenu
-# Mehrspieler: LAN-Lobby, Direktverbindung, eigenes LAN-Spiel eroeffnen und wieder verlassen
+# Multiplayer: LAN lobby, direct connection, open own LAN game and leave again
 clickIf MainMenu.wnd:ButtonMultiplayer
 click MainMenu.wnd:ButtonNetwork
 window LanLobbyMenu.wnd:ButtonBack
@@ -28,7 +28,7 @@ click LanLobbyMenu.wnd:ButtonBack
 mainMenu
 clickIf MainMenu.wnd:ButtonMultiBack
 mainMenu
-# Replays und Spielstaende
+# Replays and save games
 clickIf MainMenu.wnd:ButtonLoadReplay
 click MainMenu.wnd:ButtonReplay
 window ReplayMenu.wnd:ButtonBack
@@ -43,14 +43,14 @@ click SaveLoad.wnd:ButtonBack
 mainMenu
 clickIf MainMenu.wnd:ButtonLoadReplayBack
 mainMenu
-# Einzelspieler: Skirmish-Menue auf und zu
+# Single player: open and close the skirmish menu
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonSkirmish
 window SkirmishGameOptionsMenu.wnd:ButtonBack
 wait 60
 click SkirmishGameOptionsMenu.wnd:ButtonBack
 mainMenu
-# Generals-Herausforderung (nur Zero Hour): Schwierigkeit waehlen, Generalswahl auf und zu
+# Generals Challenge (Zero Hour only): choose difficulty, open and close the general selection
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonChallenge
 click MainMenu.wnd:ButtonEasy
@@ -60,7 +60,7 @@ click ChallengeMenu.wnd:ButtonBack
 mainMenu
 clickIf MainMenu.wnd:ButtonSingleBack
 mainMenu
-# Mitwirkende: eine Weile laufen lassen, dann Escape
+# Credits: let it run for a while, then Escape
 clickIf MainMenu.wnd:ButtonSingleBack
 clickIf MainMenu.wnd:ButtonLoadReplayBack
 clickIf MainMenu.wnd:ButtonMultiBack
@@ -77,5 +77,5 @@ clickIf MainMenu.wnd:ButtonMultiBack
 mainMenu
 click MainMenu.wnd:ButtonExit
 wait 600
-log Beenden-Knopf ohne Wirkung
+log quit button without effect
 quit

@@ -77,11 +77,11 @@ inline Bool waterGround(const PathfindCell &targetCell, const PathfindCell &sour
 	PathfindCell::CellType targetType = targetCell.getType();
 	PathfindCell::CellType srcType = sourceCell.getType();
 	if ( (targetType==PathfindCell::CELL_CLEAR && 
-		(srcType&PathfindCell::CELL_WATER ))) {
+		(srcType==PathfindCell::CELL_WATER ))) {
 			return true;
 	}
 	if ( (srcType==PathfindCell::CELL_CLEAR && 
-		(targetType&PathfindCell::CELL_WATER ))) {
+		(targetType==PathfindCell::CELL_WATER ))) {
 			return true;
 	}
 
@@ -149,36 +149,139 @@ inline Bool groundCliff(const PathfindCell &targetCell, const PathfindCell &sour
 	return false;
 }
 
-// Cell infos the pool could not hand out (a search stops there); not saved, not in the CRC.
-extern UnsignedInt s_statInfoExhausted;
-// Cell infos in the free list; not saved, not in the CRC.
-extern UnsignedInt s_statInfoFree;
+/// An attack search between its start and its end, so that it can go on after a success.
+struct Pathfinder::AttackSearch
+{
+	Bool isActive = FALSE;								///< its cells are still on the lists of the context
+	const Object *obj = nullptr;
+	const LocomotorSet *locomotorSet = nullptr;
+	const Object *victim = nullptr;
+	Coord3D victimPos{};
+	const Weapon *weapon = nullptr;
+	Coord3D objPos{};
+	ICoord2D startCellNdx{};
+	const PathfindCell *startCell = nullptr;
+	PathfindCell *goalCell = nullptr;			///< the victim's cell
+	PathfindCell *accepted = nullptr;			///< the cell to attack from that was found last
+	Int radius = 0;
+	Int attackDistance = 0;
+	Int cellCount = 0;
+	Bool centerInCell = FALSE;
+	Bool isHuman = FALSE;
+	Bool isCrusher = FALSE;
+	Bool checkLOS = FALSE;
+};
 
-// Counts and times the outermost search; nested searches (a search that calls another) add to it.
-class Pathfinder::SearchStatScope
+// Around every search. The outermost one is counted and timed (nested searches add to it) and takes all nodes back at
+// its end, however the search was left: a search never sees anything of the one before it. The exception is a search to go
+// on with later: while keep points to true, its nodes stay.
+class Pathfinder::SearchScope
 {
 public:
-	SearchStatScope( Pathfinder &pathfinder, SearchKind kind ) : m_pathfinder(pathfinder), m_kind(kind),
-		m_outermost(pathfinder.m_statSearchDepth++ == 0), m_cellsBefore(pathfinder.m_statCellsReleased) {}
-	~SearchStatScope()
+	SearchScope( Pathfinder &pathfinder, PathfindSearchKind kind, const Bool *keep = nullptr ) : m_pathfinder(pathfinder),
+		m_context(pathfinder.currentContext()), m_kind(kind), m_keep(keep),
+		m_outermost(m_context.counters().depth++ == 0), m_cellsBefore(m_context.counters().cells) {}
+	SearchScope( const SearchScope & ) = delete;
+	SearchScope &operator=( const SearchScope & ) = delete;
+	~SearchScope()
 	{
-		--m_pathfinder.m_statSearchDepth;
+		PathfindCounters &counters = m_context.counters();
+		--counters.depth;
 		if (!m_outermost)
 			return;
-		SearchStats &s = m_pathfinder.m_statSearch[m_kind];
+		if (m_keep == nullptr || !*m_keep)
+		{
+			if (!m_context.listsAreEmpty())
+				m_pathfinder.cleanOpenAndClosedLists();
+			m_context.reclaimAll();
+		}
+		PathfindCounters::Search &s = counters.search[m_kind];
 		const double ms = m_timer.elapsedMilliseconds();
 		++s.searches;
-		s.cells += m_pathfinder.m_statCellsReleased - m_cellsBefore;
+		s.cells += counters.cells - m_cellsBefore;
 		s.ms += ms;
 		if (ms > s.maxMs)
 			s.maxMs = ms;
 	}
 private:
 	Pathfinder &m_pathfinder;
-	const SearchKind m_kind;
+	PathfindContext &m_context;
+	const PathfindSearchKind m_kind;
+	const Bool *const m_keep;
 	const Bool m_outermost;
 	const double m_cellsBefore;
 	const Engine::ScopedTimer m_timer;
+};
+
+/**
+ * One request of a batch. While searching, the unit runs its searches on this object from any thread, with the slot's own
+ * context; the calls and their results are kept. While the unit takes them over (in its doPathfind), the same calls get
+ * the kept results and everything else is searched there and then.
+ */
+class Pathfinder::BatchSlot : public PathfindServicesInterface
+{
+public:
+	explicit BatchSlot( Pathfinder &pathfinder );
+	~BatchSlot() override;
+	BatchSlot( const BatchSlot & ) = delete;
+	BatchSlot &operator=( const BatchSlot & ) = delete;
+
+	PathfindContext &context( void ) { return m_context; }
+
+	void search( ObjectID unit );									///< the only method for other threads
+	Bool isGoalTaken( void );											///< true if another unit has taken the goal since the search
+	Bool takeNextGoal( void );										///< look for another goal instead, if that is possible
+	void discard( void );													///< delete the results nobody took
+	Bool hasSameResults( const BatchSlot &other ) const;
+
+	Path *findPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to ) override;
+	Path *findClosestPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
+		Coord3D *to, Bool blocked, Real pathCostMultiplier, Bool moveAllies ) override;
+	Path *findAttackPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
+		const Object *victim, const Coord3D* victimPos, const Weapon *weapon ) override;
+	Path *patchPath( const Object *obj, const LocomotorSet& locomotorSet, Path *originalPath, Bool blocked ) override;
+	Path *findSafePath( const Object *obj, const LocomotorSet& locomotorSet,
+		const Coord3D *from, const Coord3D* repulsorPos1, const Coord3D* repulsorPos2, Real repulsorRadius ) override;
+	Bool wasSearchedInVain( void ) const override { return m_searchedInVain; }
+
+private:
+	/// Arguments of a search by value. No addresses: they depend on the order in which threads allocate, and what is
+	/// taken over must not.
+	struct Arguments
+	{
+		PathfindSearchKind kind = SEARCH_KINDS;
+		ObjectID unit = INVALID_ID, victim = INVALID_ID, ignoreObstacle = INVALID_ID;
+		LocomotorSurfaceTypeMask surfaces = 0;
+		Coord3D from{}, to{}, to2{};
+		Real factor = 0.0f;
+		Bool blocked = FALSE, moveAllies = FALSE;
+		const WeaponTemplate *weapon = nullptr;
+		UnsignedInt originalPath = 0;								///< checksum of the path to patch
+		Bool operator==( const Arguments &o ) const;
+	};
+	struct Call
+	{
+		Arguments arguments;
+		Path *result = nullptr;
+		Coord3D adjustedTo{};												///< findClosestPath moves the goal
+		Bool searchedInVain = FALSE;
+	};
+	enum { MAX_CALLS = 2 };
+
+	template <class Search> Path *answer( const Arguments &arguments, Coord3D *to, Search search );
+	Arguments argumentsFor( PathfindSearchKind kind, const Object *obj, const LocomotorSet &locomotorSet, const Coord3D *from );
+	Bool isGoalFree( void );
+
+	Pathfinder &m_pathfinder;
+	PathfindContext m_context;
+	Bool m_searching = FALSE;
+	ObjectID m_unit = INVALID_ID;
+	Bool m_goalWasFree = FALSE;
+	Call m_calls[MAX_CALLS];
+	Int m_callCount = 0;
+	Int m_nextCall = 0;
+	Bool m_searchedInVain = FALSE;
+	AttackSearch m_attack;
 };
 
 #define dont_forceRefreshCalling

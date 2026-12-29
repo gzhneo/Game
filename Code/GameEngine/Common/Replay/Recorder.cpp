@@ -50,6 +50,8 @@
 #include "Engine/ModCatalog.h"
 #include "Engine/ReplayCrcQueue.h"
 #include "Engine/UserDataFiles.h"
+#include "Engine/Utf16.h"
+#include "Engine/WinSystemTime.h"
 #include "Common/version.h"
 #include "Lib/SafeString.h"
 
@@ -59,6 +61,52 @@ Int REPLAY_CRC_INTERVAL = 100;
 
 const char *replayExtention = ".rep";
 const char *lastReplayFileName = "00000000";	// a name the user is unlikely to ever type, but won't cause panic & confusion
+
+// The replay is a file format: these are the sizes and offsets of the Windows build.
+static_assert(sizeof(time_t) == 8, "the replay header holds 64 bit times");
+static_assert(sizeof(Bool) == 1 && sizeof(Int) == 4 && sizeof(UnsignedInt) == 4, "replay field widths");
+static_assert(sizeof(GameMessage::Type) == 4, "the command type is written as 4 bytes");
+static_assert(sizeof(SYSTEMTIME) == Engine::WIN_SYSTEMTIME_SIZE, "the replay header holds a 16 byte SYSTEMTIME");
+static_assert(offsetof(SYSTEMTIME, wYear) == 0 && offsetof(SYSTEMTIME, wMonth) == 2 && offsetof(SYSTEMTIME, wDayOfWeek) == 4
+	&& offsetof(SYSTEMTIME, wDay) == 6 && offsetof(SYSTEMTIME, wHour) == 8 && offsetof(SYSTEMTIME, wMinute) == 10
+	&& offsetof(SYSTEMTIME, wSecond) == 12 && offsetof(SYSTEMTIME, wMilliseconds) == 14, "SYSTEMTIME field offsets");
+static_assert(sizeof(Coord3D) == 12 && sizeof(ICoord2D) == 8 && sizeof(IRegion2D) == 16, "replay argument sizes");
+
+// The 16 bytes of a SYSTEMTIME in the replay header.
+static void writeSystemTime(FILE *file, const SYSTEMTIME &time)
+{
+	Engine::WinSystemTime packedTime;
+	packedTime.year = time.wYear;
+	packedTime.month = time.wMonth;
+	packedTime.dayOfWeek = time.wDayOfWeek;
+	packedTime.day = time.wDay;
+	packedTime.hour = time.wHour;
+	packedTime.minute = time.wMinute;
+	packedTime.second = time.wSecond;
+	packedTime.milliseconds = time.wMilliseconds;
+	unsigned char bytes[Engine::WIN_SYSTEMTIME_SIZE];
+	Engine::packWinSystemTime(packedTime, bytes);
+	fwrite(bytes, 1, sizeof(bytes), file);
+}
+
+static void readSystemTime(FILE *file, SYSTEMTIME &time)
+{
+	unsigned char bytes[Engine::WIN_SYSTEMTIME_SIZE];
+	if (fread(bytes, 1, sizeof(bytes), file) != sizeof(bytes))
+	{
+		memset(&time, 0, sizeof(time));
+		return;
+	}
+	const Engine::WinSystemTime packedTime = Engine::unpackWinSystemTime(bytes);
+	time.wYear = packedTime.year;
+	time.wMonth = packedTime.month;
+	time.wDayOfWeek = packedTime.dayOfWeek;
+	time.wDay = packedTime.day;
+	time.wHour = packedTime.hour;
+	time.wMinute = packedTime.minute;
+	time.wSecond = packedTime.second;
+	time.wMilliseconds = packedTime.milliseconds;
+}
 
 static time_t startTime;
 static const UnsignedInt startTimeOffset = 6;
@@ -653,22 +701,19 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 	// Print out the name of the replay.
 	UnicodeString replayName;
 	replayName = TheGameText->fetch("GUI:LastReplay");
-	fwprintf(m_file, L"%ws", replayName.str());
-	fputwc(0, m_file);
+	Engine::Utf16::writeZeroTerminated(m_file, replayName.str(), static_cast<size_t>(replayName.getLength()));
 
 	// Date and Time
 	SYSTEMTIME systemTime;
 	GetLocalTime( &systemTime );
-	fwrite(&systemTime, sizeof(SYSTEMTIME), 1, m_file);
+	writeSystemTime(m_file, systemTime);
 
 	// write out version info
 	UnicodeString versionString = TheVersion->getUnicodeVersion();
 	UnicodeString versionTimeString = TheVersion->getUnicodeBuildTime();
 	UnsignedInt versionNumber = TheVersion->getVersionNumber();
-	fwprintf(m_file, L"%ws", versionString.str());
-	fputwc(0, m_file);
-	fwprintf(m_file, L"%ws", versionTimeString.str());
-	fputwc(0, m_file);
+	Engine::Utf16::writeZeroTerminated(m_file, versionString.str(), static_cast<size_t>(versionString.getLength()));
+	Engine::Utf16::writeZeroTerminated(m_file, versionTimeString.str(), static_cast<size_t>(versionTimeString.getLength()));
 	fwrite(&versionNumber, sizeof(UnsignedInt), 1, m_file);
 	fwrite(&(TheGlobalData->m_exeCRC), sizeof(UnsignedInt), 1, m_file);
 	fwrite(&(TheGlobalData->m_iniCRC), sizeof(UnsignedInt), 1, m_file);
@@ -708,6 +753,8 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 	{
     if(TheSkirmishGameInfo)
     {
+			// The seed the logic really starts with: "restart" begins with another one than the menu chose.
+			TheSkirmishGameInfo->setSeed(GetGameLogicRandomSeed());
 			TheSkirmishGameInfo->setCRCInterval(REPLAY_CRC_INTERVAL);
       theSlotList = GameInfoToAsciiString(TheSkirmishGameInfo);
       DEBUG_LOG(("GameInfo String: %s\n",theSlotList.str()));
@@ -716,6 +763,7 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
     else
     {
 		  // single player.  format the generic (empty) slotlist
+			m_gameInfo.setSeed(GetGameLogicRandomSeed());
 			m_gameInfo.setCRCInterval(REPLAY_CRC_INTERVAL);
 		  theSlotList = GameInfoToAsciiString(&m_gameInfo);
     }
@@ -893,7 +941,9 @@ void RecorderClass::writeArgument(GameMessageArgumentDataType type, const GameMe
 	} else if (type == ARGUMENTDATATYPE_TIMESTAMP) {
 		fwrite(&(arg.timestamp), sizeof(arg.timestamp), 1, m_file);
 	} else if (type == ARGUMENTDATATYPE_WIDECHAR) {
-		fwrite(&(arg.wChar), sizeof(arg.wChar), 1, m_file);
+		// one UTF-16 code unit
+		const UnsignedShort unit = static_cast<UnsignedShort>(arg.wChar);
+		fwrite(&unit, sizeof(unit), 1, m_file);
 	}
 }
 
@@ -925,7 +975,7 @@ Bool RecorderClass::readHeaderFields(FILE *file, ReplayHeader &header)
 	header.replayName = readUnicodeString(file);
 
 	// Read the date and time.  We don't really do anything with this either. Oh well.
-	fread(&header.timeVal, sizeof(SYSTEMTIME), 1, file);
+	readSystemTime(file, header.timeVal);
 
 	// Read in the Version info
 	header.versionString = readUnicodeString(file);
@@ -958,7 +1008,11 @@ Bool RecorderClass::readReplayHeader(ReplayHeader& header)
 {
 	AsciiString filepath;
 	// Open absolute paths (-replay D:\...\x.rep) directly; anything else is relative to the replay folder.
-	if (header.filename.getLength() > 1 && (header.filename.str()[1] == ':' || header.filename.startsWith("\\\\")))
+	Bool absolute = header.filename.getLength() > 1 && (header.filename.str()[1] == ':' || header.filename.startsWith("\\\\"));
+#ifndef _WIN32
+	absolute = absolute || header.filename.startsWith("/");
+#endif
+	if (absolute)
 		filepath = header.filename;
 	else
 	{
@@ -1097,6 +1151,12 @@ void RecorderClass::handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool f
 	const Player *p = ThePlayerList->getNthPlayer(playerIndex);
 	if (!p || (p->getPlayerNameKey() == NAMEKEY(playerName)))
 		samePlayer = TRUE;
+	// With a computer player in the recorder's slot the recorder has no player of its own and records as the observer.
+	else if (p->getPlayerNameKey() == NAMEKEY("ReplayObserver"))
+	{
+		const Player *slotPlayer = ThePlayerList->findPlayerWithNameKey(NAMEKEY(playerName));
+		samePlayer = slotPlayer == nullptr || slotPlayer->getPlayerType() != PLAYER_HUMAN;
+	}
 	if (samePlayer || (localPlayerIndex < 0))
 	{
 		UnsignedInt playbackCRC = 0;
@@ -1147,7 +1207,7 @@ Bool RecorderClass::testVersionPlayback(AsciiString filename)
 {
 
 	ReplayHeader header;
-	header.forPlayback = TRUE;
+	header.forPlayback = FALSE;	// only looked at: the file must not stay open
 	header.filename = filename;
 	Bool success = readReplayHeader( header );
 	if (!success)
@@ -1330,19 +1390,9 @@ Bool RecorderClass::playbackFile(AsciiString filename)
  * Read a unicode string from the current file position. The string is assumed to be 0-terminated.
  */
 UnicodeString RecorderClass::readUnicodeString(FILE *file) {
-	// 0-terminated in the file; longer strings are cut to the buffer
-	WideChar str[1024];
-	Int index = 0;
-	for (;;) {
-		const wint_t c = fgetwc(file);
-		if (c == WEOF || c == 0)
-			break;
-		if (index < 1023)
-			str[index++] = static_cast<WideChar>(c);
-	}
-	str[index] = L'\0';
-
-	UnicodeString retval(str);
+	// 0-terminated UTF-16 in the file; longer strings are cut to 1023 code units
+	const std::wstring text = Engine::Utf16::readZeroTerminated(file, 1023);
+	UnicodeString retval(text.c_str());
 	return retval;
 }
 
@@ -1509,8 +1559,9 @@ Bool RecorderClass::readArgument(FILE *file, GameMessageArgumentDataType type, G
 		}
 #endif
 	} else if (type == ARGUMENTDATATYPE_BOOLEAN) {
-		Bool thebool = 0;
-		ok = fread(&thebool, sizeof(thebool), 1, file) == 1;
+		UnsignedByte value = 0;	// a Bool holding anything but 0 and 1 is undefined
+		ok = fread(&value, sizeof(value), 1, file) == 1;
+		const Bool thebool = value != 0;
 		msg->appendBooleanArgument(thebool);
 #ifdef DEBUG_LOGGING
 		if (logIt)
@@ -1590,8 +1641,9 @@ Bool RecorderClass::readArgument(FILE *file, GameMessageArgumentDataType type, G
 		}
 #endif
 	} else if (type == ARGUMENTDATATYPE_WIDECHAR) {
-		WideChar theid = 0;
-		ok = fread(&theid, sizeof(theid), 1, file) == 1;
+		UnsignedShort unit = 0;
+		ok = fread(&unit, sizeof(unit), 1, file) == 1;
+		const WideChar theid = static_cast<WideChar>(unit);
 		msg->appendWideCharArgument(theid);
 #ifdef DEBUG_LOGGING
 		if (logIt)

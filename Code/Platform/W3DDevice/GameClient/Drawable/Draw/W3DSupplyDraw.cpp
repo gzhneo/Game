@@ -82,8 +82,9 @@ void W3DSupplyDraw::updateDrawModuleSupplyStatus( Int maxSupply, Int currentSupp
 
 	// Figure the % of our bones we should show, and if it is a different % than last time
 	// start showing and hiding them.
-	Int bonesToShow = static_cast<Int>(ceil(m_totalBones * ( currentSupply / static_cast<float>(maxSupply) )));
-	bonesToShow = min( bonesToShow, m_totalBones );
+	Int bonesToShow = 0;
+	if( maxSupply > 0 && currentSupply > 0 )
+		bonesToShow = static_cast<Int>(ceil(m_totalBones * min( 1.0f, currentSupply / static_cast<float>(maxSupply) )));
 
 	if( bonesToShow != m_lastNumberShown )
 	{

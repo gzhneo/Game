@@ -60,6 +60,9 @@ GeneratedFile generateGameFile(const Database &db, const std::string &prefix, La
 		{
 			StrOutText t;
 			t.wave = text.wave;
+			// The .csf writer adds the letter of the recording's language itself.
+			if (options.format == GameFileFormat::Str && !t.wave.empty())
+				t.wave.push_back(static_cast<char16_t>(info->character[0]));
 			if (const Translation *trans = text.translation(lang))
 				t.text = trans->text;
 			else if (lang == Lang::US || options.untranslated == Untranslated::UseOriginal)
@@ -82,7 +85,7 @@ GeneratedFile generateGameFile(const Database &db, const std::string &prefix, La
 		out.data.assign(s.begin(), s.end());
 		out.ok = true;
 		if (lost)
-			out.warnings.push_back(count(lost, "character", "characters") + " outside Latin-1 written as '?' (use the .csf format for this language)");
+			out.warnings.push_back(count(lost, "character", "characters") + " outside code page 1252 written as '?' (use the .csf format for this language)");
 	}
 
 	const TranslationReport tr = reportTranslations(db, lang);

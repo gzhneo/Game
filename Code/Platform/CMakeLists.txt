@@ -55,6 +55,7 @@ add_library(GameEngineDevice STATIC
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Terrain/HeightMap.cpp
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Shadow/W3DProjectedShadow.cpp
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Shadow/W3DShadow.cpp
+	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Terrain/RockMantleTiles.cpp
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Terrain/TerrainTessMask.cpp
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Terrain/TerrainTex.cpp
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Terrain/TerrainTileImage.cpp
@@ -73,6 +74,8 @@ add_library(GameEngineDevice STATIC
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/GUI/W3DDisplayString.cpp
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/GUI/W3DDisplayStringManager.cpp
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Display/W3DDynamicLight.cpp
+	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Display/W3DShockWaves.cpp
+	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Display/W3DWeaponLights.cpp
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/System/W3DFileSystem.cpp
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/System/W3DGameClient.cpp
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/GUI/W3DInGameUI.cpp
@@ -100,6 +103,9 @@ add_library(GameEngineDevice STATIC
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Water/W3DWaterAreas.cpp
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Water/W3DWaterReal.cpp
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Water/W3DWaterRender.cpp
+	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Water/W3DWaterShore.cpp
+	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Water/W3DWaterWaves.cpp
+	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Water/W3DWaterRipples.cpp
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Water/W3DWaterTracks.cpp
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Terrain/WorldHeightMap.cpp
 	${SHARED_PLATFORM_DIR}/W3DDevice/GameClient/Display/camerashakesystem.cpp
@@ -119,6 +125,55 @@ add_library(GameEngineDevice STATIC
 	${SHARED_PLATFORM_DIR}/XAudio2Device/XAudio2AudioManager.cpp
 )
 
+# The Windows-only parts: Win32Device (but for its BIG file system, which calls no Windows function and which
+# SdlGameEngine creates), the XAudio2 and FFmpeg backends and the Windows cursor class. Builds without them have
+# no sound and no video.
+if(NOT WIN32)
+	get_target_property(_device_sources GameEngineDevice SOURCES)
+	list(FILTER _device_sources EXCLUDE REGEX
+		"/Win32Device/GameClient/|/Win32(GameEngine|LocalFile|LocalFileSystem|Monitors|OSDisplay)\\.cpp$|/W3DMouse\\.cpp$")
+	if(GZH_NULL_MEDIA)
+		list(FILTER _device_sources EXCLUDE REGEX "/(XAudio2Device|VideoDevice)/")
+	endif()
+	set_property(TARGET GameEngineDevice PROPERTY SOURCES ${_device_sources})
+endif()
+
+# The local file system for the platforms other than Windows; the Win32Device one above is the Windows one.
+if(NOT WIN32)
+	target_sources(GameEngineDevice PRIVATE
+		${SHARED_PLATFORM_DIR}/PosixDevice/Common/PosixLocalFile.cpp
+		${SHARED_PLATFORM_DIR}/PosixDevice/Common/PosixLocalFileSystem.cpp
+	)
+endif()
+
+# Window, input, clipboard and message boxes on SDL 3 for the platforms other than Windows.
+if(NOT WIN32)
+	find_package(SDL3 3.4 REQUIRED CONFIG HINTS /opt/sdl3-3.4.22)
+	target_sources(GameEngineDevice PRIVATE
+		${SHARED_PLATFORM_DIR}/SdlDevice/Common/SdlAppWindow.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/Common/SdlGameEngine.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/Common/SdlGameEngineW3D.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/Common/SdlMonitors.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/Common/SdlRenderWindow.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/Common/SdlOSDisplay.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/Common/SdlProgram.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/Common/SdlSystem.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/Common/SdlWindow.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/GameClient/SdlClipboard.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/GameClient/SdlCursorFile.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/GameClient/SdlEvents.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/GameClient/SdlKeyLayout.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/GameClient/SdlKeyQueue.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/GameClient/SdlKeyboard.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/GameClient/SdlMouse.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/GameClient/SdlMouseQueue.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/GameClient/SdlTextInput.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/GameClient/SdlTextSession.cpp
+		${SHARED_PLATFORM_DIR}/SdlDevice/GameClient/SdlWindowCalls.cpp
+	)
+	target_link_libraries(GameEngineDevice PRIVATE SDL3::SDL3)
+endif()
+
 target_include_directories(GameEngineDevice PUBLIC
 	${SHARED_PLATFORM_DIR}
 )
@@ -135,6 +190,40 @@ target_include_directories(GameEngineDevice PRIVATE
 	${SHARED_CORE_DIR}/WWMath
 	${SHARED_CORE_DIR}/WWSaveLoad
 )
+if(NOT WIN32)
+	# The same forced include as below, for the files that need it here.
+	get_target_property(_forced_sources GameEngineDevice SOURCES)
+	list(FILTER _forced_sources INCLUDE REGEX "/(W3DDevice|XAudio2Device|VideoDevice)/|/Win32BIGFileSystem\\.cpp$")
+	list(APPEND _forced_sources ${SHARED_PLATFORM_DIR}/SdlDevice/Common/SdlGameEngineW3D.cpp)
+	set_source_files_properties(${_forced_sources} PROPERTIES
+		COMPILE_OPTIONS "-include;${SHARED_PLATFORM_DIR}/ForceOrder.h")
+	if(GZH_NULL_MEDIA)
+		target_compile_definitions(GameEngineDevice PRIVATE GZH_NULL_MEDIA)
+	else()
+		# The XAudio2 sound manager and the FFmpeg video player on the software mixer and the system's
+		# FFmpeg. Missing libraries stop the configuration: a game must not come out silent by accident.
+		find_package(PkgConfig)
+		if(PkgConfig_FOUND)
+			pkg_check_modules(GZH_FFMPEG IMPORTED_TARGET libavcodec libavformat libavutil libswscale libswresample)
+		endif()
+		if(NOT GZH_FFMPEG_FOUND)
+			message(FATAL_ERROR "Sound and video need FFmpeg: pkg-config and the development packages of libavcodec, "
+				"libavformat, libavutil, libswscale and libswresample (see BUILD.md). "
+				"-DGZH_NULL_MEDIA=ON builds a game without sound and video.")
+		endif()
+		target_sources(GameEngineDevice PRIVATE ${SHARED_PLATFORM_DIR}/SoftwareAudio/SdlAudioOutput.cpp)
+		target_link_libraries(GameEngineDevice PUBLIC SoftwareAudio PRIVATE PkgConfig::GZH_FFMPEG)
+	endif()
+	target_include_directories(GameEngineDevice PRIVATE ${SHARED_CORE_DIR}/EngineCore ${SHARED_CODE_DIR}/App)
+	# Without the engine libraries (GZH_BUILD_GAME=OFF) their headers are enough to compile.
+	if(TARGET GameEngineGameNetwork)
+		target_link_libraries(GameEngineDevice PUBLIC GameEngineGameNetwork)
+	endif()
+	target_link_libraries(GameEngineDevice PUBLIC WW3D2)
+	find_package(directxtex CONFIG REQUIRED)
+	target_link_libraries(GameEngineDevice PRIVATE Microsoft::DirectXTex)
+	return()
+endif()
 # Forces windows.h ahead of Lib/BaseType.h in every .cpp file (BitTest macro collision,
 # see ForceOrder.h).
 target_compile_options(GameEngineDevice PRIVATE /FI"${SHARED_PLATFORM_DIR}/ForceOrder.h")

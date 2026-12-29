@@ -40,6 +40,7 @@
 #include "GameClient/ControlBarScheme.h"
 #include "GameClient/MapUtil.h"
 #include "GameLogic/GameLogic.h"
+#include "LogicMath/LogicMath.h"
 
 //-------------------------------------------------------------------------------------------------
 void W3DCameoMovieDraw( GameWindow *window, WinInstanceData *instData )
@@ -102,7 +103,7 @@ void W3DRightHUDDraw( GameWindow *window, WinInstanceData *instData )
 
 Real logN(Real value, Real logBase)
 {
-	return static_cast<Real>(log10(value))/ log10(logBase);
+	return static_cast<Real>(LogicMath::log10f(value))/ LogicMath::log10f(logBase);
 }
 
 //-------------------------------------------------------------------------------------------------

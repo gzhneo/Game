@@ -46,11 +46,15 @@ float Tt_Height(float2 g)
 {
 	const float2 c = floor(g);
 	const float2 f = g - c;
+	uint gw, gh;
+	tt_weights.GetDimensions(gw, gh);
+	const int2 last = int2(gw, gh) - 1;
 	float h = 0.0;
 	[unroll] for (int k = 0; k < 4; ++k) {
 		const int2 o = int2(k & 1, k >> 1);
 		const float b = (o.x ? f.x : 1.0 - f.x) * (o.y ? f.y : 1.0 - f.y);
-		const float4 e = tt_weights.Load(int3(int2(c) + o, 0));		// outside the grid: zero weights
+		const int2 q = int2(c) + o;
+		const float4 e = tt_weights.Load(int3(clamp(q, int2(0, 0), last), 0)) * (all(q >= 0) && all(q <= last) ? 1.0 : 0.0);	// outside the grid: zero weights
 		[branch] if (b > 0.0 && e.g > 0.0) h += b * e.g * Tt_Class((uint)(e.r * 255.0 + 0.5), g);
 		[branch] if (b > 0.0 && e.a > 0.0) h += b * e.a * Tt_Class((uint)(e.b * 255.0 + 0.5), g);
 	}

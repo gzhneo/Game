@@ -1,7 +1,7 @@
-# CC0-Naturobjekte: Shell-Map von Zero Hour (ShellMapMD), Kamerafahrt über der
-# laufenden Hintergrundkarte. Orte aus den Kartendaten (tools/render/map_objekte.py ShellMapMD 55GallonDrum
-# RockClusterMedium01): Fässer bei 0,42/0,54 und 0,50/0,59, Felsgruppe bei 0,681/0,525.
-# frame   x      y      zoom       drehung   neigung
+# CC0 nature objects: shell map of Zero Hour (ShellMapMD), camera path over the
+# running background map. Places from the map data (tools/render/map_objekte.py ShellMapMD 55GallonDrum
+# RockClusterMedium01): barrels at 0.42/0.54 and 0.50/0.59, rock group at 0.681/0.525.
+# frame   x      y      zoom       rotation   pitch
 120       0.505  0.575  0.45       0         standard
 239       0.505  0.575  0.45       0         standard
 240       0.503  0.585  0.22       0         standard

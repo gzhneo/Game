@@ -1,5 +1,5 @@
-# Quer ueber die ganze Karte in Bahnen, wie ein Spieler scrollt -- Gelaende-Nachschub.
-# Karte beliebig. Spalten: frame x y zoom drehung neigung
+# Across the whole map in lanes, like a player scrolls -- terrain streaming.
+# Any map. Columns: frame x y zoom rotation pitch
 0       0.10  0.10  standard  0  standard
 300     0.90  0.10  standard  0  standard
 450     0.90  0.40  standard  0  standard

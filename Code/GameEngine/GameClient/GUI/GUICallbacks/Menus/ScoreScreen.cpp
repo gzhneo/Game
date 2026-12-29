@@ -52,6 +52,8 @@
 // USER INCLUDES //////////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
+
+#include "Engine/Watchdog.h"
 #include "formatinto.h"
 
 #include "Common/AudioAffect.h"
@@ -693,6 +695,7 @@ void PlayMovieAndBlock(AsciiString movieTitle)
 		return;
 	}
 
+	const ::Engine::WatchdogSuspension watchdogSuspension;	// no tick runs until the movie ends
 	GameWindow *movieWindow = s_blankLayout->getFirstWindow();
 	TheWritableGlobalData->m_loadScreenRender = TRUE;
 	while (videoStream->frameIndex() < videoStream->frameCount() - 1 && !videoStream->hasPlayedToEnd())
@@ -1533,17 +1536,13 @@ winName.format("ScoreScreen.wnd:StaticTextScore%d", pos);
 //-------------------------------------------------------------------------------------------------
 void grabMultiPlayerInfo( void )
 {
-	using ScoreMap = std::map<Int, Player *>;
-	using ScoreMapIt = ScoreMap::iterator;
+	using ScoreMap = std::multimap<Int, Player *>;	// players may have the same score
 	using RevScoreMapIt = ScoreMap::reverse_iterator;
 
 	Int playerCount = 0;
 	AsciiString playerName;
 	Player *player;
 	ScoreMap scores;
-	ScoreMapIt it;
-	scores.clear();
-	Int adder = 1; // Varible used to add on an offset to the score to make sure we don't add people to the same map
 
 	player = ThePlayerList->getLocalPlayer();
 	if (player)
@@ -1563,11 +1562,7 @@ void grabMultiPlayerInfo( void )
 		player = ThePlayerList->findPlayerWithNameKey(TheNameKeyGenerator->nameToKey(playerName));
 		if(player)
 		{
-			Int score = player->getScoreKeeper()->calculateScore();
-			it = scores.find( score );
-			if (it != scores.end())
-			score += adder++;			
-			scores[score] = player;
+			scores.emplace(player->getScoreKeeper()->calculateScore(), player);
 			++playerCount;
 		}
 	}

@@ -173,7 +173,7 @@ void W3DDebugIcons::compressIconsArray(void)
 		Int newNum = 0;
 		Int i;
 		for (i=0; i<m_numDebugIcons; i++) {
-			if (static_cast<UnsignedInt>(m_debugIcons[i].endFrame) >= TheGameLogic->getFrame() && i>newNum) {
+			if (static_cast<UnsignedInt>(m_debugIcons[i].endFrame) >= TheGameLogic->getFrame()) {
 				m_debugIcons[newNum] = m_debugIcons[i];
 				newNum++;
 			}
@@ -232,8 +232,8 @@ void W3DDebugIcons::Render(RenderInfoClass & rinfo)
 	for (k=0; k<m_numDebugIcons;) {	
 		Int curIndex = 0;
 		Int	numVertex = 0;
-		DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DEVICE,RENDER_FVF_XYZNDUV2,static_cast<unsigned short>(numRect*4));
-		DynamicIBAccessClass ib_access(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned short>(numRect*6));
+		DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DEVICE,RENDER_FVF_XYZNDUV2,static_cast<unsigned>(numRect*4));
+		DynamicIBAccessClass ib_access(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned>(numRect*6));
 		{
 		DynamicVBAccessClass::WriteLockClass lock(&vb_access);
 		VertexFormatXYZNDUV2* vb= lock.Get_Formatted_Vertex_Array();
@@ -311,7 +311,7 @@ void W3DDebugIcons::Render(RenderInfoClass & rinfo)
 		RenderDevice::Set_Shader(ShaderClass(SC_ALPHA));
 		RenderDevice::Set_Index_Buffer(ib_access,0);
 		RenderDevice::Set_Vertex_Buffer(vb_access);
-		RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>(curIndex/3), 0,	static_cast<unsigned short>(numVertex));	//draw a quad, 2 triangles, 4 verts
+		RenderDevice::Draw_Triangles(	0,static_cast<unsigned>(curIndex/3), 0,	static_cast<unsigned>(numVertex));	//draw a quad, 2 triangles, 4 verts
 	}
 
 	if (anyVanished) {

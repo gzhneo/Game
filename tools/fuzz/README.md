@@ -1,72 +1,73 @@
 # Fuzzing
 
-Ziele in diesem Ordner prüfen Parser, die **Dateien von außen** lesen: Archive, Replays,
-Spielstände, Karten. Genau dort liegt der Code von 1995 bis 2003, der seinen Eingaben vertraut.
+The targets in this folder test parsers that read **files from outside**: archives, replays,
+save games, maps. This is exactly where the code from 1995 to 2003 lives that trusts its inputs.
 
-## Ziele
+## Targets
 
-| Ziel | Prüft | Stand |
+| Target | Tests | Status |
 |---|---|---|
-| `FuzzCompression.cpp` | `CompressionManager::decompressData` (EA RefPack, BTree, Huffman, ZLib) | fertig, alle Funde behoben (siehe unten) |
-| `FuzzW3DChunks.cpp` | `ChunkLoadClass` (WWLib), Grundlage aller W3D-Modelle, -Animationen, -Hierarchien | fertig 2026-09-27, Funde behoben |
-| `FuzzWavParser.cpp` | `ParseWavAndDecode` (PCM, IMA ADPCM) | fertig 2026-09-27, Funde behoben |
-| `engine/` (INI) | `INI::load` mit geladener Spiellogik, wie eine `map.ini` sie erreicht (MinGW, Wine) | fertig 2026-09-29, Funde behoben, siehe `engine/README.md` |
-| `FuzzMapReader.cpp` | Kartenmodell des neuen Editors (`Code/Tools/Editors/MapEditor/Model`): Chunk-Container, Wörterbücher, alle Kartenabschnitte; prüft zusätzlich, dass Geschriebenes beim zweiten Schreiben gleich bleibt | fertig 2026-09-27; erster Fund (Namenstabelle mit doppelter ID) behoben |
-| `FuzzBabylon.cpp` | Leser des Übersetzungswerkzeugs Babylon: `main.db` (mit Schreib-Lese-Stabilität), Tabellen `.xlsx`/`.ods`/`.csv`, `Generals.str`, `.csf` als Quelle | fertig 2026-10-10, ohne Fund |
-| `engine/` (Karten, Replays, Spielstände, LAN-Lobby, Netzspiel) | `.map` (`DataChunk`), Replays, Spielstände (`XferLoad`), Lobby- und Spielpakete mit geladener Spiellogik | fertig 2026-09-29 bis 2026-10-01, siehe `engine/README.md` |
-| `FuzzBigArchive.cpp`, `FuzzZipArchive.cpp`, `FuzzTextFiles.cpp`, `FuzzTarga.cpp`, `FuzzSession.cpp` | `.big`-Index, ZIP-Mods, Stringtabellen, TGA, Sitzungsnachrichten | fertig, siehe unten |
-| `engine/W3DFuzz.cpp` | W3D-Lader im Spiel (Netze, Hierarchien, Animationen, HLOD, Aggregate, Kästen, ...), DDS-Leser (`DDSFileClass`) | fertig 2026-10-06, Funde behoben |
+| `FuzzCompression.cpp` | `CompressionManager::decompressData` (EA RefPack, BTree, Huffman, ZLib) | done, all findings fixed (see below) |
+| `FuzzW3DChunks.cpp` | `ChunkLoadClass` (WWLib), the basis of all W3D models, animations, hierarchies | done 2026-09-27, findings fixed |
+| `FuzzWavParser.cpp` | `ParseWavAndDecode` (PCM, IMA ADPCM) | done 2026-09-27, findings fixed |
+| `engine/` (INI) | `INI::load` with the game logic loaded, as a `map.ini` reaches it (MinGW, Wine) | done 2026-09-29, findings fixed, see `engine/README.md` |
+| `FuzzMapReader.cpp` | map model of the new editor (`Code/Tools/Editors/MapEditor/Model`): chunk container, dictionaries, all map sections; also checks that what is written stays the same when written a second time | done 2026-09-27; first finding (name table with duplicate ID) fixed |
+| `FuzzBabylon.cpp` | readers of the translation tool Babylon: `main.db` (with write-read stability), tables `.xlsx`/`.ods`/`.csv`, `Generals.str`, `.csf` as a source | done 2026-10-10, no finding |
+| `engine/` (maps, replays, save games, LAN lobby, network game) | `.map` (`DataChunk`), replays, save games (`XferLoad`), lobby and game packets with the game logic loaded | done 2026-09-29 to 2026-10-01, see `engine/README.md` |
+| `FuzzBigArchive.cpp`, `FuzzZipArchive.cpp`, `FuzzTextFiles.cpp`, `FuzzTarga.cpp`, `FuzzSession.cpp` | `.big` index, ZIP mods, string tables, TGA, session messages | done, see below |
+| `engine/W3DFuzz.cpp` | W3D loader in the game (meshes, hierarchies, animations, HLOD, aggregates, boxes, ...), DDS reader (`DDSFileClass`) | done 2026-10-06, findings fixed |
 
-## Nachtlauf
+## Overnight run
 
-    tools/fuzz/nachtlauf.sh [Sekunden je Ziel, Vorgabe 3600] [gleichzeitig, Vorgabe Kerne/2]
+    tools/fuzz/nachtlauf.sh [seconds per target, default 3600] [concurrent, default cores/2]
 
-lässt jedes Ziel eine feste Zeit laufen: erst die libFuzzer-Ziele (`linux/run.sh` mit `FUZZ_PARALLEL`), dann die
-Engine-Fuzzer unter Wine (`engine/run.sh`, einmal gebaut, dann mit `HARNESS_SECONDS` in getrennten Arbeitsordnern
-parallel, jede Art mit eigenem Wine-Präfix). Die Saat der Engine-Fuzzer ist das Datum (`NACHTLAUF_SAAT`), jede Nacht kommen also andere Folgen;
-Korpus und Funde bleiben unter `NACHTLAUF_DIR` (Vorgabe `/tmp/cnc-nachtlauf`), die Fundliste steht in
-`ergebnis.txt`. `NACHTLAUF_TEIL=libfuzzer|engine` nimmt nur einen Teil. 
-## Unter Linux mit libFuzzer (Cloud-Sitzungen, Prüfgang)
+runs every target for a fixed time: first the libFuzzer targets (`linux/run.sh` with `FUZZ_PARALLEL`), then the
+engine fuzzers under Wine (`engine/run.sh`, built once, then run in separate working folders in parallel with `HARNESS_SECONDS`,
+each kind with its own Wine prefix). The seed of the engine fuzzers is the date (`NACHTLAUF_SAAT`), so every night brings different sequences;
+corpus and findings stay under `NACHTLAUF_DIR` (default `/tmp/cnc-nachtlauf`), the list of findings is in
+`ergebnis.txt`. `NACHTLAUF_TEIL=libfuzzer|engine` runs only one part.
 
-    tools/fuzz/linux/run.sh [Sekunden je Ziel]
+## On Linux with libFuzzer (cloud sessions, gate)
 
-baut die Ziele nativ mit clang, libFuzzer, AddressSanitizer und UBSan (strikt: der erste Fall von
-undefiniertem Verhalten zählt als Fund) und lässt jedes laufen (`FUZZ_PARALLEL=<n>` mehrere gleichzeitig,
-`FUZZ_ZIELE="fuzz_w3d ..."` nur diese); `tools/gate.sh --full` ruft es mit 60 s
-je Ziel auf. Die Quellen kommen aus dem Spiegel der Syntaxprüfung (Schreibweisen der Includes);
-`linux/native_compat.h` ergänzt MSVC-Schreibweisen, `linux/shim/` ersetzt `ForceOrder.h` und den
-XAudio2-Manager (nur `WaveFormatInfo`) für den WAV-Parser. Saatdateien unter `seeds/`; für W3D liegt
-dort `ShatterPlanes0.w3d` aus `WW3D2/RequiredAssets` und selbst erzeugte Chunks.
+    tools/fuzz/linux/run.sh [seconds per target]
 
-Funde aus dem ersten Linux-Lauf (2026-09-27): `ChunkLoadClass` las beschädigte Dateien endlos,
-der WAV-Parser las Chunkgrößen fehlausgerichtet, der Huffman-Dekoder hatte drei Stellen mit
-undefiniertem Verhalten. Beim Durchsehen des DDS-Lesers (nicht nativ baubar) kam ein weiterer Fund dazu.
+builds the targets natively with clang, libFuzzer, AddressSanitizer and UBSan (strict: the first case of
+undefined behavior counts as a finding) and runs each of them (`FUZZ_PARALLEL=<n>` runs several at once,
+`FUZZ_ZIELE="fuzz_w3d ..."` only these); `tools/gate.sh --full` calls it with 60 s
+per target. The sources come from the mirror of the syntax check (spelling of the includes);
+`linux/native_compat.h` adds MSVC spellings, `linux/shim/` replaces `ForceOrder.h` and the
+XAudio2 manager (only `WaveFormatInfo`) for the WAV parser. Seed files under `seeds/`; for W3D this
+holds `ShatterPlanes0.w3d` from `WW3D2/RequiredAssets` and self-generated chunks.
 
-`FuzzBigArchive.cpp` prüft das Verzeichnis von `.big`-Archiven (`Engine::readBigArchiveDirectory`); die
-Eingabe wird in Stücken wechselnder Größe gelesen, wie sie ein Dateilesen liefern kann, und jeder angenommene
-Eintrag muss in der Eingabe liegen. Saat unter `seeds/big/`. Die echten Archive prüft unter Windows
-`tools/abnahme/big_check.py` mit denselben Regeln (Schritt „BIG-Archive“ im Prüfskript).
+Findings from the first Linux run (2026-09-27): `ChunkLoadClass` read damaged files endlessly,
+the WAV parser read chunk sizes misaligned, the Huffman decoder had three places with
+undefined behavior. While reviewing the DDS reader (not natively buildable) another finding turned up.
 
-`FuzzZipArchive.cpp` prüft den ZIP-Leser für Mods (`Engine::readZipArchiveDirectory`, `Engine::extractZipEntry`): Ende-Datensatz,
-Zentralverzeichnis, lokale Köpfe und Deflate-Ströme kommen aus der Eingabe; jeder angenommene Eintrag wird entpackt und muss
-die angekündigte Größe haben. Saat unter `seeds/zip/` (gespeichert, Deflate mit Ordnereintrag und Kommentar, leer).
+`FuzzBigArchive.cpp` tests the directory of `.big` archives (`Engine::readBigArchiveDirectory`); the
+input is read in pieces of varying size, as a file read can deliver them, and every accepted
+entry must lie within the input. Seed under `seeds/big/`. The real archives are checked under Windows by
+`tools/abnahme/big_check.py` with the same rules (step "BIG archives" in the check script).
 
-`FuzzBabylon.cpp` schickt jede Eingabe durch alle Leser des Übersetzungswerkzeugs Babylon (`Code/Tools/Editors/Babylon`): `main.db`, Übersetzungstabellen `.xlsx`/`.ods`/`.csv` (kommen von Übersetzern), `Generals.str` und
-`.csf`/`.str` als Quelle. Eine angenommene Datenbank muss sich stabil schreiben und wieder lesen lassen, eine angenommene
-Tabelle wird in eine kleine Datenbank importiert. Saat unter `seeds/babylon/` (je eine Datei jedes Formats, mit
-`BabylonTool` erzeugt). Vor der Aufnahme: 30.000 zufällig verfälschte Dateien unter ASan/UBSan und 120 s libFuzzer (191.874 Läufe) ohne Befund (2026-10-10).
+`FuzzZipArchive.cpp` tests the ZIP reader for mods (`Engine::readZipArchiveDirectory`, `Engine::extractZipEntry`): end record,
+central directory, local headers and deflate streams come from the input; every accepted entry is extracted and must have
+the announced size. Seed under `seeds/zip/` (stored, deflate with folder entry and comment, empty).
 
-`FuzzTextFiles.cpp` schickt jede Eingabedurch beide Stringtabellen-Leser (`Engine::readCsf`, `Engine::readStr`) und
-prüft die Längengrenzen jedes Eintrags. Saat unter `seeds/text/` (eine kleine `.csf`, eine `map.str`).
+`FuzzBabylon.cpp` sends every input through all readers of the translation tool Babylon (`Code/Tools/Editors/Babylon`): `main.db`, translation tables `.xlsx`/`.ods`/`.csv` (these come from translators), `Generals.str` and
+`.csf`/`.str` as a source. An accepted database must write and read back stably, an accepted
+table is imported into a small database. Seed under `seeds/babylon/` (one file of each format, generated with
+`BabylonTool`). Before it was added: 30,000 randomly corrupted files under ASan/UBSan and 120 s of libFuzzer (191,874 runs) without findings (2026-10-10).
 
-`FuzzTarga.cpp` lädt jede Eingabe durch den TGA-Leser (`WWLib/TARGA.CPP`), einmal wie `TextureLoader` (Palette
-von 256 Einträgen, Bild vom Leser) und einmal mit beidem vom Leser; die Dateien liefert eine Speicher-`FileFactory`,
-`linux/shim/targa_native.h` ersetzt die Windows-Teile von `ffactory.h`. Nur unter Linux (kein CMake-Ziel: das Ziel definiert
-`_TheFileFactory` selbst). Saat unter `seeds/tga/`, darunter der RLE-Überlauf.
+`FuzzTextFiles.cpp` sends every input through both string table readers (`Engine::readCsf`, `Engine::readStr`) and
+checks the length limits of every entry. Seed under `seeds/text/` (a small `.csf`, a `map.str`).
 
-## Zwei Betriebsarten
+`FuzzTarga.cpp` loads every input through the TGA reader (`WWLib/TARGA.CPP`), once like `TextureLoader` (palette
+of 256 entries, image from the reader) and once with both from the reader; the files are supplied by an in-memory `FileFactory`,
+`linux/shim/targa_native.h` replaces the Windows parts of `ffactory.h`. Linux only (no CMake target: the target defines
+`_TheFileFactory` itself). Seed under `seeds/tga/`, including the RLE overflow.
 
-**Mit libFuzzer** (MSVC, `/fsanitize=fuzzer`):
+## Two modes
+
+**With libFuzzer** (MSVC, `/fsanitize=fuzzer`):
 
 ```
 cmake --preset x64-debug -DENABLE_FUZZERS=ON
@@ -74,48 +75,48 @@ cmake --build build-x64 --target FuzzCompression
 build-x64\tools\fuzz\Debug\FuzzCompression.exe -max_total_time=3600 tools\fuzz\seeds\compression
 ```
 
-**Ohne libFuzzer** (überall, auch ohne Windows): Die Ziele sind zugleich normale Programme, die
-ihre Eingabedateien als Argumente nehmen. `dumbfuzz.py` mutiert Saatdateien und ruft sie damit
-auf:
+**Without libFuzzer** (anywhere, also without Windows): the targets are also ordinary programs that take
+their input files as arguments. `dumbfuzz.py` mutates seed files and calls them with
+them:
 
 ```
 python tools/fuzz/dumbfuzz.py --target build/FuzzCompression --seeds tools/fuzz/seeds/compression \
-    --runs 20000 --out fuzz-funde
+    --runs 20000 --out fuzz-findings
 ```
 
-Mit einem ASan-Build (`-fsanitize=address` bzw. `/fsanitize=address`) findet auch diese einfache
-Variante Zugriffe über Puffergrenzen.
+With an ASan build (`-fsanitize=address` or `/fsanitize=address`) even this simple
+variant finds accesses beyond buffer bounds.
 
-## Funde aus dem ersten Lauf (2026-09-14)
+## Findings from the first run (2026-09-14)
 
-Gegen den ungehärteten Stand: **831 Abstürze in 4.000 Aufrufen** (762 Heap-Overflows, 69 SEGV),
-alle in den EA-Dekodern:
+Against the unhardened state: **831 crashes in 4,000 calls** (762 heap overflows, 69 SEGV),
+all in the EA decoders:
 
-- `REF_decode` (RefPack) folgt Längen und Rückverweisen aus der Datei ohne jede Prüfung und
-  schreibt über den Zielpuffer hinaus bzw. liest weit hinter der Quelle.
-- `BTREE_decode`/`BTREE_chase` läuft an Baumknoten entlang, die aus der Datei stammen; ein Zyklus
-  lässt die Rekursion nie enden, geschrieben wird dabei über das Ziel hinaus.
+- `REF_decode` (RefPack) follows lengths and back references from the file without any check and
+  writes past the target buffer or reads far beyond the source.
+- `BTREE_decode`/`BTREE_chase` walks along tree nodes that come from the file; a cycle
+  makes the recursion never end, writing past the target as it goes.
 
-Behoben durch `REF_decode_bounded` und `BTREE_decode_bounded` (Grenzen für Quelle, Ziel,
-Rückverweise und Rekursionstiefe); `CompressionManager` benutzt nur noch diese. Für gültige Daten
-liefern sie bitgleiche Ergebnisse — geprüft mit je einem Gleichheitstest gegen den Originaldekoder
-(500 bzw. 300 zufällige Datensätze, Ausgabe und zurückgelieferte Längen identisch). Danach:
-**0 Funde in 10.000 Aufrufen**, und im Langlauf 0 in 60.000.
+Fixed by `REF_decode_bounded` and `BTREE_decode_bounded` (limits for source, target,
+back references and recursion depth); `CompressionManager` only uses these now. For valid data
+they deliver bit-identical results, checked with an equality test each against the original decoder
+(500 and 300 random data sets, output and returned lengths identical). Afterwards:
+**0 findings in 10,000 calls**, and in the long run 0 in 60,000.
 
-`HUFF_decode` hatte dieselbe Schwäche und obendrein **zwei Endlosschleifen**, die erst nach der
-Speicher-Härtung sichtbar wurden (das Fuzzing meldete sie als Zeitlimit-Treffer): die Schleife in
-`SQgetnum`, die keine Eingabe verbraucht, und die Leapfrog-Tabelle, deren `unsigned char`-Zähler
-im Kreis läuft. `HUFF_decode_bounded` schließt beides zusammen mit den Speichergrenzen;
-Gleichheitstest über 300 Datensätze, danach 40.000 Fuzzing-Aufrufe ohne Fund.
+`HUFF_decode` had the same weakness and in addition **two infinite loops** that only became visible after the
+memory hardening (fuzzing reported them as timeout hits): the loop in
+`SQgetnum` that consumes no input, and the leapfrog table whose `unsigned char` counter
+runs in a circle. `HUFF_decode_bounded` closes both together with the memory limits;
+equality test over 300 data sets, afterwards 40,000 fuzzing calls without a finding.
 
-## Ziele mit Engine
+## Targets with the engine
 
-Die Ziele, die eine initialisierte Engine brauchen (Dateisystem, `NameKeyGenerator`, Speicherpool), laufen seit
-2026-09-29 im Harness unter `engine/` (MinGW, Wine): INI, Karten, Replays, Spielstände, LAN-Lobby, Netzspiel und
-seit 2026-10-06 die W3D-Modelle und DDS-Texturen (`engine/README.md`).
+The targets that need an initialized engine (file system, `NameKeyGenerator`, memory pool) have run since
+2026-09-29 in the harness under `engine/` (MinGW, Wine): INI, maps, replays, save games, LAN lobby, network game and,
+since 2026-10-06, the W3D models and DDS textures (`engine/README.md`).
 
-## Netzpakete (`netpacket/`)
+## Network packets (`netpacket/`)
 
-`tools/fuzz/netpacket/run.sh [Iterationen] [--write-golden]` baut `NetPacketTests.exe` mit MinGW (Spiegel und Bibliotheken von `tools/linuxtests/run.sh`) und führt es unter Wine aus: Rundlauf aller 27 Befehlstypen (schreiben, lesen, erneut schreiben) gegen `golden.txt` -- das Leitungsformat darf sich nicht versehentlich ändern -- und Fuzzing von `NetPacket::ConstructNetCommandMsgFromRawData` und `getCommandList`. Jede Eingabe liegt direkt vor einer mit `VirtualAlloc` gesperrten Seite, ein Lesen hinter dem Paket fällt als Seitenfehler auf; dazu `-fsanitize=bounds` im Trap-Modus (MinGW hat keine ASan-Laufzeit). Stubs für Engine-Singletons in `net_stubs.cpp`. Im Prüfgang mit 50 000 (schnell) bzw. 500 000 Eingaben (`--full`). `--write-golden` nur nach einer gewollten Formatänderung.
+`tools/fuzz/netpacket/run.sh [iterations] [--write-golden]` builds `NetPacketTests.exe` with MinGW (mirror and libraries of `tools/linuxtests/run.sh`) and runs it under Wine: round trip of all 27 command types (write, read, write again) against `golden.txt` -- the wire format must not change by accident -- and fuzzing of `NetPacket::ConstructNetCommandMsgFromRawData` and `getCommandList`. Every input sits directly before a page locked with `VirtualAlloc`, so a read behind the packet shows up as a page fault; also `-fsanitize=bounds` in trap mode (MinGW has no ASan runtime). Stubs for engine singletons in `net_stubs.cpp`. In the gate with 50,000 (fast) or 500,000 inputs (`--full`). `--write-golden` only after an intended format change.
 
-**Differenztest** (`NetPacketDiff.cpp`, `NETPACKET_DIFF=<Folgen>`, Standard 2 000, im Prüfgang 2 000 bzw. 20 000 mit `--full`): `run.sh` holt `NetPacket.h/.cpp` aus dem Referenzstand `REF_COMMIT` (Serialisierung vor der tabellengesteuerten Neufassung, EA-Code mit den Korrekturen), benennt die Klassen textuell in `RefNetPacket` um und linkt beide Fassungen in dasselbe Programm. Zufällige Befehlsfolgen aller Typen (fortlaufende und springende IDs, Frames, Spieler, Relays) werden mit beiden geschrieben -- Rückgabe von `addCommand`, Paketbytes und Befehlszahl müssen gleich sein --, große Befehle mit beiden in Wrapper-Pakete geteilt, und die Pakete (unverändert und verfälscht) mit beiden gelesen (`getCommandList`, `ConstructNetCommandMsgFromRawData`); die gelesenen Befehle werden über den Referenz-Schreiber verglichen. Die Wrapper-IDs kommen aus einem globalen 16-Bit-Zähler, der Test dreht ihn für die Referenz einmal herum. Beim Teilen bleiben RunAheadMetrics, LoadComplete, TimeOutStart und Wrapper außen vor: die Referenz rechnete deren Größe falsch, geteilt werden sie im Spiel nie. Der Test fand zwei Fehler und sichert die tabellengesteuerte Neufassung ab (3,7 Mio. Befehle, drei Seeds, ohne Unterschied); `--seed <n>` wählt andere Folgen. Braucht die volle Git-Historie.
+**Differential test** (`NetPacketDiff.cpp`, `NETPACKET_DIFF=<sequences>`, default 2,000, in the gate 2,000 or 20,000 with `--full`): `run.sh` fetches `NetPacket.h/.cpp` from the reference state `REF_COMMIT` (serialization before the table-driven rewrite, EA code with the fixes), renames the classes textually to `RefNetPacket` and links both versions into the same program. Random command sequences of all types (consecutive and jumping IDs, frames, players, relays) are written with both -- the return value of `addCommand`, the packet bytes and the command count must be equal --, large commands are split into wrapper packets with both, and the packets (unchanged and corrupted) are read with both (`getCommandList`, `ConstructNetCommandMsgFromRawData`); the commands read are compared through the reference writer. The wrapper IDs come from a global 16-bit counter that the test turns around once for the reference. When splitting, RunAheadMetrics, LoadComplete, TimeOutStart and wrappers are left out: the reference computed their size wrongly, and in the game they are never split. The test found two bugs and secures the table-driven rewrite (3.7 million commands, three seeds, no difference); `--seed <n>` selects other sequences. Needs the full git history.

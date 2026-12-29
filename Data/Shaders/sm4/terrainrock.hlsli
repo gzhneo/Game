@@ -25,6 +25,9 @@
 //    (ground detail material 6 from cbTerrainDetail).
 // Flat snow (Terrain_Snow, only with tr_snow.w > 0): on grass, dry grass, earth and gravel ground of maps that have snow
 // ground, flat places take the mean class color of the snow, the edge broken by the fine rock height.
+// Rock mantle (TERRAIN_MANTLE, together with TERRAIN_LIGHT): the draws are the mesh of ledges and blocks over the steep
+// parts. Projection and light follow the normal of the mesh; the steeper of mesh and terrain decides the share of rock.
+// Its material comes from rockmaterial.hlsli, its light with MANTLE_LIGHT from the rays (terrainpixellight.hlsli).
 // The light is the prelighting (doTheLight: ambient + up to three directional lights, clamped); applied as a
 // ratio, point lights, water depth and night mood from the vertex color are preserved.
 // ------------------------------------------------------------------------------------------------
@@ -93,6 +96,23 @@ float3 Tr_Normal(float3 p)
 	return normalize(float3(-hx, -hy, 2.0 / tr_map.w));
 }
 
+#ifdef TERRAIN_MANTLE
+static float3 tm_normal = float3(0, 0, 1);	///< of the mantle; at its edge that of the terrain, so the light has no seam
+static float3 tm_terrain = float3(0, 0, 1);	///< of the terrain below
+static float  tm_share = 0.0;				///< how much of the mantle is in effect
+static float  tm_height = 0.5;				///< height of the rock structure
+static float3 tm_bump = float3(0, 0, 0);	///< slope of the rock structure times its share
+static float3 tm_ratio = float3(1, 1, 1);	///< light ratio of the rock structure (MANTLE_LIGHT: not in the color yet)
+
+/// p = world position, n = normal of the mesh, share = how much of the mantle is in effect.
+void Tm_Begin(float3 p, float3 n, float share)
+{
+	tm_share = share;
+	tm_terrain = Tr_Normal(p);
+	tm_normal = normalize(lerp(tm_terrain, normalize(n), smoothstep(0.0, 0.35, share)));
+}
+#endif
+
 /// One projection: factor (x), tangent slope (yz, along the two axes of the plane), rock height (w).
 /// c = coordinates in the plane (second axis = image up), dcx/dcy = their screen derivatives.
 float4 Tr_Project(float2 c, float2 dcx, float2 dcy)
@@ -122,11 +142,19 @@ float4 Terrain_Rock(float3 p, float2 uv0, float2 uv1, float a, Texture2D atlas0,
 	float3 fn = cross(dpx, dpy);
 	float fz = abs(fn.z) / max(length(fn), 1e-6);
 	float anfang = min(min(tr_slope.x, tr_slope.y), min(tr_tint.y, tr_tint.z));
+#ifdef TERRAIN_MANTLE
+	[branch] if (tr_scale.w <= 0.0)
+		return float4(0, 0, 0, 0);
+
+	float3 n = tm_normal;
+	float steil = 1.0 - min(n.z, tm_terrain.z);
+#else
 	[branch] if (tr_scale.w <= 0.0 || 1.0 - fz < anfang - 0.12)
 		return float4(0, 0, 0, 0);
 
 	float3 n = Tr_Normal(p);
 	float steil = 1.0 - n.z;
+#endif
 
 	float2 k0, k1;
 	uint m0 = Td_Material(uv0, k0);
@@ -180,7 +208,17 @@ float4 Terrain_Rock(float3 p, float2 uv0, float2 uv1, float a, Texture2D atlas0,
 	[unroll] for (int k = 0; k < 3; ++k)
 		aenderung += f_sunRay[k].w * saturate(dot(f_sunRay[k].xyz, n) * 4.0) * dot(f_sunRay[k].xyz, stoer) * f_sunDiffuse[k].rgb;
 	float3 licht = clamp(1.0 + aenderung / max(Tr_Light(n), 0.05), tr_light.z, tr_light.w);
+#ifdef TERRAIN_MANTLE
+	tm_height = hoehe;
+	tm_bump = stoer * anteil;
+#endif
+#ifdef MANTLE_LIGHT
+	// the light of the rays takes the rock normal itself, only the edge of the mantle still needs the ratio
+	fels = faktor;
+	tm_ratio = pow(licht, anteil);
+#else
 	fels = faktor * licht;
+#endif
 	return float4(ea, anteil);
 }
 

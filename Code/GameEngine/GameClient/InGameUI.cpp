@@ -316,7 +316,7 @@ void InGameUI::xfer( Xfer *xfer )
 					xfer->xferBool(&swInfo->m_hiddenByScript);
 					xfer->xferBool(&swInfo->m_hiddenByScience);
 					xfer->xferBool(&swInfo->m_ready);
-          if ( currentVersion >= 3 )
+          if ( version >= 3 )
           {
             xfer->xferBool( &swInfo->m_evaReadyPlayed );
           }
@@ -363,7 +363,7 @@ void InGameUI::xfer( Xfer *xfer )
 			xfer->xferBool(&hiddenByScript);
 			xfer->xferBool(&hiddenByScience);
 			xfer->xferBool(&ready);
-      if ( currentVersion >= 3 )
+      if ( version >= 3 )
       {
         xfer->xferBool( &evaReadyPlayed );
       }
@@ -1548,25 +1548,28 @@ void InGameUI::update( void )
 	// frame
 	//
 	UnsignedInt currLogicFrame = TheGameLogic->getFrame();
-	const int messageTimeout = m_messageDelayMS / LOGICFRAMES_PER_SECOND / 1000;
+	// The data asks for 75 seconds, far too long for these lines, so the time on screen is capped.
+	// The alpha follows from the age alone, which makes the fade independent of the frame rate.
+	const Int MAX_HOLD_FRAMES = 8 * LOGICFRAMES_PER_SECOND;
+	const Int FADE_FRAMES = 2 * LOGICFRAMES_PER_SECOND;
+	const Int dataFrames = m_messageDelayMS * LOGICFRAMES_PER_SECOND / 1000;
+	const UnsignedInt holdFrames = static_cast<UnsignedInt>(dataFrames < MAX_HOLD_FRAMES ? dataFrames : MAX_HOLD_FRAMES);
 	UnsignedByte r, g, b, a;
-	Int amount;
 	for( i = MAX_UI_MESSAGES - 1; i >= 0; i-- )
 	{
 
-		if( static_cast<UnsignedInt>(currLogicFrame) - m_uiMessages[ i ].timestamp > static_cast<UnsignedInt>(messageTimeout) )
+		const UnsignedInt age = currLogicFrame - m_uiMessages[ i ].timestamp;
+		if( age > holdFrames )
 		{
 
 			// get the current color of this text
 			GameGetColorComponents( m_uiMessages[ i ].color, &r, &g, &b, &a );
 
-			// start fading the alpha on this color down
-			amount = REAL_TO_INT( ((currLogicFrame - m_uiMessages[ i ].timestamp) * 0.01f) );
-			if( a - amount < 0 )
-				a = 0;
-			else
-				a = static_cast<UnsignedByte>(a - amount);
-			
+			const UnsignedInt past = age - holdFrames;
+			const Int limit = past >= static_cast<UnsignedInt>(FADE_FRAMES) ? 0 : 255 * (FADE_FRAMES - static_cast<Int>(past)) / FADE_FRAMES;
+			if( limit < a )
+				a = static_cast<UnsignedByte>(limit);
+
 			// set the new color
 			m_uiMessages[ i ].color = GameMakeColor( r, g, b, a );
 
@@ -1596,7 +1599,7 @@ void InGameUI::update( void )
 			//steal colins fade from above :)
 			GameGetColorComponents( m_militarySubtitle->color, &r, &g, &b, &a );
 			// start fading the alpha on this color down
-			amount = REAL_TO_INT( ((currLogicFrame - m_militarySubtitle->lifetime ) * 0.1f) );
+			const Int amount = REAL_TO_INT( ((currLogicFrame - m_militarySubtitle->lifetime ) * 0.1f) );
 			if( a - amount < 0 )
 			{
 				removeMilitarySubtitle();
@@ -1922,11 +1925,18 @@ void InGameUI::message( AsciiString stringManagerLabel, ... )
 	// construct the final text after formatting
 	va_list args;
 	// the label is passed by value on purpose (see above); va_start accepts it in MSVC
-#pragma warning(suppress : 4840)
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4840)
+#endif
   va_start( args, stringManagerLabel );
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 	WideChar buf[ UnicodeString::MAX_FORMAT_BUF_LEN ];
   if( _vsnwprintf(buf, sizeof( buf )/sizeof( WideChar ) - 1, stringManagerString.str(), args ) < 0 )
 			throw ERROR_OUT_OF_MEMORY;
+	buf[ UnicodeString::MAX_FORMAT_BUF_LEN - 1 ] = 0;	// not terminated at exactly the maximum length
 	formattedMessage.set( buf );
   va_end(args);
 
@@ -1946,11 +1956,18 @@ void InGameUI::message( UnicodeString format, ... )
 	// construct the final text after formatting
 	va_list args;
 	// the label is passed by value on purpose (see above); va_start accepts it in MSVC
-#pragma warning(suppress : 4840)
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4840)
+#endif
   va_start( args, format );
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 	WideChar buf[ UnicodeString::MAX_FORMAT_BUF_LEN ];
   if( _vsnwprintf(buf, sizeof( buf )/sizeof( WideChar ) - 1, format.str(), args ) < 0 )
 			throw ERROR_OUT_OF_MEMORY;
+	buf[ UnicodeString::MAX_FORMAT_BUF_LEN - 1 ] = 0;	// not terminated at exactly the maximum length
 	formattedMessage.set( buf );
   va_end(args);
 
@@ -1970,11 +1987,18 @@ void InGameUI::messageColor( const RGBColor *rgbColor, UnicodeString format, ...
 	// construct the final text after formatting
 	va_list args;
 	// the label is passed by value on purpose (see above); va_start accepts it in MSVC
-#pragma warning(suppress : 4840)
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4840)
+#endif
   va_start( args, format );
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 	WideChar buf[ UnicodeString::MAX_FORMAT_BUF_LEN ];
   if( _vsnwprintf(buf, sizeof( buf )/sizeof( WideChar ) - 1, format.str(), args ) < 0 )
 			throw ERROR_OUT_OF_MEMORY;
+	buf[ UnicodeString::MAX_FORMAT_BUF_LEN - 1 ] = 0;	// not terminated at exactly the maximum length
 	formattedMessage.set( buf );
   va_end(args);
 

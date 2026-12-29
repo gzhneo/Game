@@ -48,8 +48,16 @@ void PublicGames::poll( UnsignedInt now, RendezvousServers &servers, Bool withIP
 	m_nextAsk = now + std::max(gap, Timing::LIST_ASK_GAP);
 
 	Request request;
-	if (!servers.resolve(server, request.address, withIPv6))
-		return;
+	switch (servers.resolve(server, request.address, withIPv6))
+	{
+		case RendezvousServers::Resolved::Yes:
+			break;
+		case RendezvousServers::Resolved::Pending:
+			m_nextAsk = now + Timing::LIST_ASK_GAP;	// the others meanwhile; this one again in the next round
+			return;
+		case RendezvousServers::Resolved::No:
+			return;
+	}
 	request.server = server;
 	request.tag = randomTag();
 	request.sent = now;
@@ -74,7 +82,11 @@ Bool PublicGames::answer( const ::Engine::TreffMessage &message, const ::Engine:
 	const std::string server = request->server;
 	m_requests.erase(request);
 
-	std::erase_if(m_entries, [&server]( const Entry &e ) { return e.server == server; });
+	// A server with more games than fit names others every time; a game it does not repeat goes by age.
+	std::erase_if(m_entries, [&]( const Entry &e ) {
+		return e.server == server && std::any_of(message.games.begin(), message.games.end(),
+			[&e]( const ::Engine::TreffGame &g ) { return g.room == e.game.room; });
+	});
 	for (const ::Engine::TreffGame &game : message.games)
 	{
 		if (m_entries.size() >= Limit::PUBLIC_GAMES)

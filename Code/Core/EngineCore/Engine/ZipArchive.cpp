@@ -87,21 +87,21 @@ ZipArchiveError checkPath(const std::string &path)
 	return anyPart ? ZipArchiveError::None : ZipArchiveError::BadPath;
 }
 
-std::uint32_t crcOf(const std::vector<unsigned char> &data)
+std::uint32_t crcOf(const unsigned char *data, std::size_t size)
 {
 	uLong crc = crc32(0L, Z_NULL, 0);
 	std::size_t pos = 0;
-	while (pos < data.size())
+	while (pos < size)
 	{
-		const std::size_t n = std::min<std::size_t>(data.size() - pos, UINT_MAX);
-		crc = crc32(crc, data.data() + pos, static_cast<uInt>(n));
+		const std::size_t n = std::min<std::size_t>(size - pos, UINT_MAX);
+		crc = crc32(crc, data + pos, static_cast<uInt>(n));
 		pos += n;
 	}
 	return static_cast<std::uint32_t>(crc);
 }
 
 ZipArchiveError inflateEntry(const ZipArchiveReadAt &readAt, std::uint64_t dataOffset, const ZipArchiveEntry &entry,
-	std::vector<unsigned char> &data)
+	unsigned char *data)
 {
 	z_stream stream;
 	std::memset(&stream, 0, sizeof(stream));
@@ -139,7 +139,7 @@ ZipArchiveError inflateEntry(const ZipArchiveReadAt &readAt, std::uint64_t dataO
 		}
 		else
 		{
-			stream.next_out = data.data() + produced;
+			stream.next_out = data + produced;
 			stream.avail_out = static_cast<uInt>(std::min<std::uint64_t>(entry.size - produced, UINT_MAX));
 		}
 
@@ -299,6 +299,40 @@ ZipArchiveError readZipArchiveDirectory(const ZipArchiveReadAt &readAt, std::uin
 		entry.method = method;
 		entries.push_back(std::move(entry));
 	}
+
+	// The ratio check holds per entry; entries sharing one packed stream would get around it.
+	std::vector<std::size_t> order(entries.size());
+	for (std::size_t i = 0; i < order.size(); ++i)
+		order[i] = i;
+	std::sort(order.begin(), order.end(), [&entries](std::size_t a, std::size_t b)
+		{ return entries[a].headerOffset != entries[b].headerOffset ? entries[a].headerOffset < entries[b].headerOffset : a < b; });
+	std::vector<bool> overlapping(entries.size(), false);
+	bool anyOverlap = false;
+	std::uint64_t used = 0;
+	for (const std::size_t i : order)
+	{
+		const ZipArchiveEntry &entry = entries[i];
+		if (entry.headerOffset < used)
+		{
+			overlapping[i] = true;
+			anyOverlap = true;
+			continue;
+		}
+		used = entry.headerOffset + LOCAL_HEADER_SIZE + entry.compressedSize;
+	}
+	if (anyOverlap)
+	{
+		std::vector<ZipArchiveEntry> kept;
+		kept.reserve(entries.size());
+		for (std::size_t i = 0; i < entries.size(); ++i)
+		{
+			if (overlapping[i])
+				skip(std::move(entries[i].path), ZipArchiveError::OverlappingEntry);
+			else
+				kept.push_back(std::move(entries[i]));
+		}
+		entries = std::move(kept);
+	}
 	return ZipArchiveError::None;
 }
 
@@ -322,10 +356,13 @@ ZipArchiveError locateZipEntryData(const ZipArchiveReadAt &readAt, std::uint64_t
 	return ZipArchiveError::None;
 }
 
-ZipArchiveError extractZipEntry(const ZipArchiveReadAt &readAt, std::uint64_t archiveSize,
-	const ZipArchiveEntry &entry, std::vector<unsigned char> &data)
+namespace
 {
-	data.clear();
+
+/// What can be checked before the caller needs memory for the content.
+ZipArchiveError checkZipEntry(const ZipArchiveReadAt &readAt, std::uint64_t archiveSize,
+	const ZipArchiveEntry &entry, std::uint64_t &dataOffset)
+{
 	if (entry.size > ZIP_ARCHIVE_MAX_ENTRY_SIZE)
 		return ZipArchiveError::EntryTooLarge;
 	if (entry.method == ZIP_METHOD_STORED && entry.compressedSize != entry.size)
@@ -333,8 +370,40 @@ ZipArchiveError extractZipEntry(const ZipArchiveReadAt &readAt, std::uint64_t ar
 	if (entry.method != ZIP_METHOD_STORED && entry.method != ZIP_METHOD_DEFLATE)
 		return ZipArchiveError::UnsupportedMethod;
 
+	return locateZipEntryData(readAt, archiveSize, entry, dataOffset);
+}
+
+ZipArchiveError unpackZipEntry(const ZipArchiveReadAt &readAt, std::uint64_t dataOffset, const ZipArchiveEntry &entry,
+	unsigned char *data)
+{
+	const std::size_t size = static_cast<std::size_t>(entry.size);
+	ZipArchiveError result;
+	if (entry.method == ZIP_METHOD_STORED)
+		result = readExact(readAt, dataOffset, data, size) ? ZipArchiveError::None : ZipArchiveError::ReadFailed;
+	else
+		result = inflateEntry(readAt, dataOffset, entry, data);
+	if (result == ZipArchiveError::None && crcOf(data, size) != entry.crc)
+		result = ZipArchiveError::CrcMismatch;
+	return result;
+}
+
+}	// namespace
+
+ZipArchiveError extractZipEntryTo(const ZipArchiveReadAt &readAt, std::uint64_t archiveSize,
+	const ZipArchiveEntry &entry, void *dest)
+{
 	std::uint64_t dataOffset = 0;
-	ZipArchiveError result = locateZipEntryData(readAt, archiveSize, entry, dataOffset);
+	const ZipArchiveError result = checkZipEntry(readAt, archiveSize, entry, dataOffset);
+	return result != ZipArchiveError::None ? result
+		: unpackZipEntry(readAt, dataOffset, entry, static_cast<unsigned char *>(dest));
+}
+
+ZipArchiveError extractZipEntry(const ZipArchiveReadAt &readAt, std::uint64_t archiveSize,
+	const ZipArchiveEntry &entry, std::vector<unsigned char> &data)
+{
+	data.clear();
+	std::uint64_t dataOffset = 0;
+	ZipArchiveError result = checkZipEntry(readAt, archiveSize, entry, dataOffset);
 	if (result != ZipArchiveError::None)
 		return result;
 
@@ -347,12 +416,7 @@ ZipArchiveError extractZipEntry(const ZipArchiveReadAt &readAt, std::uint64_t ar
 		return ZipArchiveError::EntryTooLarge;
 	}
 
-	if (entry.method == ZIP_METHOD_STORED)
-		result = readExact(readAt, dataOffset, data.data(), data.size()) ? ZipArchiveError::None : ZipArchiveError::ReadFailed;
-	else
-		result = inflateEntry(readAt, dataOffset, entry, data);
-	if (result == ZipArchiveError::None && crcOf(data) != entry.crc)
-		result = ZipArchiveError::CrcMismatch;
+	result = unpackZipEntry(readAt, dataOffset, entry, data.data());
 	if (result != ZipArchiveError::None)
 		data.clear();
 	return result;
@@ -377,6 +441,7 @@ const char *zipArchiveErrorText(ZipArchiveError error)
 		case ZipArchiveError::EntryTooLarge: return "entry too large";
 		case ZipArchiveError::ImplausibleRatio: return "implausible compression ratio";
 		case ZipArchiveError::EntryOutsideArchive: return "entry beyond the end of the archive";
+		case ZipArchiveError::OverlappingEntry: return "entry overlaps another one";
 		case ZipArchiveError::BadLocalHeader: return "local header damaged";
 		case ZipArchiveError::CorruptData: return "compressed data damaged";
 		case ZipArchiveError::SizeMismatch: return "size differs from the directory";

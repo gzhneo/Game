@@ -51,6 +51,7 @@
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Weapon.h"
 #include "GameLogic/WeaponSet.h"
+#include "LogicMath/LogicMath.h"
 
 //-------------------------------------------------------------------------------------------------
 const FieldParse* DeliverPayloadData::getFieldParse()
@@ -885,11 +886,12 @@ StateReturnType DeliveringState::update() // Kick a dude out every so often
 								payload->getPhysics()->setPitchRate( pitchRate );
 							}
 
-							//If payload can move independently, order the move. A lot of bombs don't have locomotors,
-							//in which case the "start move sound" is played, but nothing else actually happens.
-							if( payload->getAIUpdateInterface() )
+							//If payload can move independently, order the move. Bombs without a locomotor have nothing to move
+							//and would only trigger the immobile-path assertion in the pathfinder request.
+							AIUpdateInterface *payloadAI = payload->getAIUpdateInterface();
+							if( payloadAI && payloadAI->getLocomotorSet().getValidSurfaces() != 0 )
 							{
-								payload->getAIUpdateInterface()->aiMoveToPosition( ai->getMoveToPos(), CMD_FROM_AI );
+								payloadAI->aiMoveToPosition( ai->getMoveToPos(), CMD_FROM_AI );
 							}
 
 						}
@@ -1120,7 +1122,7 @@ StateReturnType RecoverFromOffMapState::update() // Success if we should try aga
 		enterCoord.z = owner->getPosition()->z;
 	owner->setPosition(&enterCoord);
 
-	Real enterAngle = atan2(ai->getMoveToPos()->y - enterCoord.y, ai->getMoveToPos()->x - enterCoord.x);
+	Real enterAngle = LogicMath::atan2f(ai->getMoveToPos()->y - enterCoord.y, ai->getMoveToPos()->x - enterCoord.x);
 	owner->setOrientation(enterAngle);
 
 	PhysicsBehavior* physics = owner->getPhysics();

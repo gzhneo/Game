@@ -20,14 +20,12 @@ Hour, for example from *The Ultimate Collection* on the
 [EA app](https://www.ea.com/en-gb/games/command-and-conquer/command-and-conquer-the-ultimate-collection/buy/pc) or
 [Steam](https://store.steampowered.com/bundle/39394/Command__Conquer_The_Ultimate_Collection/).
 
-## Status: 2.0-alpha-3
+## Status: 2.0-alpha-4
 
-This is the third public version of GZH Neo, **2.0-alpha-3**, after 2.0-alpha-1 (November 2026, source code
-only) and 2.0-alpha-2 (November 2026, the first with a setup). The "2" marks the step from EA's last patches, Generals
-1.08 and Zero Hour 1.04. *Alpha* means: both games build, run and are playable — skirmish, campaign and network games —
-but not everything is finished. Both games and all automated tests have passed on several different computers, but not
-yet on the wide range of hardware that players have. Expect rough edges and please
-report them (see "Reporting problems" below).
+This is **2.0-alpha-4** of GZH Neo. The "2" marks the step from EA's last patches, Generals 1.08 and Zero Hour 1.04.
+*Alpha* means: both games build, run and are playable — skirmish, campaign and network games — but not everything is
+finished. The automated tests pass, but the game has not yet been tried on the wide range of hardware that players
+have. Expect rough edges and please report them (see "Reporting problems" below).
 
 The programs are `GZHNeo.exe` (Generals) and `GZHNeoZH.exe` (Zero Hour); the version is shown at the bottom left of the
 main menu and on the info page of the options menu (page *Game*, *Info ...*). This version is published as **source
@@ -56,7 +54,8 @@ around it, such as mods, may follow as repositories of their own under [github.c
   ([Code/Tools/Server/Rendezvous/README.md](Code/Tools/Server/Rendezvous/README.md)); the game is told about it with `-rendezvous` or
   `<user folder>\Rendezvous.txt`.
 - **Many bugs of the original fixed:** memory errors and remotely triggerable faults in the network code, memory leaks,
-  crashes on exit, a 1997 typo in the vector maths, broken German speech, errors in the game data.
+  crashes on exit, network games running apart, faults in saving and loading and in campaign scripts, a 1997 typo in the
+  vector maths, broken German speech, errors in the game data.
 
 ### Graphics
 
@@ -65,13 +64,23 @@ around it, such as mods, may follow as repositories of their own under [github.c
 - **Effects by detail level:** from *Medium* FXAA, sharpening, soft particles, colour grading, real **shadow maps**,
   a detail layer for the terrain and the **new water** (turbidity, Fresnel reflection, waves, sky reflection, foam,
   flowing rivers); from *High* ambient occlusion, a **rock layer on steep mountain slopes**, bloom, heat haze, dynamic
-  lights and **HDR rendering with tone mapping**; *Very high* adds relief mapping and tessellation. The *Low* level is
-  tailored to the minimum hardware: no post-processing, 75 % render resolution. MSAA is available on every level.
-- **More effects behind switches** (`-effects`, settings file): supersampling, soft and contact shadows, shadow
-  cascades, GTAO, temporal anti-aliasing, screen-space reflections on water, de-banding, per-pixel lighting for terrain
-  and models (with normal maps), height fog and sun shafts, snow on flat ground.
+  lights, **HDR rendering with tone mapping**, per-pixel lighting for terrain and models, soft shadows and shadow
+  cascades, temporal anti-aliasing, screen-space reflections on water, sun shadows, surf and moving waves on open
+  water, de-banding and height fog; *Very high* adds
+  relief mapping, tessellation, **rock faces with real geometry** on steep slopes (ledges and blocks instead of a
+  stretched texture), GTAO, contact shadows and sun shafts. The *Low* level is tailored to the minimum
+  hardware: a small shadow map, no post-processing, 75 % render resolution. MSAA is available on every level.
+- **Water and weapons:** from *High*, explosions, fires and lamps glint on the water, ships and impacts leave wakes and
+  rings, and weapon and explosion effects give light.
+- **Ray tracing (Vulkan, optional):** sun shadows of rigid objects, reflections on water (with trees and fences),
+  shadows of explosion and fire lights, smoke darkened in the shade, light from the sky and shadows and sky light in the
+  rock faces, on graphics cards with ray queries. Off unless enabled.
+- **More behind switches and settings, off by default:** supersampling (`-renderScale`) and, through `-effects`, laser
+  beams with a glowing core, shock waves, glowing scorch marks, cloud shadows, ground mist, denser snowfall, snow cover
+  and vehicle tracks on snow maps, shadows of smoke, and snow on flat ground. Every effect can be switched on or off on
+  its own; the list is in [BUILD.md](BUILD.md).
 - **Modern displays:** correct 16:9, 21:9 and 32:9; the frame rate is decoupled from the 30 Hz game logic (with
-  interpolation and an optional frame cap); full screen as a borderless window; zoom out further on large monitors.
+  interpolation of units, effects and lasers and an optional frame cap); full screen as a borderless window; zoom out further on large monitors.
 - **Higher-resolution textures:** HD and UHD tiers that every player upscales locally from their own installation and
   compresses as BC7, either as tier folders or as one texture package; team colours are applied in the shader.
 - **Free content:** terrain, road and water textures from CC0 photo scans are in the repository and used by default;
@@ -80,7 +89,9 @@ around it, such as mods, may follow as repositories of their own under [github.c
 
 ### Game
 
-- **A new computer AI**, selectable next to the classic one in skirmish ("Brutal (new AI)" and the easier levels): it
+- **Large battles:** path finding runs on several processor cores, and ground units steer around each other before
+  they get stuck.
+- **A new computer AI**, selectable next to the classic one in skirmish ("Brutal (new AI)", the easier levels, and two harder ones): it
   cooperates with allies, attacks in a coordinated way, defends its base and expands its economy. It wins about two
   thirds of games against the classic Brutal AI.
 - **Spectating** AI-only games, a **grace period** as a game option, a reworked options menu.
@@ -98,7 +109,7 @@ around it, such as mods, may follow as repositories of their own under [github.c
 | | Minimum | Notes |
 |---|---|---|
 | Operating system | Windows 10 (64-bit) or Windows 11 | XAudio2 and `d3dcompiler_47` are part of Windows. |
-| Processor | x86-64 with **AVX2**, four cores | Reference: Intel Core i7-4770 (2013); AMD from Excavator (2015) or any Ryzen. Without AVX2 the game exits with a message. |
+| Processor | x86-64 with **AVX2** and FMA3, four cores | Reference: Intel Core i7-4770 (2013); AMD from Excavator (2015) or any Ryzen. Without them the game exits with a message; every processor with AVX2 has FMA3 too, but a virtual machine may hide it. |
 | Memory | 4 GB | The game itself needs less than 1 GB. |
 | Graphics | **Direct3D 11** (feature level 11.0); optionally Vulkan 1.3 | Reference: Intel HD Graphics 4600. Any graphics card of the last ten years will do, integrated ones too. |
 | Display | 800x600 and up | 4:3, 16:10, 16:9, 21:9 and 32:9. |
@@ -163,14 +174,13 @@ Details, the start-up switches and the texture tiers: [BUILD.md](BUILD.md).
   the 2003 compiler, so network games, replays and saved games only work between identical GZH Neo builds.
 - **HD/UHD textures are not shipped;** every player generates them from their own installation
   (`tools/assets/build_texture_tiers.py`).
-- **The setup is new:** it has been tested on the developer's computer with the EA app, Steam and the English discs as
-  source, not yet on a fresh computer. It is not code-signed, so Windows SmartScreen warns when you start it the
-  first time ("More info", "Run anyway").
+- **The setup is not code-signed,** so Windows SmartScreen warns when you start it the first time ("More info", "Run
+  anyway"). It has been tested with the EA app, Steam and the English discs as source, and on a fresh Windows.
 - **Only 64-bit Windows** with a processor that supports AVX2.
 - **Languages:** German is tested, English by spot checks, other languages are untested.
 - **Testing is still thin in places:** the campaigns and saving and loading have not yet been played through completely
   for every faction. The game data has been set up from the German EA app and Steam versions and from the English
-  discs; the English EA app and Steam versions are untested.
+  discs; the English EA app version has been tested once, the English Steam version is untested.
 - Rocks, trees and other nature objects are only partly replaced by free models; where none exists yet, EA's model is
   used.
 
@@ -186,7 +196,10 @@ and saved games only work with the same build, so name the commit you built from
 
 Ideas for later versions, in no fixed order and without a promise:
 
-- **Linux:** support through the Vulkan renderer, first as Wine/Proton, later perhaps natively.
+- **Linux:** both games, the map editor and the GUI editor build and start natively, the games with sound and video,
+  in an early state (only run with generated test data and without real graphics or sound hardware so far, see
+  [BUILD.md](BUILD.md)); Wine/Proton remains the other way. The game logic uses its own maths functions, and in test matches the Windows and Linux builds computed the same
+  game states; network games between the two have not been tried.
 - **Better computer opponent:** further work on the new AI next to the classic one.
 - **Better graphics on discrete graphics cards:** use more of what Direct3D 11 and Vulkan offer on the high and very high
   detail levels; the low level stays the minimum option.

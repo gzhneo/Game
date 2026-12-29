@@ -61,6 +61,7 @@ enum class ZipArchiveError
 	EntryTooLarge,			///< unpacked size above ZIP_ARCHIVE_MAX_ENTRY_SIZE
 	ImplausibleRatio,		///< announced size larger than deflate can produce from the packed size
 	EntryOutsideArchive,
+	OverlappingEntry,		///< shares packed data with another entry (many large files from one small stream)
 	BadLocalHeader,
 	CorruptData,			///< deflate stream broken or ends early
 	SizeMismatch,			///< unpacks to another size than announced
@@ -98,6 +99,11 @@ ZipArchiveError readZipArchiveDirectory(const ZipArchiveReadAt &readAt, std::uin
 /// Start of the entry's data behind its local header, checked against the archive.
 ZipArchiveError locateZipEntryData(const ZipArchiveReadAt &readAt, std::uint64_t archiveSize,
 	const ZipArchiveEntry &entry, std::uint64_t &dataOffset);
+
+/// Unpacks the whole entry into dest, which holds entry.size bytes, and checks size and CRC. On an error the
+/// content of dest is undefined.
+ZipArchiveError extractZipEntryTo(const ZipArchiveReadAt &readAt, std::uint64_t archiveSize,
+	const ZipArchiveEntry &entry, void *dest);
 
 /// Unpacks the whole entry into data and checks size and CRC. data is empty on an error.
 ZipArchiveError extractZipEntry(const ZipArchiveReadAt &readAt, std::uint64_t archiveSize,

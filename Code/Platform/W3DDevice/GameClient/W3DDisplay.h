@@ -74,6 +74,8 @@ public:
 	virtual Bool offersRendererChoice( void ) override;
 	virtual Int getGraphicsCardCount( void ) override;
 	virtual Bool getGraphicsCard( Int index, AsciiString *choice, AsciiString *name ) override;
+	virtual Bool getRendererIsVulkan( void ) override;
+	virtual Bool getRayTracingCapable( void ) override;
  	virtual void setGamma(Real gamma, Real bright, Real contrast, Bool calibrate) override;
 	virtual void doSmartAssetPurgeAndPreload(const char* usageFileName) override;
 #if defined(_DEBUG)

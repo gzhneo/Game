@@ -229,7 +229,8 @@ void W3DModelDraw::xfer( Xfer *xfer )
 					// xfer frame as a fraction (this will allow the animations to change
 					// in future patches but will still be mostly correct)
 					//
-					Real percent = frame / INT_TO_REAL( anim->Get_Num_Frames()-1 );
+					const Int lastFrame = anim->Get_Num_Frames() - 1;
+					Real percent = lastFrame > 0 ? frame / INT_TO_REAL( lastFrame ) : 0.0f;
 					xfer->xferReal( &percent );
 
 				}  // end if, anim
@@ -338,11 +339,14 @@ void W3DModelDrawModuleData::xfer( Xfer *x )
 	for (ModelConditionVector::iterator it = m_conditionStates.begin(); it != m_conditionStates.end(); ++it)
 	{
 		ModelConditionInfo *info = &(*it);
-		x->xferByte(&(info->m_validStuff));
+		// HIDESHOW_VALID depends on what this client has drawn, so it stays out of the checksum
+		Byte validStuff = static_cast<Byte>(info->m_validStuff & ~ModelConditionInfo::HIDESHOW_VALID);
+		x->xferByte(&validStuff);
+		info->m_validStuff = static_cast<Byte>(validStuff | (info->m_validStuff & ModelConditionInfo::HIDESHOW_VALID));
 #if defined(_DEBUG)
 		x->xferAsciiString(&(info->m_description));
 #endif
-		if (info->m_validStuff)
+		if (validStuff)
 		{
 			for (PristineBoneInfoMap::iterator bit = info->m_pristineBones.begin(); bit != info->m_pristineBones.end(); ++bit)
 			{

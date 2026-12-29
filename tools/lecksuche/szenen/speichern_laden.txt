@@ -1,7 +1,7 @@
-# Speichern und Laden: Skirmish (USA gegen eine KI), speichern, weiterspielen, in der Partie laden,
-# weiterspielen, Partie ueber Strg+W beenden, Hauptmenue; dann aus dem Hauptmenue ueber das Lade-Menue
-# laden (erster Eintrag = juengster Spielstand), weiterspielen, beenden.
-# Der Spielstand heisst Lecksuche_Testablauf.sav (Spielstand-Ordner); tools/lecksuche loescht ihn danach.
+# Save and load: skirmish (USA against an AI), save, play on, load in the game,
+# play on, end the game with Ctrl+W, main menu; then from the main menu through the load menu
+# load (first entry = most recent save game), play on, quit.
+# The save game is called Lecksuche_Testablauf.sav (save game folder); tools/lecksuche deletes it afterwards.
 mainMenu
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonSkirmish
@@ -23,7 +23,7 @@ click ScoreScreen.wnd:ButtonOk
 click SkirmishGameOptionsMenu.wnd:ButtonBack
 mainMenu
 wait 60
-# Laden aus dem Hauptmenue ueber das Lade-Menue
+# Load from the main menu through the load menu
 clickIf MainMenu.wnd:ButtonSingleBack
 mainMenu
 clickIf MainMenu.wnd:ButtonLoadReplay

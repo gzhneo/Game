@@ -305,6 +305,11 @@ void GameLobby::handleTreff( const ::Engine::TreffMessage &m, const Transport::R
 			m_publicGame = seen;
 		return;
 	}
+	if (gameSocket && m.type == ::Engine::TreffType::CHALLENGE)
+	{
+		m_links.relayChallenged(m, d.from, now);
+		return;
+	}
 	if (!gameSocket && m_publicGames.answer(m, d.from, now))
 		return;
 	roomAnswer(m, d, gameSocket);

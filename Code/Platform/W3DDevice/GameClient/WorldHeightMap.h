@@ -169,6 +169,7 @@ protected:
 	// 128x128, it creates 4 64x64 tiles, so the grass texture class will have 4 tiles.
 	int m_numTextureClasses;
 	TXTextureClass m_textureClasses[NUM_TEXTURE_CLASSES];
+	UnsignedByte m_classDetail[NUM_TEXTURE_CLASSES] = {};	///< detail material of each class (updateTerrainDetailTable)
 
 	// Edge Texture classes.  There is one texture class for each bitmap read in.
 	// An edge class will normally have 4 tiles.
@@ -232,7 +233,7 @@ protected:	 // file reader callbacks.
 	static Bool ParseWorldDictDataChunk(DataChunkInput &file, DataChunkInfo *info, void *userData);
 	static Bool ParseObjectsDataChunk(DataChunkInput &file, DataChunkInfo *info, void *userData);
 	static Bool ParseObjectDataChunk(DataChunkInput &file, DataChunkInfo *info, void *userData);
-	Bool ParseObjectData(DataChunkInput &file, DataChunkInfo *info, void *userData, Bool readDict);
+	static Bool ParseObjectData(DataChunkInput &file, DataChunkInfo *info, void *userData, Bool readDict);
 	static Bool ParseLightingDataChunk(DataChunkInput &file, DataChunkInfo *info, void *userData);
 
 protected:
@@ -311,6 +312,8 @@ public:  // tile and texture info.
 	/// UV mapping data for a cell to map into the alpha terrain texture.
 	void getAlphaUVData(Int xIndex, Int yIndex, float U[4], float V[4], UnsignedByte alpha[4], Bool *flip, Bool fullTile);
 	void getTerrainColorAt(Real x, Real y, RGBColor *pColor);
+	/// Shares (0..1) of snow ground and of ground that takes flat snow (grass, earth, gravel) at a world position.
+	void getSnowGroundAt(Real x, Real y, Real *snow, Real *takesSnow);
 	AsciiString getTerrainNameAt(Real x, Real y);
 	Bool isCliffMappedTexture(Int xIndex, Int yIndex);
 

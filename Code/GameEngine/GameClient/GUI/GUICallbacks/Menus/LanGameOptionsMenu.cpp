@@ -768,10 +768,26 @@ void InitLanGameGadgets( void )
   comboBoxStartingCash = TheWindowManager->winGetWindowFromId( parentLanGameOptions, comboBoxStartingCashID );
   DEBUG_ASSERTCRASH(comboBoxStartingCash || !isGameEditionZeroHour(), ("Could not find the comboBoxStartingCash"));
 	// Internet: the host decides whether the rendezvous server lists the game. The window file has no
-	// such box; it is made like the superweapon box (Generals has none: /public in the chat line).
+	// such box; it is made like the superweapon box below it, the chat gives up its top for it.
+	// Generals has no superweapon box: /public in the chat line.
 	checkboxListPubliclyID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckboxListPublicly" ) );
 	checkboxListPublicly = TheWindowManager->winGetWindowFromId( parentLanGameOptions, checkboxListPubliclyID );
 	const Bool offerListing = TheLobby->mode() == GameLobby::Mode::Internet && TheLobby->AmIHost();
+	if (checkboxListPublicly == nullptr && offerListing && checkboxLimitSuperweapons != nullptr && listboxChatWindowLanGame != nullptr)
+	{
+		Int boxX, boxY, boxW, boxH, chatX, chatY, chatW, chatH;
+		checkboxLimitSuperweapons->winGetPosition( &boxX, &boxY );
+		checkboxLimitSuperweapons->winGetSize( &boxW, &boxH );
+		listboxChatWindowLanGame->winGetPosition( &chatX, &chatY );
+		listboxChatWindowLanGame->winGetSize( &chatW, &chatH );
+		// the new box lies one and a half box heights below its model
+		const Int shift = boxY + boxH * 5 / 2 + 2 - chatY;
+		if (shift > 0 && chatH > shift * 3)
+		{
+			listboxChatWindowLanGame->winSetPosition( chatX, chatY + shift );
+			listboxChatWindowLanGame->winSetSize( chatW, chatH - shift );
+		}
+	}
 	if (checkboxListPublicly == nullptr && offerListing)
 		checkboxListPublicly = GadgetCheckBoxCreateBelow( checkboxLimitSuperweapons, "LanGameOptionsMenu.wnd:CheckboxListPublicly", "GZH:InternetListPublicly" );
 	if (checkboxListPublicly)
@@ -1147,6 +1163,14 @@ static void shutdownComplete( WindowLayout *layout )
 //-------------------------------------------------------------------------------------------------
 void LanGameOptionsMenuShutdown( WindowLayout *layout, void *userData )
 {
+	// The map selection lies over this menu and is still open when the program ends from there.
+	if( mapSelectLayout )
+	{
+		mapSelectLayout->destroyWindows();
+		deleteInstanceOf(mapSelectLayout);
+		mapSelectLayout = nullptr;
+	}
+
 	TheMouse->setCursor(Mouse::ARROW);
 	TheMouse->setMouseText(UnicodeString::TheEmptyString,nullptr,nullptr);
 	EnableSlotListUpdates(FALSE);
@@ -1303,15 +1327,17 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 						  // Get
 						  Int pos = -1;
 						  GadgetComboBoxGetSelectedPos(comboBoxPlayer[i], &pos);
-						  // Entries of the new AI carry slot state | AI kind << 8 | personality << 16 as item data;
+						  // Entries of the new AI carry slot state | AI kind << 8 | personality << 16 | tier << 24 as item data;
 						  // the others are the slot state itself.
 						  Int aiKind = AI_KIND_CLASSIC;
 						  Int personality = AI_PERSONALITY_STANDARD;
+						  Int tier = AI_TIER_BRUTAL;
 						  if (pos >= NEW_AI_COMBO_FIRST)
 						  {
 							  Int data = static_cast<Int>(reinterpret_cast<intptr_t>(GadgetComboBoxGetItemData(comboBoxPlayer[i], pos)));
 							  aiKind = (data >> 8) & 0xFF;
 							  personality = (data >> 16) & 0xFF;
+							  tier = (data >> 24) & 0xFF;
 							  pos = data & 0xFF;
 						  }
 						  if( pos != SLOT_PLAYER && pos >= 0)
@@ -1322,16 +1348,18 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 								  myGame->getLANSlot(i)->setState(SlotState(pos));
 								  myGame->getLANSlot(i)->setAIKind(aiKind);
 								  myGame->getLANSlot(i)->setAIPersonality(personality);
+								  myGame->getLANSlot(i)->setAITier(tier);
 								  myGame->resetAccepted();
 								  TheLobby->OnPlayerLeave(name);
 							  }
 							  else if( myGame->getLANSlot(i)->getState() != pos || myGame->getLANSlot(i)->getAIKind() != aiKind
-								  || myGame->getLANSlot(i)->getAIPersonality() != personality )
+								  || myGame->getLANSlot(i)->getAIPersonality() != personality || myGame->getLANSlot(i)->getAITier() != tier )
 							  {
 								  Bool wasAI = (myGame->getLANSlot(i)->isAI());
 								  myGame->getLANSlot(i)->setState(SlotState(pos));
 								  myGame->getLANSlot(i)->setAIKind(aiKind);
 								  myGame->getLANSlot(i)->setAIPersonality(personality);
+								  myGame->getLANSlot(i)->setAITier(tier);
 								  Bool isAI = (myGame->getLANSlot(i)->isAI());
 								  if (wasAI || isAI)
 									  myGame->resetAccepted();

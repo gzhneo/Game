@@ -34,8 +34,6 @@ class TextureClass;
 class RenderInfoClass;
 class DeviceIndexBufferClass;
 
-//#define USE_COPY_RECTS	1	//this was the old method that didn't render to texture. Just copied backbuffer into texture. Slow on Nvidia.
-
 class W3DSmudgeManager : public SmudgeManager
 {
 public:
@@ -50,8 +48,6 @@ public:
 	void ReAcquireResources(void) override;
 
 private:
-	Bool testHardwareSupport(void);		///<test if video card supports the effect.
-
 	enum { MAX_POINTS_PER_GROUP = 512 };
 
 	SmudgeGroupClass *m_smudgeGroup;							///< the point group that contains all of the particles
@@ -59,9 +55,6 @@ private:
 	ShareBufferClass<unsigned int> *m_RGBABuffer;		///< array of particle color and alpha
 	ShareBufferClass<float> *m_sizeBuffer;			///< array of particle sizes
 
-#ifdef USE_COPY_RECTS
-	TextureClass *m_backgroundTexture;
-#endif
 	DeviceIndexBufferClass	*m_indexBuffer;
 	Int m_backBufferWidth;
 	Int m_backBufferHeight;

@@ -408,7 +408,7 @@ void HordeUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -420,6 +420,12 @@ void HordeUpdate::xfer( Xfer *xfer )
 
 	// has flag
 	xfer->xferBool( &m_hasFlag );
+
+	if( version >= 2 )
+	{
+		xfer->xferUnsignedInt( &m_lastHordeRefreshFrame );
+		xfer->xferBool( &m_trueHordeMember );
+	}
 
 }  // end xfer
 

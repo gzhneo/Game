@@ -76,6 +76,8 @@ public:
 	// Tool mode (areas): the left button reports press, drag, release and double-click on the ground
 	// instead of selecting; Enter and Backspace go to onToolKey.
 	void setToolMode(bool on);
+	// Ends a tool drag that is still running as if the button were released at the last place on the ground.
+	void finishTool();
 	std::function<void(const ToolEvent &)> onTool;
 	std::function<void(int key)> onToolKey;
 
@@ -127,6 +129,7 @@ private:
 	bool m_rotating = false;
 	bool m_toolMode = false;
 	bool m_toolDown = false;
+	float m_toolX = 0.0f, m_toolY = 0.0f;	// last place on the ground a tool event reported
 	float m_rotateStartX = 0.0f, m_rotateStartY = 0.0f;
 };
 

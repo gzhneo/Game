@@ -449,8 +449,13 @@ void StreakRendererClass::RenderStreak
 
 		// Start using subdivided points from now on
 		Vector3 *sub_points = xformed_subdiv_pts;
-		float *tex_v = subdiv_tex_v;
 		point_cnt = sub_point_cnt;
+
+		// Number of a (subdivided) point of this chunk in the whole streak, for the arrays per particle.
+		const unsigned int subdivision = SubdivisionLevel;
+		const auto source_point = [chunkIndex, subdivision](unsigned int point) { return chunkIndex + (point >> subdivision); };
+		// The texture runs forward and back along the streak: its row alternates with the particle's number.
+		const auto row_of_point = [&](unsigned int point) { return static_cast<float>(personalities[source_point(point)] & 1); };
 
 
 		/*
@@ -524,7 +529,7 @@ void StreakRendererClass::RenderStreak
 		for (segmentIndex = 1; segmentIndex < point_cnt; segmentIndex++) 
 		{	// #segments = #points - 1 (+ 2 dummy segments)
 
-			radius = widths[segmentIndex]; /// NEW ///// // TODO: Does not work correctly when subdivision are not 0
+			radius = widths[source_point(segmentIndex)];
 
 			Vector3 &curr_point = sub_points[segmentIndex - 1];
 			Vector3 &next_point = sub_points[segmentIndex];
@@ -637,13 +642,13 @@ void StreakRendererClass::RenderStreak
 		intersection[1][TOP_EDGE].PointCount = 1;
 		intersection[1][TOP_EDGE].NextSegmentID = 1;
 		intersection[1][TOP_EDGE].Point = sub_points[0];
-		intersection[1][TOP_EDGE].TexV = tex_v[0];
+		intersection[1][TOP_EDGE].TexV = row_of_point(0);
 		intersection[1][TOP_EDGE].Fold = true;
 		intersection[1][TOP_EDGE].Parallel = false;
 		intersection[1][BOTTOM_EDGE].PointCount = 1;
 		intersection[1][BOTTOM_EDGE].NextSegmentID = 1;
 		intersection[1][BOTTOM_EDGE].Point = sub_points[0];
-		intersection[1][BOTTOM_EDGE].TexV = tex_v[0];
+		intersection[1][BOTTOM_EDGE].TexV = row_of_point(0);
 		intersection[1][BOTTOM_EDGE].Fold = true;
 		intersection[1][BOTTOM_EDGE].Parallel = false;
 
@@ -686,13 +691,13 @@ void StreakRendererClass::RenderStreak
 		intersection[last_isec][TOP_EDGE].PointCount = 1;
 		intersection[last_isec][TOP_EDGE].NextSegmentID = numsegs + 1; // Last dummy segment
 		intersection[last_isec][TOP_EDGE].Point = sub_points[point_cnt - 1];
-		intersection[last_isec][TOP_EDGE].TexV = tex_v[point_cnt - 1];
+		intersection[last_isec][TOP_EDGE].TexV = row_of_point(point_cnt - 1);
 		intersection[last_isec][TOP_EDGE].Fold = true;
 		intersection[last_isec][TOP_EDGE].Parallel = false;
 		intersection[last_isec][BOTTOM_EDGE].PointCount = 1;
 		intersection[last_isec][BOTTOM_EDGE].NextSegmentID = numsegs + 1;// Last dummy segment
 		intersection[last_isec][BOTTOM_EDGE].Point = sub_points[point_cnt - 1];
-		intersection[last_isec][BOTTOM_EDGE].TexV = tex_v[point_cnt - 1];
+		intersection[last_isec][BOTTOM_EDGE].TexV = row_of_point(point_cnt - 1);
 		intersection[last_isec][BOTTOM_EDGE].Fold = true;
 		intersection[last_isec][BOTTOM_EDGE].Parallel = false;
 
@@ -747,14 +752,14 @@ void StreakRendererClass::RenderStreak
 			intersection[intersectionIndex][TOP_EDGE].Point = midpoint;
 
 //			intersection[intersectionIndex][TOP_EDGE].TexV = mid_tex_v;
-			intersection[intersectionIndex][TOP_EDGE].TexV = static_cast<float>(personalities[intersectionIndex]&1);//LORENZEN LORENZEN 
+			intersection[intersectionIndex][TOP_EDGE].TexV = row_of_point(intersectionIndex - 1);
 
 			intersection[intersectionIndex][BOTTOM_EDGE].PointCount = 1;
 			intersection[intersectionIndex][BOTTOM_EDGE].NextSegmentID = intersectionIndex;
 			intersection[intersectionIndex][BOTTOM_EDGE].Point = midpoint;
 
 //			intersection[intersectionIndex][BOTTOM_EDGE].TexV = mid_tex_v;
-			intersection[intersectionIndex][BOTTOM_EDGE].TexV = static_cast<float>(personalities[intersectionIndex]&1);//LORENZEN LORENZEN 
+			intersection[intersectionIndex][BOTTOM_EDGE].TexV = row_of_point(intersectionIndex - 1);
 
 			// Intersection calculation: if the top/bottom planes of both adjoining segments are not
 			// very close to being parallel, intersect them to get top/bottom intersection lines. If
@@ -931,7 +936,7 @@ void StreakRendererClass::RenderStreak
 							unsigned int new_count = curr_int->PointCount + next_int->PointCount;
 							float oo_new_count = 1.0f / static_cast<float>(new_count);
 							float curr_factor = oo_new_count * static_cast<float>(curr_int->PointCount);
-							float next_factor = oo_new_count * static_cast<float>(curr_int->PointCount);
+							float next_factor = oo_new_count * static_cast<float>(next_int->PointCount);
 							Vector3 new_point = curr_int->Point * curr_factor + next_int->Point * next_factor;
 							float new_tex_v = curr_int->TexV * curr_factor + next_int->TexV * next_factor;
 
@@ -977,7 +982,7 @@ void StreakRendererClass::RenderStreak
 
 								if (curr_int->Parallel) 
 								{
-									new_direction = new_direction - pl * Vector3::Dot_Product(pl, new_direction);
+									new_direction = curr_int->Direction - pl * Vector3::Dot_Product(pl, curr_int->Direction);
 									new_direction.Normalize();
 								} 
 								else
@@ -1039,6 +1044,7 @@ void StreakRendererClass::RenderStreak
 						write_int->Point				= curr_int->Point;
 						write_int->TexV				= curr_int->TexV;
 						write_int->Direction			= curr_int->Direction;
+						write_int->Parallel			= curr_int->Parallel;
 						write_int->Fold				= curr_int->Fold;
 
 					}	// for intersectionIndex
@@ -1055,6 +1061,7 @@ void StreakRendererClass::RenderStreak
 						write_int->Point				= curr_int->Point;
 						write_int->TexV				= curr_int->TexV;
 						write_int->Direction			= curr_int->Direction;
+						write_int->Parallel			= curr_int->Parallel;
 						write_int->Fold				= curr_int->Fold;
 					}
 
@@ -1072,6 +1079,8 @@ void StreakRendererClass::RenderStreak
 		// Configure vertex array and setup renderer.
 		unsigned int vnum = num_intersections[TOP_EDGE] + num_intersections[BOTTOM_EDGE];		
 		VertexFormatXYZUV1 *vertexArray = getVertexBuffer(vnum);
+		// Merged intersections leave out vertices, so a vertex index does not tell its point.
+		unsigned int vertex_point[MAX_STREAK_POINT_BUFFER_SIZE * NUM_EDGES];
 		Vector3i v_index_array[MAX_STREAK_POLY_BUFFER_SIZE];
 		
 		// Vertex and triangle indices
@@ -1102,12 +1111,14 @@ void StreakRendererClass::RenderStreak
 		vertexArray[vertexIndex].z = top.Z;
 		vertexArray[vertexIndex].u1 = u_values[0] ;
 		vertexArray[vertexIndex].v1 = intersection[1][TOP_EDGE].TexV ;
+		vertex_point[vertexIndex] = 0;
 		vertexIndex++;
 		vertexArray[vertexIndex].x = bottom.X;
 		vertexArray[vertexIndex].y = bottom.Y;
 		vertexArray[vertexIndex].z = bottom.Z;
 		vertexArray[vertexIndex].u1 = u_values[1] ;
 		vertexArray[vertexIndex].v1 = intersection[1][BOTTOM_EDGE].TexV ;
+		vertex_point[vertexIndex] = 0;
 		vertexIndex++;
 		
 		unsigned int last_top_vertexIndex = 0;
@@ -1163,12 +1174,14 @@ void StreakRendererClass::RenderStreak
 				vertexArray[vertexIndex].z = top.Z;
 				vertexArray[vertexIndex].u1 = u_values[0] ;
 				vertexArray[vertexIndex].v1 = intersection[top_int_idx][TOP_EDGE].TexV ;
+				vertex_point[vertexIndex] = pointIndex;
 				vertexIndex++;
 				vertexArray[vertexIndex].x = bottom.X;
 				vertexArray[vertexIndex].y = bottom.Y;
 				vertexArray[vertexIndex].z = bottom.Z;
 				vertexArray[vertexIndex].u1 = u_values[1] ;
 				vertexArray[vertexIndex].v1 = intersection[bottom_int_idx][BOTTOM_EDGE].TexV ;
+				vertex_point[vertexIndex] = pointIndex;
 				vertexIndex++;
 			}
 			else 
@@ -1200,6 +1213,7 @@ void StreakRendererClass::RenderStreak
 					vertexArray[vertexIndex].z = bottom.Z;
 					vertexArray[vertexIndex].u1 = u_values[1] ;
 					vertexArray[vertexIndex].v1 = intersection[bottom_int_idx][BOTTOM_EDGE].TexV ;					
+					vertex_point[vertexIndex] = pointIndex;
 					vertexIndex++;
 				}
 				else 
@@ -1230,6 +1244,7 @@ void StreakRendererClass::RenderStreak
 					vertexArray[vertexIndex].z = top.Z;
 					vertexArray[vertexIndex].u1 = u_values[0] ;
 					vertexArray[vertexIndex].v1 = intersection[top_int_idx][TOP_EDGE].TexV ;
+					vertex_point[vertexIndex] = pointIndex;
 					vertexIndex++;
 				}
 			}
@@ -1306,7 +1321,7 @@ void StreakRendererClass::RenderStreak
 		** Render
 		*/		
 		
-		DynamicVBAccessClass Verts((sorting?BUFFER_TYPE_DYNAMIC_SORTING:BUFFER_TYPE_DYNAMIC_DEVICE),dynamic_fvf_type,static_cast<unsigned short>(vnum));
+		DynamicVBAccessClass Verts((sorting?BUFFER_TYPE_DYNAMIC_SORTING:BUFFER_TYPE_DYNAMIC_DEVICE),dynamic_fvf_type,static_cast<unsigned>(vnum));
 		// Copy in the data to the  VB
 		{
 			DynamicVBAccessClass::WriteLockClass Lock(&Verts);
@@ -1328,7 +1343,7 @@ void StreakRendererClass::RenderStreak
 				vertex->X = vertexArray[i].x;
 				vertex->Y = vertexArray[i].y;
 				vertex->Z = vertexArray[i].z;
-				*reinterpret_cast<unsigned int *>(vb + diffuseOffset) = RenderDevice::Convert_Color_Clamp(colors[MIN((i/2), point_cnt)]); // TODO: Does not work correctly when subdivision are not 0
+				*reinterpret_cast<unsigned int *>(vb + diffuseOffset) = RenderDevice::Convert_Color_Clamp(colors[source_point(vertex_point[i])]);
 				Vector2 *texture = reinterpret_cast<Vector2 *>(vb + textureOffset);
 				texture->U = vertexArray[i].u1;
 				texture->V = vertexArray[i].v1;
@@ -1336,7 +1351,7 @@ void StreakRendererClass::RenderStreak
 			}			
 		} // copy
 		
-		DynamicIBAccessClass ib_access(static_cast<unsigned short>(sorting?BUFFER_TYPE_DYNAMIC_SORTING:BUFFER_TYPE_DYNAMIC_DEVICE),static_cast<unsigned short>(triangleIndex*3));
+		DynamicIBAccessClass ib_access(static_cast<unsigned>(sorting?BUFFER_TYPE_DYNAMIC_SORTING:BUFFER_TYPE_DYNAMIC_DEVICE),static_cast<unsigned>(triangleIndex*3));
 		{
 			unsigned int i;
 			DynamicIBAccessClass::WriteLockClass lock(&ib_access);
@@ -1363,11 +1378,11 @@ void StreakRendererClass::RenderStreak
 
 		if (sorting) 
 		{	
-			SortingRendererClass::Insert_Triangles(obj_sphere,0,static_cast<unsigned short>(triangleIndex),0,static_cast<unsigned short>(vnum));
+			SortingRendererClass::Insert_Triangles(obj_sphere,0,static_cast<unsigned>(triangleIndex),0,static_cast<unsigned>(vnum));
 		} 
 		else 
 		{
-			RenderDevice::Draw_Triangles(0,static_cast<unsigned short>(triangleIndex),0,static_cast<unsigned short>(vnum));
+			RenderDevice::Draw_Triangles(0,static_cast<unsigned>(triangleIndex),0,static_cast<unsigned>(vnum));
 		}
 		
 	}	// Chunking loop

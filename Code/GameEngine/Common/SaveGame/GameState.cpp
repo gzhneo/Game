@@ -239,12 +239,23 @@ UnicodeString getUnicodeDateBuffer(SYSTEMTIME timeVal)
 	#define DATE_BUFFER_SIZE 256
 	UnicodeString displayDateBuffer;
 	wchar_t dateBuffer[ DATE_BUFFER_SIZE ];
+#if defined(_WIN32)
 	// cchDate/cchTime count characters, not bytes, for the W functions.
 	GetDateFormatW( LOCALE_SYSTEM_DEFAULT,
 								 DATE_SHORTDATE,
 								 &timeVal,
 								 nullptr,
 								 dateBuffer, static_cast<int>(sizeof(dateBuffer)/sizeof(dateBuffer[0])) );
+#else
+	// Display only: the short date of the C library's time locale.
+	tm local = {};
+	local.tm_year = timeVal.wYear - 1900;
+	local.tm_mon = timeVal.wMonth - 1;
+	local.tm_mday = timeVal.wDay;
+	local.tm_wday = timeVal.wDayOfWeek;
+	dateBuffer[0] = L'\0';
+	wcsftime( dateBuffer, DATE_BUFFER_SIZE, L"%x", &local );
+#endif
 	displayDateBuffer.set(dateBuffer);
 	return displayDateBuffer;
 	//displayDateBuffer.format( L"%ls", dateBuffer );
@@ -257,6 +268,7 @@ UnicodeString getUnicodeTimeBuffer(SYSTEMTIME timeVal)
 	// setup time buffer for local region time format
 	#define TIME_BUFFER_SIZE 256
 	wchar_t timeBuffer[ TIME_BUFFER_SIZE ];
+#if defined(_WIN32)
 	// cchDate/cchTime count characters, not bytes, for the W functions.
 	GetTimeFormatW( LOCALE_SYSTEM_DEFAULT,
 								 TIME_NOSECONDS,
@@ -264,6 +276,14 @@ UnicodeString getUnicodeTimeBuffer(SYSTEMTIME timeVal)
 								 nullptr,
 								 timeBuffer,
 								 static_cast<int>(sizeof(timeBuffer)/sizeof(timeBuffer[0])) );
+#else
+	// Display only: hours and minutes, without seconds.
+	tm local = {};
+	local.tm_hour = timeVal.wHour;
+	local.tm_min = timeVal.wMinute;
+	timeBuffer[0] = L'\0';
+	wcsftime( timeBuffer, TIME_BUFFER_SIZE, L"%H:%M", &local );
+#endif
 	displayTimeBuffer.set(timeBuffer);
 	return displayTimeBuffer;
 }
@@ -817,7 +837,7 @@ SaveCode GameState::loadGame( AvailableGameInfo gameInfo )
 }  // end loadGame
 
 //-------------------------------------------------------------------------------------------------
-AsciiString GameState::getSaveDirectory() const
+AsciiString GameState::getSaveDirectory()
 {
 	AsciiString tmp = TheGlobalData->getPath_UserData();
 	tmp.concat("Save\\");
@@ -943,9 +963,9 @@ AsciiString GameState::portableMapPathToRealMapPath(const AsciiString& in) const
 	AsciiString prefix;
 	if (in.startsWithNoCase(PORTABLE_SAVE))
 	{
-		// the save dir ends with "\\"
-		prefix = getSaveDirectory();
-		prefix.concat(getMapLeafName(in));
+		// the save dir ends with "\\"; this path is opened directly, so it keeps its case for file systems that tell
+		// upper and lower case apart (the lower case below is for the keys of the map cache)
+		return getFilePathInSaveDirectory(getMapLeafName(in));
 	}
 	else if (in.startsWithNoCase(PORTABLE_MAPS))
 	{

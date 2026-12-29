@@ -1,6 +1,6 @@
-# Bäume frei: Iron Dragon, Skirmish. Herbstkarte mit den meisten Herbsteichen (842,
-# TreeOakFall1-8); Orte aus tools/render/map_objekte.py --cluster.
-# frame   x      y      zoom       drehung   neigung
+# Trees free: Iron Dragon, skirmish. Autumn map with the most autumn oaks (842,
+# TreeOakFall1-8); places from tools/render/map_objekte.py --cluster.
+# frame   x      y      zoom       rotation   pitch
 60        0.602  0.302  standard   0         standard
 119       0.602  0.302  standard   0         standard
 120       0.602  0.302  0.40       0         standard

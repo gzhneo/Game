@@ -32,12 +32,15 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include <algorithm>
+
 #include "Common/Player.h"
 #include "Common/RandomValue.h"
 #include "Common/ThingTemplate.h"
 #include "Common/TunnelTracker.h"
 #include "Common/Xfer.h"
 #include "GameClient/Drawable.h"
+#include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/OpenContain.h"
 #include "GameLogic/Module/TunnelContain.h"
@@ -145,15 +148,21 @@ void TunnelContain::harmAndForceExitAllContained( DamageInfo *info )
 void TunnelContain::killAllContained( void )
 {
 	Player *owningPlayer = getObject()->getControllingPlayer();
+	// Work on a copy: removing a rider can remove further entries from the live list.
 	const ContainedItemsList *fullList = owningPlayer->getTunnelSystem()->getContainedItemsList();
+	const ContainedItemsList snapshot( *fullList );
 
-	Object *obj;
-	ContainedItemsList::const_iterator it;
-	it = (*fullList).begin();
-	while( it != (*fullList).end() )
+	for( ContainedItemsList::const_iterator it = snapshot.begin(); it != snapshot.end(); ++it )
 	{
-		obj = *it;
-		it++;
+		Object *obj = *it;
+		if( !TheGameLogic->isObjectPointerLive( obj ) )
+		{
+			DEBUG_CRASH(("TunnelContain::killAllContained - '%s' holds a destroyed occupant\n", getObject()->getTemplate()->getName().str()));
+			continue;
+		}
+		// An earlier occupant can take this one out of the container; the copy still lists it.
+		if( std::find( (*fullList).begin(), (*fullList).end(), obj ) == (*fullList).end() )
+			continue;
 		removeFromContain( obj, true );
     obj->kill();
 	}
@@ -164,15 +173,21 @@ void TunnelContain::killAllContained( void )
 void TunnelContain::removeAllContained( Bool exposeStealthUnits )
 {
 	Player *owningPlayer = getObject()->getControllingPlayer();
+	// Work on a copy: removing a rider can remove further entries from the live list.
 	const ContainedItemsList *fullList = owningPlayer->getTunnelSystem()->getContainedItemsList();
+	const ContainedItemsList snapshot( *fullList );
 
-	Object *obj;
-	ContainedItemsList::const_iterator it;
-	it = (*fullList).begin();
-	while( it != (*fullList).end() )
+	for( ContainedItemsList::const_iterator it = snapshot.begin(); it != snapshot.end(); ++it )
 	{
-		obj = *it;
-		it++;
+		Object *obj = *it;
+		if( !TheGameLogic->isObjectPointerLive( obj ) )
+		{
+			DEBUG_CRASH(("TunnelContain::removeAllContained - '%s' holds a destroyed occupant\n", getObject()->getTemplate()->getName().str()));
+			continue;
+		}
+		// An earlier occupant can take this one out of the container; the copy still lists it.
+		if( std::find( (*fullList).begin(), (*fullList).end(), obj ) == (*fullList).end() )
+			continue;
 		removeFromContain( obj, exposeStealthUnits );
 	}
 }

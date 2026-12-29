@@ -92,6 +92,29 @@ public:
 };
 
 // ------------------------------------------------------------------------------------------------
+/** A bridge and its towers pass damage on to each other. An explosion that reaches several of them must
+	* still hurt the bridge only once, as much as its strongest hit. Use one of these per explosion. */
+// ------------------------------------------------------------------------------------------------
+class BridgeBlastLimiter
+{
+
+public:
+
+	/// Reduces the damage by what the bridge already took. FALSE if nothing is left to deal.
+	Bool limitDamage( Object *victim, DamageInfoInput *damage );
+
+private:
+
+	struct Hit
+	{
+		ObjectID bridgeID;
+		Real fraction;		///< strongest hit so far, as part of the maximum health
+	};
+	std::vector<Hit> m_hits;
+
+};
+
+// ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 class BridgeBehaviorModuleData : public BehaviorModuleData
 {

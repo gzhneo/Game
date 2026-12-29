@@ -161,7 +161,9 @@ Bool SupplyTruckAIUpdate::gainOneBox( Int remainingStock )
 	//i will announce that this supply source is now empty
 	if (remainingStock == 0)
 	{
-		Object* bestWarehouse = getObject()->getControllingPlayer()->getResourceGatheringManager()->findBestSupplyWarehouse( getObject() );
+		// the neutral player has no manager
+		ResourceGatheringManager* manager = getObject()->getControllingPlayer()->getResourceGatheringManager();
+		Object* bestWarehouse = manager ? manager->findBestSupplyWarehouse( getObject() ) : nullptr;
 		
 		Bool playDepleted = FALSE;
 		if ( bestWarehouse )
@@ -517,6 +519,9 @@ StateReturnType SupplyTruckWantsToPickUpOrDeliverBoxesState::update()
 
 	Player* ownerPlayer = owner->getControllingPlayer();
 	ResourceGatheringManager *manager = ownerPlayer->getResourceGatheringManager();
+	// the neutral player has none
+	if (!manager)
+		return STATE_FAILURE;
 
 	SupplyTruckAIInterface* update = ownerAI->getSupplyTruckAIInterface();
 	if (!update)

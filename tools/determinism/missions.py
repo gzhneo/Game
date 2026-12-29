@@ -2,22 +2,22 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Missionstest: Kampagnenmissionen ohne Eingabe laufen lassen und die Skriptspur vergleichen.
+"""Mission test: run campaign missions without input and compare the script trace.
 
-Hintergrund (2026-09-19): Die Referenzreplays sind KI-Skirmishes, Missionen
-kommen darin nicht vor. Wenn Generals die Spiellogik von Zero Hour bekommt (Entscheidung A-2), koennen
-Missionen leise brechen: eine Skriptaktion wird zum NO_OP, eine Bedingung rechnet anders, ein Ausloeser
-feuert nie. Dieses Werkzeug startet jede Mission direkt (-file Maps\\<Name>.map, Einzelspieler, normal),
-laesst sie N Logik-Frames ohne Eingabe laufen und schreibt ueber die Umgebungsvariable
-GENERALS_SCRIPT_TRACE jede ausgefuehrte Skriptaktion mit (ScriptEngine::_appendMessage, beide Baeume).
+Background: The reference replays are AI skirmishes, missions
+do not occur in them. When the game logic of one game changes, missions can
+break silently: a script action becomes a NO_OP, a condition computes differently, a trigger
+never fires. This tool starts every mission directly (-file Maps\\<name>.map, single player, normal),
+lets it run N logic frames without input and writes every executed script action through the environment variable
+GENERALS_SCRIPT_TRACE (ScriptEngine::_appendMessage, both trees).
 
-Zwei Befehle:
-  run      Missionen eines Spiels ablaufen lassen; je Mission <out>/<mission>.trace, .log (Auszug aus
-           DebugLogFileD.txt) und eine Zusammenfassung <out>/missions.json.
-  compare  Zwei run-Ergebnisse vergleichen: Skripte, die nur in einem Lauf feuern, deutlich verschobene
-           erste Ausloesungen, neue Assertions und Meldungen zu ungueltigen Skripten.
+Two commands:
+  run      run the missions of a game; per mission <out>/<mission>.trace, .log (excerpt from
+           DebugLogFileD.txt) and a summary <out>/missions.json.
+  compare  compare two run results: scripts that fire in one run only, clearly shifted
+           first firings, new assertions and messages about invalid scripts.
 
-Nur Debug-Builds: -file steht in der Parametertabelle im Debug-Block (Release spielt sonst die Shell-Map).
+Debug builds only: the log excerpt with assertions and script messages comes from the debug log.
 
   python tools/determinism/missions.py run --exe build-x64/Generals/Code/Main/Debug/GZHNeo.exe --game generals --out render-out/missions/alt
   python tools/determinism/missions.py compare render-out/missions/alt render-out/missions/neu
@@ -29,6 +29,9 @@ import re
 import subprocess
 import sys
 import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "abnahme"))
+from slot import wait_free  # noqa: E402
 
 MISSIONS = {
     "generals": ["training01"]
@@ -49,7 +52,7 @@ LOG_PATTERNS = {
 
 
 def click_assert_dialogs(pid):
-    """Klickt in Dialogen des Prozesses Ignorieren bzw. Ja (BM_CLICK). Liefert die Dialogtexte."""
+    """Clicks Ignore or Yes (BM_CLICK) in dialogs of the process. Returns the dialog texts."""
     import ctypes
     from ctypes import wintypes
     user32 = ctypes.windll.user32
@@ -62,7 +65,7 @@ def click_assert_dialogs(pid):
         if p.value == pid:
             cls = ctypes.create_unicode_buffer(64)
             user32.GetClassNameW(hwnd, cls, 64)
-            # Dialogklasse #32770: erst "Assertion Failure" (Ignorieren), danach "Ignore this crash from now on?" (Ja)
+            # dialog class #32770: first "Assertion Failure" (Ignore), then "Ignore this crash from now on?" (Yes)
             if cls.value == "#32770":
                 title = ctypes.create_unicode_buffer(256)
                 user32.GetWindowTextW(hwnd, title, 256)
@@ -95,8 +98,7 @@ def run_one(exe, mission, frames, out, timeout):
         os.remove(trace)
     env = dict(os.environ, GENERALS_SCRIPT_TRACE=os.path.abspath(trace))
     exe_dir = os.path.dirname(os.path.abspath(exe))
-    log = os.path.join(exe_dir, "DebugLogFileD.txt")
-    cmd = [os.path.abspath(exe), "-win", "-xres", "800", "-yres", "600", "-nologo", "-noaudio", "-fixedTimeStep",
+    cmd = [os.path.abspath(exe), "-win", "-multiInstance", "-settingsReadOnly", "-xres", "800", "-yres", "600", "-nologo", "-noaudio", "-fixedTimeStep",
            "-quitAfter", str(frames), "-ignoreAsserts", "-file", "Maps\\%s.map" % mission]
     t0 = time.time()
     proc = subprocess.Popen(cmd, cwd=exe_dir, env=env, stdin=subprocess.DEVNULL,
@@ -109,8 +111,8 @@ def run_one(exe, mission, frames, out, timeout):
             break
         except subprocess.TimeoutExpired:
             pass
-        # Das Leck-Assert beim Beenden mitten in der Mission erscheint trotz -ignoreAsserts als Dialog
-        # weiterklicken und mitzaehlen.
+        # the leak assert on quitting in the middle of the mission appears as a dialog despite -ignoreAsserts:
+        # click on and count it.
         for x in click_assert_dialogs(proc.pid):
             if x not in dialogs[-1:]:
                 dialogs.append(x)
@@ -120,6 +122,8 @@ def run_one(exe, mission, frames, out, timeout):
             code = None
             break
     secs = time.time() - t0
+    # -multiInstance: every instance has its own log, prefix m<PID>_
+    log = os.path.join(exe_dir, "m%d_DebugLogFileD.txt" % proc.pid)
     asserts, invalid = [], []
     loaded = False
     if os.path.isfile(log):
@@ -149,12 +153,13 @@ def cmd_run(a):
     missions = a.missions.split(",") if a.missions else MISSIONS[a.game]
     results = []
     for m in missions:
+        wait_free(parallel=2)
         r = run_one(a.exe, m, a.frames, a.out, a.timeout)
         if r["seconds"] < 5 and r["events"] == 0:
-            print("%s: nach %.1f s ohne Skriptereignis beendet -- laeuft schon eine Spielinstanz? Abbruch." % (m, r["seconds"]))
+            print("%s: ended after %.1f s without script event -- is a game instance already running? Abort." % (m, r["seconds"]))
             return 2
         results.append(r)
-        print("%-24s exit %-4s %6.1f s  %4d Skriptereignisse bis Frame %5d  %d Asserts  %d Skriptmeldungen  %d CRT"
+        print("%-24s exit %-4s %6.1f s  %4d script events up to frame %5d  %d asserts  %d script messages  %d CRT"
               % (m, r["exit"], r["seconds"], r["events"], r["last_frame"], len(r["asserts"]), len(r["invalid_script"]),
                  len(r["crt_asserts"])), flush=True)
         for x in r["crt_asserts"]:
@@ -197,21 +202,21 @@ def cmd_compare(a):
         new_invalid = [x for x in r2["invalid_script"] if x not in ra["invalid_script"]]
         new_invalid += ["CRT: " + x for x in r2.get("crt_asserts", []) if x not in ra.get("crt_asserts", [])]
         same = not (only_a or only_b or shifted or new_asserts or new_invalid) and ra["exit"] == r2["exit"]
-        status = "gleich" if same and fa == fb else ("unauffaellig" if same else "ABWEICHUNG")
+        status = "equal" if same and fa == fb else ("unremarkable" if same else "DEVIATION")
         if not same:
             bad += 1
         print("%-24s %s  (%d/%d Skripte, Exit %s/%s)" % (m, status, len(fa), len(fb), ra["exit"], r2["exit"]))
         for k in only_a[:a.show]:
-            print("    nur A: %s %s (Frame %d)" % (k[0], k[1], fa[k]))
+            print("    only A: %s %s (frame %d)" % (k[0], k[1], fa[k]))
         for k in only_b[:a.show]:
-            print("    nur B: %s %s (Frame %d)" % (k[0], k[1], fb[k]))
+            print("    only B: %s %s (frame %d)" % (k[0], k[1], fb[k]))
         for k, x, y in shifted[:a.show]:
-            print("    verschoben: %s %s  Frame %d -> %d" % (k[0], k[1], x, y))
+            print("    shifted: %s %s  frame %d -> %d" % (k[0], k[1], x, y))
         for x in new_asserts[:a.show]:
-            print("    neue Assertion: %s" % x)
+            print("    new assertion: %s" % x)
         for x in new_invalid[:a.show]:
-            print("    neue Skriptmeldung: %s" % x)
-    print("%d Missionen mit Abweichung" % bad)
+            print("    new script message: %s" % x)
+    print("%d missions with deviation" % bad)
     return 1 if bad else 0
 
 
@@ -222,13 +227,13 @@ def main():
     r.add_argument("--exe", required=True)
     r.add_argument("--game", choices=sorted(MISSIONS), required=True)
     r.add_argument("--out", required=True)
-    r.add_argument("--frames", type=int, default=6000, help="Client-Frames je Mission (Standard 6000 = 200 s Spielzeit)")
-    r.add_argument("--missions", help="kommagetrennt, sonst alle des Spiels")
+    r.add_argument("--frames", type=int, default=6000, help="client frames per mission (default 6000 = 200 s of game time)")
+    r.add_argument("--missions", help="comma-separated, otherwise all of the game")
     r.add_argument("--timeout", type=int, default=900)
     c = sub.add_parser("compare")
     c.add_argument("a")
     c.add_argument("b")
-    c.add_argument("--tolerance", type=int, default=300, help="Frames, ab denen eine erste Ausloesung als verschoben gilt")
+    c.add_argument("--tolerance", type=int, default=300, help="frames from which a first firing counts as shifted")
     c.add_argument("--show", type=int, default=8)
     a = ap.parse_args()
     return cmd_run(a) if a.cmd == "run" else cmd_compare(a)

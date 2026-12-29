@@ -36,7 +36,9 @@
 // SYSTEM INCLUDES ////////////////////////////////////////////////////////////////////////////////
 #include <stdlib.h>
 #include "Engine/ThreadRole.h"
+#if defined(_WIN32)
 #include <windows.h>
+#endif
 
 // USER INCLUDES //////////////////////////////////////////////////////////////////////////////////
 #include "Common/BuildAssistant.h"
@@ -93,10 +95,13 @@
 #include "WW3D2/System/ww3d.h"
 
 #include "W3DDevice/GameClient/camerashakesystem.h"
+#include "LogicMath/LogicMath.h"
 
+#if defined(_WIN32)
 #include "Win32Device/Common/Win32AppWindow.h"  /** @todo Remove this, it's only here because we
 													are using timeGetTime, but we can remove that
 													when we have our own timer */
+#endif
 
 
 
@@ -186,15 +191,20 @@ W3DView::W3DView()
 	m_interpCamActive = FALSE;
 	m_groundLevel = 10.0;
 	m_cameraOffset.z = TheGlobalData->m_cameraHeight;
-	m_cameraOffset.y = static_cast<Real>(-(m_cameraOffset.z / tan(TheGlobalData->m_cameraPitch * (PI / 180.0))));
-	m_cameraOffset.x = static_cast<Real>(-(m_cameraOffset.y * tan(TheGlobalData->m_cameraYaw * (PI / 180.0))));
+	m_cameraOffset.y = static_cast<Real>(-(m_cameraOffset.z / LogicMath::tan(TheGlobalData->m_cameraPitch * (PI / 180.0))));
+	m_cameraOffset.x = static_cast<Real>(-(m_cameraOffset.y * LogicMath::tan(TheGlobalData->m_cameraYaw * (PI / 180.0))));
 
 	m_viewFilterMode = FM_VIEW_DEFAULT;
 	m_viewFilter = FT_VIEW_DEFAULT;
 	m_isWireFrameEnabled = m_nextWireFrameEnabled = FALSE;
-	m_shakeOffset.x = 0.0f;
-	m_shakeOffset.y = 0.0f;
-	m_shakeIntensity = 0.0f;
+	for (Int i = 0; i < MAX_SHAKE_IMPULSES; ++i)
+	{
+		m_shakeImpulses[i].startMs = 0;
+		m_shakeImpulses[i].amplitude = 0.0f;
+		m_shakeImpulses[i].dirX = 0.0f;
+		m_shakeImpulses[i].dirY = 0.0f;
+	}
+	m_shakeApplied = FALSE;
 	m_FXPitch = 1.0f;
 	m_freezeTimeForCameraMovement = false;
 	m_cameraHasMovedSinceRequest = true;
@@ -295,7 +305,7 @@ Real W3DView::getEffectiveHorizontalFOV( Real referenceFOV ) const
 	const Real factor = TheDisplay ? TheDisplay->getHorPlusFactor() : 1.0f;
 	if (factor <= 1.0f)
 		return referenceFOV;
-	return 2.0f * atan( tan( referenceFOV * 0.5f ) * factor );
+	return 2.0f * LogicMath::atanf( LogicMath::tanf( referenceFOV * 0.5f ) * factor );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -332,10 +342,6 @@ void W3DView::buildCameraTransform( Matrix3D *transform )
 	Real angle = getAngle();
 	Real pitch = getPitch();
 	Coord3D pos = *getPosition();
-
-	// add in the camera shake, if any
-	pos.x += m_shakeOffset.x;
-	pos.y += m_shakeOffset.y;
 
 	if (m_cameraConstraintValid)
 	{
@@ -644,20 +650,26 @@ void W3DView::calcCameraConstraints()
 			extraX = extraY = 0.0f;
 		}
 
-		m_cameraConstraint.lo.x = mapRegion.lo.x + edgeOffset[0] + extraX;
-		m_cameraConstraint.hi.x = mapRegion.hi.x - edgeOffset[1] - extraX;
+		Region2D limit;
+		limit.lo.x = mapRegion.lo.x + edgeOffset[0] + extraX;
+		limit.hi.x = mapRegion.hi.x - edgeOffset[1] - extraX;
 		// this looks inverted, but is correct
-		m_cameraConstraint.lo.y = mapRegion.lo.y + edgeOffset[2] + extraY;
-		m_cameraConstraint.hi.y = mapRegion.hi.y - edgeOffset[3] - extraY;
+		limit.lo.y = mapRegion.lo.y + edgeOffset[2] + extraY;
+		limit.hi.y = mapRegion.hi.y - edgeOffset[3] - extraY;
 		// Zoomed out beyond the normal height, the view can be wider than a small map: keep the camera centred
 		// instead of letting the inverted limits pin it to one side.
 		if (getZoomOutFactor() > 1.0f)
 		{
-			if (m_cameraConstraint.lo.x > m_cameraConstraint.hi.x)
-				m_cameraConstraint.lo.x = m_cameraConstraint.hi.x = 0.5f * (mapRegion.lo.x + mapRegion.hi.x);
-			if (m_cameraConstraint.lo.y > m_cameraConstraint.hi.y)
-				m_cameraConstraint.lo.y = m_cameraConstraint.hi.y = 0.5f * (mapRegion.lo.y + mapRegion.hi.y);
+			if (limit.lo.x > limit.hi.x)
+				limit.lo.x = limit.hi.x = 0.5f * (mapRegion.lo.x + mapRegion.hi.x);
+			if (limit.lo.y > limit.hi.y)
+				limit.lo.y = limit.hi.y = 0.5f * (mapRegion.lo.y + mapRegion.hi.y);
 		}
+		// A camera that does not look down onto the ground (a scripted pitch towards the horizon) gives infinite
+		// limits, which would clamp the position to infinity; keep the previous limits then.
+		if (!std::isfinite(limit.lo.x) || !std::isfinite(limit.hi.x) || !std::isfinite(limit.lo.y) || !std::isfinite(limit.hi.y))
+			return;
+		m_cameraConstraint = limit;
 		m_cameraConstraintValid = true;
 		m_cameraConstraintAngle = getAngle();
 	}
@@ -719,7 +731,9 @@ void W3DView::setCameraTransform( void )
 #endif
 	{
 		// Rotating changes which world axis the widescreen margin lies on, so a new yaw needs new constraints.
-		if (!m_cameraConstraintValid || m_cameraConstraintAngle != getAngle())
+		// Scripted camera moves keep theirs: they widen them to their path and may look towards the horizon.
+		const Bool scriptedMove = m_doingRotateCamera || m_doingMoveCameraOnWaypointPath;
+		if (!m_cameraConstraintValid || (m_cameraConstraintAngle != getAngle() && !scriptedMove))
 		{
 			buildCameraTransform(&cameraTransform);
 			m_3DCamera->Set_Transform( cameraTransform );
@@ -870,15 +884,15 @@ void drawDebugCircle( const Coord3D & center, Real radius, Real width, Color col
   ICoord2D start, end;
   Bool endValid, startValid;
 
-  lastPnt.x = center.x + radius * static_cast<Real>(cos(angle));
-  lastPnt.y = center.y + radius * static_cast<Real>(sin(angle));
+  lastPnt.x = center.x + radius * static_cast<Real>(LogicMath::cosf(angle));
+  lastPnt.y = center.y + radius * static_cast<Real>(LogicMath::sinf(angle));
   lastPnt.z = center.z;
   endValid = ( TheTacticalView->worldToScreenTriReturn( &lastPnt, &end ) != View::WorldToScreenReturn::WTS_INVALID );
   
   for( angle = inc; angle <= 2.0f * PI; angle += inc )
   {
-    pnt.x = center.x + radius * static_cast<Real>(cos(angle));
-    pnt.y = center.y + radius * static_cast<Real>(sin(angle));
+    pnt.x = center.x + radius * static_cast<Real>(LogicMath::cosf(angle));
+    pnt.y = center.y + radius * static_cast<Real>(LogicMath::sinf(angle));
     pnt.z = center.z;
     startValid = ( TheTacticalView->worldToScreenTriReturn( &pnt, &start ) != View::WorldToScreenReturn::WTS_INVALID );
     
@@ -916,8 +930,8 @@ static void drawDrawableExtents( Drawable *draw, void *userData )
 		case GEOMETRY_BOX:
 		{
 			Real angle = draw->getOrientation();
-			Real c = static_cast<Real>(cos(angle));
-			Real s = static_cast<Real>(sin(angle));
+			Real c = static_cast<Real>(LogicMath::cosf(angle));
+			Real s = static_cast<Real>(LogicMath::sinf(angle));
 			Real exc = draw->getDrawableGeometryInfo().getMajorRadius()*c;
 			Real eyc = draw->getDrawableGeometryInfo().getMinorRadius()*c;
 			Real exs = draw->getDrawableGeometryInfo().getMajorRadius()*s;
@@ -1445,32 +1459,6 @@ void W3DView::update(void)
 			didScriptedMovement = true; // don't mess up the scripted movement
 		}
 	}
-	//
-	// Process camera shake
-	/// @todo Make this framerate-independent
-	//
-	if (m_shakeIntensity > 0.01f)
-	{
-		m_shakeOffset.x = m_shakeIntensity * m_shakeAngleCos;
-		m_shakeOffset.y = m_shakeIntensity * m_shakeAngleSin;
-
-		// fake a stiff spring/damper
-		const Real dampingCoeff = 0.75f;
-		m_shakeIntensity *= dampingCoeff;
-
-		// spring is so "stiff", it pulls 180 degrees opposite each frame
-		m_shakeAngleCos = -m_shakeAngleCos;
-		m_shakeAngleSin = -m_shakeAngleSin;
-
-		recalcCamera = true;
-	}
-	else
-	{
-		m_shakeIntensity = 0.0f;
-		m_shakeOffset.x = 0.0f;
-		m_shakeOffset.y = 0.0f;
-	}
-
 	//Process New C3 Camera Shaker system
 	if (CameraShakerSystem.IsCameraShaking())
 	{
@@ -2566,8 +2554,8 @@ void W3DView::initHeightForMap( void )
 	}
 
 	m_cameraOffset.z = m_groundLevel+TheGlobalData->m_cameraHeight;
-	m_cameraOffset.y = static_cast<Real>(-(m_cameraOffset.z / tan(TheGlobalData->m_cameraPitch * (PI / 180.0))));
-	m_cameraOffset.x = static_cast<Real>(-(m_cameraOffset.y * tan(TheGlobalData->m_cameraYaw * (PI / 180.0))));
+	m_cameraOffset.y = static_cast<Real>(-(m_cameraOffset.z / LogicMath::tan(TheGlobalData->m_cameraPitch * (PI / 180.0))));
+	m_cameraOffset.x = static_cast<Real>(-(m_cameraOffset.y * LogicMath::tan(TheGlobalData->m_cameraYaw * (PI / 180.0))));
 	m_cameraConstraintValid = false;	// possible ground level change invalidates cam constraints
 	setCameraTransform();
 
@@ -3280,8 +3268,8 @@ void W3DView::moveAlongWaypointPath(Int milliseconds)
 
 		m_groundLevel = m_mcwpInfo.groundHeight[m_mcwpInfo.numWaypoints];
 		/////////////////////m_cameraOffset.z = m_groundLevel+TheGlobalData->m_cameraHeight;
-		m_cameraOffset.y = static_cast<Real>(-(m_cameraOffset.z / tan(TheGlobalData->m_cameraPitch * (PI / 180.0))));
-		m_cameraOffset.x = static_cast<Real>(-(m_cameraOffset.y * tan(TheGlobalData->m_cameraYaw * (PI / 180.0))));
+		m_cameraOffset.y = static_cast<Real>(-(m_cameraOffset.z / LogicMath::tan(TheGlobalData->m_cameraPitch * (PI / 180.0))));
+		m_cameraOffset.x = static_cast<Real>(-(m_cameraOffset.y * LogicMath::tan(TheGlobalData->m_cameraYaw * (PI / 180.0))));
 
 		Coord3D pos = m_mcwpInfo.waypoints[m_mcwpInfo.numWaypoints];
 		pos.z = 0;
@@ -3351,8 +3339,8 @@ void W3DView::moveAlongWaypointPath(Int milliseconds)
 	m_groundLevel = m_mcwpInfo.groundHeight[m_mcwpInfo.curSegment]*factor1 + 
 			m_mcwpInfo.groundHeight[m_mcwpInfo.curSegment+1]*factor2;
 	//////////////m_cameraOffset.z = m_groundLevel+TheGlobalData->m_cameraHeight;
-	m_cameraOffset.y = static_cast<Real>(-(m_cameraOffset.z / tan(TheGlobalData->m_cameraPitch * (PI / 180.0))));
-	m_cameraOffset.x = static_cast<Real>(-(m_cameraOffset.y * tan(TheGlobalData->m_cameraYaw * (PI / 180.0))));
+	m_cameraOffset.y = static_cast<Real>(-(m_cameraOffset.z / LogicMath::tan(TheGlobalData->m_cameraPitch * (PI / 180.0))));
+	m_cameraOffset.x = static_cast<Real>(-(m_cameraOffset.y * LogicMath::tan(TheGlobalData->m_cameraYaw * (PI / 180.0))));
 
 	Coord3D start, mid, end;
 	if (factor<0.5) {
@@ -3407,17 +3395,22 @@ void W3DView::moveAlongWaypointPath(Int milliseconds)
 
 // ------------------------------------------------------------------------------------------------
 /** Add an impulse force to shake the camera.
- * The camera shake is a simple simulation of an oscillating spring/damper.
- * The idea is that some sort of shock has "pushed" the camera once, as an
- * impluse, after which the camera vibrates back to its rest position.
+ * Each impulse is a damped oscillation of the camera along a random direction, evaluated per drawn frame
+ * (beginCameraShake). An offset that flips once per tick would alias with the frames drawn between two ticks
+ * and make the picture flicker.
  * @todo This should be part of "View", not "W3DView". */
 // ------------------------------------------------------------------------------------------------
+// Oscillation of one impulse: it starts at rest, peaks at about its amplitude after 30 ms and fades by 0.75 per 1/30 s.
+static const Real SHAKE_DECAY = 8.63f;							// 1/s
+static const Real SHAKE_OMEGA = 2.0f * PI * 8.0f;		// rad/s
+static const Real SHAKE_PEAK_GAIN = 1.3f;						// the first peak of sin * exp is 0.77
+
 void W3DView::shake( const Coord3D *epicenter, CameraShakeType shakeType )
 {
 	Real angle = GameClientRandomValueReal( 0, 2*PI );
 
-	m_shakeAngleCos = static_cast<Real>(cos( angle ));
-	m_shakeAngleSin = static_cast<Real>(sin( angle ));
+	const Real dirX = static_cast<Real>(LogicMath::cosf( angle ));
+	const Real dirY = static_cast<Real>(LogicMath::sinf( angle ));
 
 	Real intensity = 0.0f;
 	switch( shakeType )
@@ -3461,14 +3454,79 @@ void W3DView::shake( const Coord3D *epicenter, CameraShakeType shakeType )
 		return;
 
 	intensity *= 1.0f - (dist/TheGlobalData->m_maxShakeRange);
+	if (intensity <= 0.0f)
+		return;
 
-	// add intensity and clamp
-	m_shakeIntensity += intensity;
+	// a free slot, otherwise the impulse that has faded most
+	const UnsignedInt now = WW3D::Get_Sync_Time();
+	Int slot = 0;
+	Real weakest = 0.0f;
+	for (Int i = 0; i < MAX_SHAKE_IMPULSES; ++i)
+	{
+		const ShakeImpulse &s = m_shakeImpulses[i];
+		const Real t = (now > s.startMs) ? static_cast<Real>(now - s.startMs) * 0.001f : 0.0f;
+		const Real left = s.amplitude * LogicMath::expf(-SHAKE_DECAY * t);
+		if (i == 0 || left < weakest)
+		{
+			weakest = left;
+			slot = i;
+		}
+	}
+	ShakeImpulse &s = m_shakeImpulses[slot];
+	s.startMs = now;
+	s.amplitude = intensity;
+	s.dirX = dirX;
+	s.dirY = dirY;
+}
 
-	//const Real maxIntensity = 10.0f;
-	const Real maxIntensity = 3.0f;
-	if (m_shakeIntensity > TheGlobalData->m_maxShakeIntensity)
-		m_shakeIntensity = maxIntensity;
+// ------------------------------------------------------------------------------------------------
+void W3DView::beginCameraShake( void )
+{
+	if (m_3DCamera == nullptr || m_shakeApplied)
+		return;
+	const UnsignedInt now = WW3D::Get_Sync_Time();
+	Real x = 0.0f, y = 0.0f;
+	Bool any = FALSE;
+	for (Int i = 0; i < MAX_SHAKE_IMPULSES; ++i)
+	{
+		ShakeImpulse &s = m_shakeImpulses[i];
+		if (s.amplitude <= 0.0f)
+			continue;
+		const Real t = (now > s.startMs) ? static_cast<Real>(now - s.startMs) * 0.001f : 0.0f;
+		const Real left = s.amplitude * LogicMath::expf(-SHAKE_DECAY * t);
+		if (left < 0.01f)
+		{
+			s.amplitude = 0.0f;
+			continue;
+		}
+		const Real v = SHAKE_PEAK_GAIN * left * LogicMath::sinf(SHAKE_OMEGA * t);
+		x += v * s.dirX;
+		y += v * s.dirY;
+		any = TRUE;
+	}
+	if (!any)
+		return;
+	const Real len = sqrtf(x * x + y * y);
+	const Real maxLen = TheGlobalData->m_maxShakeIntensity;
+	if (len > maxLen && len > 0.0f)
+	{
+		x *= maxLen / len;
+		y *= maxLen / len;
+	}
+	m_shakeSaved = m_3DCamera->Get_Transform();
+	Matrix3D shaken = m_shakeSaved;
+	shaken.Adjust_Translation(Vector3(x, y, 0.0f));
+	m_3DCamera->Set_Transform(shaken);
+	m_shakeApplied = TRUE;
+}
+
+// ------------------------------------------------------------------------------------------------
+void W3DView::endCameraShake( void )
+{
+	if (!m_shakeApplied)
+		return;
+	m_3DCamera->Set_Transform(m_shakeSaved);
+	m_shakeApplied = FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -418,7 +418,7 @@ WindowMsgHandledType GadgetHorizontalSliderSystem( GameWindow *window, UnsignedI
 
 			s->minVal = static_cast<Int>(mData1);
 			s->maxVal = static_cast<Int>(mData2);
-			s->numTicks = static_cast<Real>(size2.x - HORIZONTAL_SLIDER_THUMB_WIDTH)/static_cast<Real>(s->maxVal - s->minVal);
+			s->numTicks = static_cast<Real>(size2.x - HORIZONTAL_SLIDER_THUMB_WIDTH)/static_cast<Real>(s->maxVal == s->minVal ? 1 : s->maxVal - s->minVal);
 			s->position = s->minVal;
 
 			child->winSetPosition( 0, HORIZONTAL_SLIDER_THUMB_POSITION );

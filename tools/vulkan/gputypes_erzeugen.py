@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Erzeugt die Aufzaehlungen von gputypes_enums.h aus den MinGW-Headern.
+"""Generates the enumerations of gputypes_enums.h from the MinGW headers.
 
-Die Geraeteschicht (GpuDevice) bildet die Teilmenge von Direct3D 11 nach, die der Renderkern benutzt. Ihre Aufzaehlungen
-tragen das Praefix GPU_ statt D3D11_/D3D_/DXGI_ und dieselben Zahlenwerte wie das SDK, damit die D3D11-Schicht nur
-durchreicht (dort prueft static_assert jeden Wert gegen das echte SDK). Dieses Skript liest die Werte aus
-/usr/x86_64-w64-mingw32/include (d3d11.h, d3dcommon.h, dxgiformat.h) und schreibt
-Code/Renderer/WW3D2/Common/gputypes_enums.h und d3d11device_enums.inl (static_assert je Wert) neu.
+The device layer (GpuDevice) models the subset of Direct3D 11 that the render core uses. Its enumerations
+carry the prefix GPU_ instead of D3D11_/D3D_/DXGI_ and the same numeric values as the SDK, so that the D3D11 layer only
+passes them through (there static_assert checks every value against the real SDK). This script reads the values from
+/usr/x86_64-w64-mingw32/include (d3d11.h, d3dcommon.h, dxgiformat.h) and rewrites
+Code/Renderer/WW3D2/Common/gputypes_enums.h and d3d11device_enums.inl (static_assert per value).
 
-Aufruf:  python3 tools/vulkan/gputypes_erzeugen.py [--pruefen]
-         --pruefen: nichts schreiben, Rueckgabewert 1, wenn die Datei vom erzeugten Stand abweicht.
+Usage:  python3 tools/vulkan/gputypes_erzeugen.py [--pruefen]
+         --pruefen: write nothing, exit code 1 if the file differs from the generated state.
 """
 
 import os
@@ -20,7 +20,7 @@ ZIEL = os.path.join(ROOT, "Code", "Renderer", "WW3D2", "Common", "gputypes_enums
 PRUEF = os.path.join(ROOT, "Code", "Renderer", "WW3D2", "D3D11", "d3d11device_enums.inl")
 INC = "/usr/x86_64-w64-mingw32/include"
 
-# (Header, C-Name der Aufzaehlung im Header, neuer Name, nur Eintraege mit diesem Praefix oder None)
+# (header, C name of the enumeration in the header, new name, only entries with this prefix or None)
 ENUMS = [
     ("dxgiformat.h", "DXGI_FORMAT", "GPU_FORMAT", None),
     ("d3dcommon.h", "D3D_PRIMITIVE_TOPOLOGY", "GPU_PRIMITIVE_TOPOLOGY", "D3D11_PRIMITIVE_TOPOLOGY_"),
@@ -85,7 +85,7 @@ def lies_enum(header, cname):
         text = f.read()
     m = re.search(r"typedef enum " + re.escape(cname) + r"\s*\{(.*?)\}\s*" + re.escape(cname) + r"\s*;", text, re.S)
     if not m:
-        raise SystemExit("Aufzaehlung %s nicht in %s" % (cname, header))
+        raise SystemExit("enumeration %s not in %s" % (cname, header))
     eintraege = []
     for zeile in m.group(1).split(","):
         zeile = re.sub(r"/\*.*?\*/", "", zeile).strip()
@@ -93,7 +93,7 @@ def lies_enum(header, cname):
             continue
         mm = re.match(r"(\w+)\s*=\s*(.+)$", zeile, re.S)
         if not mm:
-            raise SystemExit("unerwarteter Eintrag in %s: %r" % (cname, zeile))
+            raise SystemExit("unexpected entry in %s: %r" % (cname, zeile))
         eintraege.append((mm.group(1), " ".join(mm.group(2).split())))
     return eintraege
 
@@ -120,7 +120,7 @@ def erzeugen():
         namen = {n for n, _ in eintraege}
         out.append("enum %s\n{\n" % neu)
         for n, v in eintraege:
-            # Werte, die auf andere Eintraege verweisen (Aliase, Ausdruecke), mit umbenannt.
+            # Values that refer to other entries (aliases, expressions) are renamed too.
             wert = re.sub(r"\b(D3D11_\w+|D3D_\w+|DXGI_\w+)\b",
                           lambda x: neuer_name(x.group(1)) if x.group(1) in namen or x.group(1).startswith(("D3D11_", "DXGI_", "D3D_")) else x.group(1), v)
             out.append("\t%s = %s,\n" % (neuer_name(n), wert))
@@ -136,14 +136,14 @@ def main():
         for pfad, text in texte.items():
             with open(pfad, encoding="ascii") as f:
                 if f.read() != text:
-                    print("%s weicht vom erzeugten Stand ab (tools/vulkan/gputypes_erzeugen.py)" % os.path.basename(pfad))
+                    print("%s differs from the generated state (tools/vulkan/gputypes_erzeugen.py)" % os.path.basename(pfad))
                     return 1
-        print("gputypes_enums.h und d3d11device_enums.inl entsprechen den Headern")
+        print("gputypes_enums.h and d3d11device_enums.inl match the headers")
         return 0
     for pfad, text in texte.items():
         with open(pfad, "w", encoding="ascii", newline="\n") as f:
             f.write(text)
-        print("geschrieben: %s (%d Zeilen)" % (pfad, text.count("\n")))
+        print("written: %s (%d lines)" % (pfad, text.count("\n")))
     return 0
 
 

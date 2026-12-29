@@ -12,7 +12,7 @@
 #
 # Each instance runs in its own network namespace (10.77.0.1 host, 10.77.0.2 guest, as in lan_zwei.sh), with its own
 # Wine prefix and its own copy of a freshly generated data set. Needs root and iproute2. CNC_WINE_DIR selects the
-# build (tools/wine/build_game.sh). --emulator runs both instances with the game's network emulator (latency 80 ms,
+# build (tools/wine/build_game.sh), GZH_NATIVE the native Linux game. --emulator runs both instances with the game's network emulator (latency 80 ms,
 # jitter 20 ms, 2 % loss, as zuschauen_test.py; AUSTRITT_EMULATOR replaces these switches), so that orders of the
 # host can arrive late. rounds (default 1)
 # repeats the game; the result per round is in
@@ -22,9 +22,10 @@ EMU=()
 [ "${1:-}" = --emulator ] && { read -r -a EMU <<< "${AUSTRITT_EMULATOR:--netLatency 80 -netJitter 20 -netLoss 2}"; shift; }
 OUT=$1; RUNDEN=${2:-1}
 HERE="$(cd "$(dirname "$0")" && pwd)"
-command -v ip >/dev/null || { echo "ip fehlt (Paket iproute2)"; exit 2; }
-[ "$(id -u)" = 0 ] || { echo "braucht root (ip netns)"; exit 2; }
-BAU="${CNC_WINE_DIR:-${TMPDIR:-/tmp}/cnc-wine}"
+. "$HERE/game_env.sh"
+command -v ip >/dev/null || { echo "ip missing (package iproute2)"; exit 2; }
+[ "$(id -u)" = 0 ] || { echo "needs root (ip netns)"; exit 2; }
+BAU="$(gzh_work_dir)"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 
@@ -44,7 +45,7 @@ for i in 1 2; do
 done
 
 DATA="$OUT/testdaten"
-rm -rf "$DATA" && python3 "$HERE/testdaten/generate.py" "$DATA" > /dev/null || { echo "Generator fehlgeschlagen"; exit 1; }
+rm -rf "$DATA" && python3 "$HERE/testdaten/generate.py" "$DATA" > /dev/null || { echo "Generator failed"; exit 1; }
 
 # The host waits until the guest has joined and accepted (alone it would start at once; the guest accepts right after
 # joining), then starts.
@@ -79,8 +80,8 @@ for runde in $(seq 1 "$RUNDEN"); do
 	for i in 1 2; do
 		D="$R/daten$i"
 		cp -r "$DATA" "$D"
-		rm -f "$D/GZHNeoZH.exe" "$D/Shaders" "$D/ProjectData"
-		U="$BAU/wineprefix-aus$i/drive_c/users/${WINEUSER_CNC:-$(id -un)}/Documents/GZH Neo/Zero Hour"
+		gzh_unlink_build "$D"
+		U="$(gzh_user_folder "$D" "$BAU/wineprefix-aus$i")"
 		mkdir -p "$U"
 		printf '[Lan]\r\nUserName = Spieler%d\r\n' "$i" > "$U/State.ini"
 	done
@@ -95,6 +96,7 @@ for runde in $(seq 1 "$RUNDEN"); do
 		[ $i = 1 ] && sleep 20
 	done
 	wait "$P1" "$P2"
+	[ -z "$(ls "$R"/daten1/Crashes "$R"/daten2/Crashes "$R"/daten1/user/Crashes "$R"/daten2/user/Crashes 2>/dev/null)" ] || { echo "ERROR: crash report written ($R/daten*/Crashes)"; fehler=$((fehler + 1)); }
 	python3 - "$R" <<'PYEOF' || fehler=$((fehler + 1))
 import os, sys
 r = sys.argv[1]
@@ -115,16 +117,16 @@ def verlauf(i):
 gemeinsam = sorted(set(h) & set(g))
 falsch = [f for f in gemeinsam if h[f] != g[f]]
 fehlerzeilen = [z for z in ah + ag if 'TESTSCRIPT ERROR' in z]
-text = ['Host: %d Frames (bis %s), Gast: %d Frames (bis %s)' % (len(h), max(h) if h else '-', len(g), max(g) if g else '-'),
-        'gemeinsame Frames: %d, abweichend: %d%s' % (len(gemeinsam), len(falsch), (' (%s)' % ', '.join(map(str, falsch[:10]))) if falsch else ''),
-        'Testablauf-Fehler: %d%s' % (len(fehlerzeilen), (' (%s)' % fehlerzeilen[0]) if fehlerzeilen else '')]
+text = ['Host: %d frames (up to %s), guest: %d frames (up to %s)' % (len(h), max(h) if h else '-', len(g), max(g) if g else '-'),
+        'common frames: %d, differing: %d%s' % (len(gemeinsam), len(falsch), (' (%s)' % ', '.join(map(str, falsch[:10]))) if falsch else ''),
+        'test sequence errors: %d%s' % (len(fehlerzeilen), (' (%s)' % fehlerzeilen[0]) if fehlerzeilen else '')]
 ok = bool(gemeinsam) and not falsch and not fehlerzeilen
-text.append('OK' if ok else 'FEHLER')
+text.append('OK' if ok else 'ERROR')
 open(os.path.join(r, 'ergebnis.txt'), 'w').write('\n'.join(text) + '\n')
 print('\n'.join(text))
 sys.exit(0 if ok else 1)
 PYEOF
 done
-[ $fehler -eq 0 ] && { echo "Austritt sauber ($RUNDEN Runden)"; exit 0; }
-echo "Austritt mit Abweichungen: $fehler von $RUNDEN Runden"
+[ $fehler -eq 0 ] && { echo "Leave clean ($RUNDEN rounds)"; exit 0; }
+echo "Leave with differences: $fehler of $RUNDEN rounds"
 exit 1

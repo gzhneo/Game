@@ -52,6 +52,8 @@ public:
 	UnsignedInt getCommandCount(UnsignedInt frame);
 	void setFrameCommandCount(UnsignedInt frame, UnsignedInt commandCount);
 	UnsignedInt getFrameCommandCount(UnsignedInt frame);
+	/// All commands of the frame are here. Unlike allCommandsReady this changes nothing.
+	Bool isFrameComplete(UnsignedInt frame);
 	void zeroFrames(UnsignedInt startingFrame, UnsignedInt numFrames);
 	void destroyGameMessages();
 	void resetFrame(UnsignedInt frame, Bool isAdvancing = TRUE);

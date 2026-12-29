@@ -34,6 +34,7 @@
 
 #define DEFINE_WEAPONSLOTTYPE_NAMES
 
+#include "Common/ActionManager.h"
 #include "Common/RandomValue.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Player.h"
@@ -161,6 +162,11 @@ Object* AutoFindHealingUpdate::scanClosestTarget()
 		if( !other->isKindOf( KINDOF_HEAL_PAD ) )
 		{
 			//Not a valid target.
+			continue;
+		}
+		if( !TheActionManager->canGetHealedAt( me, other, CMD_FROM_AI ) )
+		{
+			// An enemy pad that happens to be closer must not hide a usable one.
 			continue;
 		}
 

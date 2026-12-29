@@ -32,6 +32,7 @@
 #include "Common/DataChunk.h"
 #include "Common/MapObject.h"
 #include "Common/MapReaderWriterInfo.h"
+#include "Common/GameState.h"
 #include "Common/Xfer.h"
 #include "GameLogic/PolygonTrigger.h"
 #include "GameLogic/TerrainLogic.h"
@@ -288,7 +289,7 @@ void PolygonTrigger::updateBounds(void)	const
 	}
 	m_boundsNeedsUpdate = 0;
 	Real halfWidth = (m_bounds.hi.x - m_bounds.lo.x) / 2.0f;
-	Real halfHeight = (m_bounds.hi.y + m_bounds.lo.y) / 2.0f;
+	Real halfHeight = (m_bounds.hi.y - m_bounds.lo.y) / 2.0f;
 
 	m_radius = sqrt(halfHeight*halfHeight + halfWidth*halfWidth);
 }
@@ -530,6 +531,12 @@ void PolygonTrigger::xfer( Xfer *xfer )
 
 	// number of data points
 	xfer->xferInt( &m_numPoints );
+	if( m_numPoints < 0 || m_numPoints > m_sizePoints )
+	{
+		// the points of the map are loaded already, a saved game never holds more
+		m_numPoints = 0;
+		throw SaveCode::SC_INVALID_DATA;
+	}
 
 	// xfer all data points
 	ICoord3D *point;

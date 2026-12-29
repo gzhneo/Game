@@ -44,6 +44,7 @@
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "Common/Team.h"
+#include "Common/Xfer.h"
 #include "Lib/trig.h"
 #include "GameLogic/TerrainLogic.h"
 
@@ -258,6 +259,18 @@ void Thing::setTransformMatrix( const Matrix3D *mx )
 
 	reactToTransformChange(&oldMtx, &oldPos, oldAngle);
 	DEBUG_ASSERTCRASH(!(_isnan(getPosition()->x) || _isnan(getPosition()->y) || _isnan(getPosition()->z)), ("Drawable/Object position NAN! '%s'\n", m_template->getName().str() ));
+}
+
+//-------------------------------------------------------------------------------------------------
+void Thing::xferTransformCache( Xfer *xfer )
+{
+	xfer->xferReal( &m_cachedAngle );
+	xfer->xferReal( &m_cachedAltitudeAboveTerrain );
+	xfer->xferReal( &m_cachedAltitudeAboveTerrainOrWater );
+	Int altitudeFlags = m_cacheFlags & (VALID_ALTITUDE_TERRAIN | VALID_ALTITUDE_SEALEVEL);
+	xfer->xferInt( &altitudeFlags );
+	if (xfer->getXferMode() == XFER_LOAD)
+		m_cacheFlags = altitudeFlags;		// the direction vector follows from the angle
 }
 
 //-------------------------------------------------------------------------------------------------

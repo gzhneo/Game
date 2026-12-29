@@ -222,6 +222,8 @@ bool Project::save(std::string &error)
 	fs::create_directories(paths.db.parent_path(), ec);
 	if (fs::is_regular_file(paths.db, ec))
 		fs::copy_file(paths.db, backupPath(paths.db), fs::copy_options::overwrite_existing, ec);
+	if (ec)
+		say("Warning: no backup of the main database: " + ec.message());
 	const std::vector<std::uint8_t> data = writeDatabase(db);
 	if (!writeFile(paths.db, data, error))
 	{

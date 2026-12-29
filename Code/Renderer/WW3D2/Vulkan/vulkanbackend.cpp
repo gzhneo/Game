@@ -65,6 +65,9 @@ void Vulkan_Describe_Device(VkPhysicalDevice device, VulkanDeviceInfo& info)
 	if (count) vkEnumerateDeviceExtensionProperties(device, nullptr, &count, extensions.data());
 	extensions.resize(count);
 	info.swapchain = Has_Extension(extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+	info.rt_acceleration_structure_ext = Has_Extension(extensions, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
+	info.rt_ray_query_ext = Has_Extension(extensions, VK_KHR_RAY_QUERY_EXTENSION_NAME);
+	info.rt_deferred_host_ext = Has_Extension(extensions, VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
 
 	// The 1.3 feature structure may only be chained on a 1.3 device.
 	VkPhysicalDeviceFeatures2 features = {};
@@ -72,8 +75,24 @@ void Vulkan_Describe_Device(VkPhysicalDevice device, VulkanDeviceInfo& info)
 	VkPhysicalDeviceVulkan13Features features13 = {};
 	features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
 	const bool is13 = properties.apiVersion >= VK_API_VERSION_1_3;
+	// The ray tracing features are only asked when both extensions are there.
+	VkPhysicalDeviceAccelerationStructureFeaturesKHR as_features = {};
+	as_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
+	VkPhysicalDeviceRayQueryFeaturesKHR rq_features = {};
+	rq_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
+	const bool ask_rt = is13 && info.rt_acceleration_structure_ext && info.rt_ray_query_ext;
 	if (is13) features.pNext = &features13;
+	VkPhysicalDeviceVulkan12Features features12 = {};
+	features12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+	if (ask_rt) {
+		features13.pNext = &features12;
+		features12.pNext = &rq_features;
+		rq_features.pNext = &as_features;
+	}
 	vkGetPhysicalDeviceFeatures2(device, &features);
+	info.rt_buffer_device_address = ask_rt && features12.bufferDeviceAddress != VK_FALSE;
+	info.rt_acceleration_structure = ask_rt && as_features.accelerationStructure != VK_FALSE;
+	info.rt_ray_query = ask_rt && rq_features.rayQuery != VK_FALSE;
 	info.dynamic_rendering = is13 && features13.dynamicRendering;
 	info.synchronization2 = is13 && features13.synchronization2;
 	info.tessellation = features.features.tessellationShader != VK_FALSE;
@@ -87,7 +106,11 @@ void Vulkan_Describe_Device(VkPhysicalDevice device, VulkanDeviceInfo& info)
 	std::vector<VkQueueFamilyProperties> family(families);
 	if (families) vkGetPhysicalDeviceQueueFamilyProperties(device, &families, family.data());
 	for (uint32_t i = 0; i < families && i < family.size(); ++i) {
+#if defined(_WIN32)
 		if ((family[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && vkGetPhysicalDeviceWin32PresentationSupportKHR(device, i)) {
+#else
+		if ((family[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && Vulkan_Queue_Presents(device, i)) {
+#endif
 			info.present = true;
 			break;
 		}
@@ -111,7 +134,12 @@ bool Vulkan_Probe(VulkanProbeResult& result)
 	result.chosen = -1;
 
 	if (!Vulkan_Loader_Ready()) {
-		std::snprintf(result.error, sizeof(result.error), "Vulkan loader (vulkan-1.dll) not found");
+		std::snprintf(result.error, sizeof(result.error), 
+#if defined(_WIN32)
+			"Vulkan loader (vulkan-1.dll) not found");
+#else
+			"Vulkan loader (libvulkan.so.1) not found");
+#endif
 		WWDEBUG_SAY(("Vulkan: %s\n", result.error));
 		return false;
 	}
@@ -130,7 +158,16 @@ bool Vulkan_Probe(VulkanProbeResult& result)
 	std::vector<VkExtensionProperties> extensions(count);
 	if (count) vkEnumerateInstanceExtensionProperties(nullptr, &count, extensions.data());
 	extensions.resize(count);
+#if defined(_WIN32)
 	const char* const wanted[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME };
+#else
+	std::vector<const char*> wanted;
+	if (!Vulkan_Window_Extensions(wanted)) {
+		std::snprintf(result.error, sizeof(result.error), "Vulkan runtime %s: no window for Vulkan", version);
+		WWDEBUG_SAY(("Vulkan: %s\n", result.error));
+		return false;
+	}
+#endif
 	for (const char* name : wanted) {
 		if (!Has_Extension(extensions, name)) {
 			std::snprintf(result.error, sizeof(result.error), "Vulkan runtime %s without %s", version, name);
@@ -147,8 +184,13 @@ bool Vulkan_Probe(VulkanProbeResult& result)
 	VkInstanceCreateInfo create = {};
 	create.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
 	create.pApplicationInfo = &app;
+#if defined(_WIN32)
 	create.enabledExtensionCount = static_cast<uint32_t>(sizeof(wanted) / sizeof(wanted[0]));
 	create.ppEnabledExtensionNames = wanted;
+#else
+	create.enabledExtensionCount = static_cast<uint32_t>(wanted.size());
+	create.ppEnabledExtensionNames = wanted.data();
+#endif
 	VkInstance instance = VK_NULL_HANDLE;
 	const VkResult created = vkCreateInstance(&create, nullptr, &instance);
 	if (created != VK_SUCCESS) {

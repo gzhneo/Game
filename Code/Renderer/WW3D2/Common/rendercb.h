@@ -123,13 +123,55 @@ struct FFPEffectsCB
 	FFPFloat4	view;			///< 3D viewport of the depth copy: x0, y0, x1, y1 in pixels
 };
 
-/// cbDynLights (b8) from Data/Shaders/sm4/post.ps.hlsl (DO_LIGHTS): point lights in view space.
+/// cbShockWaves (b5) from Data/Shaders/sm4/shockwave.ps.hlsl: pressure waves in view space.
+enum { FFP_SHOCK_WAVES = 8 };
+struct FFPShockWavesCB
+{
+	FFPFloat4	info;					///< x = count
+	FFPFloat4	pos[FFP_SHOCK_WAVES];	///< xyz center, w = radius of the shell
+	FFPFloat4	shape[FFP_SHOCK_WAVES];	///< x = 1 / width, y = shift (world units), z = brightening
+};
+
+/// cbDynLights (b8) from Data/Shaders/sm4/dynlights.hlsli: point and line lights in view space.
 enum { FFP_DYN_LIGHTS = 32 };
 struct FFPDynLightsCB
 {
 	FFPFloat4	info;					///< x = count, y = strength
 	FFPFloat4	pos[FFP_DYN_LIGHTS];	///< xyz view space position, w = radius
 	FFPFloat4	color[FFP_DYN_LIGHTS];	///< rgb color times intensity
+	FFPFloat4	rect[FFP_DYN_LIGHTS];	///< clip space rectangle: left, top, right, bottom
+	FFPFloat4	axis[FFP_DYN_LIGHTS];	///< xyz from the position to the other end of a line light, w = 1 / length squared (0 = point)
+	// Only read by the LIGHT_RAYQUERY variant (ray traced shadows of the lights).
+	FFPFloat4	source[FFP_DYN_LIGHTS];	///< xyz world space position, w = radius of the emitting ball (0 = no shadow)
+	WW3DMatrixRaw viewToWorld;
+	FFPFloat4	ray;					///< x/y normal offset (world, share of the camera distance), z extra lift over the terrain, w 1 = terrain in the scene
+};
+
+/// cbSkyLight (b5) from Data/Shaders/sm4/skylight.ps.hlsl.
+enum { FFP_SKY_DIRECTIONS = 32 };
+struct FFPSkyLightCB
+{
+	WW3DMatrixRaw	viewToWorld;
+	FFPFloat4		ambient;		///< rgb ambient light, w strength
+	FFPFloat4		sun;			///< rgb light of the sun, w length of the ray toward it
+	FFPFloat4		sunWorld;		///< xyz direction to the sun (world), w length of the sky rays
+	FFPFloat4		sunView;		///< xyz direction to the sun (camera space), w lift of the receiver
+	FFPFloat4		tint;			///< rgb color of the sky light in the shadow, w length of the steps through the depth copy
+	FFPFloat4		directions[FFP_SKY_DIRECTIONS];
+};
+
+/// cbLyingSnow (b9) from Data/Shaders/sm4/snowcover.hlsli.
+struct FFPLyingSnowCB
+{
+	FFPFloat4		color;			///< rgb color of the snow, w strength
+	FFPFloat4		cover;			///< height map from above: xy world origin, z 1/edge length, w texels per edge (0 = none)
+	FFPFloat4		coverRange;		///< x world height at depth 0, y height of the depth range
+	FFPFloat4		glitter;		///< x strength, y world size of a pixel at distance 1, z luma of the snow on the ground
+	FFPFloat4		ambient;
+	FFPFloat4		sunRay[3];		///< xyz direction to the light (world, normalized), w 1 = active
+	FFPFloat4		sunColor[3];
+	WW3DMatrixRaw	viewToWorld;
+	FFPFloat4		tracks;			///< x depth of the ruts of vehicles
 };
 
 /// cbShadowDraw (b5) from Data/Shaders/sm4/shadow.hlsli -- per shadow caster while drawing the
@@ -144,7 +186,7 @@ struct FFPShadowDrawCB
 	FFPFloat4		sway[FFP_SHADOW_SWAY];	///< trees: RenderTreesVS::sway
 };
 
-/// cbShadowApply (b5) from Data/Shaders/sm4/shadowmask.ps.hlsl -- applies shadows to the image.
+/// cbShadowApply (b5) from Data/Shaders/sm4/shadowapply.hlsli -- applies shadows to the image and to the water.
 struct FFPShadowApplyCB
 {
 	WW3DMatrixRaw	viewToLight;	///< view space -> light clip
@@ -162,6 +204,65 @@ struct FFPShadowApplyCB
 	FFPFloat4		atmo;			///< atmosphere: x fog density at the base, y 1/scale height, z base height, w shaft strength
 	FFPFloat4		fogColor;		///< atmosphere: rgb fog color, w largest fog share
 	FFPFloat4		sunColor;		///< atmosphere: rgb sun light, w Henyey-Greenstein g
+	FFPFloat4		shroud;			///< atmosphere: world position to the shroud texture, xy scale, zw offset (all 0: none)
+	// Only read by the SHADOW_RAYQUERY variant (ray traced shadows).
+	WW3DMatrixRaw	viewToWorld;	///< view space -> world space
+	FFPFloat4		sunWorld;		///< xyz direction to the sun (world), w ray length (world)
+	FFPFloat4		ray;			///< x shortest ray length (world), y lift of the terrain ray, z 1 = terrain in the scene
+	FFPFloat4		rock;			///< x 1 = rock pixels known, y 1 = they have ray traced light, z/w start of their rays (world, share of the distance)
+	// Only read by the variant with several rays per pixel.
+	FFPFloat4		coneU;			///< xyz one axis of the sun's cone (world, as long as its radius), w number of rays
+	FFPFloat4		coneV;			///< xyz the other axis
+	FFPFloat4		conePoints[4];	///< points in the unit disk, two per vector (xy, zw): the rays' offsets on the axes
+	// Only read by the variants with the cloud field and by atmosphere.ps.hlsl.
+	FFPFloat4		cloudSun;		///< CloudFieldConstants::sun, all zero without clouds
+	FFPFloat4		cloudShape;
+	FFPFloat4		cloudDrift;
+	FFPFloat4		mist;			///< x density at the ground, y 1/scale height, z thickness of the layer, w noise uv per world unit
+	FFPFloat4		mistMove;		///< xy drift of the noise (uv), z strength of the swathes, w 1 = the medium also veils
+	FFPFloat4		mistColor;		///< rgb color of the mist in the shade, w gain of the scattered sun light
+	FFPFloat4		ground;			///< smoothed ground: xy uv per world unit, zw uv offset
+	FFPFloat4		groundBase;		///< x 1 = ground texture bound, y ground height without it, z 1 = terrain map bound
+	FFPFloat4		smoke;			///< smoke map: x density factor (0 = no map), y least half thickness (light depth), z largest share
+};
+
+/// cbRockRays (b5) from Data/Shaders/sm4/rockrays.hlsli -- ray traced light of the rock mantle.
+struct FFPRockRaysCB
+{
+	WW3DMatrixRaw	viewToWorld;	///< view space -> world space
+	FFPFloat4		sun;			///< xyz direction to the sun (world), w ray length
+	FFPFloat4		coneU;			///< xyz one axis of the sun's cone, w hemisphere rays per pixel
+	FFPFloat4		coneV;			///< xyz the other axis, w shift of the pattern (0..1)
+	FFPFloat4		sunColor;		///< rgb sun light, w length of the hemisphere rays
+	FFPFloat4		ambient;		///< rgb ambient light, w its share on the ground that is hit
+	FFPFloat4		gain;			///< x sky light, y light from the ground, z/w start of a ray (world, share of the distance)
+	FFPFloat4		map;			///< x 1/width, y 1/height of the map, z border (cells), w 1/cell
+	FFPFloat4		edge;			///< rgb what a full shadow takes away, w share of terrain shadows on the terrain
+	FFPFloat4		height;			///< x world height per value 1 of the height field
+};
+
+/// cbReflection (b10, pixel stage) from Data/Shaders/sm4/reflection.hlsli.
+struct FFPReflectionCB
+{
+	WW3DMatrixRaw	viewToWorld;
+	unsigned		table[4];		///< xy address of the instance records, z their number
+	FFPFloat4		ray;			///< x length, y start (world), z angle of a pixel
+	FFPFloat4		ground;			///< xy scale, zw offset: world position to the ground colors
+	FFPFloat4		shroud;			///< xy scale, zw offset: world position to the shroud texture
+	FFPFloat4		atlas;			///< x edge of a cell (texels), y cells per row, z 1/edge of the atlas, w edge of the ground colors (texels)
+	FFPFloat4		shadow;			///< rgb factor in full shadow
+};
+
+/// cbShoreWash (b5) from Data/Shaders/sm4/shorewash.ps.hlsl.
+struct FFPShoreWashCB
+{
+	WW3DMatrixRaw	viewToWorld;
+	FFPFloat4		uv;				///< xy scale, zw offset: world position to water map
+	FFPFloat4		waves;			///< x waves arrived so far (modulo 64), y spacing at the shore, z distance of double spacing
+	FFPFloat4		wash;			///< x run-up height at the open sea, y at closed water, z darkening of wet ground, w foam
+	FFPFloat4		shroud;			///< xy scale, zw offset: world position to shroud (all 0: none)
+	FFPFloat4		foam;			///< rgb foam color
+	FFPFloat4		jitter;			///< xy sub-pixel offset the depth was drawn with (pixels, TAA)
 };
 
 /// cbTerrainDetail (b6) from Data/Shaders/sm4/terraindetail.hlsli.
@@ -218,8 +319,8 @@ struct FFPTerrainTessCB
 enum { FFP_TERRAIN_LIGHTS = 20, FFP_TERRAIN_SCENE_LIGHTS = 16 };
 struct FFPTerrainLightsCB
 {
-	FFPFloat4		map;			///< x 1/cell, y border (cells), z world height per texel value 1, w light count
-	FFPInt4			size;			///< x width, y height of the height field
+	FFPFloat4		map;			///< x 1/cell, y border (cells), z world height per texel value 1, w lights on the terrain
+	FFPInt4			size;			///< x width, y height of the height field, z lights on particles
 	FFPFloat4		position[FFP_TERRAIN_LIGHTS];	///< xyz position (directional: direction to the light), w 1 = directional
 	FFPFloat4		range[FFP_TERRAIN_LIGHTS];		///< x full strength up to, y no light from
 	FFPFloat4		diffuse[FFP_TERRAIN_LIGHTS];
@@ -249,11 +350,60 @@ struct FFPParticleCB
 	FFPFloat4		uv01;
 	FFPFloat4		uv23;
 	FFPFloat4		light;			///< xyz light of the time of day relative to the afternoon, w strength
+	FFPFloat4		smoke;			///< x quads per particle (1 = one), y spread of the extra quads, z alpha of each quad, w 1 = lights of cbParticleLights
+	FFPFloat4		cloud[4];		///< CloudFieldConstants, all zero without clouds
+	WW3DMatrixRaw	worldToLight;	///< sun shadows on smoke: world -> light clip of the shadow map and the smoke map
+	FFPFloat4		smokeField;		///< smokefield.hlsli, x = 0: no smoke map
+	FFPFloat4		shadeColor;		///< rgb factor in full shadow, w how far the smoke goes toward it (0 = no shadows)
+	FFPFloat4		shadeMap;		///< x edge of the smoke map, y edge of the shadow map (texels), z depth bias, w uv per world unit
+};
+/// cbParticleLights (b13 of the vertex stage): the lights of the light pass in world space, strongest first, and the sun
+/// for the PARTICLE_RAYQUERY variant.
+struct FFPParticleLightsCB
+{
+	FFPFloat4		info;					///< x count, y strength
+	FFPFloat4		sun;					///< xyz direction to the sun, w ray length
+	FFPFloat4		shadow;					///< rgb factor in full shadow, w 1 = keep the start of a ray above the terrain
+	FFPFloat4		pos[FFP_DYN_LIGHTS];	///< xyz position, w = radius
+	FFPFloat4		color[FFP_DYN_LIGHTS];
+	FFPFloat4		axis[FFP_DYN_LIGHTS];	///< xyz to the other end of a line light, w = 1 / length squared (0 = point)
+};
+/// cbSmokeMap (b10) from Data/Shaders/sm4/smokemap.vs.hlsl.
+struct FFPSmokeMapCB
+{
+	WW3DMatrixRaw	worldToLight;
+	FFPFloat4		scale;			///< x light clip units per world unit, y light depth per world unit times the thickness of a puff
+	FFPFloat4		uv01;
+	FFPFloat4		uv23;
 };
 struct FFPParticleTableCB
 {
 	FFPFloat4		corner[512];	///< quad corners per orientation, two per register
 	FFPFloat4		ground[256];	///< xy X vector, zw Y vector
+};
+
+/// cbSnow (b10) from Data/Shaders/sm4/snowfall.hlsli.
+enum { FFP_SNOW_LIGHTS = 16 };
+struct FFPSnowCB
+{
+	WW3DMatrixRaw	viewProj;
+	FFPFloat4		right;			///< xyz camera right (world), w pixels per world unit at distance 1
+	FFPFloat4		up;				///< xyz camera up (world), w 1 = dynamic lights
+	FFPFloat4		layer[3];		///< the next four from SnowFieldConstants
+	FFPFloat4		center[3];
+	FFPFloat4		look[3];
+	FFPFloat4		phase[12];
+	FFPFloat4		swirl;
+	FFPFloat4		ambient;		///< rgb light from all around
+	FFPFloat4		sun;			///< rgb sun light on a flake
+	FFPFloat4		cloud[3];		///< sun, shape and drift of CloudFieldConstants, all zero without clouds
+	FFPFloat4		cover;			///< xy world origin of the height map, z 1/edge length, w texels per edge (0 = none)
+	FFPFloat4		coverRange;		///< x world height at depth 0, y height of the depth range, z sheltered depth
+	FFPFloat4		shroud;			///< xy texels per world unit, zw offset (texels)
+	FFPFloat4		flags;			///< x 1 = shroud bound, y 1/fade distance in front of the scene (0 = no depth copy), z entries of light, w 1 = they replace the light pulses
+	FFPFloat4		light[FFP_SNOW_LIGHTS];			///< xyz world position, w radius
+	FFPFloat4		lightColor[FFP_SNOW_LIGHTS];	///< rgb color times intensity
+	FFPFloat4		lightAxis[FFP_SNOW_LIGHTS];		///< xyz to the other end of a line light, w 1 / length squared (0 = point)
 };
 
 // --- Layout checks against common.hlsli ---------------------------------------------------------
@@ -272,15 +422,23 @@ static_assert(sizeof(FFPObjectCB) == 4 * 64 + 8 * 16 + 4 * 16
 static_assert((sizeof(FFPFrameCB)  % 16) == 0, "cbFrame must be 16-byte aligned");
 static_assert((sizeof(FFPObjectCB) % 16) == 0, "cbObject must be 16-byte aligned");
 static_assert(sizeof(FFPEffectsCB) == 16 * 16, "cbEffectslayout differs from effects.hlsli");
-static_assert(sizeof(FFPDynLightsCB) == (1 + 2 * FFP_DYN_LIGHTS) * 16, "cbDynLights differs from post.ps.hlsl");
+static_assert(sizeof(FFPDynLightsCB) == (1 + 5 * FFP_DYN_LIGHTS) * 16 + 64 + 16, "cbDynLights differs from dynlights.hlsli");
+static_assert(sizeof(FFPShockWavesCB) == (1 + 2 * FFP_SHOCK_WAVES) * 16, "cbShockWaves differs from shockwave.ps.hlsl");
 static_assert(sizeof(FFPShadowDrawCB) == 2 * 64 + (2 + FFP_SHADOW_SWAY) * 16, "cbShadowDraw differs from shadow.hlsli");
-static_assert(sizeof(FFPShadowApplyCB) == 64 + 12 * 16, "cbShadowApply differs from shadowmask.ps.hlsl");
+static_assert(sizeof(FFPShadowApplyCB) == 64 + 12 * 16 + 64 + 3 * 16 + 6 * 16 + 10 * 16, "cbShadowApply differs from shadowapply.hlsli");
+static_assert(sizeof(FFPRockRaysCB) == 64 + 9 * 16, "cbRockRays differs from rockrays.hlsli");
+static_assert(sizeof(FFPShoreWashCB) == 64 + 6 * 16, "cbShoreWash differs from shorewash.ps.hlsl");
+static_assert(sizeof(FFPReflectionCB) == 64 + 6 * 16, "cbReflection differs from reflection.hlsli");
 static_assert(sizeof(FFPTerrainDetailCB) == 6 * 16 + FFP_TERRAIN_DETAIL_CELLS * 4, "cbTerrainDetail differs from terraindetail.hlsli");
 static_assert(sizeof(FFPTerrainRockCB) == 7 * 16 + FFP_TERRAIN_DETAIL_CELLS * 4, "cbTerrainRock differs from terrainrock.hlsli");
 static_assert(sizeof(FFPTerrainNormalCB) == 4 * 16, "cbTerrainNormal differs from terrainnormal.hlsli");
 static_assert(sizeof(FFPTerrainTessCB) == (8 + FFP_TERRAIN_TESS_CLASSES) * 16, "cbTerrainTess differs from terraintess.hlsli");
-static_assert(sizeof(FFPParticleCB) == 4 * 16, "cbParticle differs from particles.vs.hlsl");
+static_assert(sizeof(FFPSmokeMapCB) == 64 + 3 * 16, "cbSmokeMap differs from smokemap.vs.hlsl");
+static_assert(sizeof(FFPParticleCB) == 9 * 16 + 64 + 3 * 16, "cbParticle differs from particles.vs.hlsl");
 static_assert(sizeof(FFPParticleTableCB) == 768 * 16, "cbParticleTable differs from particles.vs.hlsl");
+static_assert(sizeof(FFPSnowCB) == 64 + (33 + 3 * FFP_SNOW_LIGHTS) * 16, "cbSnow differs from snowfall.hlsli");
+static_assert(sizeof(FFPLyingSnowCB) == 12 * 16 + 64, "cbLyingSnow differs from snowcover.hlsli");
+static_assert(sizeof(FFPSkyLightCB) == 64 + (5 + FFP_SKY_DIRECTIONS) * 16, "cbSkyLight differs from skylight.ps.hlsl");
 static_assert(sizeof(FFPSkinCB) == 16 + FFP_SKIN_BONES * 3 * 16, "cbSkin differs from skin.hlsli");
 static_assert(sizeof(FFPTerrainLightsCB) == 10 * 16 + 4 * (FFP_TERRAIN_LIGHTS + FFP_TERRAIN_SCENE_LIGHTS) * 16, "cbTerrainLights differs from terrainlights.hlsli");
 #endif

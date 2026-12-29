@@ -9,6 +9,7 @@
 #include "Model/Text.h"
 
 #include <unordered_map>
+#include <unordered_set>
 
 namespace Babylon
 {
@@ -216,15 +217,38 @@ UpdateCounts updateDatabase(const Database &str, Database &db, UpdateResolver *r
 	std::unordered_map<std::u16string, std::size_t> index;
 	for (std::size_t i = 0; i < db.labels.size(); ++i)
 		index.emplace(db.labels[i].name, i);
+	// Labels whose case changed: only those without an exact counterpart in Generals.str.
+	std::unordered_set<std::u16string> strNames;
+	for (const Label &src : str.labels)
+		strNames.insert(src.name);
+	std::unordered_map<std::u16string, std::size_t> renamed;
+	for (std::size_t i = 0; i < db.labels.size(); ++i)
+		if (!strNames.contains(db.labels[i].name))
+			renamed.emplace(foldCase(db.labels[i].name), i);
 	std::vector<bool> processed(db.labels.size(), false);
 	bool skipAll = false;
 
 	for (const Label &src : str.labels)
 	{
-		const auto it = index.find(src.name);
+		auto it = index.find(src.name);
+		if (it == index.end())
+		{
+			if (const auto old = renamed.find(foldCase(src.name)); old != renamed.end())
+			{
+				it = index.emplace(src.name, old->second).first;
+				renamed.erase(old);
+			}
+		}
 		if (it != index.end())
 		{
 			processed[it->second] = true;
+			if (db.labels[it->second].name != src.name)
+			{
+				// Only the case changed: the same label for the game, so the translations stay.
+				if (apply)
+					db.labels[it->second].name = src.name;
+				++info.changes;
+			}
 			const LabelResult result = updateLabel(src, db.labels[it->second], db.obsolete, info, resolver, apply, skipAll, db.allowMultiText);
 			if (result == LabelResult::SkipAll)
 				skipAll = true;

@@ -117,6 +117,9 @@ void GameWindowManager::processDestroyList( void )
 		// send the destroy message to the window we're about to kill
 		winSendSystemMsg( doDestroy, GWM_DESTROY, 0, 0 );
 
+		if( TheTransitionHandler )
+			TheTransitionHandler->forgetWindow( doDestroy );
+
 		// free the memory
 		if (doDestroy)
 			deleteInstanceOf(doDestroy);

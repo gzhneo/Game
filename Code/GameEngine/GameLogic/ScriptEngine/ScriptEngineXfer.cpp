@@ -445,6 +445,8 @@ void ScriptEngine::xfer( Xfer *xfer )
 
 	// num counters
 	xfer->xferInt( &m_numCounters );
+	if( m_numCounters < 0 || m_numCounters > MAX_COUNTERS )
+		throw SaveCode::SC_INVALID_DATA;
 
 	// flags
 	UnsignedShort flagsSize = static_cast<UnsignedShort>(m_numFlags);
@@ -469,6 +471,8 @@ void ScriptEngine::xfer( Xfer *xfer )
 		
 	// num flags
 	xfer->xferInt( &m_numFlags );
+	if( m_numFlags < 0 || m_numFlags > MAX_FLAGS )
+		throw SaveCode::SC_INVALID_DATA;
 
 	// attack priority info
 	UnsignedShort attackPriorityInfoSize = static_cast<UnsignedShort>(m_numAttackInfo);
@@ -490,6 +494,8 @@ void ScriptEngine::xfer( Xfer *xfer )
 
 	// num attack info
 	xfer->xferInt( &m_numAttackInfo );
+	if( m_numAttackInfo < 0 || m_numAttackInfo > MAX_ATTACK_PRIORITIES )
+		throw SaveCode::SC_INVALID_DATA;
 
 	// end game timers
 	xfer->xferInt( &m_endGameTimer );

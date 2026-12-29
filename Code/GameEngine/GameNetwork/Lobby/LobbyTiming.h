@@ -45,6 +45,8 @@ namespace Timing
 	inline constexpr UnsignedInt LIST_ASK_GAP = 200;		///< at most one list request this often
 	inline constexpr UnsignedInt LIST_ANSWER = 5000;		///< an unanswered list request is forgotten
 	inline constexpr UnsignedInt LIST_KEEP = 30000;			///< a listed game no server named for this long goes
+	inline constexpr UnsignedInt NAME_RETRY = 60000;		///< a server name that did not resolve is looked up again
+	inline constexpr UnsignedInt NAME_RETRY_MAX = 600000;	///< the wait doubles up to this
 	inline constexpr UnsignedInt LAN_NETWORKS = 30000;		///< the adapters are looked at again after this
 	inline constexpr UnsignedInt WATCH_MARK = 250;			///< the host tells spectators how far the game is
 	inline constexpr UnsignedInt WATCH_ACK = 250;			///< a spectator confirms at least this often

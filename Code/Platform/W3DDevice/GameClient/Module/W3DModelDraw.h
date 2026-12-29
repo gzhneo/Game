@@ -342,6 +342,35 @@ public:
 };
 
 //-------------------------------------------------------------------------------------------------
+/** Scroll position of a tread texture (0..1, wraps) between two ticks */
+//-------------------------------------------------------------------------------------------------
+class TreadScroll
+{
+
+public:
+
+	/// Before the tick moves the texture.
+	void beginTick( const RenderObjClass::Material_Override &material ) { m_prev = material.customUVOffset.X; }
+
+	void showInterpolated( RenderObjClass::Material_Override &material, Real alpha )
+	{
+		m_tick = material.customUVOffset.X;
+		Real step = m_tick - m_prev;
+		step -= WWMath::Floor( step + 0.5f );	// the short way across the wrap
+		const Real offset = m_prev + step * alpha;
+		material.customUVOffset.Set( offset - WWMath::Floor( offset ), 0.0f );
+	}
+
+	void endInterpolated( RenderObjClass::Material_Override &material ) const { material.customUVOffset.Set( m_tick, 0.0f ); }
+
+private:
+
+	Real m_prev = 0.0f;
+	Real m_tick = 0.0f;
+
+};
+
+//-------------------------------------------------------------------------------------------------
 class W3DModelDraw : public DrawModule, public ObjectDrawInterface
 {
 
@@ -358,6 +387,8 @@ public:
 
 	/// the draw method
 	virtual void doDrawModule(const Matrix3D* transformMtx) override;
+	virtual void showInterpolated(const Matrix3D* transformMtx, Real alpha) override;
+	virtual void endInterpolated() override;
 	virtual void setShadowsEnabled(Bool enable) override;
 	virtual void releaseShadows(void) override;	///< frees all shadow resources used by this module - used by Options screen.
 	virtual void allocateShadows(void) override; ///< create shadow resources if not already present. Used by Options screen.
@@ -443,6 +474,8 @@ protected:
 
 	void setModelState(const ModelConditionInfo* newState);
 	const ModelConditionInfo* findBestInfo(const ModelConditionFlags& c) const;
+	/// Captures the bone and sets its transform; interpolated frames move it from the last tick's value to this one.
+	void controlBone(Int bone, const Matrix3D& transform);
 	void handleClientTurretPositioning();
 	void handleClientRecoil();
 	void recalcBonesForClientParticleSystems();
@@ -495,6 +528,17 @@ private:
 	//typedef std::vector<ParticleSystemID>	ParticleSystemIDVec;
 
 	
+	struct ControlledBone
+	{
+		Int					m_bone;
+		UnsignedInt	m_serial;		///< engine tick that set m_tick
+		Matrix3D		m_prev;			///< one tick earlier
+		Matrix3D		m_tick;
+	};
+
+	std::vector<ControlledBone>		m_controlledBones;								///< of the current render object
+	Matrix3D											m_tickTransform;									///< of the render object, while it shows an interpolated one
+	Bool													m_transformInterpolated;
 	const ModelConditionInfo*			m_curState;
 	const ModelConditionInfo*			m_nextState;
 	UnsignedInt										m_nextStateAnimLoopDuration;			
@@ -503,6 +547,7 @@ private:
 	WeaponRecoilInfoVec						m_weaponRecoilInfoVec[WEAPONSLOT_COUNT];
 	Bool													m_needRecalcBoneParticleSystems;
 	Bool													m_fullyObscuredByShroud;
+	Bool													m_takesSnow;	///< lying snow: stands still on a snow map and its model has no snow version
 	Bool													m_shadowEnabled;	///< cached state of shadow.  Used to determine if shadows should be enabled via options screen.
 	RenderObjClass*								m_renderObject;										///< W3D Render object for this drawable
 	Shadow*												m_shadow;													///< Updates/Renders shadows of this object

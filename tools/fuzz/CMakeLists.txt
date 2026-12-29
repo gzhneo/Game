@@ -1,8 +1,8 @@
 # Fuzzing targets.
 #
-# Standardmaessig AUS. Mit -DENABLE_FUZZERS=ON entstehen die Ziele; unter MSVC zusaetzlich mit
-# /fsanitize=fuzzer (libFuzzer) und /fsanitize=address, sonst als normale Programme, die ihre
-# Eingabedateien als Argumente nehmen (so arbeitet tools/fuzz/dumbfuzz.py).
+# OFF by default. With -DENABLE_FUZZERS=ON the targets are built; under MSVC additionally with
+# /fsanitize=fuzzer (libFuzzer) and /fsanitize=address, otherwise as ordinary programs that take their
+# input files as arguments (this is how tools/fuzz/dumbfuzz.py works).
 #
 #   cmake --preset x64-debug -DENABLE_FUZZERS=ON
 #   cmake --build build-x64 --target FuzzCompression
@@ -20,15 +20,15 @@ target_include_directories(FuzzCompression PRIVATE
 target_link_libraries(FuzzCompression PRIVATE Compression)
 
 if(MSVC)
-	# libFuzzer bringt sein eigenes main() mit; die Datei schaltet ihres dann ab.
+	# libFuzzer brings its own main(); the file then switches off its own.
 	target_compile_definitions(FuzzCompression PRIVATE FUZZ_LIBFUZZER_MAIN)
 	target_compile_options(FuzzCompression PRIVATE /fsanitize=fuzzer /fsanitize=address)
 	target_link_options(FuzzCompression PRIVATE /INCREMENTAL:NO)
 endif()
 
-# Ein kurzer Lauf ueber die Saatdateien gehoert in jeden ctest-Durchlauf: er prueft, dass die
-# Ziele ueberhaupt bauen und dass die bekannten Eingaben sauber durchlaufen (Regression zu den
-# frueheren Funden).
+# A short run over the seed files belongs in every ctest run: it checks that the
+# targets build at all and that the known inputs run through cleanly (regression for the
+# earlier findings).
 file(GLOB FUZZ_COMPRESSION_SEEDS "${CMAKE_CURRENT_SOURCE_DIR}/seeds/compression/*.bin")
 if(FUZZ_COMPRESSION_SEEDS AND NOT MSVC)
 	add_test(NAME FuzzCompressionSeeds COMMAND FuzzCompression ${FUZZ_COMPRESSION_SEEDS})
@@ -76,7 +76,7 @@ if(FUZZ_BABYLON_SEEDS AND NOT MSVC)
 	add_test(NAME FuzzBabylonSeeds COMMAND FuzzBabylon ${FUZZ_BABYLON_SEEDS})
 endif()
 
-# Verzeichnis eines .big-Archivs (Engine::readBigArchiveDirectory); braucht keinen Engine-Header.
+# Directory of a .big archive (Engine::readBigArchiveDirectory); needs no engine header.
 add_executable(FuzzBigArchive
 	FuzzBigArchive.cpp
 	${SHARED_ENGINE_DIR}/Engine/BigArchive.cpp
@@ -92,7 +92,7 @@ if(FUZZ_BIG_SEEDS AND NOT MSVC)
 	add_test(NAME FuzzBigArchiveSeeds COMMAND FuzzBigArchive ${FUZZ_BIG_SEEDS})
 endif()
 
-# Zentralverzeichnis und Einträge eines .zip-Archivs (Engine::readZipArchiveDirectory, extractZipEntry); braucht zlib.
+# Central directory and entries of a .zip archive (Engine::readZipArchiveDirectory, extractZipEntry); needs zlib.
 add_executable(FuzzZipArchive
 	FuzzZipArchive.cpp
 	${SHARED_ENGINE_DIR}/Engine/ZipArchive.cpp
@@ -110,7 +110,7 @@ if(FUZZ_ZIP_SEEDS AND NOT MSVC)
 	add_test(NAME FuzzZipArchiveSeeds COMMAND FuzzZipArchive ${FUZZ_ZIP_SEEDS})
 endif()
 
-# Stringtabellen .csf und .str (Engine::readCsf, Engine::readStr); braucht keinen Engine-Header.
+# String tables .csf and .str (Engine::readCsf, Engine::readStr); needs no engine header.
 add_executable(FuzzTextFiles
 	FuzzTextFiles.cpp
 	${SHARED_ENGINE_DIR}/Engine/TextFiles.cpp
@@ -126,7 +126,7 @@ if(FUZZ_TEXT_SEEDS AND NOT MSVC)
 	add_test(NAME FuzzTextFilesSeeds COMMAND FuzzTextFiles ${FUZZ_TEXT_SEEDS})
 endif()
 
-# Sitzungs- und Treffpunkt-Nachrichten, Einladungscodes und der Treffpunkt-Server.
+# Session and rendezvous messages, invitation codes and the rendezvous server.
 add_executable(FuzzSession
 	FuzzSession.cpp
 	${SHARED_ENGINE_DIR}/Engine/Wire.cpp
@@ -135,7 +135,8 @@ add_executable(FuzzSession
 	${SHARED_ENGINE_DIR}/Engine/RendezvousServer.cpp
 	${SHARED_ENGINE_DIR}/Engine/InviteCode.cpp
 	${SHARED_ENGINE_DIR}/Engine/NetAddress.cpp
-	${SHARED_ENGINE_DIR}/Engine/RateLimiter.cpp
+	${SHARED_ENGINE_DIR}/Engine/AddressBudget.cpp
+	${SHARED_ENGINE_DIR}/Engine/PacketSeal.cpp
 	${SHARED_ENGINE_DIR}/Engine/Monocypher.cpp
 )
 target_include_directories(FuzzSession PRIVATE ${SHARED_GAMEENGINE_DIR} ${SHARED_ENGINE_DIR} ${SHARED_CORE_DIR})

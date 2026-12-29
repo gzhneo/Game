@@ -1,24 +1,24 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Bildlauf-Messung: Kamerageschwindigkeit je Auflösung, Bildlauf-Art und Reglerstellung.
+"""Scroll measurement: camera speed per resolution, scroll kind and slider position.
 
-Startet das Spiel je Auflösung im Fenster mit einem Skirmish (lokaler Spieler Beobachter) und einem Testablauf
-(-testScript). Der Befehl `scroll` speist Eingaben ein (Umschalt+Pfeiltaste, Zeiger am Bildschirmrand, rechte
-Taste gezogen) und protokolliert die Kamerabewegung in Weltkoordinaten pro Sekunde und als Anteil des sichtbaren
-Bodens pro Sekunde (Mittelzeile bzw. Mittelspalte zu Beginn des Laufs), Zeilen "TESTSCRIPT SCROLLRUN ..." im
-Runner-Protokoll. `bildlaufregler` setzt den Bildlauf-Regler (ScrollFactor) nur für den Lauf. Ausgabe: Tabelle
-und CSV (`bildlauf.csv`).
+Starts the game per resolution in a window with a skirmish (local player observer) and a test sequence
+(-testScript). The command `scroll` feeds in inputs (Shift+arrow key, pointer at the screen edge, right
+button dragged) and logs the camera movement in world coordinates per second and as a share of the visible
+ground per second (middle row or middle column at the start of the run), lines "TESTSCRIPT SCROLLRUN ..." in the
+runner log. `bildlaufregler` sets the scroll slider (ScrollFactor) for the run only. Output: table
+and CSV (`bildlauf.csv`).
 
-Aufruf (Windows, Pfade im Windows-Format):
+Usage (Windows, paths in Windows format):
     python tools/render/bildlauf_messung.py --exe build-x64/GeneralsMD/Code/Main/Release/GZHNeoZH.exe \\
         --out render-out/bildlauf [--res 1280x720,1920x1080,2560x1080,3440x1440] [--regler 10,50,100]
         [--map "Alpine Assault"] [--bildrate 10] [--extra -schalter ...]
 
-Wartet vor jedem Start auf die Spielstart-Warteschlange (tools/abnahme/slot.py). Settings.ini/Options.ini werden
-nicht geschrieben (-settingsReadOnly); der Randbildlauf wird nur für die Dauer des Befehls im Fenster erlaubt.
-Die Pfeiltasten wählen in der deutschen Tastenbelegung Einheiten aus, deshalb mit Umschalt (LookAtXlat wertet
-die Umschalttaste nicht aus); der erste Lauf mit Umschalt dient nur zum Aufwärmen (Modifikator-Wechsel).
+Waits before every start for the game start queue (tools/abnahme/slot.py). Settings.ini/Options.ini are
+not written (-settingsReadOnly); edge scrolling is allowed in the window only for the duration of the command.
+In the German key mapping the arrow keys select units, hence with Shift (LookAtXlat does not evaluate
+the Shift key); the first run with Shift serves only as a warm-up (modifier change).
 """
 import argparse
 import csv
@@ -31,8 +31,8 @@ import time
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HIER, "..", "abnahme"))
 
-# (Art, Richtung, Zugweg in Pixeln, Teiler der Laufzeit). Hin und zurück, damit die Kamera nicht an den
-# Kartenrand läuft; schnelle Läufe kürzer.
+# (kind, direction, drag distance in pixels, divisor of the run time). There and back, so that the camera does not run to the
+# map edge; fast runs shorter.
 LAEUFE = [
     ("key", "right", 0, 1), ("key", "left", 0, 1),
     ("key", "up", 0, 1), ("key", "down", 0, 1),
@@ -83,8 +83,8 @@ def lauf(a, res, out, regler):
         code = proc.wait(timeout=a.timeout)
     except subprocess.TimeoutExpired:
         code = None
-        print(f"Zeitlimit {a.timeout} s überschritten, PID {proc.pid} läuft noch -- bitte von Hand prüfen")
-    print(f"Ende nach {time.time() - start:.1f} s, Exit-Code {code}")
+        print(f"Time limit {a.timeout} s exceeded, PID {proc.pid} still running -- please check by hand")
+    print(f"End after {time.time() - start:.1f} s, exit code {code}")
     werte, fehler = [], []
     if os.path.isfile(log):
         with open(log, encoding="latin-1") as f:
@@ -94,7 +94,7 @@ def lauf(a, res, out, regler):
                     werte.append(dict(kv.split("=", 1) for kv in m.group(1).split()))
                 elif "ERROR" in zeile:
                     fehler.append(zeile.strip())
-    # der Aufwärmlauf (ein Takt) zählt nicht
+    # the warm-up run (one tick) does not count
     werte = [w for w in werte if w["ticks"] != "1"]
     for z in fehler:
         print("  " + z)
@@ -109,10 +109,10 @@ def main():
     ap.add_argument("--regler", default="50", help="Reglerstellungen 0..100, kommagetrennt")
     ap.add_argument("--map", default="Alpine Assault")
     ap.add_argument("--bildrate", type=int, default=0,
-                    help="reine Bildframes auf N je Sekunde begrenzen (niedrige Bildrate, mehrere Takte je Durchlauf)")
-    ap.add_argument("--ticks", type=int, default=30, help="Logik-Takte je Lauf (30 = eine Sekunde)")
+                    help="limit pure image frames to N per second (low frame rate, several ticks per pass)")
+    ap.add_argument("--ticks", type=int, default=30, help="logic ticks per run (30 = one second)")
     ap.add_argument("--timeout", type=int, default=900)
-    ap.add_argument("--extra", nargs=argparse.REMAINDER, help="weitere Spielparameter (am Ende angeben)")
+    ap.add_argument("--extra", nargs=argparse.REMAINDER, help="further game parameters (give at the end)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     regler = [r.strip() for r in a.regler.split(",") if r.strip()]
@@ -128,8 +128,8 @@ def main():
         w.writeheader()
         for z in alle:
             w.writerow(z)
-    print(f"\n{'Auflösung':>10} {'Regler':>6} {'Art':>6} {'Richtung':>8} {'Zug':>4} {'Welt/s':>8} {'Sicht':>7} "
-          f"{'Bild/s':>7} {'Zoom':>6}")
+    print(f"\n{'Resolution':>10} {'Slider':>6} {'Kind':>6} {'Direction':>8} {'Drag':>4} {'World/s':>8} {'View':>7} "
+          f"{'Frames/s':>7} {'Zoom':>6}")
     for z in alle:
         sicht = z["across"] if z["dir"] in ("right", "left") else z["down"]
         print(f"{z['res']:>10} {float(z['factor']):6.2f} {z["kind"]:>6} {z['dir']:>8} {z['drag']:>4} "

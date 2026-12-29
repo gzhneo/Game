@@ -498,8 +498,8 @@ Int WaterTracksObj::render(DeviceVertexBufferClass	*vertexBuffer, Int batchStart
 
 	Int idxCount=(m_y-1)*(m_x*2+2) - 2;	//index count
 
-	RenderDevice::Set_Index_Buffer(TheWaterTracksRenderSystem->m_indexBuffer,static_cast<unsigned short>(batchStart));
-	RenderDevice::Draw_Strip(0,static_cast<unsigned short>(idxCount-2),0,static_cast<unsigned short>(m_x*m_y));	//there are always n-2 primitives for n index strip.
+	RenderDevice::Set_Index_Buffer(TheWaterTracksRenderSystem->m_indexBuffer,static_cast<unsigned>(batchStart));
+	RenderDevice::Draw_Strip(0,static_cast<unsigned>(idxCount-2),0,static_cast<unsigned>(m_x*m_y));	//there are always n-2 primitives for n index strip.
 
 	return batchStart+m_x*m_y;	//return new offset into unused area of vertex buffer
 }
@@ -670,7 +670,7 @@ void WaterTracksRenderSystem::ReAcquireResources(void)
 
 	Int idxCount=(m_stripSizeY-1)*(m_stripSizeX*2+2) - 2;
 
-	m_indexBuffer=NEW_REF(DeviceIndexBufferClass,(static_cast<unsigned short>(idxCount)));
+	m_indexBuffer=NEW_REF(DeviceIndexBufferClass,(static_cast<unsigned>(idxCount)));
 
 	// Fill up the IB
 	{
@@ -696,7 +696,7 @@ void WaterTracksRenderSystem::ReAcquireResources(void)
 		}
 	}
 
-	m_vertexBuffer=NEW_REF(DeviceVertexBufferClass,(RENDER_FVF_XYZDUV1,static_cast<unsigned short>(m_stripSizeX*m_stripSizeY*WATER_VB_PAGES),DeviceVertexBufferClass::USAGE_DYNAMIC));
+	m_vertexBuffer=NEW_REF(DeviceVertexBufferClass,(RENDER_FVF_XYZDUV1,static_cast<unsigned>(m_stripSizeX*m_stripSizeY*WATER_VB_PAGES),DeviceVertexBufferClass::USAGE_DYNAMIC));
 	m_batchStart=0;
 
 	// A texture without a file name is the free surf texture, filled from code: after a lost device it is empty.
@@ -878,7 +878,9 @@ void WaterTracksRenderSystem::update()
 }
 
 
+#if defined(_WIN32)
 static void TestWaterUpdate(void);
+#endif
 void setFPMode( void );
 
 //=============================================================================
@@ -897,8 +899,18 @@ Try improving the fit to vertical surfaces like cliffs.
 	if (!TheGlobalData->m_showSoftWaterEdge || TheWaterTransparency->m_transparentWaterDepth ==0 )
 		return;
 
+#if defined(_WIN32)
 	if (TheGlobalData->m_usingWaterTrackEditor)
 		TestWaterUpdate();
+#else
+	// the editor polls the keyboard with Win32 calls
+	static Bool reported = FALSE;
+	if (TheGlobalData->m_usingWaterTrackEditor && !reported)
+	{
+		reported = TRUE;
+		DEBUG_LOG(("The water track editor is not available on this platform\n"));
+	}
+#endif
 
 	update();	//update positions of all the tracks
 
@@ -1112,6 +1124,7 @@ void WaterTracksRenderSystem::loadTracks(void)
 
 }
 
+#if defined(_WIN32)
 /**@todo: this is a quick hack for adding/removing/testing breaking waves inside the client.
 Will need to move this code to an external editor at some pont. */
 #include "GameClient/Display.h"
@@ -1345,3 +1358,4 @@ static void TestWaterUpdate(void)
 		}
 	}
 }
+#endif // _WIN32

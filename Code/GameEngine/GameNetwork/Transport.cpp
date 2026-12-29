@@ -33,6 +33,8 @@
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/networkutil.h"
 
+#include <vector>
+
 //--------------------------------------------------------------------------
 // Packet-level encryption is an XOR operation, for speed reasons.  To get
 // the max throughput, we only XOR whole 4-byte words, so the last bytes
@@ -104,11 +106,37 @@ Transport::Transport(void)
 	m_raw.assign(RAW_SLOTS, RawDatagram());
 }
 
+// Session keys follow from both sides' public keys, so a recorded JOIN played again leads to the
+// same keys. The progress of channels given up is kept for all transports of the process.
+static std::vector< ::Engine::SealedChannel::Progress > s_usedKeys;	// oldest first
+static constexpr size_t MAX_USED_KEYS = 1024;
+
+void Transport::releaseKeys( SealedPeer &peer )
+{
+	const ::Engine::SealedChannel::Progress progress = peer.channel.progress();
+	if (peer.channel.hasKeys() && (progress.sendCounter != 0 || progress.receiveHighest != 0))
+	{
+		std::erase_if(s_usedKeys, [&progress]( const ::Engine::SealedChannel::Progress &p ) {
+			return memcmp(p.keyId, progress.keyId, sizeof(p.keyId)) == 0;
+		});
+		if (s_usedKeys.size() >= MAX_USED_KEYS)
+			s_usedKeys.erase(s_usedKeys.begin());
+		s_usedKeys.push_back(progress);
+	}
+	peer.channel.clear();
+}
+
+void ReleaseUsedSessionKeys( void )
+{
+	s_usedKeys.clear();
+	s_usedKeys.shrink_to_fit();
+}
+
 void Transport::clearSealedPeers( void )
 {
 	for (Int i = 0; i < MAX_SEALED_PEERS; ++i)
 	{
-		m_sealedPeers[i].channel.clear();
+		releaseKeys(m_sealedPeers[i]);
 		m_sealedPeers[i].used = FALSE;
 	}
 	m_numSealedPeers = 0;
@@ -137,7 +165,7 @@ void Transport::removePeerKeys( UnsignedInt addr )
 	SealedPeer *peer = findSealedPeer(addr);
 	if (peer == nullptr)
 		return;
-	peer->channel.clear();
+	releaseKeys(*peer);
 	peer->used = FALSE;
 	--m_numSealedPeers;
 	m_limiter.setTrusted(addr, false, timeGetTime());
@@ -172,7 +200,11 @@ void Transport::setPeerKeys( UnsignedInt addr, UnsignedShort port, const ::Engin
 		peer->port = port;
 		++m_numSealedPeers;
 	}
+	releaseKeys(*peer);
 	peer->channel.setKeys(keys);
+	for (const ::Engine::SealedChannel::Progress &used : s_usedKeys)
+		if (peer->channel.resume(used))
+			break;
 	m_limiter.setTrusted(addr, true, timeGetTime());
 }
 
@@ -195,7 +227,7 @@ void Transport::setMaxPacketSize( Int size )
 void Transport::bindPeer( UnsignedInt identity, const ::Engine::NetAddress &endpoint )
 {
 	if (identity != 0 && (endpoint.isV4() || endpoint.isV6()))
-		TheNetAddressBook().observe(identity, m_port, endpoint);
+		TheNetAddressBook().observe(identity, m_port, endpoint, hasPeerKeys(identity) != FALSE);
 }
 
 void Transport::setRelay( const ::Engine::NetAddress &server, UnsignedInt64 relayId, UnsignedInt localIdentity )
@@ -300,6 +332,13 @@ Bool Transport::init( UnsignedInt ip, UnsignedShort port )
 	shared.rate = 200;
 	shared.burst = 400;
 	m_limiter.configure(perSender, shared);
+	::Engine::RateLimit trials;
+	trials.rate = 50;
+	trials.burst = 100;
+	::Engine::RateLimit sharedTrials;
+	sharedTrials.rate = 100;
+	sharedTrials.burst = 200;
+	m_trialLimiter.configure(trials, sharedTrials);
 
 	if (m_emulator.active())
 	{
@@ -392,7 +431,7 @@ void Transport::keepRaw( const unsigned char *data, Int length, const ::Engine::
 		return;
 	if (m_rawCount == RAW_SLOTS)
 	{
-		// the oldest goes: nobody reads raw datagrams on a game socket once the game runs
+		// the oldest goes: nobody reads raw datagrams while a game loads
 		m_rawFirst = (m_rawFirst + 1) % RAW_SLOTS;
 		--m_rawCount;
 	}
@@ -580,8 +619,35 @@ Bool Transport::doRecv()
 			sender = TheNetAddressBook().identityOf(from, m_port);
 		}
 
-		// before any decryption, so forged packets cost little
-		if (sender == 0 || !m_limiter.allow(sender, now))
+		// A packet that names a player with keys (by its endpoint or in the relay header) counts against
+		// that player's budget only if its keys open it; anyone can claim to be the player.
+		SealedPeer *peer = findSealedPeer(sender);
+		unsigned char plainBuffer[sizeof(TransportMessageHeader) + MAX_MESSAGE_LEN];
+		long plain = -1;
+		// open() writes the whole content: longer envelopes would not fit the buffer
+		const Bool envelope = looksSealed(data, len)
+			&& static_cast<size_t>(len) <= sizeof(plainBuffer) + ::Engine::SEAL_OVERHEAD;
+		if (envelope && peer != nullptr)
+			plain = peer->channel.open(data, static_cast<size_t>(len), plainBuffer);
+
+		// everything else pays before further decryption: the relay server for what it forwards, the
+		// common budget for a player's endpoint without a valid envelope, otherwise the address itself
+		Bool allowed = FALSE;
+		const UnsignedInt budgetKey = m_limiter.isTrusted(sender) ? sender : ::Engine::NetAddressBook::budgetKeyOf(from);
+		if (sender == 0)
+			allowed = FALSE;
+		else if (plain > 0)
+			allowed = m_limiter.allow(peer->addr, now);
+		else if (relayed)
+		{
+			const UnsignedInt server = TheNetAddressBook().identityOf(from, m_port);
+			allowed = server != 0 && m_limiter.allow(server, now);
+		}
+		else if (peer != nullptr)
+			allowed = m_limiter.allowShared(now);
+		else
+			allowed = m_limiter.allow(budgetKey, now);
+		if (!allowed)
 		{
 			m_unknownPackets[m_statisticsSlot]++;
 			m_unknownBytes[m_statisticsSlot] += len;
@@ -600,18 +666,7 @@ Bool Transport::doRecv()
 		{
 			// The keys that open the packet name its sender: behind NAT or after a port change the
 			// endpoint is new, so every peer's keys are tried (at most seven) before it is dropped.
-			unsigned char plainBuffer[sizeof(TransportMessageHeader) + MAX_MESSAGE_LEN];
-			// open() writes the whole content: longer envelopes would not fit the buffer
-			if (static_cast<size_t>(len) > sizeof(plainBuffer) + ::Engine::SEAL_OVERHEAD)
-			{
-				m_unknownPackets[m_statisticsSlot]++;
-				m_unknownBytes[m_statisticsSlot] += len;
-				continue;
-			}
-
-			SealedPeer *peer = findSealedPeer(sender);
-			long plain = peer ? peer->channel.open(data, static_cast<size_t>(len), plainBuffer) : -1;
-			if (plain < 0 && !relayed)
+			if (envelope && plain < 0 && !relayed && m_trialLimiter.allow(budgetKey, now))
 			{
 				for (Int p = 0; p < MAX_SEALED_PEERS && plain < 0; ++p)
 				{
@@ -633,7 +688,7 @@ Bool Transport::doRecv()
 			authenticated = TRUE;
 			// Replies go where the peer's packets come from (NAT); only after the tag held.
 			if (!relayed)
-				TheNetAddressBook().observe(sender, m_port, from);
+				TheNetAddressBook().observe(sender, m_port, from, true);
 			if (::Engine::looksLikeSession(plainBuffer, static_cast<size_t>(plain)))
 			{
 				keepRaw(plainBuffer, static_cast<Int>(plain), from, sender, TRUE, relayed);
@@ -670,7 +725,8 @@ Bool Transport::doRecv()
 			continue;
 		}
 
-		if (!authenticated && !relayed)
+		// a player with keys stays where its sealed packets come from
+		if (!authenticated && !relayed && peer == nullptr)
 			TheNetAddressBook().observe(sender, m_port, from);
 
 		// Something there; stick it somewhere

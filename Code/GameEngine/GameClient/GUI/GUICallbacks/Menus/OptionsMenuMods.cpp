@@ -24,7 +24,11 @@
 #include "GameClient/OptionsMenuMods.h"
 #include "GameClient/WindowLayout.h"
 
+#include "Engine/UserDataFiles.h"
+
+#if defined(_WIN32)
 #include <shellapi.h>
+#endif
 
 #include <initializer_list>
 #include <memory>
@@ -261,9 +265,17 @@ void move( Int from, Int to )
 
 void openFolder()
 {
-	const AsciiString folder = modsFolder();
-	::CreateDirectoryA( folder.str(), nullptr );
-	::ShellExecuteA( nullptr, "open", folder.str(), nullptr, nullptr, SW_SHOWNORMAL );
+	// The user folder may hold characters outside the ANSI code page.
+	const std::filesystem::path folder = ::Engine::pathFromNarrow( modsFolder().str() );
+	::Engine::UserDataFiles::createDirectories( folder );
+#if defined(_WIN32)
+	::ShellExecuteW( nullptr, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL );
+#else
+	// The window package hands the folder to xdg-open as its only argument, without a shell. Like
+	// Windows the menu goes on if that fails.
+	if( reinterpret_cast<intptr_t>( ::ShellExecuteA( nullptr, "open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL ) ) <= 32 )
+		fprintf( stderr, "Cannot open the folder %s\n", folder.c_str() );
+#endif
 }
 
 }	// namespace

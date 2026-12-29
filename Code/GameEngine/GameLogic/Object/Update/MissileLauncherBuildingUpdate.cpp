@@ -323,4 +323,8 @@ void MissileLauncherBuildingUpdate::loadPostProcess( void )
 	// extend base class
 	UpdateModule::loadPostProcess();
 
+	// sounds are not part of a saved game
+	if( m_doorState == DOOR_OPEN )
+		m_openIdleAudio.setPlayingHandle( TheLogicAudio->addAudioEvent( &m_openIdleAudio ) );
+
 }  // end loadPostProcess

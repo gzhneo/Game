@@ -8,11 +8,13 @@
 
 #include "GameNetwork/UdpSocket.h"
 
+#include <cstring>
+
+#if defined(_WIN32)
+
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <mswsock.h>
-
-#include <cstring>
 
 namespace
 {
@@ -21,6 +23,15 @@ namespace
 
 	SOCKET native( UnsignedInt64 s ) { return static_cast<SOCKET>(s); }
 
+	/// datagrams dropped in one call of receive before it gives up
+	constexpr Int REFUSED_LIMIT = 64;
+
+	/// A datagram larger than the buffer is dropped; ICMP "port unreachable" shows up as a reset.
+	Bool isRefusedDatagram( int error )
+	{
+		return error == WSAEMSGSIZE || error == WSAECONNRESET;
+	}
+
 	Bool makeNonBlocking( SOCKET s )
 	{
 		unsigned long nonBlocking = 1;
@@ -28,10 +39,14 @@ namespace
 	}
 }
 
+#endif // _WIN32
+
 UdpSocket::~UdpSocket()
 {
 	close();
 }
+
+#if defined(_WIN32)
 
 Bool UdpSocket::startWinsock( void )
 {
@@ -147,6 +162,8 @@ void UdpSocket::openIPv6( UnsignedShort port )
 	}
 }
 
+#endif // _WIN32
+
 void UdpSocket::rememberReplyRoute( const ::Engine::NetAddress &peer, const std::uint8_t local[16], UnsignedInt interfaceIndex )
 {
 	for (ReplyRoute &route : m_replyRoutes)
@@ -165,6 +182,8 @@ void UdpSocket::rememberReplyRoute( const ::Engine::NetAddress &peer, const std:
 	route.interfaceIndex = interfaceIndex;
 }
 
+#if defined(_WIN32)
+
 Int UdpSocket::receiveIPv6( unsigned char *buffer, Int capacity, ::Engine::NetAddress &from )
 {
 	sockaddr_in6 from6{};
@@ -172,8 +191,10 @@ Int UdpSocket::receiveIPv6( unsigned char *buffer, Int capacity, ::Engine::NetAd
 	{
 		int fromLength = static_cast<int>(sizeof(from6));
 		const int got = recvfrom(native(m_socket6), reinterpret_cast<char *>(buffer), capacity, 0, reinterpret_cast<sockaddr *>(&from6), &fromLength);
-		if (got <= 0 || fromLength < static_cast<int>(sizeof(from6)))
-			return 0;
+		if (got < 0)
+			return isRefusedDatagram(WSAGetLastError()) ? -1 : 0;
+		if (got == 0 || fromLength < static_cast<int>(sizeof(from6)))
+			return -1;
 		from = ::Engine::NetAddress::fromIPv6(reinterpret_cast<const std::uint8_t *>(&from6.sin6_addr), ntohs(from6.sin6_port));
 		return got;
 	}
@@ -190,11 +211,10 @@ Int UdpSocket::receiveIPv6( unsigned char *buffer, Int capacity, ::Engine::NetAd
 	message.Control.len = static_cast<ULONG>(sizeof(control));
 	DWORD got = 0;
 	const LPFN_WSARECVMSG receiveMessage = reinterpret_cast<LPFN_WSARECVMSG>(m_receiveMessage);
-	if (receiveMessage(native(m_socket6), &message, &got, nullptr, nullptr) != 0 || got == 0
-		|| message.namelen < static_cast<INT>(sizeof(from6)) || (message.dwFlags & MSG_TRUNC) != 0)
-	{
-		return 0;
-	}
+	if (receiveMessage(native(m_socket6), &message, &got, nullptr, nullptr) != 0)
+		return isRefusedDatagram(WSAGetLastError()) ? -1 : 0;
+	if (got == 0 || message.namelen < static_cast<INT>(sizeof(from6)) || (message.dwFlags & MSG_TRUNC) != 0)
+		return -1;
 	from = ::Engine::NetAddress::fromIPv6(reinterpret_cast<const std::uint8_t *>(&from6.sin6_addr), ntohs(from6.sin6_port));
 	for (WSACMSGHDR *header = WSA_CMSG_FIRSTHDR(&message); header != nullptr; header = WSA_CMSG_NXTHDR(&message, header))
 	{
@@ -219,7 +239,8 @@ Bool UdpSocket::allowBroadcasts( Bool on )
 Int UdpSocket::receive( unsigned char *buffer, Int capacity, ::Engine::NetAddress &from )
 {
 	Int result = 0;
-	if (m_socket4 != NONE)
+	// A refused datagram must not end the caller's receive loop: look at the next one.
+	for (Int attempt = 0; m_socket4 != NONE && attempt < REFUSED_LIMIT; ++attempt)
 	{
 		sockaddr_in from4{};
 		int fromLength = static_cast<int>(sizeof(from4));
@@ -229,22 +250,25 @@ Int UdpSocket::receive( unsigned char *buffer, Int capacity, ::Engine::NetAddres
 			from = ::Engine::NetAddress::fromIPv4(ntohl(from4.sin_addr.s_addr), ntohs(from4.sin_port));
 			return got;
 		}
-		if (got < 0)
+		if (got == 0)
+			continue;	// an empty datagram
+		const int error = WSAGetLastError();
+		if (isRefusedDatagram(error))
+			continue;
+		if (error != WSAEWOULDBLOCK)
 		{
-			const int error = WSAGetLastError();
-			// a datagram larger than the buffer is dropped; ICMP "port unreachable" shows up as a reset
-			if (error != WSAEWOULDBLOCK && error != WSAEMSGSIZE && error != WSAECONNRESET)
-			{
-				m_addressLost = error == WSAEADDRNOTAVAIL;
-				result = -1;
-			}
+			m_addressLost = error == WSAEADDRNOTAVAIL;
+			result = -1;
 		}
+		break;
 	}
-	if (m_socket6 != NONE)
+	for (Int attempt = 0; m_socket6 != NONE && attempt < REFUSED_LIMIT; ++attempt)
 	{
 		const Int got = receiveIPv6(buffer, capacity, from);
 		if (got > 0)
 			return got;
+		if (got == 0)
+			break;
 	}
 	return result;
 }
@@ -301,3 +325,5 @@ Int UdpSocket::send( const unsigned char *data, Int length, const ::Engine::NetA
 	const int sent = sendto(native(m_socket6), reinterpret_cast<const char *>(data), length, 0, reinterpret_cast<const sockaddr *>(&addr), static_cast<int>(sizeof(addr)));
 	return sent > 0 ? sent : -1;
 }
+
+#endif // _WIN32

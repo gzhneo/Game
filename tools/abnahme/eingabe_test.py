@@ -2,42 +2,42 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Eingabe-Pruefung, vollautomatisch (nur Windows).
+"""Input check, fully automatic (Windows only).
 
-Startet das Spiel im Fenster mit einem Skirmish (lokaler Spieler Beobachter) und einem Testablauf. Die Befehle
-ziehenEcht, radEcht und tasteEcht schicken echte Fenster-Nachrichten (WM_RBUTTONDOWN/WM_MOUSEMOVE/WM_RBUTTONUP,
-WM_MOUSEWHEEL, WM_KEYDOWN/WM_KEYUP) durch den Eingabeweg von Win32Mouse und Win32Keyboard; scroll und rad speisen
-Testeingaben hinter diesem Weg ein. Ausgewertet werden die Zeilen "TESTSCRIPT ..." des Runner-Protokolls (-crcLog).
+Starts the game in a window with a skirmish (local player observer) and a test script. The commands
+dragReal, wheelReal and keyReal send real window messages (WM_RBUTTONDOWN/WM_MOUSEMOVE/WM_RBUTTONUP,
+WM_MOUSEWHEEL, WM_KEYDOWN/WM_KEYUP) through the input path of Win32Mouse and Win32Keyboard; scroll and wheel feed
+test inputs behind this path. The lines "TESTSCRIPT ..." of the runner log (-crcLog) are evaluated.
 
-Laeufe:
-  A  normal: Ziehen mit der rechten Taste nach rechts und links, Rad je Raste und fein, Umschalt+Pfeil, dazu die
-     Bildlauf-Messung (Taste, Rand, Ziehen 100 Pixel)
-  B  mit -noRealInput: dieselben echten Eingaben duerfen nichts bewirken, Testeingaben (bildlauf, rad) schon
-  C  nur mit --vergleich: dieselbe Bildlauf-Messung mit dem Bau von main (Exe) oder aus dessen Protokoll (.log)
+Runs:
+  A  normal: dragging with the right button to the right and left, wheel per notch and fine, Shift+arrow, plus the
+     scroll measurement (key, edge, dragging 100 pixels)
+  B  with -noRealInput: the same real inputs must do nothing, test inputs (scroll, wheel) still work
+  C  only with --vergleich: the same scroll measurement with the build of main (exe) or from its log (.log)
 
-Pruefungen, Tabelle OK/FEHLER/n/a in <out>/ergebnis.txt und auf der Konsole:
-   1 Ziehen ueber den Rand    die Kamera faehrt beim Ziehen weiter als die sichtbare Bodenbreite (Fensterbreite) (n/a, wenn der
-                              Fokus fehlte oder verloren ging)
-   2 Zeiger versteckt         waehrend des Ziehens ist der Zeiger in jedem Durchlauf versteckt (n/a ohne Fokus)
-   3 Zeiger zurueck           nach dem Loslassen steht der Zeiger am Ausgangspunkt, sichtbar, kein Ziehen mehr
-   4 Rad je Raste             grobes Rad (120): fein=0, zwei Rasten = zwei Zoomschritte
-   5 Rad stufenlos            feines Rad (30): fein=1, ein Teil eines Zoomschritts (0,1 bis 0,5 Schritte)
-   6 Rad nach feinem          danach eine Raste (120) wieder etwa ein Zoomschritt (0,75 bis 1,25)
-   7 Taste echt               Umschalt+Pfeil als Fenster-Nachricht bewegt die Kamera
-   8 echteEingabeAus sperrt   Lauf B: Ziehen, Rad und Taste als Fenster-Nachricht bewegen nichts
-   9 Testeingaben wirken      Lauf B: bildlauf und rad wirken weiter
-  10 Bildlauf-Vorgabe         Kamerastrecke je Takt fuer Taste, Rand und Ziehen wie main (hoechstens 3 % daneben;
-                              n/a ohne --vergleich)
-  11 Ohne Absturz             Exit-Code 0 beider Laeufe, keine Zeile TESTSCRIPT ERROR
+Checks, table OK/ERROR/n/a in <out>/ergebnis.txt and on the console:
+   1 Drag over the edge       the camera travels further while dragging than the visible ground width (window width) (n/a if the
+                              focus was missing or lost)
+   2 Pointer hidden           during dragging the pointer is hidden in every pass (n/a without focus)
+   3 Pointer back             after releasing, the pointer is at the starting point, visible, no longer dragging
+   4 Wheel per notch          coarse wheel (120): fine=0, two notches = two zoom steps
+   5 Wheel continuous         fine wheel (30): fine=1, a part of a zoom step (0.1 to 0.5 steps)
+   6 Wheel after fine         then one notch (120) is again about one zoom step (0.75 to 1.25)
+   7 Real key                 Shift+arrow as a window message moves the camera
+   8 realInputOff blocks      run B: dragging, wheel and key as a window message move nothing
+   9 Test inputs work         run B: scroll and wheel keep working
+  10 Scroll default           camera distance per tick for key, edge and dragging like main (at most 3 % off;
+                              n/a without --vergleich)
+  11 No crash                 exit code 0 of both runs, no line TESTSCRIPT ERROR
 
-Die echten Mauseingaben setzen den Mauszeiger fuer etwa zwei Sekunden in die Fenstermitte und danach zurueck.
-Waehrend der Laeufe die Maus nicht benutzen und kein anderes Fenster anklicken: verliert das Spielfenster den Fokus,
-bricht Windows das Ziehen ab; Pruefung 1 bis 3 melden dann n/a statt eines Ergebnisses.
+The real mouse inputs put the pointer in the middle of the window for about two seconds and back afterwards.
+During the runs do not use the mouse and do not click another window: if the game window loses focus,
+Windows aborts the dragging; checks 1 to 3 then report n/a instead of a result.
 
-Aufruf (aus der Wurzel des Repos):
+Call (from the root of the repo):
   python tools/abnahme/eingabe_test.py --exe build-x64/GeneralsMD/Code/Main/Release/GZHNeoZH.exe
   python tools/abnahme/eingabe_test.py --exe ... --vergleich D:/main/build-x64/GeneralsMD/Code/Main/Release/GZHNeoZH.exe
-Exit-Code 0, wenn keine Pruefung FEHLER meldet.
+Exit code 0 if no check reports ERROR.
 """
 import argparse, ctypes, os, re, subprocess, sys, threading, time
 
@@ -79,8 +79,8 @@ def alle(log, kennung):
 
 
 def vordergrund(pid):
-    """Bittet Windows, das Spielfenster nach vorn zu holen. Erzwungen wird nichts (kein Fokusraub beim
-    Nutzer); lehnt Windows ab, bleiben Pruefung 2 und 3 n/a."""
+    """Asks Windows to bring the game window to the front. Nothing is forced (no focus stealing from the
+    user); if Windows refuses, checks 2 and 3 stay n/a."""
     try:
         from tastatur_test import fenster_von
         hwnd = fenster_von(pid, frist=60)
@@ -92,7 +92,7 @@ def vordergrund(pid):
 def starte(a, exe, name, befehle, extra, out):
     skript = os.path.join(out, f"{name}.txt")
     with open(skript, "w", encoding="ascii", newline="\r\n") as f:
-        f.write("# Eingabe-Pruefung (tools/abnahme/eingabe_test.py)\n" + "\n".join(befehle) + "\n")
+        f.write("# Input check (tools/abnahme/eingabe_test.py)\n" + "\n".join(befehle) + "\n")
     log = os.path.join(out, f"{name}.log")
     if os.path.isfile(log):
         os.remove(log)
@@ -102,7 +102,7 @@ def starte(a, exe, name, befehle, extra, out):
            "-crcLog", log, "-testScript", skript, "-skirmish", a.map, "-skirmishAI", "2", "-skirmishSeed", "1"] + extra
     from slot import wait_free
     wait_free()
-    print("Bitte waehrend des Laufs die Maus nicht benutzen (das Spielfenster braucht den Fokus).", flush=True)
+    print("Please do not use the mouse during the run (the game window needs the focus).", flush=True)
     print(f"Lauf {name}:", " ".join(f'"{c}"' if " " in c else c for c in cmd), flush=True)
     proc = subprocess.Popen(cmd, cwd=os.path.dirname(exe))
     threading.Thread(target=vordergrund, args=(proc.pid,), daemon=True).start()
@@ -110,12 +110,12 @@ def starte(a, exe, name, befehle, extra, out):
         code = proc.wait(timeout=a.frist)
     except subprocess.TimeoutExpired:
         code = None
-        print(f"Zeitlimit {a.frist} s ueberschritten, PID {proc.pid} laeuft noch -- bitte von Hand pruefen")
+        print(f"Time limit {a.frist} s exceeded, PID {proc.pid} still running -- please check by hand")
     return code, log
 
 
 def je_takt(log):
-    """Kamerastrecke je Takt fuer jede Bildlauf-Art (Mittel aus beiden Richtungen; der Aufwaermlauf zaehlt nicht)."""
+    """Camera distance per tick for every scroll kind (mean of both directions; the warm-up run does not count)."""
     summe = {}
     for w in alle(log, "SCROLLRUN"):
         if "kind" not in w or w.get("ticks") == "1":
@@ -127,8 +127,8 @@ def je_takt(log):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--exe", required=True, help="GZHNeo.exe oder GZHNeoZH.exe dieses Zweigs")
-    p.add_argument("--vergleich", help="Exe von main (Lauf C) oder ein Runner-Protokoll (.log) mit seinen SCROLLRUN-Zeilen")
+    p.add_argument("--exe", required=True, help="GZHNeo.exe or GZHNeoZH.exe of this branch")
+    p.add_argument("--vergleich", help="exe of main (run C) or a runner log (.log) with its SCROLLRUN lines")
     p.add_argument("--map", default="Alpine Assault")
     p.add_argument("--res", default="1280x720")
     p.add_argument("--frist", type=int, default=600)
@@ -139,7 +139,7 @@ def main():
     ergebnis = []
 
     def pruefe(nummer, name, ok, text):
-        ergebnis.append((nummer, name, "n/a" if ok is None else ("OK" if ok else "FEHLER"), text))
+        ergebnis.append((nummer, name, "n/a" if ok is None else ("OK" if ok else "ERROR"), text))
 
     code_a, log_a = starte(a, a.exe, "A_normal", LAUF_A, [], out)
     code_b, log_b = starte(a, a.exe, "B_echteEingabeAus", LAUF_B, ["-noRealInput"], out)
@@ -148,48 +148,48 @@ def main():
     if ziehen:
         weiter = all(int(w["dragged"]) and float(w["world"]) > float(w["across"]) for w in ziehen)
         fokus = all(int(w["focus"]) for w in ziehen)
-        pruefe(1, "Ziehen ueber den Rand", weiter if (weiter or fokus) else None,
-               "; ".join(f"{w['dir']}: gezogen {w['dragged']}, {float(w['world']):.0f} gegen sichtbar {float(w['across']):.0f}" for w in ziehen)
-               + ("" if fokus else " (Fenster ohne Fokus oder Fokus verloren: ohne Mausbenutzung neu starten)"))
-        pruefe(2, "Zeiger versteckt", all(int(w["hidden"]) for w in ziehen) if fokus else None,
-               "; ".join(f"{w['dir']}: versteckt {w['hidden']}, Fokus {w['focus']}" for w in ziehen) + ("" if fokus else " (Fenster ohne Fokus: von Hand pruefen)"))
-        pruefe(3, "Zeiger zurueck", all(int(w["back"]) and int(w["visible"]) and not int(w["still_dragging"]) for w in ziehen) if fokus else None,
-               "; ".join(f"{w['dir']}: zurueck {w['back']} (Abstand {w['cursor']}), sichtbar {w['visible']}, zieht noch {w['still_dragging']}" for w in ziehen) + ("" if fokus else " (Fenster ohne Fokus: von Hand pruefen)"))
+        pruefe(1, "Drag over the edge", weiter if (weiter or fokus) else None,
+               "; ".join(f"{w['dir']}: dragged {w['dragged']}, {float(w['world']):.0f} against visible {float(w['across']):.0f}" for w in ziehen)
+               + ("" if fokus else " (window without focus or focus lost: restart without using the mouse)"))
+        pruefe(2, "Pointer hidden", all(int(w["hidden"]) for w in ziehen) if fokus else None,
+               "; ".join(f"{w['dir']}: hidden {w['hidden']}, focus {w['focus']}" for w in ziehen) + ("" if fokus else " (window without focus: check by hand)"))
+        pruefe(3, "Pointer back", all(int(w["back"]) and int(w["visible"]) and not int(w["still_dragging"]) for w in ziehen) if fokus else None,
+               "; ".join(f"{w['dir']}: back {w['back']} (distance {w['cursor']}), visible {w['visible']}, still dragging {w['still_dragging']}" for w in ziehen) + ("" if fokus else " (window without focus: check by hand)"))
     else:
-        for n, name in ((1, "Ziehen ueber den Rand"), (2, "Zeiger versteckt"), (3, "Zeiger zurueck")):
-            pruefe(n, name, False, "keine Zeile DRAGREAL")
+        for n, name in ((1, "Drag over the edge"), (2, "Pointer hidden"), (3, "Pointer back")):
+            pruefe(n, name, False, "no line DRAGREAL")
 
     rad = alle(log_a, "WHEELREAL")
     if len(rad) >= 6:
         d = [abs(float(w["zoom_after"]) - float(w["zoom_before"])) for w in rad]
         schritt = d[0] / 2 if d[0] > 0 else 0
-        pruefe(4, "Rad je Raste", rad[0]["fine"] == "0" and schritt > 0,
-               f"fein {rad[0]['fine']}, zwei Rasten {d[0]:.4f} (Schritt {schritt:.4f})")
+        pruefe(4, "Wheel per notch", rad[0]["fine"] == "0" and schritt > 0,
+               f"fine {rad[0]['fine']}, two notches {d[0]:.4f} (step {schritt:.4f})")
         anteil = d[2] / schritt if schritt else 0
-        pruefe(5, "Rad stufenlos", rad[2]["fine"] == "1" and 0.1 <= anteil <= 0.5,
-               f"fein {rad[2]['fine']}, Delta 30: {d[2]:.4f} = {anteil:.2f} Schritte")
+        pruefe(5, "Wheel continuous", rad[2]["fine"] == "1" and 0.1 <= anteil <= 0.5,
+               f"fine {rad[2]['fine']}, delta 30: {d[2]:.4f} = {anteil:.2f} steps")
         anteil = d[4] / schritt if schritt else 0
-        pruefe(6, "Rad nach feinem", 0.75 <= anteil <= 1.25, f"eine Raste danach: {d[4]:.4f} = {anteil:.2f} Schritte")
+        pruefe(6, "Wheel after fine", 0.75 <= anteil <= 1.25, f"one notch afterwards: {d[4]:.4f} = {anteil:.2f} steps")
     else:
-        for n, name in ((4, "Rad je Raste"), (5, "Rad stufenlos"), (6, "Rad nach feinem")):
-            pruefe(n, name, False, f"{len(rad)} von 6 Zeilen WHEELREAL")
+        for n, name in ((4, "Wheel per notch"), (5, "Wheel continuous"), (6, "Wheel after fine")):
+            pruefe(n, name, False, f"{len(rad)} of 6 lines WHEELREAL")
 
     taste = alle(log_a, "KEYREAL")
-    pruefe(7, "Taste echt", bool(taste) and all(float(w["world"]) > 1 for w in taste),
-           "; ".join(f"{w['dir']}: {float(w['world']):.0f}" for w in taste) or "keine Zeile KEYREAL")
+    pruefe(7, "Real key", bool(taste) and all(float(w["world"]) > 1 for w in taste),
+           "; ".join(f"{w['dir']}: {float(w['world']):.0f}" for w in taste) or "no line KEYREAL")
 
     zb, rb, tb = alle(log_b, "DRAGREAL"), alle(log_b, "WHEELREAL"), alle(log_b, "KEYREAL")
     gesperrt = bool(zb and rb and tb) and float(zb[0]["world"]) < 1 and not int(zb[0]["dragged"]) \
         and abs(float(rb[0]["zoom_after"]) - float(rb[0]["zoom_before"])) < 1e-4 and float(tb[0]["world"]) < 1
-    pruefe(8, "echteEingabeAus sperrt", gesperrt,
-           (f"Ziehen {float(zb[0]['world']):.1f}, Rad {rb[0]['zoom_before']} -> {rb[0]['zoom_after']}, Taste {float(tb[0]['world']):.1f}")
-           if zb and rb and tb else "Zeilen fehlen")
+    pruefe(8, "realInputOff blocks", gesperrt,
+           (f"drag {float(zb[0]['world']):.1f}, wheel {rb[0]['zoom_before']} -> {rb[0]['zoom_after']}, key {float(tb[0]['world']):.1f}")
+           if zb and rb and tb else "lines missing")
     lauf_b = [w for w in alle(log_b, "SCROLLRUN") if "kind" in w and w.get("ticks") != "1"]
     rad_ok = [z for z in zeilen(log_b) if " wheel 2 zoom " in z]
     zoom_b = float(rad_ok[0].split(" zoom ")[1].split()[0]) if rad_ok else None
     wirkt = bool(lauf_b) and float(lauf_b[0]["world"]) > 1 and zoom_b is not None and rb and abs(zoom_b - float(rb[0]["zoom_after"])) > 1e-4
-    pruefe(9, "Testeingaben wirken", wirkt,
-           (f"scroll {float(lauf_b[0]['world']):.0f}, rad Zoom {rb[0]['zoom_after'] if rb else '?'} -> {zoom_b}") if lauf_b else "keine Zeile SCROLLRUN")
+    pruefe(9, "Test inputs work", wirkt,
+           (f"scroll {float(lauf_b[0]['world']):.0f}, wheel zoom {rb[0]['zoom_after'] if rb else '?'} -> {zoom_b}") if lauf_b else "no line SCROLLRUN")
 
     jetzt = je_takt(log_a)
     if a.vergleich:
@@ -202,26 +202,26 @@ def main():
         for art in sorted(jetzt):
             if art not in vorher or vorher[art] == 0:
                 ok = False
-                teile.append(f"{art}: main fehlt")
+                teile.append(f"{art}: main missing")
                 continue
             abw = jetzt[art] / vorher[art] - 1
             ok = ok and abs(abw) <= 0.03
-            teile.append(f"{art}: {jetzt[art]:.2f} gegen {vorher[art]:.2f} ({abw * 100:+.1f} %)")
-        pruefe(10, "Bildlauf-Vorgabe", ok, "; ".join(teile))
+            teile.append(f"{art}: {jetzt[art]:.2f} against {vorher[art]:.2f} ({abw * 100:+.1f} %)")
+        pruefe(10, "Scroll default", ok, "; ".join(teile))
     else:
-        pruefe(10, "Bildlauf-Vorgabe", None, "ohne --vergleich; je Takt: " + ", ".join(f"{k} {v:.2f}" for k, v in sorted(jetzt.items())))
+        pruefe(10, "Scroll default", None, "without --vergleich; per tick: " + ", ".join(f"{k} {v:.2f}" for k, v in sorted(jetzt.items())))
 
     fehler = [z for z in zeilen(log_a) + zeilen(log_b) if "TESTSCRIPT ERROR" in z]
-    pruefe(11, "Ohne Absturz", code_a == 0 and code_b == 0 and not fehler,
-           f"Exit-Codes {code_a}, {code_b}; ERROR-Zeilen {len(fehler)}" + (f" ({fehler[0]})" if fehler else ""))
+    pruefe(11, "No crash", code_a == 0 and code_b == 0 and not fehler,
+           f"Exit codes {code_a}, {code_b}; ERROR lines {len(fehler)}" + (f" ({fehler[0]})" if fehler else ""))
 
-    text = [f"Eingabe-Pruefung {time.strftime('%Y-%m-%d %H:%M')}, {os.path.abspath(a.exe)}", "",
-            f"{'Nr':>2}  {'Pruefung':24}  Ergebnis  Einzelheiten"]
+    text = [f"Input check {time.strftime('%Y-%m-%d %H:%M')}, {os.path.abspath(a.exe)}", "",
+            f"{'No':>2}  {'Check':24}  Result    Details"]
     text += [f"{n:2}  {name:24}  {zustand:8}  {t}" for n, name, zustand, t in ergebnis]
-    zahl = sum(1 for e in ergebnis if e[2] == "FEHLER")
-    text += ["", f"{zahl} FEHLER, {sum(1 for e in ergebnis if e[2] == 'OK')} OK, {sum(1 for e in ergebnis if e[2] == 'n/a')} n/a",
-             "Nur von Hand: Gefuehl der Maus (Beschleunigung, Ruckeln), Touchpad und Seitenrad, mehrere Bildschirme,",
-             "Vollbild und rahmenlos (Zeiger fangen), DPI-Wechsel, Zeigergroesse, IME."]
+    zahl = sum(1 for e in ergebnis if e[2] == "ERROR")
+    text += ["", f"{zahl} ERROR, {sum(1 for e in ergebnis if e[2] == 'OK')} OK, {sum(1 for e in ergebnis if e[2] == 'n/a')} n/a",
+             "By hand only: feel of the mouse (acceleration, stutter), touchpad and side wheel, several screens,",
+             "fullscreen and borderless (pointer capture), DPI change, pointer size, IME."]
     with open(os.path.join(out, "ergebnis.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(text) + "\n")
     print("\n".join(text))

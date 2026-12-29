@@ -61,7 +61,7 @@
 // projected model shadows (W3DShadow.cpp, W3DProjectedShadow.cpp, W3DTreeBuffer.cpp); decals remain.
 
 /// General 4x4 inverse (cofactors). false if the matrix is not invertible.
-static bool Mat_Inverse(const WW3DMatrixRaw& a, WW3DMatrixRaw& out)
+bool Mat_Inverse(const WW3DMatrixRaw& a, WW3DMatrixRaw& out)
 {
 	const float* m = &a.m[0][0];
 	float inv[16];
@@ -126,7 +126,7 @@ static const float SH_SOFT_LIGHT       = 0.04f;
 static const float SH_SOFT_MIN_TEXELS  = 2.0f;
 static const float SH_SOFT_MAX_WORLD   = 8.0f;
 static const float SH_SOFT_MAX_TEXELS  = 32.0f;
-static const float SH_SOFT_SLOPE       = 2.0f;		///< depth bias per texel of tap offset, in texel sizes (slopes to ~63 degrees)
+static const float SH_SOFT_SLOPE       = 2.0f;		///< largest depth bias per texel of tap offset, in texel sizes (slopes to ~63 degrees)
 // Cascades: the far map reaches SH_CASCADE_RANGE times the shadow distance, the near map SH_CASCADE_NEAR times it; the
 // near map fades into the far one over SH_CASCADE_BLEND of its edge.
 static const float SH_CASCADE_RANGE    = 2.0f;
@@ -136,6 +136,10 @@ static const float SH_CASCADE_BLEND    = 0.1f;
 static const float SH_CONTACT_LENGTH   = 8.0f;
 static const float SH_CONTACT_THICK    = 4.0f;
 static const float SH_CONTACT_BIAS     = 0.002f;
+// Ray traced shadows: the shortest ray (world); the origin already lies off the surface by the normal offset.
+static const float SH_RAY_MIN          = 0.05f;
+static const float SH_ROCK_RAY_OFFSET  = 0.08f;		///< start of a ray above the rock mantle, which is in the scene as it is drawn
+static const float SH_ROCK_RAY_OFFSET_W = 0.0004f;	///< plus this share of the distance (the depth gets coarser)
 // From this strength on there is no terrain split (a single map); a pixel counts as terrain if the scene
 // depth lies at most this far in front of the terrain depth (world plus a share of the distance).
 static const float SH_TERRAIN_FULL     = 0.999f;
@@ -267,7 +271,12 @@ bool RenderCore::Sh_Ensure_Resources()
 void RenderCore::Sh_Release_Resources()
 {
 	M->sh_recording = false;
+	Sr_End();
 	Sh_Clear_Records();
+	Rt_Release_Resources();
+	Cf_Release_Resources();
+	Ss_Release_Resources();
+	Sn_Release_Resources();
 	for (unsigned i = 0; i < SH_VS_VARIANTS; ++i) {
 		if (M->sh_vs[i]) { Release_Resource(M->sh_vs[i]); M->sh_vs[i] = nullptr; }
 	}
@@ -311,6 +320,7 @@ void RenderCore::Sh_Clear_Records()
 		Gpu_Release(r.inst_layout);
 		Gpu_Release(r.alpha_srv);
 	}
+	Rr_Release_Records();
 	M->sh_count = 0;
 	M->sh_sway_count = 0;
 	M->sh_skin_row_count = 0;
@@ -499,11 +509,31 @@ bool RenderCore::Sh_Compute_Light(const RenderShadowParams& p)
 
 void RenderCore::Shadow_Scene_Begin(const RenderShadowParams& params)
 {
+	Sr_End();
+	Rt_Release_Scene();
 	M->sh_recording = false;
+	M->cf_active = false;
+	M->ss_shade = false;
+	Ss_Unbind();
+	M->sh_rays_only = false;
 	M->sh_ter_valid = false;
+	M->sh_ground_known = false;
+	M->sh_ground_end = 0;
+	M->sn_ground[0] = params.ground_min_z;
+	M->sn_ground[1] = params.ground_max_z;
+	M->at_shroud = params.shroud ? params.shroud->srv : nullptr;
+	if (M->at_shroud) Fx_Set_Float4(M->at_shroud_uv, params.shroud_uv[0], params.shroud_uv[1], params.shroud_uv[2], params.shroud_uv[3]);
+	else Fx_Set_Float4(M->at_shroud_uv, 0.0f, 0.0f, 0.0f, 0.0f);
+	Tm_Scene_Begin();
+	M->rt_tile_count = 0;
+	M->rt_tile_fill = nullptr;
+	M->rt_tile_user = nullptr;
+	M->rt_tiles_open = false;
 	if (M->sh_count) Sh_Clear_Records();
 	const RenderEffectSettings& fx = RenderDevice::Get_Effect_Settings();
-	if (!(fx.flags & RENDER_EFFECT_SHADOW_MAP) || !M->context || M->current_render_target) return;
+	const bool map = (fx.flags & RENDER_EFFECT_SHADOW_MAP) != 0;
+	const bool light_rays = Rt_Lights_Wanted();
+	if ((!map && !light_rays) || !M->context || M->current_render_target) return;
 	// Without a readable depth there is no depth copy: keep the classic shadows then.
 	if (!Fx_Depth_Readable() || M->sh_failed || M->fx_failed) return;
 	if (M->fx_opaque_frame == M->fx_frame + 1) return;		// second scene pass in this frame
@@ -513,13 +543,16 @@ void RenderCore::Shadow_Scene_Begin(const RenderShadowParams& params)
 	M->sh_shadow_color[0] = params.shadow_color[0];
 	M->sh_shadow_color[1] = params.shadow_color[1];
 	M->sh_shadow_color[2] = params.shadow_color[2];
-	if (!Sh_Compute_Light(params)) return;
+	// Without a shadow map (off, or the sun too low) the lights still need the casters for their rays.
+	M->sh_rays_only = !map || !Sh_Compute_Light(params);
+	if (M->sh_rays_only && !light_rays) return;
+	if (!M->sh_rays_only) Cf_Begin(params);
 	M->sh_recording = true;
 }
 
 bool RenderCore::Shadow_Maps_Active()
 {
-	return M->sh_recording;
+	return M->sh_recording && !M->sh_rays_only;
 }
 
 void RenderCore::Set_Shadow_Caster_Only(bool enable)
@@ -544,8 +577,15 @@ void RenderCore::Set_Shadow_Caster_Only(bool enable)
 void RenderCore::Scene_Terrain_Done()
 {
 	if (!M->sh_recording || M->sh_ter_valid || M->current_render_target || !M->scene_depth) return;
+	// What is recorded so far is terrain, with or without a map of its own (the ray traced scene leaves it out).
+	if (!M->sh_ground_known) {
+		M->sh_ground_known = true;
+		M->sh_ground_end = M->sh_count;
+	}
+	if (M->sh_rays_only) return;
 	const RenderEffectSettings& fx = RenderDevice::Get_Effect_Settings();
-	if (fx.shadow_terrain_strength >= SH_TERRAIN_FULL) return;		// full strength: a single map
+	const bool split = fx.shadow_terrain_strength < SH_TERRAIN_FULL;		// full strength: a single map
+	if (!split && !M->tm_before_valid) return;
 	if (!Sh_Ensure_Terrain()) return;
 	Fx_Timestamp(Fx_Ts_Begin(FX_RANGE_TERRAIN_DEPTH));
 	if (M->sample_count > 1) {
@@ -558,6 +598,8 @@ void RenderCore::Scene_Terrain_Done()
 		M->context->CopyResource(M->sh_ter_depth_tex, M->scene_depth);
 	Fx_Timestamp(Fx_Ts_End(FX_RANGE_TERRAIN_DEPTH));
 	++number_of_API_calls;
+	M->tm_after_valid = M->tm_before_valid;
+	if (!split) return;
 	M->sh_ter_split = M->sh_count;
 	M->sh_ter_valid = true;
 }
@@ -840,6 +882,22 @@ void RenderCore::Sh_Record(unsigned primitive_type, bool indexed, unsigned count
 	r.uv_comps = uv_comps;
 	r.alpha_ref = static_cast<float>(rs[WW3D_RS_ALPHAREF] & 0xFF);
 	r.alpha_func = static_cast<float>(rs[WW3D_RS_ALPHAFUNC]);
+	// What the ray traced scene needs from the draw (Rt_Build).
+	r.world = M->world_transform;
+	r.rt = 0;
+	r.rt_traits = 0;
+	r.vb_bytes = indexed ? M->stream_vb->size : 0;
+	r.ib_bytes = indexed ? M->indices->size : 0;
+	if (indexed && (M->stream_vb->dynamic || M->indices->dynamic)) r.rt_traits |= RT_TRAIT_DYNAMIC;
+	if (M->rt_tiles_open) r.rt_traits |= RT_TRAIT_TERRAIN_TILE;
+	if (rs[WW3D_RS_CULLMODE] == WW3D_CULL_NONE) r.rt_traits |= RT_TRAIT_TWO_SIDED;
+	if (M->tm_pass != RENDER_MANTLE_OFF) r.rt_traits |= RT_TRAIT_ROCK;
+	for (unsigned i = 0; i < decl->element_count; ++i) {
+		const WW3DVertexElement& e = decl->elements[i];
+		if (e.Usage == WW3D_DECLUSAGE_POSITION && e.UsageIndex == 0 && e.Type == WW3D_DECLTYPE_FLOAT3 && e.Stream == 0 && e.Offset == 0)
+			r.rt_traits |= RT_TRAIT_POSITION;
+	}
+	if (Ray_Reflections_Active()) Rr_Record(M->sh_count - 1);
 }
 
 void RenderCore::Sh_Before_Write(WW3DBufferCommon* b, unsigned offset, unsigned size, bool discard, bool index)
@@ -911,22 +969,30 @@ void RenderCore::Sh_Preserve(void* buffer, unsigned lo, unsigned hi, bool index)
 	M->context->CopySubresourceRegion(copy->buffer, 0, lo, 0, 0, src, 0, &box);
 	for (unsigned i = 0; i < M->sh_count; ++i) {
 		RenderShadowCaster& r = M->sh_casters[i];
-		if (r.vb == src) r.vb = copy->buffer;
-		if (r.ib == src) r.ib = copy->buffer;
+		if (r.vb == src || r.ib == src) r.rt_traits |= RT_TRAIT_PRESERVED;
+		if (r.vb == src) { r.vb = copy->buffer; r.vb_bytes = copy->size; }
+		if (r.ib == src) { r.ib = copy->buffer; r.ib_bytes = copy->size; }
 	}
 	++M->sh_stat_copies;
 	number_of_API_calls++;
 }
 
-void RenderCore::Sh_Render_Map()
+// Matrix of a caster for the map being drawn: far map, near map or the height map of the snow.
+void RenderCore::Sh_Caster_Matrix(const RenderShadowCaster& r, WW3DMatrixRaw& out) const
+{
+	if (M->sn_cover_active) Mat_Multiply(r.world, M->sn_cover_matrix, out);
+	else if (M->sh_adjust_active) Sh_Near_Matrix(r.world_light, out);
+	else out = r.world_light;
+}
+
+void RenderCore::Sh_Bind_Map_States(unsigned size)
 {
 	GpuContext* c = M->context;
-	Fx_Timestamp(Fx_Ts_Begin(FX_RANGE_SHADOW_MAP));
 	GpuShaderResourceView* nulls[3] = { nullptr, nullptr, nullptr };
 	c->PSSetShaderResources(0, 3, nulls);
 	GPU_VIEWPORT v;
 	v.TopLeftX = 0.0f; v.TopLeftY = 0.0f;
-	v.Width = static_cast<FLOAT>(M->sh_size); v.Height = static_cast<FLOAT>(M->sh_size);
+	v.Width = static_cast<FLOAT>(size); v.Height = static_cast<FLOAT>(size);
 	v.MinDepth = 0.0f; v.MaxDepth = 1.0f;
 	c->RSSetViewports(1, &v);
 	c->RSSetState(M->sh_raster);
@@ -936,23 +1002,51 @@ void RenderCore::Sh_Render_Map()
 	c->PSSetConstantBuffers(RENDER_SLOT_CB_SHADOW_DRAW, 1, &M->sh_cb_draw);
 	c->PSSetSamplers(0, 1, &M->sh_alpha_sampler);
 	number_of_API_calls += 10;
+}
 
-	// The world-light matrices of all casters, once for the instanced draws (index = caster).
-	bool instanced = false;
-	if (M->sh_inst && M->sh_count) {
-		GPU_MAPPED_SUBRESOURCE mapped;
-		if (SUCCEEDED(c->Map(M->sh_inst, 0, GPU_MAP_WRITE_DISCARD, 0, &mapped))) {
-			WW3DMatrixRaw* out = static_cast<WW3DMatrixRaw*>(mapped.pData);
-			for (unsigned i = 0; i < M->sh_count; ++i) out[i] = M->sh_casters[i].world_light;
-			Ud_Upload("shadow", M->sh_inst, 0, out, M->sh_count * static_cast<unsigned>(sizeof(WW3DMatrixRaw)), true);
-			c->Unmap(M->sh_inst, 0);
-			const UINT stride = static_cast<UINT>(sizeof(WW3DMatrixRaw)), offset = 0;
-			c->IASetVertexBuffers(1, 1, &M->sh_inst, &stride, &offset);
-			number_of_API_calls += 2;
-			instanced = true;
-		}
+// The matrices of all casters, once for the instanced draws (index = caster).
+bool RenderCore::Sh_Fill_Instances()
+{
+	if (!M->sh_inst || !M->sh_count) return false;
+	GpuContext* c = M->context;
+	GPU_MAPPED_SUBRESOURCE mapped;
+	if (FAILED(c->Map(M->sh_inst, 0, GPU_MAP_WRITE_DISCARD, 0, &mapped))) return false;
+	WW3DMatrixRaw* out = static_cast<WW3DMatrixRaw*>(mapped.pData);
+	for (unsigned i = 0; i < M->sh_count; ++i) Sh_Caster_Matrix(M->sh_casters[i], out[i]);
+	Ud_Upload("shadow", M->sh_inst, 0, out, M->sh_count * static_cast<unsigned>(sizeof(WW3DMatrixRaw)), true);
+	c->Unmap(M->sh_inst, 0);
+	const UINT stride = static_cast<UINT>(sizeof(WW3DMatrixRaw)), offset = 0;
+	c->IASetVertexBuffers(1, 1, &M->sh_inst, &stride, &offset);
+	number_of_API_calls += 2;
+	return true;
+}
+
+// Restore the engine's target, viewport and input buffers: RenderDevice rebinds vertex and index
+// buffers only when they change.
+void RenderCore::Sh_End_Map()
+{
+	GpuContext* c = M->context;
+	GpuBuffer* engine_vb = M->stream_vb ? M->stream_vb->gpu : nullptr;
+	UINT s = M->stream_stride, o = M->stream_offset;
+	c->IASetVertexBuffers(0, 1, &engine_vb, &s, &o);
+	c->IASetIndexBuffer(M->indices ? M->indices->gpu : nullptr, GPU_FORMAT_R16_UINT, 0);
+	GpuShaderResourceView* no_srv = nullptr;
+	c->PSSetShaderResources(0, 1, &no_srv);
+	if (M->sh_inst) {
+		GpuBuffer* no_vb = nullptr;
+		const UINT zero = 0;
+		c->IASetVertexBuffers(1, 1, &no_vb, &zero, &zero);
 	}
-	M->sh_instanced = instanced;
+	number_of_API_calls += 3;
+	Fx_Restore_Bindings();
+}
+
+void RenderCore::Sh_Render_Map()
+{
+	GpuContext* c = M->context;
+	Fx_Timestamp(Fx_Ts_Begin(FX_RANGE_SHADOW_MAP));
+	Sh_Bind_Map_States(M->sh_size);
+	M->sh_instanced = Sh_Fill_Instances();
 
 	// With a separate terrain map, draw the terrain casters into their own map first, then the rest
 	// into sh_tex; otherwise all go into sh_tex.
@@ -970,43 +1064,38 @@ void RenderCore::Sh_Render_Map()
 	number_of_API_calls += 2;
 	// Near cascade: the same casters (without the terrain when it has its own map) with the adjusted matrices.
 	if (M->sh_cascade && M->sh_near_dsv) {
-		const unsigned first = split ? M->sh_ter_split : 0;
-		if (instanced) {
-			GPU_MAPPED_SUBRESOURCE mapped;
-			if (SUCCEEDED(c->Map(M->sh_inst, 0, GPU_MAP_WRITE_DISCARD, 0, &mapped))) {
-				WW3DMatrixRaw* out = static_cast<WW3DMatrixRaw*>(mapped.pData);
-				for (unsigned i = 0; i < M->sh_count; ++i) Sh_Near_Matrix(M->sh_casters[i].world_light, out[i]);
-				Ud_Upload("shadow", M->sh_inst, 0, out, M->sh_count * static_cast<unsigned>(sizeof(WW3DMatrixRaw)), true);
-				c->Unmap(M->sh_inst, 0);
-				++number_of_API_calls;
-			}
-			else M->sh_instanced = false;
-		}
+		M->sh_adjust_active = true;
+		M->sh_instanced = M->sh_instanced && Sh_Fill_Instances();
 		c->OMSetRenderTargets(0, nullptr, M->sh_near_dsv);
 		c->ClearDepthStencilView(M->sh_near_dsv, GPU_CLEAR_DEPTH, 1.0f, 0);
-		M->sh_adjust_active = true;
-		drawn += Sh_Draw_Casters(first, M->sh_count);
+		drawn += Sh_Draw_Casters(split ? M->sh_ter_split : 0, M->sh_count);
 		M->sh_adjust_active = false;
 		number_of_API_calls += 2;
 	}
 	M->sh_stat_casters += drawn;
 	++M->sh_stat_frames;
 	Fx_Timestamp(Fx_Ts_End(FX_RANGE_SHADOW_MAP));
+	Sh_End_Map();
+}
 
-	// Restore the engine's target, viewport and input buffers: RenderDevice rebinds vertex and index
-	// buffers only when they change.
-	GpuBuffer* engine_vb = M->stream_vb ? M->stream_vb->gpu : nullptr;
-	UINT s = M->stream_stride, o = M->stream_offset;
-	c->IASetVertexBuffers(0, 1, &engine_vb, &s, &o);
-	c->IASetIndexBuffer(M->indices ? M->indices->gpu : nullptr, GPU_FORMAT_R16_UINT, 0);
-	c->PSSetShaderResources(0, 1, nulls);
-	if (instanced) {
-		GpuBuffer* no_vb = nullptr;
-		const UINT zero = 0;
-		c->IASetVertexBuffers(1, 1, &no_vb, &zero, &zero);
-	}
-	number_of_API_calls += 3;
-	Fx_Restore_Bindings();
+// The sun shafts without rays and the sun shadows on smoke read the shadow map, which lacks the casters of the ray tracing
+// scene. Once the shadows are applied these casters are drawn into it too; the water, which reads map and rays, takes the darker of the two. Without
+// the terrain when it has its own map, as in Sh_Render_Map.
+void RenderCore::Sh_Add_Ray_Casters()
+{
+	const bool smoke = RenderDevice::Get_Effect_Settings().smoke_shadows > 0.0f && !Rt_Smoke_Wanted();
+	const bool shafts = Sh_Sun_Shafts_Wanted() && !(Gm_Wanted() && Gm_Ensure_Shaders(true));
+	if (!M->sh_apply_valid || !(smoke || shafts)) return;
+	const unsigned first = (M->sh_ter_valid && M->sh_ter_dsv) ? M->sh_ter_split : 0;
+	bool any = false;
+	for (unsigned i = first; i < M->sh_count && !any; ++i) any = M->sh_casters[i].rt != 0;
+	if (!any) return;
+	Sh_Bind_Map_States(M->sh_size);
+	M->sh_instanced = Sh_Fill_Instances();
+	M->context->OMSetRenderTargets(0, nullptr, M->sh_dsv);
+	++number_of_API_calls;
+	Sh_Draw_Casters(first, M->sh_count, true);
+	Sh_End_Map();
 }
 
 // Consecutive casters that draw the same geometry with the same state differ only in their matrix.
@@ -1014,12 +1103,12 @@ static bool Sh_Same_Draw(const RenderShadowCaster& a, const RenderShadowCaster& 
 {
 	return a.vb == b.vb && a.ib == b.ib && a.layout == b.layout && a.alpha_srv == b.alpha_srv && a.vb_offset == b.vb_offset &&
 		a.vb_stride == b.vb_stride && a.topology == b.topology && a.count == b.count && a.start == b.start &&
-		a.base_vertex == b.base_vertex && a.vs == b.vs && a.inst_layout == b.inst_layout && a.skin_count == 0 && b.skin_count == 0 &&
+		a.base_vertex == b.base_vertex && a.vs == b.vs && a.inst_layout == b.inst_layout && a.skin_count == 0 && b.skin_count == 0 && a.rt == b.rt &&
 		a.uv_matrix == b.uv_matrix && a.uv_comps == b.uv_comps && a.alpha_ref == b.alpha_ref && a.alpha_func == b.alpha_func &&
 		(!a.alpha_srv || ::memcmp(&a.tex_matrix, &b.tex_matrix, sizeof(a.tex_matrix)) == 0);
 }
 
-unsigned RenderCore::Sh_Draw_Casters(unsigned first, unsigned last)
+unsigned RenderCore::Sh_Draw_Casters(unsigned first, unsigned last, bool ray_traced)
 {
 	GpuContext* c = M->context;
 	GpuInputLayout* layout = nullptr;
@@ -1038,7 +1127,7 @@ unsigned RenderCore::Sh_Draw_Casters(unsigned first, unsigned last)
 	if (last > M->sh_count) last = M->sh_count;
 	for (unsigned i = first; i < last; ++i) {
 		const RenderShadowCaster& r = M->sh_casters[i];
-		if (!r.count || !r.vb || !M->sh_vs[r.vs]) continue;
+		if (!r.count || !r.vb || !M->sh_vs[r.vs] || ((r.rt != 0) != ray_traced && !M->sn_cover_active)) continue;	// the height map takes all
 		// Instanced: this caster and the following ones with the same draw, each with its matrix from vertex
 		// stream 1. Trees (sway), skins (palette per caster) and draws without index buffer stay single.
 		const bool can_instance = M->sh_instanced && r.inst_layout && M->sh_vs[SH_VS_INSTANCED + r.vs];
@@ -1067,10 +1156,7 @@ unsigned RenderCore::Sh_Draw_Casters(unsigned first, unsigned last)
 
 		FFPShadowDrawCB n;
 		::ZeroMemory(&n, sizeof(n));
-		if (!can_instance) {
-			if (M->sh_adjust_active) Sh_Near_Matrix(r.world_light, n.worldLight);
-			else n.worldLight = r.world_light;
-		}
+		if (!can_instance) Sh_Caster_Matrix(r, n.worldLight);
 		if (r.alpha_srv) {
 			n.texMatrix = r.tex_matrix;
 			Fx_Set_Float4(n.uv, r.uv_matrix, r.uv_comps, 0.0f, 0.0f);
@@ -1134,12 +1220,12 @@ void RenderCore::Sh_Apply()
 {
 	if (!M->fx_depth_valid || !M->fx_depth_handle) return;
 	const RenderEffectSettings& fx = RenderDevice::Get_Effect_Settings();
+	WW3DMatrixRaw inv_view;
+	if (!Mat_Inverse(M->sh_view, inv_view)) return;
 	Fx_Timestamp(Fx_Ts_Begin(FX_RANGE_SHADOW_MASK));
 
 	FFPShadowApplyCB a;
 	::ZeroMemory(&a, sizeof(a));
-	WW3DMatrixRaw inv_view;
-	if (!Mat_Inverse(M->sh_view, inv_view)) return;
 	Mat_Multiply(inv_view, M->sh_light, a.viewToLight);
 	// Sun direction into view space (rotation only, row vector times the 3x3 of the view matrix).
 	float sv[3];
@@ -1148,6 +1234,39 @@ void RenderCore::Sh_Apply()
 	Sh_Normalize3(sv);
 	const float texel = M->sh_texel_world;
 	Fx_Set_Float4(a.sunView, sv[0], sv[1], sv[2], SH_NORMAL_OFFSET * texel);
+	// Clouds and smoke share a variant of the mask.
+	const bool smoke = M->ss_shade && M->ss_valid;
+	const bool field = M->cf_active || smoke;
+	// Ray traced shadows: the structure of this scene pass is bound for the variant with the ray query.
+	GpuRayTracing* ray_tracing = (M->rt_top && (field ? M->cf_mask_ps[1] : M->sh_rt_ps) && Rt_Sun_Wanted()) ? M->device->Ray_Tracing() : nullptr;
+	// Several rays per pixel: shot into the cone of the sun, averaged afterwards. Without the shaders or the target: one ray.
+	const unsigned rays = ray_tracing ? Rt_Ray_Count(fx.rt_shadows) : 0u;
+	const bool soft_rays = rays > 1 && (field ? M->cf_mask_ps[2] : M->sh_rt_soft_ps) && M->sh_rt_blur_ps && Rt_Ensure_Mask_Target();
+	if (ray_tracing) {
+		a.viewToWorld = inv_view;
+		Fx_Set_Float4(a.sunWorld, M->sh_sun[0], M->sh_sun[1], M->sh_sun[2], M->sh_depth_range);
+		// The rendered tessellated terrain lies up to its largest displacement off the triangles in the structure: the ray
+		// of a terrain query starts that much higher above the surface. z: terrain is part of the scene.
+		const float terrain_lift = M->tt_drawn ? Tt_Max_Displacement(fx, M->tt_rock_amp) : 0.0f;
+		Fx_Set_Float4(a.ray, SH_RAY_MIN, terrain_lift, (M->rt_ground_instances > 0) ? 1.0f : 0.0f, 0.0f);
+		// Rock pixels: known from the two depth copies; with ray traced light they have their terrain shadow already.
+		if (M->tm_before_valid && M->tm_after_valid)
+			Fx_Set_Float4(a.rock, 1.0f, M->tm_lit ? 1.0f : 0.0f, SH_ROCK_RAY_OFFSET, SH_ROCK_RAY_OFFSET_W);
+	}
+	if (soft_rays) {
+		// The cone has the width of the penumbra of the soft shadow map (SH_SOFT_LIGHT times softshadows); without that
+		// effect the default width.
+		const float scale = ((fx.flags & RENDER_EFFECT_SOFT_SHADOWS) && fx.shadow_soft > 0.0f) ? fx.shadow_soft : 1.0f;
+		const float axis[3] = { M->sh_sun[0], M->sh_sun[1], M->sh_sun[2] };
+		float u[3], v[3], points[RT_MAX_RAYS][2];
+		Rt_Cone_Basis(axis, Rt_Cone_Radius(SH_SOFT_LIGHT, scale), u, v);
+		Rt_Cone_Points(rays, points);
+		Fx_Set_Float4(a.coneU, u[0], u[1], u[2], static_cast<float>(rays));
+		Fx_Set_Float4(a.coneV, v[0], v[1], v[2], 0.0f);
+		static_assert(sizeof(a.conePoints) / sizeof(a.conePoints[0]) * 2 == RT_MAX_RAYS, "two points per vector");
+		for (unsigned i = 0; i < RT_MAX_RAYS / 2; ++i)
+			Fx_Set_Float4(a.conePoints[i], points[2 * i][0], points[2 * i][1], points[2 * i + 1][0], points[2 * i + 1][1]);
+	}
 	Fx_Set_Float4(a.color, M->sh_shadow_color[0], M->sh_shadow_color[1], M->sh_shadow_color[2],
 				  (SH_DEPTH_BIAS_WORLD + SH_DEPTH_BIAS_TEXEL * texel) / M->sh_depth_range);
 	Fx_Set_Float4(a.map, 1.0f / static_cast<float>(M->sh_size), SH_PCF_SPACING, SH_EDGE_FADE, SH_BACK_FULL);
@@ -1176,25 +1295,70 @@ void RenderCore::Sh_Apply()
 	const bool cascade = M->sh_cascade && M->sh_near_srv;
 	if (cascade)
 		Fx_Set_Float4(a.cascade, M->sh_near_adjust[0], M->sh_near_adjust[1], M->sh_near_adjust[2], SH_CASCADE_BLEND);
+	// Clouds: the same mask with a further share for the cloud that lies toward the sun.
+	GpuPixelShader* const mask_ps = field ? M->cf_mask_ps[0] : M->sh_mask_ps;
+	GpuPixelShader* const ray_ps = field ? M->cf_mask_ps[1] : M->sh_rt_ps;
+	GpuPixelShader* const soft_ps = field ? M->cf_mask_ps[2] : M->sh_rt_soft_ps;
+	if (M->cf_active) {
+		::memcpy(&a.cloudSun, M->cf_data.sun, sizeof(a.cloudSun));
+		::memcpy(&a.cloudShape, M->cf_data.shape, sizeof(a.cloudShape));
+		::memcpy(&a.cloudDrift, M->cf_data.drift, sizeof(a.cloudDrift));
+		a.viewToWorld = inv_view;
+		M->cf_stat_frames += 1.0;
+	}
+	if (smoke) {
+		a.viewToWorld = inv_view;
+		a.smoke = M->ss_field;
+	}
 	Upload_Constant_Buffer(M->context, M->sh_cb_apply, &a, sizeof(a));
 	M->sh_apply_data = a;
 	M->sh_apply_valid = true;
+	M->sr_valid = true;
+	M->sr_terrain = split;
+	M->sr_near = cascade;
 	if (M->fx_cb_dirty) Fx_Upload_Constants();		// depth parameters from Fx_Copy_Depth
 
 	GpuContext* c = M->context;
 	c->PSSetConstantBuffers(RENDER_SLOT_CB_SHADOW_APPLY, 1, &M->sh_cb_apply);
-	// Without the near cascade its slot gets the main map: the shader does not read it then (weight 0), but Vulkan checks
-	// that a comparison sampler only meets depth formats, and an empty slot would get the colour placeholder.
-	GpuShaderResourceView* maps[4] = { M->sh_srv, split ? M->sh_ter_srv : nullptr, split ? M->sh_ter_depth_srv : nullptr,
+	// Without the near cascade or the terrain map their slots get the main map: the shader does not read them then, but
+	// Vulkan checks that a comparison sampler only meets depth formats, and an empty slot would get the colour placeholder.
+	const bool rock = a.rock.x > 0.0f;
+	GpuShaderResourceView* maps[4] = { M->sh_srv, split ? M->sh_ter_srv : M->sh_srv, (split || rock) ? M->sh_ter_depth_srv : nullptr,
 									   cascade ? M->sh_near_srv : M->sh_srv };
 	c->PSSetShaderResources(2, 4, maps);
 	c->PSSetSamplers(1, 1, &M->sh_cmp);
-	Fx_Full_Screen_Pass(M->scene_rtv, M->viewport, M->sh_mask_ps, nullptr, M->fx_depth_handle->srv, M->fx_blend_mul);
-	GpuShaderResourceView* null_srv[4] = { nullptr, nullptr, nullptr, nullptr };
-	c->PSSetShaderResources(2, 4, null_srv);
+	if (field) {
+		GpuShaderResourceView* above[2] = { M->cf_noise_srv, smoke ? M->ss_srv : nullptr };
+		c->PSSetShaderResources(6, 2, above);
+		c->PSSetSamplers(2, 1, &M->sh_alpha_sampler);
+		number_of_API_calls += 2;
+	}
+	if (ray_tracing) {
+		ray_tracing->SetAccelerationStructure(M->rt_top);
+		Fx_Timestamp(Fx_Ts_Begin(FX_RANGE_RT_MASK));
+	}
+	if (soft_rays) {
+		Fx_Full_Screen_Pass(M->rt_mask_rtv, M->viewport, soft_ps, rock ? M->tm_depth_srv : nullptr, M->fx_depth_handle->srv, M->fx_blend_copy);
+		ray_tracing->SetAccelerationStructure(nullptr);
+		Fx_Full_Screen_Pass(M->scene_rtv, M->viewport, M->sh_rt_blur_ps, M->rt_mask_srv, M->fx_depth_handle->srv, M->fx_blend_mul);
+	}
+	else
+		Fx_Full_Screen_Pass(M->scene_rtv, M->viewport, ray_tracing ? ray_ps : mask_ps, rock ? M->tm_depth_srv : nullptr, M->fx_depth_handle->srv, M->fx_blend_mul);
+	if (ray_tracing) {
+		Fx_Timestamp(Fx_Ts_End(FX_RANGE_RT_MASK));
+		ray_tracing->SetAccelerationStructure(nullptr);
+	}
+	GpuShaderResourceView* null_srv[6] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+	c->PSSetShaderResources(2, field ? 6 : 4, null_srv);
 	number_of_API_calls += 4;
 	Fx_Restore_Bindings();
 	Fx_Timestamp(Fx_Ts_End(FX_RANGE_SHADOW_MASK));
+}
+
+bool RenderCore::Sh_Sun_Shafts_Wanted() const
+{
+	const RenderEffectSettings& fx = RenderDevice::Get_Effect_Settings();
+	return (fx.flags & RENDER_EFFECT_ATMOSPHERE) && fx.sun_shafts > 0.0f && M->sh_atmo_ps && M->fx_blend_premul;
 }
 
 // Atmosphere (RENDER_EFFECT_ATMOSPHERE, shadowmask.ps.hlsl with ATMOSPHERE): height fog and sun shafts, blended over
@@ -1202,10 +1366,12 @@ void RenderCore::Sh_Apply()
 void RenderCore::Sh_Atmosphere()
 {
 	const RenderEffectSettings& fx = RenderDevice::Get_Effect_Settings();
-	if (!(fx.flags & RENDER_EFFECT_ATMOSPHERE) || !M->sh_atmo_ps || !M->fx_blend_premul) return;
-	const float fog = (fx.height_fog > 2.0f) ? 2.0f : fx.height_fog;
-	const float shafts = (fx.sun_shafts > 2.0f) ? 2.0f : fx.sun_shafts;
-	if (fog <= 0.0f && shafts <= 0.0f) return;
+	if (!M->fx_blend_premul) return;
+	const bool atmosphere = (fx.flags & RENDER_EFFECT_ATMOSPHERE) != 0;
+	const float fog = !atmosphere ? 0.0f : ((fx.height_fog > 2.0f) ? 2.0f : fx.height_fog);
+	const float shafts = !atmosphere ? 0.0f : ((fx.sun_shafts > 2.0f) ? 2.0f : fx.sun_shafts);
+	const bool march = Gm_Wanted();
+	if (fog <= 0.0f && shafts <= 0.0f && !march) return;
 	if (!M->fx_depth_valid || !M->fx_depth_handle) return;
 
 	FFPShadowApplyCB a = M->sh_apply_data;
@@ -1226,16 +1392,25 @@ void RenderCore::Sh_Atmosphere()
 	}
 	Fx_Set_Float4(a.fogColor, fc[0], fc[1], fc[2], (fog > 0.0f) ? ATMO_FOG_MAX : 0.0f);
 	Fx_Set_Float4(a.sunColor, sun.x, sun.y, sun.z, ATMO_SHAFT_G);
+	a.viewToWorld = inv_view;
+	a.shroud = M->at_shroud_uv;
+	// Ray traced casters are not in the shadow map and the mist is a medium of its own: both take the marched path.
+	if (march && Gm_Run(a, inv_view, shafts > 0.0f)) return;
+	if (!M->sh_atmo_ps || (fog <= 0.0f && shafts <= 0.0f)) return;
 	Upload_Constant_Buffer(M->context, M->sh_cb_apply, &a, sizeof(a));
 	if (M->fx_cb_dirty) Fx_Upload_Constants();
 
 	GpuContext* c = M->context;
 	c->PSSetConstantBuffers(RENDER_SLOT_CB_SHADOW_APPLY, 1, &M->sh_cb_apply);
-	c->PSSetShaderResources(2, 1, &M->sh_srv);
+	// the shadow map and, when the terrain has its own, the terrain map (t2, t3)
+	GpuShaderResourceView* shadow_maps[2] = { M->sh_srv, (M->sh_ter_valid && M->sh_ter_srv) ? M->sh_ter_srv : M->sh_srv };
+	c->PSSetShaderResources(2, 2, shadow_maps);
 	c->PSSetSamplers(1, 1, &M->sh_cmp);
+	c->PSSetShaderResources(RENDER_SLOT_T_ATMO_SHROUD, 1, &M->at_shroud);
 	Fx_Full_Screen_Pass(M->scene_rtv, M->viewport, M->sh_atmo_ps, nullptr, M->fx_depth_handle->srv, M->fx_blend_premul);
-	GpuShaderResourceView* null_srv = nullptr;
-	c->PSSetShaderResources(2, 1, &null_srv);
+	GpuShaderResourceView* null_srvs[2] = { nullptr, nullptr };
+	c->PSSetShaderResources(RENDER_SLOT_T_ATMO_SHROUD, 1, null_srvs);
+	c->PSSetShaderResources(2, 2, null_srvs);
 	number_of_API_calls += 4;
 	Fx_Restore_Bindings();
 	M->at_stat_frames += 1.0;

@@ -1,29 +1,29 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Nadelbaum aus einem CC0-Scan (Poly Haven) für den Baum-Puffer der Engine.
+# Conifer from a CC0 scan (Poly Haven) for the tree buffer of the engine.
 #
-# Bäume zeichnet Zero Hour über W3DTreeBuffer (W3DTreeDraw): ein einziges Netz je Baumart, alle Bäume in einem
-# Eckenpuffer (höchstens 30.000 Ecken für alle sichtbaren Bäume), Textur aus der INI (TextureName, TGA unter
-# Art\Terrain) als Kachelblock im Baum-Atlas (64er-Kacheln, UV auf 0..1 geklemmt), Alphatest, beidseitig, Licht je
-# Ecke aus den Normalen, Wind im Vertex-Shader nach Höhe über dem Fußpunkt, Umfallen als Matrix. Generals zeichnet
-# denselben Baum als gewöhnliches W3D-Modell (W3DModelDraw, Textur aus dem Modell, verbrannte Fassung _B mit dem
-# Knochen AFLAME01 für das Feuer). Der Ersatz hält das Budget des Baum-Puffers ein (60 Ecken): gefaltete, schräg
-# hängende Astschichten (Rauten, von oben gesehen) um einen Stamm, dazu zwei gekreuzte senkrechte Karten für den
-# Umriss -- alles Alphatest-Karten mit Bildern, die aus dem Scan gerendert werden. Das W3D-Gerüst (Namen, Kopf,
-# Shader, Material, Knochen) schreibt w3d_geruest.py nach eigener Vorschrift; keine EA-Datei wird gelesen.
+# Zero Hour draws trees through W3DTreeBuffer (W3DTreeDraw): a single mesh per tree kind, all trees in one
+# vertex buffer (at most 30,000 vertices for all visible trees), texture from the INI (TextureName, TGA under
+# Art\Terrain) as a tile block in the tree atlas (64 tiles, UV clamped to 0..1), alpha test, two-sided, light per
+# vertex from the normals, wind in the vertex shader by height above the foot point, falling over as a matrix. Generals draws
+# the same tree as an ordinary W3D model (W3DModelDraw, texture from the model, burnt version _B with the
+# bone AFLAME01 for the fire). The replacement keeps to the budget of the tree buffer (60 vertices): folded, obliquely
+# hanging branch layers (diamonds, seen from above) around a trunk, plus two crossed vertical cards for the
+# outline -- all alpha test cards with images rendered from the scan. The W3D skeleton (names, head,
+# shader, material, bones) is written by w3d_geruest.py by its own recipe; no EA file is read.
 #
-# Aufruf:
-#   blender --background --factory-startup --python baum_ersetzen.py -- sprites <auftrag.json> <objekt>
-#   python baum_ersetzen.py textur <auftrag.json> <objekt>          (ohne Blender: Atlas, TGA, PNG)
-#   python baum_ersetzen.py modell <auftrag.json> <objekt>          (ohne Blender: alle Fassungen, W3D)
-#   python baum_ersetzen.py paket <auftrag.json> <objekt>           (ohne Blender: paket*.json je Stufe)
-#   blender ... --python baum_ersetzen.py -- ansicht <auftrag.json> <objekt> [--ea=<ea.w3d>]   (EA nur zum Vergleich)
+# Usage:
+#   blender --background --factory-startup --python baum_ersetzen.py -- sprites <job.json> <object>
+#   python baum_ersetzen.py textur <job.json> <object>          (without Blender: atlas, TGA, PNG)
+#   python baum_ersetzen.py modell <job.json> <object>          (without Blender: all versions, W3D)
+#   python baum_ersetzen.py paket <job.json> <object>           (without Blender: paket*.json per level)
+#   blender ... --python baum_ersetzen.py -- ansicht <job.json> <object> [--ea=<ea.w3d>]   (EA only for comparison)
 #
-# Texturaufteilung (UV, v nach oben; 256 x 256 = 4 x 4 Kacheln, Kennung ohne ZHTS -- der Atlas bleibt für die
-# übrigen Bäume unverändert):  Seitenbild u 0..0,42 | Schichtbild oben u 0,43..0,85 v 0,58..1 | Schichtbild unten
-# u 0,43..0,85 v 0,08..0,5 | Rinde u 0,86..1 (wie EA: der Kiefernstumpf PTStumpPine nutzt dieselbe TGA mit
-# u 0,855..0,996 und bekommt damit weiter Rinde).
+# Texture layout (UV, v upwards; 256 x 256 = 4 x 4 tiles, ID without ZHTS -- the atlas stays unchanged for the
+# other trees):  side image u 0..0.42 | layer image top u 0.43..0.85 v 0.58..1 | layer image bottom
+# u 0.43..0.85 v 0.08..0.5 | bark u 0.86..1 (like EA: the pine stump PTStumpPine uses the same TGA with
+# u 0.855..0.996 and thus keeps getting bark).
 import json
 import math
 import os
@@ -54,18 +54,18 @@ ARBEIT_WURZEL = pfade.unter_werkzeuge(CFG.get('arbeit', 'cc0/arbeit'))
 ARBEIT = os.path.join(ARBEIT_WURZEL, NAME)
 MODELLE = pfade.unter_werkzeuge(CFG.get('modelle', 'cc0/modelle'))
 N = int(CFG.get('atlas_groesse', 256))
-# Texturstufen: Stufe -> (Kantenlänge der Atlas-TGA, Kachelmaßstab s der Kennung ZHTS<s>,
-# Kantenlänge der DDS für Generals). Ein Baum darf im Atlas höchstens 10 x 10 Kacheln belegen
-# (WorldHeightMap::countTiles): SD 640 (Kacheln 64), HD 1280 (ZHTS2, Kacheln 128), UHD 2560 (ZHTS4).
+# Texture levels: level -> (edge length of the atlas TGA, tile scale s of the ID ZHTS<s>,
+# edge length of the DDS for Generals). A tree may occupy at most 10 x 10 tiles in the atlas
+# (WorldHeightMap::countTiles): SD 640 (tiles 64), HD 1280 (ZHTS2, tiles 128), UHD 2560 (ZHTS4).
 STUFEN = {k: tuple(v) for k, v in (CFG.get('stufen') or {'sd': [N, 0, N]}).items()}
-# Bereiche im Atlas (u0, v0, u1, v1), v nach oben
+# areas in the atlas (u0, v0, u1, v1), v upwards
 BEREICH = {
     'seite': (0.0, 0.0, 0.42, 1.0),
     'schicht_oben': (0.43, 0.58, 0.85, 1.0),
     'schicht_unten': (0.43, 0.08, 0.85, 0.50),
     'rinde': (0.86, 0.0, 1.0, 1.0),
 }
-SCHICHTEN = {'schicht_oben': (0.58, 0.80), 'schicht_unten': (0.28, 0.50)}   # Scheiben des Scans (Anteil der Höhe)
+SCHICHTEN = {'schicht_oben': (0.58, 0.80), 'schicht_unten': (0.28, 0.50)}   # slices of the scan (share of the height)
 
 
 def log(*a):
@@ -73,9 +73,9 @@ def log(*a):
 
 
 def kegel(t):
-    """Stauchung der Krone über der Höhe t (0..1): ab 'kegel_ab' läuft sie linear zur Spitze zu. Die Scan-Tanne hat
-    eine walzenförmige Krone; von oben läse sie sich wie ein Laubbaum. Die EA-Kiefer ist ein Kegel -- so bleibt der
-    Baum aus der Spielsicht als Nadelbaum erkennbar. Wirkt gleich auf Schichten und Seitenbild."""
+    """Squash of the crown over the height t (0..1): from 'kegel_ab' it tapers linearly to the tip. The scan fir has
+    a cylindrical crown; from above it would read like a leaf tree. The EA pine is a cone -- so the
+    tree stays recognisable as a conifer from the game view. Acts the same on layers and side image."""
     ab = float(CFG.get('kegel_ab', 0.4))
     spitze = float(CFG.get('kegel_spitze', 0.06))
     if t <= ab:
@@ -84,7 +84,7 @@ def kegel(t):
 
 
 # ------------------------------------------------------------------------------------------------
-# Schritt 1 (Blender): Bilder aus dem Scan rendern, Umriss vermessen
+# Step 1 (Blender): render images from the scan, measure the outline
 # ------------------------------------------------------------------------------------------------
 def sprites():
     import bpy
@@ -97,7 +97,7 @@ def sprites():
     for c in bpy.data.collections:
         c.hide_render = False
     os.makedirs(ARBEIT, exist_ok=True)
-    # Umriss: Halbmesser über der Höhe (Ecken der Zweig-Flächen), Mitte = Stammfuß
+    # outline: radius over the height (vertices of the twig faces), centre = trunk foot
     me = baum.data
     co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
     M = np.array(baum.matrix_world); co = co @ M[:3, :3].T + M[:3, 3]
@@ -112,7 +112,7 @@ def sprites():
         m = (co[:, 2] >= a) & (co[:, 2] < b)
         profil.append(float(np.percentile(r[m], 97)) if m.sum() > 20 else 0.0)
     r_max = max(profil)
-    log('SCAN Hoehe %.2f Mitte %.2f %.2f r_max %.2f Profil %s' % (hoehe, mitte[0], mitte[1], r_max,
+    log('SCAN height %.2f centre %.2f %.2f r_max %.2f profile %s' % (hoehe, mitte[0], mitte[1], r_max,
                                                                   [round(p / r_max, 2) for p in profil]))
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
@@ -124,8 +124,8 @@ def sprites():
     sc.view_settings.look = 'None'
     sc.render.image_settings.file_format = 'PNG'
     sc.render.image_settings.color_mode = 'RGBA'
-    # Licht: gleichmäßiger Himmel (Verdeckung zwischen den Zweigen) und Sonne senkrecht von oben -- drehinvariant, jeder
-    # Baum der Karte steht anders gedreht; die Richtung des Kartenlichts gibt die Engine je Ecke dazu
+    # light: uniform sky (occlusion between the twigs) and sun vertically from above -- rotation-invariant, every
+    # tree on the map is rotated differently; the engine adds the direction of the map light per vertex
     welt = bpy.data.worlds.new('himmel'); welt.use_nodes = True
     welt.node_tree.nodes['Background'].inputs['Color'].default_value = (0.85, 0.9, 1.0, 1)
     welt.node_tree.nodes['Background'].inputs['Strength'].default_value = float(CFG.get('himmel', 0.9))
@@ -160,11 +160,11 @@ def sprites():
         info['bilder'][name] = {'breite': breite, 'hoehe': hoch, 'datei': sc.render.filepath}
         log('BILD', name, sc.render.resolution_x, 'x', sc.render.resolution_y)
 
-    # Seitenbild: Rahmen genau Stammfuß bis Spitze, Breite 2 r_max
+    # side image: frame exactly trunk foot to tip, width 2 r_max
     breite = 2 * r_max * 1.04
     zm = z0 + hoehe / 2
     kamera('seite', (mitte[0], mitte[1] - 100, zm), (mitte[0], mitte[1], zm), breite, hoehe)
-    # Schichtbilder: von oben, nur eine Scheibe des Baums (Clip-Ebenen der Kamera)
+    # layer images: from above, only a slice of the tree (clip planes of the camera)
     for name, (a, b) in SCHICHTEN.items():
         za, zb = z0 + a * hoehe, z0 + b * hoehe
         rr = max(p for i, p in enumerate(profil) if a <= (i + 0.5) / 20 <= b) * 1.04
@@ -175,7 +175,7 @@ def sprites():
 
 
 # ------------------------------------------------------------------------------------------------
-# Schritt 2 (Python mit PIL): Atlas zusammensetzen, Farbe an feste Zielwerte angleichen
+# Step 2 (Python with PIL): assemble the atlas, match colour to fixed target values
 # ------------------------------------------------------------------------------------------------
 def textur():
     global N
@@ -196,7 +196,7 @@ def textur_stufe(endung):
 
     def einsetzen(b, bild):
         x0, y0, x1, y1 = bereich_px(b)
-        # vormultipliziert verkleinern (keine dunklen Säume an transparenten Rändern)
+        # shrink premultiplied (no dark fringes at transparent edges)
         a = np.asarray(bild.convert('RGBA'), np.float32) / 255
         vm = np.concatenate([a[..., :3] * a[..., 3:], a[..., 3:]], 2)
         klein = np.stack([np.asarray(Image.fromarray(vm[..., c]).resize((x1 - x0, y1 - y0), Image.LANCZOS))
@@ -206,7 +206,7 @@ def textur_stufe(endung):
 
     for b in ('seite', 'schicht_oben', 'schicht_unten'):
         einsetzen(b, Image.open(info['bilder'][b]['datei']))
-    # Seitenbild zeilenweise zur Mitte stauchen (Kegel), die Zweige bleiben dabei Zweige
+    # squash the side image row by row towards the centre (cone), the twigs stay twigs
     x0, y0, x1, y1 = bereich_px('seite')
     teil = atlas[y0:y1, x0:x1].copy()
     h, w = teil.shape[:2]
@@ -217,7 +217,7 @@ def textur_stufe(endung):
         for c in range(4):
             teil[y, :, c] = np.interp(quelle, np.arange(w), teil[y, :, c], left=0, right=0)
     atlas[y0:y1, x0:x1] = teil
-    # Rinde: Rindentextur des Scans, senkrecht gekachelt
+    # bark: bark texture of the scan, tiled vertically
     rinde = Image.open(os.path.join(MODELLE, CFG['rinde'])).convert('RGB')
     x0, y0, x1, y1 = bereich_px('rinde')
     w, h = x1 - x0, y1 - y0
@@ -227,8 +227,8 @@ def textur_stufe(endung):
     reihen = np.concatenate([s] * (h // s.shape[0] + 1), 0)[:h]
     atlas[y0:y1, x0:x1, :3] = reihen
     atlas[y0:y1, x0:x1, 3] = 1
-    # Farbe: vormultipliziert -> gerade; Laub und Rinde je Kanal auf feste Zielwerte (Mittel/Streuung, sRGB 0..1) aus
-    # dem Auftrag ("farbziel") -- das Werkzeug liest keine EA-Datei
+    # colour: premultiplied -> straight; foliage and bark per channel to fixed target values (mean/spread, sRGB 0..1) from
+    # the job ("farbziel") -- the tool reads no EA file
     alpha = atlas[..., 3]
     rgb = np.where(alpha[..., None] > 1e-4, atlas[..., :3] / np.maximum(alpha[..., None], 1e-4), 0)
     farbziel = CFG['farbziel']
@@ -249,7 +249,7 @@ def textur_stufe(endung):
         log('FARBE %s Scan %s / %s -> Ziel %s / %s' % (name, np.round(m, 3), np.round(s_, 3), np.round(mz, 3),
                                                      np.round(sz, 3)))
     rgb = np.clip(rgb, 0, 1)
-    # Farbe in transparente Pixel fortsetzen (Mip-Stufen, bilineares Filtern im Atlas)
+    # continue colour into transparent pixels (mip levels, bilinear filtering in the atlas)
     sicht = alpha > 0.5
     for _ in range(12):
         summe = np.zeros_like(rgb); anz = np.zeros(sicht.shape, np.float32)
@@ -259,7 +259,7 @@ def textur_stufe(endung):
         neu = (anz > 0) & ~sicht
         rgb[neu] = summe[neu] / anz[neu][:, None]
         sicht = sicht | neu
-    # Alpha hart (Alphatest): Schwelle so, dass die Abdeckung erhalten bleibt
+    # alpha hard (alpha test): threshold such that the coverage is kept
     a8 = np.where(alpha >= float(CFG.get('alpha_schwelle', 0.45)), 255, 0).astype(np.uint8)
     rgba = np.concatenate([np.clip(rgb * 255 + 0.5, 0, 255).astype(np.uint8), a8[..., None]], 2)
     os.makedirs(os.path.join(ARBEIT, 'textur'), exist_ok=True)
@@ -267,22 +267,22 @@ def textur_stufe(endung):
     vorschau = Image.new('RGBA', (N, N), (255, 0, 255, 255))
     vorschau.alpha_composite(Image.fromarray(rgba, 'RGBA'))
     vorschau.convert('RGB').save(os.path.join(ARBEIT, 'textur', 'vorschau%s.png' % endung))
-    # verbrannte Fassungen (Generals: PTPine01_B): verkohlt -- dunkel, entsättigt, Glut an den Spitzen weg
+    # burnt versions (Generals: PTPine01_B): charred -- dark, desaturated, embers at the tips gone
     for f in CFG.get('fassungen', {}).values():
         if 'textur' in f:
             l = (rgba[..., :3].astype(np.float32) @ np.array([0.3, 0.59, 0.11]))[..., None]
             d = (l + (rgba[..., :3] - l) * float(f.get('saettigung', 0.15))) * float(f.get('dunkel', 0.35))
             Image.fromarray(np.concatenate([np.clip(d, 0, 255).astype(np.uint8), a8[..., None]], 2), 'RGBA').save(
                 os.path.join(ARBEIT, 'textur', f['textur'] + endung + '.png'))
-    log('TEXTUR', CFG['textur'] + endung, N, 'x', N, 'Abdeckung Laub %.2f' % (a8[laub] > 0).mean())
+    log('TEXTUR', CFG['textur'] + endung, N, 'x', N, 'foliage coverage %.2f' % (a8[laub] > 0).mean())
 
 
 # ------------------------------------------------------------------------------------------------
-# Schritt 3 (Python): Netz bauen und mit eigenem Gerüst schreiben (w3d_geruest.py)
+# Step 3 (Python): build the mesh and write it with the own skeleton (w3d_geruest.py)
 # ------------------------------------------------------------------------------------------------
 def netz_bauen(hoehe, r_baum, mitte, info):
-    """Baum mit Fuß in `mitte` (Gelände z 0), Höhe `hoehe`, Kronenhalbmesser `r_baum`: Rauten-Schichten, zwei gekreuzte
-    Karten, Stamm. Liefert (ecken, flaechen, uv, art je Ecke, mitte); UV mit v nach oben."""
+    """Tree with foot at `mitte` (terrain z 0), height `hoehe`, crown radius `r_baum`: diamond layers, two crossed
+    cards, trunk. Returns (vertices, faces, uv, kind per vertex, centre); UV with v upwards."""
     profil = info['profil']
 
     def r_bei(t):
@@ -301,7 +301,7 @@ def netz_bauen(hoehe, r_baum, mitte, info):
         flaechen.append((i, i + 1, i + 2))
         flaechen.append((i, i + 2, i + 3))
 
-    # Gekreuzte Karten (Umriss): Rahmen des Seitenbilds = 2 r_max x Höhe
+    # crossed cards (outline): frame of the side image = 2 r_max x height
     halb = r_baum * 1.04
     for k in range(int(CFG.get('karten', 2))):
         w = math.pi * k / int(CFG.get('karten', 2)) + math.radians(float(CFG.get('karten_winkel', 20)))
@@ -309,15 +309,15 @@ def netz_bauen(hoehe, r_baum, mitte, info):
         p = [(mitte[0] - dx, mitte[1] - dy, 0.0), (mitte[0] + dx, mitte[1] + dy, 0.0),
              (mitte[0] + dx, mitte[1] + dy, hoehe), (mitte[0] - dx, mitte[1] - dy, hoehe)]
         quad(p, [uv_in('seite', 0, 0), uv_in('seite', 1, 0), uv_in('seite', 1, 1), uv_in('seite', 0, 1)], 'karte')
-    # Schichten: gefaltete Rauten (First oben, Seiten hängen nach außen), je Schicht um 45 Grad weiter gedreht
+    # layers: folded diamonds (ridge on top, sides hang outwards), each layer rotated a further 45 degrees
     n = int(CFG.get('schichten', 10))
     t0, t1 = float(CFG.get('schicht_von', 0.16)), float(CFG.get('schicht_bis', 0.93))
     for i in range(n):
         t = t0 + (t1 - t0) * i / (n - 1)
         b = 'schicht_unten' if t < 0.5 else 'schicht_oben'
-        # das Schichtbild reicht bis r der Scheibe; Raute so groß, dass ihr Inkreis-Quadrat den Rahmen trägt
+        # the layer image reaches to r of the disc; diamond so large that its inscribed square carries the frame
         r = max(r_bei(t) * kegel(t), 0.08 * r_baum) * 1.04 * float(CFG.get('schicht_faktor', 1.0))
-        e = r * math.sqrt(2)                       # halbe Diagonale der Raute
+        e = r * math.sqrt(2)                       # half diagonal of the diamond
         haengen = e * float(CFG.get('haengen', 0.30))
         w = math.radians(45 * i + 10 * (i % 3))
         z = t * hoehe
@@ -325,15 +325,15 @@ def netz_bauen(hoehe, r_baum, mitte, info):
 
         def pt(x, y, dz):
             return (mitte[0] + c * x - s * y, mitte[1] + s * x + c * y, z + dz)
-        # Ecken: rechts (außen, tief), vorn (First), links (außen, tief), hinten (First); UV: Ecken des Bildrahmens
+        # vertices: right (outside, low), front (ridge), left (outside, low), back (ridge); UV: corners of the image frame
         p = [pt(e, 0, -haengen), pt(0, e, 0), pt(-e, 0, -haengen), pt(0, -e, 0)]
         uv = [uv_in(b, 1, 0), uv_in(b, 1, 1), uv_in(b, 0, 1), uv_in(b, 0, 0)]
         i0 = len(ecken)
         ecken.extend(p); uvs.extend(uv); art.extend(['schicht'] * 4)
-        # entlang des Firsts (vorn-hinten) falten: Dreiecke (rechts, vorn, hinten) und (links, hinten, vorn)
+        # fold along the ridge (front-back): triangles (right, front, back) and (left, back, front)
         flaechen.append((i0, i0 + 1, i0 + 3))
         flaechen.append((i0 + 2, i0 + 3, i0 + 1))
-    # Stamm: vierseitige Pyramide, Rinde
+    # trunk: four-sided pyramid, bark
     sb = float(CFG.get('stamm', 0.8))
     spitze = (mitte[0], mitte[1], hoehe * 0.97)
     boden = [(mitte[0] + sb * math.cos(math.radians(45 + 90 * k)), mitte[1] + sb * math.sin(math.radians(45 + 90 * k)),
@@ -348,8 +348,8 @@ def netz_bauen(hoehe, r_baum, mitte, info):
 
 
 def baum_normalen(ecken, mitte):
-    """Laub nach oben und etwas nach außen (weiche, drehinvariante Beleuchtung wie ein Kegel), Stamm waagrecht nach
-    außen. Die Engine beleuchtet Bäume nur je Ecke."""
+    """Foliage upwards and somewhat outwards (soft, rotation-invariant lighting like a cone), trunk horizontally
+    outwards. The engine lights trees only per vertex."""
     aussen = float(CFG.get('normale_aussen', 0.45))
     out = []
     for p in ecken:
@@ -362,8 +362,8 @@ def baum_normalen(ecken, mitte):
 
 
 def modell():
-    """Alle Fassungen ohne Blender: Netz aus netz_bauen (Fuß im Ursprung, Maße aus dem Auftrag: "hoehe",
-    "kronen_halbmesser"), Gerüst aus w3d_geruest.baum (Namen der INIs, Knochen aus der Geometrie)."""
+    """All versions without Blender: mesh from netz_bauen (foot at the origin, dimensions from the job: "hoehe",
+    "kronen_halbmesser"), skeleton from w3d_geruest.baum (names of the INIs, bones from the geometry)."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import w3d_geruest
     info = json.load(open(os.path.join(ARBEIT, 'sprites.json')))
@@ -373,20 +373,20 @@ def modell():
     for modellname, textur_name in fassungen:
         ecken, flaechen, uvs, _art, mitte = netz_bauen(float(CFG['hoehe']), float(CFG['kronen_halbmesser']), (0.0, 0.0),
                                                        info)
-        # UV unverändert (v nach oben) wie bisher im Export des Blender-Add-ons
+        # UV unchanged (v upwards) as before in the export of the Blender add-on
         g = {'ecken': ecken, 'normalen': baum_normalen(ecken, mitte), 'dreiecke': flaechen, 'uv': uvs}
         ziel = os.path.join(ARBEIT, 'export', modellname.upper() + '.w3d')
         os.makedirs(os.path.dirname(ziel), exist_ok=True)
         open(ziel, 'wb').write(w3d_geruest.baum(modellname, g, textur_name + '.tga'))
-        log('EXPORT %s %d Ecken %d Dreiecke Textur %s' % (ziel, len(ecken), len(flaechen), textur_name))
+        log('EXPORT %s %d vertices %d triangles texture %s' % (ziel, len(ecken), len(flaechen), textur_name))
         paket.append(['Art\\W3D\\%s.W3D' % modellname, ziel])
-    # Texturen: Generals liest die Textur aus dem Modell (DDS), Zero Hour den Atlas-Kachelblock aus Art\Terrain (TGA)
+    # textures: Generals reads the texture from the model (DDS), Zero Hour the atlas tile block from Art\Terrain (TGA)
     json.dump(paket, open(os.path.join(ARBEIT, 'paket_modelle.json'), 'w'), indent=1)
 
 
 def paket_schreiben():
-    """Einträge fürs Testarchiv je Stufe (natur_bauen.py packen --stufe=..): Modelle, DDS je Textur (Generals liest
-    die Textur aus dem Modell, Kantenlänge eine Zweierpotenz), TGA mit Kennung ZHTS<s> für den Zero-Hour-Atlas."""
+    """Entries for the test archive per level (natur_bauen.py packen --stufe=..): models, DDS per texture (Generals reads
+    the texture from the model, edge length a power of two), TGA with ID ZHTS<s> for the Zero Hour atlas."""
     import numpy as np
     from PIL import Image
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -414,8 +414,8 @@ def paket_schreiben():
 
 
 def ansicht():
-    """Neu (und mit --ea=<datei> zum Vergleich das EA-Modell) je für sich (gleiche Kamera), Cycles mit Alphatest,
-    Blick wie im Spiel (52 Grad) und von der Seite -> ansicht/<ea|neu>_<rts|seite>.png. Erzeugt nur Bilder."""
+    """New (and with --ea=<file> for comparison the EA model) each on its own (same camera), Cycles with alpha test,
+    view as in the game (52 degrees) and from the side -> ansicht/<ea|neu>_<rts|seite>.png. Produces images only."""
     import addon_utils
     import bpy
     from mathutils import Vector

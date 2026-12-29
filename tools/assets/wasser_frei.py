@@ -51,15 +51,15 @@ AUFLOESUNG = '8k'
 KACHEL = 512
 UEBERHANG = 128
 
-# Datei -> Quelle (Poly-Haven-HDRI, Ausschnitt x0, x1, y0, y1 in Kamerahoehen), eigener Zielton (sRGB), eigene
-# Streuung der Helligkeit (sRGB 0..255), Anteil der Fleckigkeit, wahlweise Hochpass (Pixel), Alpha (0..255), Startwert
-# der Fleckigkeit.
-# Quellen: See/Meer die windbewegte Seeflaeche neben dem Steg (Lake Pier), Fluss und trueb die ruhigere, fein
-# gekraeuselte Flaeche am Hafen (Small Harbour Morning).
-# Zieltoene: See/Meer blaugruen, Fluss gedaempftes Blaugruen (dunkler und trueber als der See, aber Wasserton), trueb
-# lehmbraun (fuer TSWater03, Schlammwasser).
-# Die Helligkeit liegt bei 85 bis 90 von 255, damit das Wasser auf den Karten weder heller noch dunkler wirkt als
-# gewohnt; geprueft wird das im Spiel (Vergleichsseite), nicht an EA-Dateien.
+# file -> source (Poly Haven HDRI, section x0, x1, y0, y1 in camera heights), own target tone (sRGB), own
+# spread of the brightness (sRGB 0..255), share of the mottling, optionally high pass (pixels), alpha (0..255), start value
+# of the mottling.
+# Sources: lake/sea the wind-moved lake surface next to the pier (Lake Pier), river and murky the calmer, finely
+# rippled surface at the harbour (Small Harbour Morning).
+# Target tones: lake/sea blue-green, river muted blue-green (darker and murkier than the lake, but a water tone), murky
+# loam brown (for TSWater03, mud water).
+# The brightness is 85 to 90 of 255, so that the water on the maps looks neither brighter nor darker than
+# usual; this is checked in the game (comparison page), not on EA files.
 TEXTUREN = {
     'wasser_see.dds': dict(quelle='lake_pier', ausschnitt=(-1.2, 0.3, 2.5, 4.0), ton=(40, 98, 112), streu=19.0,
                            flecken=0.10, alpha=192, saat=921),
@@ -97,15 +97,15 @@ def laden(roh):
         print('geladen', asset, len(daten))
 
 
-# --- Draufsicht auf die Wasserebene --------------------------------------------------------------------------------
+# --- Top view of the water plane ---------------------------------------------------------------------------------
 
 def draufsicht(hdr, x0, x1, y0, y1, n):
-    """n x n Abtastung der Ebene z = -1 (Kamerahoehe 1) im Rechteck [x0,x1] x [y0,y1], y1 oben im Bild."""
+    """n x n sampling of the plane z = -1 (camera height 1) in the rectangle [x0,x1] x [y0,y1], y1 at the top of the image."""
     H, W = hdr.shape[:2]
     xs = np.linspace(x0, x1, n)
     ys = np.linspace(y1, y0, n)
     xx, yy = np.meshgrid(xs, ys)
-    tiefe = np.arctan2(1.0, np.hypot(xx, yy))					# Winkel unter dem Horizont
+    tiefe = np.arctan2(1.0, np.hypot(xx, yy))					# angle below the horizon
     phi = np.arctan2(yy, xx)
     u = (0.5 + phi / (2 * np.pi)) % 1.0 * W - 0.5
     v = (0.5 + tiefe / np.pi) * H - 0.5
@@ -120,8 +120,8 @@ def draufsicht(hdr, x0, x1, y0, y1, n):
 
 
 def wellenstruktur(rgb, hochpass=None):
-    """Hochpass des Helligkeitslogarithmus (Grenze in Pixeln, Vorgabe ein Achtel der Breite), Streuung 1, Spitzen
-    weich auf etwa 2,5 gekappt. Ein engerer Hochpass nimmt grosse Flecken der Quelle heraus, die beim Kacheln auffielen."""
+    """High pass of the brightness logarithm (limit in pixels, default an eighth of the width), spread 1, peaks
+    softly clipped at about 2.5. A narrower high pass takes large blotches of the source out that stood out when tiling."""
     lum = 0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]
     lg = np.log(np.maximum(lum, 1e-6))
     d = lg - gaussian_filter(lg, hochpass or rgb.shape[0] / 8.0, mode='nearest')
@@ -130,10 +130,10 @@ def wellenstruktur(rgb, hochpass=None):
 
 
 def nahtlos(d, n, m):
-    """(n+m)^2 -> n^2, periodisch: der Ueberhang m wird an den Anfang ueberblendet (Streuung bleibt erhalten)."""
+    """(n+m)^2 -> n^2, periodic: the overhang m is blended onto the start (spread stays)."""
     t = (np.arange(m) + 0.5) / m
-    w_neu = np.sin(0.5 * np.pi * t)							# Anteil des Inneren
-    w_alt = np.cos(0.5 * np.pi * t)							# Anteil des Ueberhangs
+    w_neu = np.sin(0.5 * np.pi * t)						# share of the inside
+    w_alt = np.cos(0.5 * np.pi * t)						# share of the overhang
     a = d.copy()
     a[:, :m] = d[:, :m] * w_neu[None, :] + d[:, n:n + m] * w_alt[None, :]
     a = a[:, :n]
@@ -142,7 +142,7 @@ def nahtlos(d, n, m):
     return b[:n, :]
 
 
-# --- Farbe ---------------------------------------------------------------------------------------------------------
+# --- Colour ---------------------------------------------------------------------------------------------------------
 
 def zu_linear(s):
     s = np.asarray(s, np.float64) / 255.0
@@ -155,14 +155,14 @@ def zu_srgb(c):
 
 
 def einfaerben(d, flecken_feld, ton, streu, flecken):
-    """Zielton und Streuung (sRGB 0..255) auf die Struktur d legen; Rueckgabe sRGB 0..1."""
+    """Lay target tone and spread (sRGB 0..255) onto the structure d; returns sRGB 0..1."""
     ton = np.asarray(ton, np.float64)
     basis = zu_linear(ton)
     k = 0.2
     gain = np.ones(3)
     for _ in range(40):
         lin = basis[None, None, :] * gain[None, None, :] * np.exp(k * d + flecken * flecken_feld)[..., None]
-        kamm = np.clip(d - 1.0, 0.0, None)[..., None] * 0.06			# Kaemme leicht zum Weiss
+        kamm = np.clip(d - 1.0, 0.0, None)[..., None] * 0.06			# crests slightly towards white
         lin = lin + kamm * (1.0 - lin)
         s = zu_srgb(lin) * 255.0
         mittel = s.reshape(-1, 3).mean(0)
@@ -193,7 +193,7 @@ def bauen(roh, ziel, vorschau):
         schreibe_dds(os.path.join(ziel, name), [zu_bgra(s) for s in mip_kette(rgba)])
         q = np.clip(np.rint(srgb * 255.0), 0, 255)
         lum = q @ np.array([0.2126, 0.7152, 0.0722])
-        print('%-18s Mittel RGB %s, Helligkeit %.1f, Streuung %.1f' % (name, np.round(q.reshape(-1, 3).mean(0), 1), lum.mean(), lum.std()))
+        print('%-18s mean RGB %s, brightness %.1f, spread %.1f' % (name, np.round(q.reshape(-1, 3).mean(0), 1), lum.mean(), lum.std()))
         if vorschau:
             from PIL import Image
             Image.fromarray(q.astype(np.uint8)).save(os.path.join(vorschau, name.replace('.dds', '.png')))

@@ -54,6 +54,7 @@
 #include "W3DDevice/GameClient/W3DStatusCircle.h"
 #include "W3DDevice/GameClient/W3DCustomScene.h"
 #include "W3DDevice/GameClient/W3DShroud.h"
+#include "W3DDevice/GameClient/W3DWater.h"
 #include "WW3D2/Scene/camera.h"
 #include "WW3D2/Mesh/meshrenderer.h"
 #include "WW3D2/Buffers/sortingrenderer.h"
@@ -732,6 +733,7 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 		if (ss == OBJECTSHROUD_FOGGED)
 		{	//Must be ghost object because we don't fog normal things.  Fogged objects always have a predefined
 			//lighting environment applied which emulates the look of fog.
+			m_foggedLightEnv.Set_Snow_Cover(robj->Takes_Snow());
 			rinfo.light_environment = &m_foggedLightEnv;
 			robj->Render(rinfo);
 			rinfo.light_environment = nullptr;
@@ -758,6 +760,7 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 			}
 		}
 
+    // Scene lights reach the objects per pixel, with shadows.
     if( draw && draw->getReceivesDynamicLights() )
     {
 		  // dynamic lights
@@ -765,7 +768,8 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 		  for (dynaLightIt.First(); !dynaLightIt.Is_Done(); dynaLightIt.Next())
 		  {	
 			  W3DDynamicLight* pDyna = static_cast<W3DDynamicLight*>(dynaLightIt.Peek_Obj());
-			  if (!pDyna->isEnabled()) {
+			  // The light pass reaches the scene, not the mirror image drawn for the water.
+			  if (!pDyna->isEnabled() || (pDyna->isInLightPass() && !ShaderClass::Is_Backface_Culling_Inverted())) {
 				  continue;
 			  }
 			  SphereClass lSph = pDyna->Get_Bounding_Sphere();
@@ -777,6 +781,7 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
     }
 		
 		lightEnv.Pre_Render_Update(rinfo.Camera.Get_Transform());
+		lightEnv.Set_Snow_Cover(robj->Takes_Snow());
 		rinfo.light_environment = &lightEnv;
 
 		if (drawInfo)
@@ -821,6 +826,47 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 
 //DECLARE_PERF_TIMER(translucentRender)
 
+/** Objects outside the view that water in the view may reflect: they are only recorded for the ray traced scene. The view is
+widened to the sides and upward; the device keeps the real camera, so the record matches the rest of the scene. */
+void RTS3DScene::recordReflectedObjects(RenderInfoClass &rinfo)
+{
+	static constexpr Real REFLECTED_REACH = 250.0f;		// world units around the view
+	static constexpr Real WIDER_VIEW = 3.0f;
+	const Int localPlayerIndex = ThePlayerList ? ThePlayerList->getLocalPlayer()->getPlayerIndex() : 0;
+	// on the heap: a reference counted object must not be destroyed while its count is one
+	CameraClass *wide = NEW_REF(CameraClass, (rinfo.Camera));
+	Vector2 viewMin, viewMax;
+	wide->Get_View_Plane(viewMin, viewMax);
+	wide->Set_View_Plane(viewMin * WIDER_VIEW, viewMax * WIDER_VIEW);
+	RenderInfoClass wideInfo(*wide);
+
+	RenderDevice::Set_Shadow_Caster_Only(true);
+	RefRenderObjListIterator it(&RenderList);
+	for (it.First(); !it.Is_Done();)
+	{
+		RenderObjClass *robj = it.Peek_Obj();
+		it.Next();	// the object can be removed while it is rendered
+		if (robj->Class_ID() == RenderObjClass::CLASSID_TILEMAP || robj->Class_ID() == RenderObjClass::CLASSID_IMAGE3D ||
+			robj->Is_Really_Visible() || robj->Is_Hidden())
+			continue;
+		SphereClass sphere = robj->Get_Bounding_Sphere();
+		if (!rinfo.Camera.Cull_Sphere(sphere) || wide->Cull_Sphere(sphere))
+			continue;	// inside the view and not visible for another reason, or too far to the side
+		sphere.Radius += REFLECTED_REACH;
+		if (rinfo.Camera.Cull_Sphere(sphere))
+			continue;
+		const DrawableInfo *drawInfo = static_cast<const DrawableInfo *>(robj->Get_User_Data());
+		Drawable *draw = drawInfo ? drawInfo->m_drawable : nullptr;
+		if (draw && (draw->isDrawableEffectivelyHidden() || draw->getFullyObscuredByShroud() || draw->getEffectiveOpacity() != 1.0f))
+			continue;
+		renderOneObject(wideInfo, robj, localPlayerIndex);
+	}
+	TheMeshRenderer.Flush();
+	SHD_FLUSH;
+	RenderDevice::Set_Shadow_Caster_Only(false);
+	wide->Release_Ref();
+}
+
 /**Draw everything that was submitted from this scene*/
 void RTS3DScene::Flush(RenderInfoClass & rinfo)
 {
@@ -853,9 +899,18 @@ void RTS3DScene::Flush(RenderInfoClass & rinfo)
 	// The opaque part is done and depth is complete. The backend copies depth if needed (soft particles)
 	// and computes ambient occlusion here, before water, translucent objects and particles.
 	if (m_customPassMode == CustomScenePassModes::SCENE_PASS_DEFAULT && Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE)
+	{
+		WaterRenderObjClass::updateShore();
+		if (RenderDevice::Ray_Reflections_Active())
+			recordReflectedObjects(rinfo);
 		RenderDevice::Scene_Opaque_Done();
+	}
 	RenderDevice::Gpu_Pass_Begin(RENDER_GPU_PASS_WATER);
-	WW3D::Render_And_Clear_Static_Sort_Lists(rinfo);	//draws things like water
+	WW3D::Render_And_Clear_Static_Sort_Lists(rinfo, MAX_SORT_LEVEL, 2);	//draws things like water
+	// Level 1 holds the tracers; from here on follow translucent objects, particles and beams.
+	if (m_customPassMode == CustomScenePassModes::SCENE_PASS_DEFAULT && Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE)
+		RenderDevice::Scene_Effects_Begin();
+	WW3D::Render_And_Clear_Static_Sort_Lists(rinfo, 1, 1);
 	RenderDevice::Gpu_Pass_End(RENDER_GPU_PASS_WATER);
 	RenderDevice::Gpu_Pass_Begin(RENDER_GPU_PASS_TRANSLUCENT);
 
@@ -1499,7 +1554,10 @@ void RTS3DScene::flushOccludedObjectsIntoStencil(RenderInfoClass & rinfo)
 		RenderObjClass **occludeeList=m_potentialOccludees;
 		for (i=0; i<m_numPotentialOccludees; i++)
 		{
-			renderOneObject(rinfo, (*occludeeList), localPlayerIndex);
+			//translucent units are in this list too, but only flushTranslucentObjects draws their color
+			const DrawableInfo *drawInfo=static_cast<const DrawableInfo *>((*occludeeList)->Get_User_Data());
+			if (!(drawInfo->m_flags & DrawableInfo::ERF_IS_TRANSLUCENT))
+				renderOneObject(rinfo, (*occludeeList), localPlayerIndex);
 			occludeeList++;	//advance to next one
 		}
 

@@ -14,7 +14,7 @@ object sound fields something to show. Enough for smoke tests of engine start, t
 water, objects and camera in the cloud environment (Wine); the look of real maps needs the game
 data.
 
-Aufruf: python tools/mapeditor/testdaten.py <Zielordner>
+Usage: python tools/mapeditor/testdaten.py <Zielordner>
 """
 import os
 import random
@@ -233,7 +233,7 @@ def main():
     os.makedirs(mold_dir, exist_ok=True)
     with open(os.path.join(mold_dir, 'TestPyramid.w3d'), 'wb') as f:
         f.write(pyramid_w3d('TestPyramid', 30.0, 50.0, (128, 128, 128)))
-    print('%d Texturklassen und ein Testmodell nach %s' % (len(CLASSES), root))
+    print('%d texture classes and one test model to %s' % (len(CLASSES), root))
     return 0
 
 

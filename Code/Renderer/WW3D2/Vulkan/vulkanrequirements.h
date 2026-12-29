@@ -68,12 +68,38 @@ struct VulkanDeviceInfo
 	bool				bgra_target;
 	bool				depth_d24s8;		///< D24_UNORM_S8_UINT (AMD has none)
 	bool				depth_d32s8;		///< D32_SFLOAT_S8_UINT
+	// Optional: ray tracing (not part of the mandatory requirements).
+	bool				rt_acceleration_structure_ext;	///< VK_KHR_acceleration_structure
+	bool				rt_ray_query_ext;				///< VK_KHR_ray_query
+	bool				rt_deferred_host_ext;			///< VK_KHR_deferred_host_operations
+	bool				rt_buffer_device_address;		///< bufferDeviceAddress
+	bool				rt_acceleration_structure;		///< accelerationStructure
+	bool				rt_ray_query;					///< rayQuery
+};
+
+/// One bit per part of ray tracing a device lacks (Vulkan_Missing_Ray_Tracing).
+enum VulkanMissingRayTracing : unsigned
+{
+	VULKAN_RT_MISSING_ACCELERATION_STRUCTURE_EXT = 1u << 0,	///< VK_KHR_acceleration_structure
+	VULKAN_RT_MISSING_RAY_QUERY_EXT              = 1u << 1,	///< VK_KHR_ray_query
+	VULKAN_RT_MISSING_DEFERRED_HOST_EXT          = 1u << 2,	///< VK_KHR_deferred_host_operations
+	VULKAN_RT_MISSING_BUFFER_DEVICE_ADDRESS      = 1u << 3,	///< bufferDeviceAddress
+	VULKAN_RT_MISSING_ACCELERATION_STRUCTURE     = 1u << 4,	///< accelerationStructure
+	VULKAN_RT_MISSING_RAY_QUERY                  = 1u << 5,	///< rayQuery
+	VULKAN_RT_MISSING_COUNT                      = 6
 };
 
 /// VULKAN_MISSING_* bits of everything the device lacks; 0 = usable.
 unsigned	Vulkan_Missing_Requirements(const VulkanDeviceInfo& device);
 /// Comma separated names of the missing requirements ("Vulkan 1.3, VK_KHR_swapchain").
 void		Vulkan_Describe_Missing(unsigned missing, char* text, unsigned size);
+/// VULKAN_RT_MISSING_* bits of what ray tracing lacks on the device; 0 = ray tracing possible. Independent of
+/// Vulkan_Missing_Requirements: a device without ray tracing stays fully usable.
+unsigned	Vulkan_Missing_Ray_Tracing(const VulkanDeviceInfo& device);
+/// "ray tracing: missing VK_KHR_ray_query, rayQuery" (empty text for 0).
+void		Vulkan_Describe_Ray_Tracing(unsigned missing, char* text, unsigned size);
+/// true for macro names that make a shader a ray-query variant: starting with "RAYQUERY" or ending with "_RAYQUERY".
+bool		Vulkan_Is_Ray_Query_Macro(const char* name);
 /// The device the backend takes: a usable one, discrete before integrated before virtual before
 /// other before CPU (software renderers only when nothing else is there), then the larger local
 /// memory, then the lower index. -1 if no device is usable.

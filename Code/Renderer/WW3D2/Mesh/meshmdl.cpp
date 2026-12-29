@@ -801,7 +801,7 @@ DeviceVertexBufferClass * MeshModelClass::Get_GPU_Skin(int & first_bone, int & b
 				const Vector2 * uv0 = Get_UV_Array_By_Index(0);
 				const Vector2 * uv1 = Get_UV_Array_By_Index(1);
 				const unsigned * diffuse = Get_Color_Array(0, false);
-				GPUSkinVB = NEW_REF(DeviceVertexBufferClass, (RENDER_FVF_XYZNDUV2BONE, static_cast<unsigned short>(vertex_count), DeviceVertexBufferClass::USAGE_DEFAULT));
+				GPUSkinVB = NEW_REF(DeviceVertexBufferClass, (RENDER_FVF_XYZNDUV2BONE, static_cast<unsigned>(vertex_count), DeviceVertexBufferClass::USAGE_DEFAULT));
 				DeviceVertexBufferClass::WriteLockClass lock(GPUSkinVB);
 				VertexFormatXYZNDUV2Bone * verts = static_cast<VertexFormatXYZNDUV2Bone *>(lock.Get_Vertex_Array());
 				for (int v = 0; v < vertex_count; ++v) {

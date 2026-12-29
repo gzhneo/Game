@@ -665,6 +665,7 @@ private:
 
 	Bool									m_productionConditionAlwaysFalse; ///< Flag set to true if we don't have a production condition.
 	Script								*m_productionConditionScript; ///< Script to evaluate for production condition.
+	UnsignedInt						m_productionConditionFrame; ///< Next evaluation of a production condition with an interval, 0: none yet.
 	
 	Bool									m_retrievedGenericScripts;
 	Script								*m_genericScriptsToRun[MAX_GENERIC_SCRIPTS];

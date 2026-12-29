@@ -716,6 +716,8 @@ WW3DErrorType MeshModelClass::read_v3_materials(ChunkLoadClass & cload,MeshLoadC
 		*/
 		if (!cload.Open_Chunk()) return WW3D_ERROR_LOAD_FAILED;
 		if (cload.Cur_Chunk_ID() != W3D_CHUNK_MATERIAL3_NAME) return WW3D_ERROR_LOAD_FAILED;
+		if (cload.Cur_Chunk_Length() >= sizeof(name)) return WW3D_ERROR_LOAD_FAILED;
+		name[cload.Cur_Chunk_Length()] = 0;	// the file need not terminate it
 		cload.Read(name,cload.Cur_Chunk_Length());
 		if (!cload.Close_Chunk()) return WW3D_ERROR_LOAD_FAILED;
 
@@ -754,6 +756,7 @@ WW3DErrorType MeshModelClass::read_v3_materials(ChunkLoadClass & cload,MeshLoadC
 				if (!cload.Open_Chunk()) return WW3D_ERROR_LOAD_FAILED;
 					if (cload.Cur_Chunk_ID() != W3D_CHUNK_MAP3_FILENAME) return WW3D_ERROR_LOAD_FAILED;
 					if (cload.Cur_Chunk_Length() >= sizeof(filename)) return WW3D_ERROR_LOAD_FAILED;
+					filename[cload.Cur_Chunk_Length()] = 0;
 					cload.Read(filename,cload.Cur_Chunk_Length());
 				if (!cload.Close_Chunk()) return WW3D_ERROR_LOAD_FAILED;
 
@@ -786,6 +789,7 @@ WW3DErrorType MeshModelClass::read_v3_materials(ChunkLoadClass & cload,MeshLoadC
 					if (!cload.Open_Chunk()) return WW3D_ERROR_LOAD_FAILED;
 						if (cload.Cur_Chunk_ID() != W3D_CHUNK_MAP3_FILENAME) return WW3D_ERROR_LOAD_FAILED;
 						if (cload.Cur_Chunk_Length() >= sizeof(filename)) return WW3D_ERROR_LOAD_FAILED;
+						filename[cload.Cur_Chunk_Length()] = 0;
 						cload.Read(filename,cload.Cur_Chunk_Length());
 					if (!cload.Close_Chunk()) return WW3D_ERROR_LOAD_FAILED;
 

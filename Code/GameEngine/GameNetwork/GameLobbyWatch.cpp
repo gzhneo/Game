@@ -13,10 +13,12 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "Common/FileSystem.h"
+#include "Common/GameState.h"
 #include "Common/GlobalData.h"
 #include "Common/Recorder.h"
 #include "Common/UserSettings.h"
 #include "Engine/SessionHandshake.h"
+#include "Engine/UserDataFiles.h"
 #include "GameClient/GameText.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/MapUtil.h"
@@ -51,13 +53,19 @@ void GameLobby::serviceInGame( void )
 {
 	if (!m_transport)
 		return;
-	const Bool hosting = m_currentGame != nullptr && !m_inLobby && !m_isInLANMenu && AmIHost();
-	if (!hosting && !m_watch.active && !m_return.active)
+	const Bool inGame = inStartedGame();
+	const Bool hosting = inGame && AmIHost();
+	if (!inGame && !m_watch.active && !m_return.active)
 		return;
 	const UnsignedInt now = timeGetTime();
 	if (!due(now, m_lastUpdate + Timing::UPDATE))
 		return;
 	m_lastUpdate = now;
+
+	if (inGame)
+		serviceGameLinks(now);
+	if (!hosting && !m_watch.active && !m_return.active)
+		return;
 
 	m_transport->update();
 	receiveInGame();
@@ -78,8 +86,53 @@ void GameLobby::serviceInGame( void )
 	}
 	if (!m_currentGame->getIsDirectConnect() && due(now, m_host.lastAnnounce + Timing::ANNOUNCE))
 		sendAnnounce();
-	refreshRoom(now);
+	if (refreshRoom(now) == HostRoom::Refresh::Refreshed)
+		openRelay();	// a server that lost the relay session gets it back
 	hostWatchUpdate(now);
+}
+
+// The game owns our game socket while it runs; the links borrow it for this call. A way that worked in the
+// lobby can end in the middle of a game (a router with a new address): the probes notice and the relay takes
+// over, until the direct way answers again.
+void GameLobby::serviceGameLinks( UnsignedInt now )
+{
+	Transport *socket = TheNetwork != nullptr ? TheNetwork->getTransport() : nullptr;
+	if (socket == nullptr || m_sessionId == 0 || !m_currentGame->isGameInProgress())
+		return;
+	linkGame(socket);
+	Transport::RawDatagram d;
+	Int budget = 256;
+	while (budget-- > 0 && socket->takeRaw(d))
+		handleDatagram(d, TRUE);
+	joinWaitingRelay();
+	// without a relay there is nothing to change to
+	if (m_links.relayJoined())
+	{
+		m_links.bindRelay(now);
+		m_links.probe(now, [this]( Int slot ) { tellRelayUsed(slot); }, [this]( Int slot ) {
+			// not those who left, nor a player who came back with a new identity
+			const Int s = slotOf(m_links.member(slot).identity);
+			return s >= 0 && TheNetwork->isPlayerConnected(s);
+		});
+	}
+	linkGame();
+}
+
+void GameLobby::tellRelayUsed( Int slot )
+{
+	const Int s = slotOf(m_links.member(slot).identity);
+	if (s < 0)
+		return;
+	const UnicodeString name = m_currentGame->getConstLANSlot(s)->getName();
+	if (m_currentGame->isGameInProgress())
+	{
+		if (TheInGameUI)
+			TheInGameUI->message("GZH:LanRelayUsed", name.str());
+		return;
+	}
+	UnicodeString text;
+	text.formatUnchecked(TheGameText->fetch("GZH:LanRelayUsed").str(), name.str());
+	systemChat(text);
 }
 
 // In a game only what spectators need: joins at the host, the stream at both ends, the rendezvous
@@ -142,7 +195,9 @@ HostRoom::Refresh GameLobby::refreshRoom( UnsignedInt now )
 	report.hostName = toUtf8(m_name);
 	ownEndpoints(report.endpoints);
 	report.isPublic = m_listPublicly;
-	report.mapName = m_currentGame->getMap().str();
+	// The portable name: the real path of an own map holds the Windows user name.
+	const AsciiString map = m_currentGame->getMap();
+	report.mapName = map.isEmpty() ? "" : TheGameState->realMapPathToPortableMapPath(map).str();
 	report.fingerprint = fingerprintCode(m_keyPair.publicKey);
 	for (Int slot = 0; slot < MAX_SLOTS; ++slot)
 	{
@@ -272,7 +327,7 @@ void GameLobby::readReplayLog( void )
 			m_watchHost.finished = !m_watchHost.log.empty();
 			return;
 		}
-		m_watchHost.file = fopen(source.str(), "rb");
+		m_watchHost.file = ::Engine::openNarrowFile(source.str(), "rb");
 		if (m_watchHost.file == nullptr)
 			return;
 	}
@@ -426,7 +481,7 @@ void GameLobby::startWatching( const ::Engine::SessionMessage &m )
 	AsciiString path = TheRecorder->getReplayDir();
 	TheFileSystem->createDirectory(path);
 	path.concat(watchFileName());
-	FILE *file = fopen(path.str(), "wb");
+	FILE *file = ::Engine::openNarrowFile(path.str(), "wb");
 	if (file == nullptr)
 	{
 		DEBUG_LOG(("GameLobby::startWatching - cannot write %s\n", path.str()));

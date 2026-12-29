@@ -1,7 +1,7 @@
-# Dateien unter Code/, die tools/syntaxcheck/check.sh bekannt nicht uebersetzt (Grenzen des
-# Werkzeugs oder der MinGW-Header, unter MSVC uebersetzen sie). tools/gate.sh --full schlaegt fehl,
-# wenn eine Datei ausserhalb dieser Liste ausfaellt, und meldet Eintraege, die inzwischen
-# durchgehen -- dann hier streichen. Eine Datei pro Zeile, Pfad relativ zu Code/.
+# Files under Code/ that tools/syntaxcheck/check.sh is known not to compile (limits of the
+# tool or of the MinGW headers; they compile under MSVC). tools/gate.sh --full fails
+# if a file outside this list fails, and reports entries that pass by now --
+# remove those here. One file per line, path relative to Code/.
 Platform/VideoDevice/FFmpeg/FFmpegFile.cpp
 Platform/VideoDevice/FFmpeg/FFmpegVideoPlayer.cpp
 Platform/W3DDevice/GameClient/Terrain/TerrainTileImage.cpp

@@ -332,6 +332,16 @@ bool heightsValid(const MapModel::HeightMap &hm)
 		&& hm.heights.size() == static_cast<std::size_t>(hm.width) * static_cast<std::size_t>(hm.height);
 }
 
+} // namespace
+
+bool cliffTableFull(const MapModel::BlendTiles &tiles)
+{
+	return tiles.cliffInfos.size() + 1 >= NUM_CLIFF_INFO;
+}
+
+namespace
+{
+
 class CliffMapper
 {
 public:
@@ -385,9 +395,9 @@ private:
 	// The table is full at NUM_CLIFF_INFO entries; then the cell gets 0 (no mapping).
 	std::int16_t addCliffInfo(const Cliff &c)
 	{
-		const std::size_t next = bt.cliffInfos.size() + 1;
-		if (next >= NUM_CLIFF_INFO)
+		if (cliffTableFull(bt))
 			return 0;
+		const std::size_t next = bt.cliffInfos.size() + 1;
 		bt.cliffInfos.push_back(c.model());
 		return static_cast<std::int16_t>(next);
 	}
@@ -1266,7 +1276,7 @@ int textureAllCliffs(MapModel::BlendTiles &tiles, const MapModel::HeightMap &hei
 		for (int x = 0; x < heights.width - 1; ++x)
 		{
 			// A full table leaves further cells unmapped; retrying them would change nothing.
-			if (tiles.cliffInfos.size() + 1 >= NUM_CLIFF_INFO)
+			if (cliffTableFull(tiles))
 				return regions;
 			const std::size_t ndx = static_cast<std::size_t>(y) * static_cast<std::size_t>(heights.width) + static_cast<std::size_t>(x);
 			if (tiles.cliffInfoIndices[ndx] != 0 || !isCliffCell(heights, x, y))

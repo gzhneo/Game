@@ -1,13 +1,13 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# W3D-Datei ohne Blender auf Abschnittsebene lesen: Abschnittsbaum, Netz-Kopf
-# (Netz- und Containername, Attribute, Dreiecke/Ecken), Texturnamen, Shader, Hierarchie- und HLOD-Namen.
+# Read a W3D file without Blender at section level: section tree, mesh head
+# (mesh and container name, attributes, triangles/vertices), texture names, shaders, hierarchy and HLOD names.
 #
-#   python w3d_chunks.py <datei.w3d> [--baum]          Zusammenfassung (mit --baum alle Abschnitte)
-#   python w3d_chunks.py --vergleich <a.w3d> <b.w3d>    Namen, Attribute und Shader zweier Dateien nebeneinander
-# Als Modul (objekt_ersetzen.py): normalen_ersetzen, normalen_glaetten -- Geometrie-Nachbearbeitung des Add-on-Exports.
-# Das Gerüst der Naturmodelle schreibt w3d_geruest.py; der Vergleich mit EA-Modellen steht in
+#   python w3d_chunks.py <file.w3d> [--baum]          summary (with --baum all sections)
+#   python w3d_chunks.py --vergleich <a.w3d> <b.w3d>    names, attributes and shaders of two files side by side
+# As a module (objekt_ersetzen.py): normalen_ersetzen, normalen_glaetten -- geometry post-processing of the add-on export.
+# The skeleton of the nature models is written by w3d_geruest.py; the comparison with EA models is in
 # natur_messen.py.
 import struct
 import sys
@@ -53,7 +53,7 @@ def baum(daten, tiefe=0, aus=None):
 
 
 def zusammenfassung(daten):
-    """Liste von Zeilen, die für den Vergleich zählen (ohne Geometriewerte)."""
+    """List of lines that count for the comparison (without geometry values)."""
     z = []
 
     def netz(inhalt):
@@ -62,11 +62,11 @@ def zusammenfassung(daten):
                 version, attr = struct.unpack('<II', b[:8])
                 name, cont = text(b[8:24]), text(b[24:40])
                 ndr, neck, nmat, ndam, sort, prelit, fvec = struct.unpack('<IIIIiII', b[40:68])
-                z.append('NETZ %s Container %r Attribute 0x%08X Sortierung %d Prelit 0x%X Vertexfunktion 0x%X'
+                z.append('MESH %s container %r attributes 0x%08X sorting %d prelit 0x%X vertex function 0x%X'
                          % (name, cont, attr, sort, prelit, fvec))
-                z.append('  Dreiecke %d Ecken %d Materialien %d' % (ndr, neck, nmat))
+                z.append('  triangles %d vertices %d materials %d' % (ndr, neck, nmat))
             elif typ == 0x0028:
-                z.append('  MATERIAL_INFO Paesse %d VM %d Shader %d Texturen %d' % struct.unpack('<IIII', b[:16]))
+                z.append('  MATERIAL_INFO passes %d VM %d shaders %d textures %d' % struct.unpack('<IIII', b[:16]))
             elif typ == 0x0029:
                 for i in range(len(b) // 16):
                     z.append('  SHADER %s' % b[16 * i:16 * i + 16].hex())
@@ -77,12 +77,12 @@ def zusammenfassung(daten):
                             z.append('  VERTEXMATERIAL %s' % text(x))
                         elif t3 == 0x002D:
                             attr = struct.unpack('<I', x[:4])[0]
-                            z.append('    Attribute 0x%08X Farben %s' % (attr, x[4:20].hex()))
+                            z.append('    attributes 0x%08X colours %s' % (attr, x[4:20].hex()))
             elif typ == 0x0030:
                 for t2, tex, _ in abschnitte(b):
                     for t3, x, _ in abschnitte(tex):
                         if t3 == 0x0032:
-                            z.append('  TEXTUR %s' % text(x))
+                            z.append('  TEXTURE %s' % text(x))
             elif typ == 0x0003:
                 pass
             elif typ in (0x0038,):
@@ -95,21 +95,21 @@ def zusammenfassung(daten):
         elif typ == 0x0100:
             for t2, b, _ in abschnitte(inhalt):
                 if t2 == 0x0101:
-                    z.append('HIERARCHIE %s Knoten %d' % (text(b[4:20]), struct.unpack('<I', b[20:24])[0]))
+                    z.append('HIERARCHY %s nodes %d' % (text(b[4:20]), struct.unpack('<I', b[20:24])[0]))
                 elif t2 == 0x0102:
                     for i in range(len(b) // 60):
                         s = b[60 * i:60 * i + 60]
-                        z.append('  KNOCHEN %-16s Eltern %d' % (text(s[:16]), struct.unpack('<i', s[16:20])[0]))
+                        z.append('  BONE %-16s parent %d' % (text(s[:16]), struct.unpack('<i', s[16:20])[0]))
         elif typ == 0x0700:
             for t2, b, _ in abschnitte(inhalt):
                 if t2 == 0x0701:
-                    z.append('HLOD %s Hierarchie %s LOD %d' % (text(b[8:24]), text(b[24:40]), struct.unpack('<I', b[4:8])[0]))
+                    z.append('HLOD %s hierarchy %s LOD %d' % (text(b[8:24]), text(b[24:40]), struct.unpack('<I', b[4:8])[0]))
                 elif t2 in (0x0702, 0x0705, 0x0706):
                     for t3, x, _ in abschnitte(b):
                         if t3 == 0x0704:
-                            z.append('  UNTEROBJEKT Knochen %d %s' % (struct.unpack('<I', x[:4])[0], text(x[4:36])))
+                            z.append('  SUBOBJECT bone %d %s' % (struct.unpack('<I', x[:4])[0], text(x[4:36])))
                         elif t3 == 0x0703:
-                            z.append('  LOD Anzahl %d max %.1f' % (struct.unpack('<I', x[:4])[0], struct.unpack('<f', x[4:8])[0]))
+                            z.append('  LOD count %d max %.1f' % (struct.unpack('<I', x[:4])[0], struct.unpack('<f', x[4:8])[0]))
         elif typ == 0x0740:
             z.append('BOX %s' % text(inhalt[8:40]))
         else:
@@ -118,7 +118,7 @@ def zusammenfassung(daten):
 
 
 def knochen(daten):
-    """Pivots der Hierarchie: [(name, eltern, (tx, ty, tz), (qx, qy, qz, qw))]."""
+    """Pivots of the hierarchy: [(name, parent, (tx, ty, tz), (qx, qy, qz, qw))]."""
     out = []
     for typ, inhalt, _ in abschnitte(daten):
         if typ == 0x0100:
@@ -132,7 +132,7 @@ def knochen(daten):
 
 
 def netze(daten):
-    """{netzname: (anzahl dreiecke, [(x, y, z)...], [(nx, ny, nz)...])} -- Ecken in Netzkoordinaten."""
+    """{mesh name: (triangle count, [(x, y, z)...], [(nx, ny, nz)...])} -- vertices in mesh coordinates."""
     out = {}
     for typ, inhalt, _ in abschnitte(daten):
         if typ != 0x0000:
@@ -151,9 +151,9 @@ def netze(daten):
 
 
 def normalen_ersetzen(daten, funktion):
-    """Gibt die Datei mit neuen Eckennormalen zurück: funktion(netzname, ecken, normalen) -> normalen.
-    Die Engine beleuchtet Bäume (W3DTreeBuffer) und Requisiten mit diesen Normalen; das Add-on schreibt nur die
-    geglättete Flächennormale."""
+    """Returns the file with new vertex normals: function(mesh name, vertices, normals) -> normals.
+    The engine lights trees (W3DTreeBuffer) and props with these normals; the add-on writes only the
+    smoothed face normal."""
     teile, p = [], 0
     for typ, inhalt, sub in abschnitte(daten):
         kopf = daten[p:p + 8]
@@ -182,7 +182,7 @@ def normalen_ersetzen(daten, funktion):
 
 
 def lesen_baum(daten):
-    """Abschnitte als veränderbarer Baum: [[typ, unterabschnitte(bool), inhalt(bytes oder Liste)]]."""
+    """Sections as a changeable tree: [[type, subsections(bool), content(bytes or list)]]."""
     out = []
     for typ, inhalt, sub in abschnitte(daten):
         out.append([typ, sub, lesen_baum(inhalt) if (sub or typ in CONTAINER) else inhalt])
@@ -202,9 +202,9 @@ def kind(knoten, typ):
 
 
 def normalen_glaetten(daten, winkel=60.0):
-    """Normalen von Ecken gleicher Lage mitteln (nur solche, die weniger als `winkel` voneinander abweichen).
-    Das Add-on trennt Ecken an UV-Nähten und rechnet die Normale danach je Teilstück -- an jeder Naht entstünde
-    sonst eine sichtbare Schattierungskante."""
+    """Average the normals of vertices at the same position (only those that deviate from each other by less than `winkel`).
+    The add-on separates vertices at UV seams and then computes the normal per piece -- at every seam a
+    visible shading edge would otherwise appear."""
     import math
     grenze = math.cos(math.radians(winkel))
 

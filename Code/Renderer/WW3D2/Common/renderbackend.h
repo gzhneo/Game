@@ -61,18 +61,34 @@ struct RenderDeviceSetup
 	int			swap_interval;			///< 0 = no VSync, 1..3 = every n-th frame (as RenderDevice::Set_Swap_Interval)
 };
 
-/// A point light of the current frame (RenderDevice::Set_Dynamic_Lights), world space. The color already
-/// carries the intensity.
+/// A light of the current frame (RenderDevice::Set_Dynamic_Lights), world space: a point, or a line from x, y, z over
+/// ax, ay, az to its other end (laser beams), which lights a surface from the nearest point of the line. The color
+/// already carries the intensity.
 struct RenderDynamicLight
 {
 	float		x, y, z;
 	float		radius;
 	float		r, g, b;
+	float		ax, ay, az;				///< 0 = point light
+	bool		of_map;			///< a lamp of the map: the vertex light already has it, only water mirrors it
 };
 
 /// At most RENDER_MAX_DYNAMIC_LIGHTS lights are applied per frame, chosen from up to
 /// RENDER_MAX_DYNAMIC_LIGHT_CANDIDATES submitted ones (those in view, strongest first).
 enum { RENDER_MAX_DYNAMIC_LIGHTS = 32, RENDER_MAX_DYNAMIC_LIGHT_CANDIDATES = 64 };
+
+/// The pressure wave of an explosion at this moment (RenderDevice::Set_Shock_Waves), world space: a thin shell around
+/// x, y, z that shifts the image of the surfaces it runs over.
+struct RenderShockWave
+{
+	float		x, y, z;
+	float		radius;					///< of the shell
+	float		width;					///< of the shell to either side
+	float		shift;					///< largest shift of the image (world units)
+	float		gain;					///< brightening at the crest (0 = none)
+};
+
+enum { RENDER_MAX_SHOCK_WAVES = 8 };
 
 /// Inputs for shadow-mapped sun shadows. The game supplies sun direction, shadow color and the
 /// terrain height range; RenderDevice::Shadow_Scene_Begin fills in the camera view and projection
@@ -83,8 +99,25 @@ struct RenderShadowParams
 	float			shadow_color[3];		///< factor in full shadow per channel, like the stencil shadows (0..1)
 	float			ground_min_z;			///< lowest terrain point of the map
 	float			ground_max_z;			///< highest terrain point of the map
+	bool			clouds;					///< clouds may shade the map (not at night, not switched off)
+	unsigned		milliseconds;			///< scene clock, moves the clouds and the mist
+	WW3DTextureHandle	shroud;				///< brightness of the shroud by world position, nullptr = none
+	float			shroud_uv[4];			///< world position to shroud: xy scale, zw offset
 	WW3DMatrixRaw	view;					///< camera view matrix
 	WW3DMatrixRaw	projection;				///< camera projection
+};
+
+/// Falling snow of the map. RenderDevice::Draw_Snow fills in the camera view.
+struct RenderSnowParams
+{
+	unsigned			milliseconds;		///< scene clock
+	float				density;			///< flakes, 1 = usual
+	float				velocity;			///< world units per second downward
+	float				swirl;				///< sideways movement (world)
+	WW3DTextureHandle	shroud;				///< shroud texture or nullptr; dark cells hide the flakes
+	float				shroud_scale[2];	///< texels per world unit
+	float				shroud_offset[2];	///< texels
+	WW3DMatrixRaw		view;				///< camera view matrix
 };
 
 /// Which terrain texture lies where in the terrain atlas. The atlas is split into grid cells
@@ -136,8 +169,8 @@ struct RenderParticleInstance
 	float			x, y, z;			///< world position of the centre
 	float			size;
 	unsigned		color;				///< D3DCOLOR (Convert_Color_Clamp)
-	unsigned char	orientation;		///< 0..255 as in PointGroupClass
-	unsigned char	pad[3];
+	unsigned short	orientation;		///< 65536 per turn as in PointGroupClass (the shader reads two bytes, low one first)
+	unsigned char	seed[2];			///< stable number of the particle (16 bits): scatters the extra quads of gpu_smoke
 };
 
 /// Per draw: billboard or ground aligned, UVs of the four corners (frame of the point group).
@@ -169,6 +202,109 @@ struct RenderTerrainStaticLighting
 	RenderTerrainLighting		global;
 	unsigned					scene_count;
 	RenderTerrainDynamicLight	scene[MAX_SCENE_LIGHTS];	///< same light model as the dynamic lights
+};
+
+/// The shore of the loaded map by world position (Engine::ShoreField): distance to the waterline, openness, wind and
+/// water level, 4 x 16 bits per texel.
+struct RenderWaterMap
+{
+	const unsigned short*	texels;
+	unsigned				width, height;
+	float					origin_x, origin_y;	///< world position of the corner of the first texel
+	float					texel;				///< world units per texel
+	unsigned				version;			///< never 0; another number means other content
+};
+
+/// The waves of open water at one moment (Engine::WaveField): three square tiles with all mip levels, one after the
+/// other, 4 x 16 bits per texel.
+struct RenderWaterWaves
+{
+	const unsigned short*	texels;
+	unsigned				size, levels;
+	unsigned				version;			///< never 0; another number means other content
+};
+
+/// Wakes and rings on the water around the camera at one moment (Engine::RippleField), 4 x 16 bits per texel.
+struct RenderWaterRipples
+{
+	const unsigned short*	texels;
+	unsigned				size;
+	unsigned				version;			///< never 0; another number means other content
+};
+
+/// Mean colors of the ground for ray traced reflections: size x size texels 0xAARRGGBB over a square of the world.
+struct RenderGroundColors
+{
+	enum { SIZE = 512 };
+	const unsigned*			texels;
+	float					origin_x, origin_y, extent;
+	unsigned				version;			///< never 0; another number means other content
+};
+
+/// Ray traced reflections on the water draws that follow.
+struct RenderRayReflections
+{
+	float					shroud_uv[4];		///< xy scale, zw offset: world position to the shroud texture (all 0: none)
+	WW3DTextureHandle		shroud = nullptr;	///< that texture for rivers; standing water has it as its own texture
+};
+
+/// Wet ground at the shore and the water that runs up the beach (shorewash.ps.hlsl), values of this frame.
+struct RenderShoreWash
+{
+	WW3DTextureHandle		foam;				///< foam pattern (red, blue)
+	WW3DTextureHandle		wind;				///< large-scale variation
+	WW3DTextureHandle		shroud;				///< brightness of the shroud by world position, nullptr = none
+	float					shroud_uv[4];		///< world position to shroud: xy scale, zw offset
+	float					foam_color[3];		///< foam in the light of the map
+	float					waves;				///< waves that have arrived so far, modulo 64
+	float					spacing;			///< world units between two waves at the shore
+	float					stretch;			///< world units of distance at which the spacing has doubled
+	float					run_up_sea;			///< height above the water that a wave of the open sea reaches
+	float					run_up_lake;		///< the same on closed water
+	float					wet;				///< darkening of wet ground, 0..1
+	float					foam_strength;		///< 0..1
+};
+
+/// Cells along one side of a ray tracing tile of the terrain (RT_TILE_CELLS in rtclassify.h).
+enum { RENDER_TERRAIN_RAY_TILE_CELLS = 32 };
+
+/// A tile of the terrain for the ray traced scene: RENDER_TERRAIN_RAY_TILE_CELLS squared cells of the map grid, fixed to the
+/// map (not to the drawn window), starting at cell (x, y), a multiple of the tile size.
+struct RenderTerrainRayTile
+{
+	int			x, y;
+	unsigned	version;	///< moves with every change of the tile's geometry: the same version means the same positions
+};
+
+/// Writes the positions of the tile at (x, y) as the terrain draws them: cell by cell, row by row, four vertices
+/// (TL, TR, BR, BL as drawn, so a flipped diagonal is in the order) of three floats each; cells outside the map stay degenerate.
+typedef void (*RenderTerrainRayFill)(void* user, int x, int y, float* positions);
+
+/// The tiles that touch the drawn window of this frame and how to fill one. fill is called when the scene pass builds the ray
+/// traced scene, so user must stay valid until the end of the scene pass.
+struct RenderTerrainRayTiles
+{
+	const RenderTerrainRayTile*	tiles;
+	unsigned					count;
+	RenderTerrainRayFill		fill;
+	void*						user;
+};
+
+/// Texture of a map cell: the terrain atlas at the middle of the cell.
+struct RenderTerrainCellTexture
+{
+	float	u0, v0;			///< first texture
+	float	u1, v1;			///< second texture
+	float	blend;			///< its mean share, 0..1
+};
+
+/// Part of the rock mantle the following terrain draws belong to.
+enum RenderMantlePass
+{
+	RENDER_MANTLE_OFF,		///< the terrain itself
+	RENDER_MANTLE_CASTERS,	///< only recorded as shadow casters (Set_Shadow_Caster_Only)
+	RENDER_MANTLE_DEPTH,	///< only into the depth buffer
+	RENDER_MANTLE_COLOR
 };
 
 class RenderBackend
@@ -350,6 +486,8 @@ public:
 	/// The opaque part of the 3D scene is drawn (depth complete); water, transparent objects and
 	/// particles follow: depth copy, ambient occlusion.
 	virtual void				Scene_Opaque_Done() {}
+	/// Water is drawn; tracers, translucent objects, particles and beams follow.
+	virtual void				Scene_Effects_Begin() {}
 	/// The 3D scene of the view (pixel rectangle) is done, the 2D UI follows: post processing.
 	virtual void				Scene_3D_Done(int, int, int, int) {}
 	/// The 3D scene of the view (pixel rectangle) begins. With RenderEffectSettings::render_scale below 1 the
@@ -362,6 +500,10 @@ public:
 	/// Point lights (world space) for the next 3D scene; replaces the previous list. Used when
 	/// RENDER_EFFECT_LIGHTS is on.
 	virtual void				Set_Dynamic_Lights(const RenderDynamicLight*, unsigned) {}
+	virtual void				Set_Shock_Waves(const RenderShockWave*, unsigned) {}
+	/// true: the backend puts these lights on the opaque scene itself (Scene_Opaque_Done), so the terrain and object
+	/// lighting leave them out. false: effect off, not available, or lights on the finished image.
+	virtual bool				Lights_In_Scene_Pass() { return false; }
 	/// Depth or color copy of this frame's opaque scene, otherwise NULL (Set_Device_Texture).
 	virtual WW3DTextureHandle	Get_Scene_Depth_Copy() { return nullptr; }
 	virtual WW3DTextureHandle	Get_Scene_Color_Copy() { return nullptr; }
@@ -383,9 +525,48 @@ public:
 	/// true while shadow maps run in this scene pass -- stencil shadow volumes and model projected
 	/// shadows stay off then.
 	virtual bool				Shadow_Maps_Active() { return false; }
+	/// true while the cloud field shades this frame (RenderEffectSettings::clouds).
+	virtual bool				Cloud_Field_Active() { return false; }
+	/// The next model draws take lying snow (RenderEffectSettings::snow_cover).
+	virtual void				Set_Snow_Cover(bool) {}
+	/// The next draws are track marks with ruts in snow (RenderEffectSettings::snow_tracks, snowtracks.ps.hlsl); false: draw
+	/// plain marks.
+	virtual bool				Set_Snow_Tracks(bool) { return false; }
+	/// Share of snow the terrain shader puts on flat ground of other kinds (RENDER_EFFECT_FLAT_SNOW), 0 = none.
+	virtual float				Flat_Snow_Share() { return 0.0f; }
+	/// Fills 16 floats of constants and binds the noise for the next draw's pixel shader; false while the field is off.
+	virtual bool				Use_Cloud_Field(float*) { return false; }
 	/// While on, indexed draws are not drawn but only recorded as shadow casters (geometry outside the view
 	/// that can still shadow the visible ground). Only takes effect while shadow maps record.
 	virtual void				Set_Shadow_Caster_Only(bool) {}
+	/// While on, draws with a water shader take the sun's shadow of this scene pass per pixel (they come after the
+	/// shadow mask of the opaque scene). No effect without shadow maps or outside the scene target.
+	virtual void				Set_Shadow_Receiver(bool) {}
+	/// true while the scene pass collects its opaque geometry for ray traced reflections: draws outside the view are worth
+	/// recording then (Set_Shadow_Caster_Only).
+	virtual bool				Ray_Reflections_Active() { return false; }
+	/// Water draws from now on trace their reflections, nullptr = no longer. Only with Set_Shadow_Receiver on.
+	virtual void				Set_Ray_Reflections(const RenderRayReflections*) {}
+	/// Ground colors of the loaded map; the texels are copied when the version changes.
+	virtual void				Set_Ground_Colors(const RenderGroundColors*) {}
+	/// Shore of the loaded map; nullptr drops it. The texels are copied when the version changes.
+	virtual void				Set_Water_Map(const RenderWaterMap*) {}
+	/// Puts the water map into its slot for the water draws that follow, or takes it out. false: there is none.
+	virtual bool				Bind_Water_Map(bool) { return false; }
+	/// Waves of open water; nullptr drops them. The texels are copied when the version changes.
+	virtual void				Set_Water_Waves(const RenderWaterWaves*) {}
+	/// Puts the tiles of swell and wind waves into their slots for the water draws that follow, or takes them out. Returns
+	/// the tile of the short waves for Set_Device_Texture; nullptr: there are none.
+	virtual WW3DTextureHandle	Bind_Water_Waves(bool) { return nullptr; }
+	/// Wakes and rings on the water; nullptr: there are none. The texels are copied when the version changes.
+	virtual void				Set_Water_Ripples(const RenderWaterRipples*) {}
+	/// Puts them into their slot for the water draws that follow, or takes them out. false: there are none.
+	virtual bool				Bind_Water_Ripples(bool) { return false; }
+	/// Puts the lights of Set_Dynamic_Lights that reach the view into their slot for the water draws that follow, or takes
+	/// them out. false: there are none, or the effect is off.
+	virtual bool				Bind_Water_Lights(bool) { return false; }
+	/// Wet shore of the scene passes from now on, nullptr = none. Needs the water map and the depth copy.
+	virtual void				Set_Shore_Wash(const RenderShoreWash*) {}
 
 	// Terrain detail layer.
 	/// Placement of the terrain textures in the atlas (when the atlas is built, WorldHeightMap::getTerrainTexture).
@@ -410,6 +591,18 @@ public:
 	virtual void				Set_Terrain_Tessellation(bool) {}
 	/// Largest distance (world units) the terrain tessellation moves the surface from its logic height, 0 when off.
 	virtual float				Terrain_Tess_Max_Displacement() { return 0.0f; }
+	// Rock mantle: a finer mesh over the steep terrain, drawn after it with the same shaders.
+	/// The switch is on and the rock layer it needs works.
+	virtual bool				Terrain_Mantle_Available() { return false; }
+	/// The following terrain draws are the mantle: the parts z, w of the texture coordinates hold its normal and share.
+	virtual void				Set_Terrain_Mantle(RenderMantlePass) {}
+	/// The mantle gets ray traced light in this scene pass: draw it as CASTERS and DEPTH, then Trace_Terrain_Mantle, then COLOR.
+	virtual bool				Terrain_Mantle_Rays() { return false; }
+	virtual void				Trace_Terrain_Mantle() {}
+	/// The textures of all map cells (width x height of the height field): what grows and lies around the rock. Needs the
+	/// height field and the detail table of the map.
+	virtual void				Set_Terrain_Ground_Cells(const RenderTerrainCellTexture*, int, int) {}
+	virtual bool				Terrain_Ground_Cells_Missing() { return false; }
 	/// Heights and mixing weights of the loaded map; active = false drops them if data.atlas is the current atlas.
 	virtual void				Set_Terrain_Tess_Data(const RenderTerrainTessData&, bool) {}
 	/// Displacement mask per grid point (255 = full, 0 = none: water, roads, buildings), same grid as the weights.
@@ -418,13 +611,20 @@ public:
 	/// true: the backend lights terrain draws with the lights from Set_Terrain_Dynamic_Lights, the
 	/// terrain leaves its vertex buffers alone. Needs the height field (Set_Terrain_Height_Field).
 	virtual bool				Supports_Terrain_Dynamic_Lights() { return false; }
-	/// Lights of this frame (at most RenderTerrainDynamicLight::MAX_LIGHTS).
-	virtual void				Set_Terrain_Dynamic_Lights(const RenderTerrainDynamicLight*, unsigned) {}
+	/// Lights of this frame (at most RenderTerrainDynamicLight::MAX_LIGHTS): all of them light particles, the first
+	/// terrain_count also the terrain (the others come from the light pass, Lights_In_Scene_Pass).
+	virtual void				Set_Terrain_Dynamic_Lights(const RenderTerrainDynamicLight*, unsigned, unsigned) {}
 	/// The following draws are terrain tiles and get the dynamic lights (HeightMapRenderObjClass::Render).
 	virtual void				Enable_Terrain_Dynamic_Lights(bool) {}
 	/// Static prelighting of the terrain tiles in the vertex shader; nullptr = the vertex colors are prelit.
 	/// With lighting, the tile vertex colors are white (times the shader's result) and keep the blend alpha.
 	virtual void				Set_Terrain_Static_Lighting(const RenderTerrainStaticLighting*) {}
+	// Terrain in the ray traced scene.
+	/// true: this scene pass puts the terrain into the ray traced scene from tiles of its own, so reporting tiles is worth it.
+	virtual bool				Wants_Terrain_Ray_Tiles() { return false; }
+	/// The terrain draws that follow (up to the call with nullptr) are the tiles' terrain: the ray traced scene takes the
+	/// tiles instead and leaves the draws out of the shadow map. false: not taken, the draws stay as they are.
+	virtual bool				Set_Terrain_Ray_Tiles(const RenderTerrainRayTiles*) { return false; }
 	// Skinning on the GPU.
 	/// Most bones of one palette; 0 = no GPU skinning (the renderer deforms on the CPU).
 	virtual unsigned			Max_Skin_Bones() { return 0; }
@@ -438,7 +638,7 @@ public:
 	virtual void				Begin_Mesh_Instances() {}
 	virtual void				End_Mesh_Instances() {}
 	/// Orientation tables of PointGroupClass: 256 x 4 quad corners (x, y) for billboards, 256 x (X.x, X.y,
-	/// Y.x, Y.y) ground vectors.
+	/// Y.x, Y.y) ground vectors. Orientations between two entries are interpolated.
 	virtual void				Set_Particle_Tables(const float*, const float*) {}
 	/// Draws count particles as quads with the current state (shader, material, textures, view).
 	virtual void				Draw_Particles(const RenderParticleInstance*, unsigned, const RenderParticleSetup&) {}
@@ -449,6 +649,8 @@ public:
 	virtual void				Draw_Particle_Batch(unsigned, unsigned, const RenderParticleSetup&) {}
 	/// Light of the current time of day relative to the afternoon, per channel (RENDER_EFFECT_PARTICLE_LIGHT).
 	virtual void				Set_Particle_Lighting(const float*) {}
+	/// Falling snow built by the vertex shader (RenderEffectSettings::snowfall); false: the caller draws its own.
+	virtual bool				Draw_Snow(const RenderSnowParams&) { return false; }
 };
 
 struct GpuLayerInfo;

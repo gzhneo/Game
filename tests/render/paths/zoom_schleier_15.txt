@@ -1,14 +1,14 @@
-# Schleier (Nebel des Krieges) beim weiten Zoom: Skirmish aus Sicht des Spielers, sechs Stellen je 120 Logik-Frames,
-# Bild in der Mitte jeder Stelle (--every 120, Bilder 360 bis 960). Zoom: 1,5-fache Hoehe (mit -maxZoom 1.5). Karte beliebig.
-300     0.15  0.15  hoehe1.5  0    standard   # Ecke unten links
+# Shroud (fog of war) at wide zoom: skirmish from the player's view, six places of 120 logic frames each,
+# image in the middle of each place (--every 120, images 360 to 960). Zoom: 1.5 times the height (with -maxZoom 1.5). Any map.
+300     0.15  0.15  hoehe1.5  0    standard   # bottom left corner
 419     0.15  0.15  hoehe1.5  0    standard
-420     0.85  0.85  hoehe1.5  0    standard   # Ecke oben rechts
+420     0.85  0.85  hoehe1.5  0    standard   # top right corner
 539     0.85  0.85  hoehe1.5  0    standard
-540     0.15  0.85  hoehe1.5  0    standard   # Ecke oben links
+540     0.15  0.85  hoehe1.5  0    standard   # top left corner
 659     0.15  0.85  hoehe1.5  0    standard
-660     0.85  0.15  hoehe1.5  0    standard   # Ecke unten rechts
+660     0.85  0.15  hoehe1.5  0    standard   # bottom right corner
 779     0.85  0.15  hoehe1.5  0    standard
-780     0.50  0.50  hoehe1.5  0    standard   # Mitte
+780     0.50  0.50  hoehe1.5  0    standard   # center
 899     0.50  0.50  hoehe1.5  0    standard
-900     0.50  0.50  hoehe1.5  45   standard   # Mitte, 45 Grad gedreht
+900     0.50  0.50  hoehe1.5  45   standard   # center, rotated 45 degrees
 1019    0.50  0.50  hoehe1.5  45   standard

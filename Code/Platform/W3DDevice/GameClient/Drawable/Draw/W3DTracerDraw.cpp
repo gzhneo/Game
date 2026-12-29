@@ -42,23 +42,35 @@
 #include "WW3D2/Effects/line3d.h"
 #include "W3DDevice/GameClient/W3DScene.h"
 
+/// A tracer is an effect at full opacity too: level 1 draws it after the opaque scene, without shadows and occlusion.
+void W3DTracerDraw::showOpacity( Real opacity )
+{
+	m_shownOpacity = opacity;
+	m_theTracer->Set_Opacity( opacity );
+	m_theTracer->Set_Sort_Level( 1 );
+}
+
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
-W3DTracerDraw::W3DTracerDraw( Thing *thing, const ModuleData* moduleData ) : DrawModule( thing, moduleData )
+W3DTracerDraw::W3DTracerDraw( Thing *thing, const ModuleData* moduleData ) : DrawModule( thing, moduleData ),
+	W3DWeaponLightSource( TRACER )
 {
 
 	// set opacity
 	m_opacity = 1.0f;
+	m_shownOpacity = m_opacity;
+	m_fade = 0.0f;
 	m_length = 20.0f;
 	m_width = 0.5f;
 	m_color.red = 0.9f;
 	m_color.green = 0.8f;
 	m_color.blue = 0.7f;
 	m_speedInDistPerFrame = 1.0f;
+	m_distance = 0.0f;
 	m_theTracer = nullptr;
 
 }  // end W3DTracerDraw
@@ -72,13 +84,15 @@ void W3DTracerDraw::setTracerParms(Real speed, Real length, Real width, const RG
 	m_width = width;
 	m_color = color;
 	m_opacity = initialOpacity;
+	m_fade = 0.0f;
+	m_distance = 0.0f;
 	if (m_theTracer)
 	{
 		Vector3 start( 0.0f, 0.0f, 0.0f );
 		Vector3 stop( m_length, 0.0f, 0.0f );
 		m_theTracer->Reset(start, stop, m_width);
 		m_theTracer->Re_Color(m_color.red, m_color.green, m_color.blue);
-		m_theTracer->Set_Opacity( m_opacity );
+		showOpacity( m_opacity );
 		// these calls nuke the internal transform, so re-set it here
 		m_theTracer->Set_Transform( *getDrawable()->getTransformMatrix() );
 	}
@@ -101,6 +115,7 @@ void W3DTracerDraw::reactToTransformChange( const Matrix3D *oldMtx,
 																							 const Coord3D *oldPos, 
 																							 Real oldAngle )
 {
+	m_distance = 0.0f;
 	if( m_theTracer )
 		m_theTracer->Set_Transform( *getDrawable()->getTransformMatrix() );
 }
@@ -126,6 +141,7 @@ void W3DTracerDraw::doDrawModule(const Matrix3D* transformMtx)
 																	 m_color.green,  // green
 																	 m_color.blue,  // blue
 																	 m_opacity );  // transparency
+		showOpacity( m_opacity );
 		W3DDisplay::m_3DScene->Add_Render_Object( m_theTracer );
 
 		// set the transform for the tracer to that of the drawable
@@ -133,23 +149,59 @@ void W3DTracerDraw::doDrawModule(const Matrix3D* transformMtx)
 
 	}
 
-	UnsignedInt expDate = getDrawable()->getExpirationDate();
-	if (expDate != 0)
+	if (!GameClient_IsRenderOnlyFrame())	// fade and flight advance per tick
 	{
-		Real decay = m_opacity / (expDate - TheGameLogic->getFrame());
-		if (!GameClient_IsRenderOnlyFrame())
-			m_opacity -= decay;
-		m_theTracer->Set_Opacity( m_opacity );
+		const UnsignedInt expDate = getDrawable()->getExpirationDate();
+		if (expDate != 0)
+		{
+			// the expiration tick itself may still be drawn, nothing is left to divide by then
+			const UnsignedInt now = TheGameLogic->getFrame();
+			m_fade = (expDate > now) ? m_opacity / static_cast<Real>(expDate - now) : m_opacity;
+			m_opacity -= m_fade;
+		}
+		m_distance += m_speedInDistPerFrame;
 	}
+	showInterpolated( nullptr, 0.0f );
 
-	// set the position for the tracer
-	if (m_speedInDistPerFrame != 0.0f && !GameClient_IsRenderOnlyFrame())	// advance per tick
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Fade and position alpha ticks after the last one, extrapolated like the particles */
+//-------------------------------------------------------------------------------------------------
+void W3DTracerDraw::showInterpolated(const Matrix3D* transformMtx, Real alpha)
+{
+	if (m_theTracer == nullptr)
+		return;
+
+	if (getDrawable()->getExpirationDate() != 0)
+		showOpacity( max( 0.0f, m_opacity - m_fade * alpha ) );
+
+	if (m_speedInDistPerFrame != 0.0f)
 	{
-		Matrix3D pos = m_theTracer->Get_Transform();
-		pos.Translate( Vector3( m_speedInDistPerFrame, 0.0f, 0.0 ) );
+		Matrix3D pos = transformMtx ? *transformMtx : *getDrawable()->getTransformMatrix();
+		pos.Translate( Vector3( m_distance + m_speedInDistPerFrame * alpha, 0.0f, 0.0f ) );
 		m_theTracer->Set_Transform( pos );
 	}
+}
 
+//-------------------------------------------------------------------------------------------------
+/** A faint light at the middle of the tracer; the collection of the lights merges those of a burst. */
+//-------------------------------------------------------------------------------------------------
+Bool W3DTracerDraw::getWeaponLight( W3DWeaponLight &light ) const
+{
+	const Drawable *draw = getDrawable();
+	if( m_theTracer == nullptr || draw == nullptr || draw->isDrawableEffectivelyHidden() )
+		return FALSE;
+	const Real opacity = MIN( MAX( m_shownOpacity, 0.0f ), 1.0f );
+	if( opacity < 0.05f )
+		return FALSE;
+	Matrix3D::Transform_Vector( m_theTracer->Get_Transform(), Vector3( m_length * 0.5f, 0.0f, 0.0f ), &light.start );
+	light.end = light.start;
+	light.color.Set( m_color.red, m_color.green, m_color.blue );
+	light.color *= 0.25f * opacity;
+	light.radius = 35.0f;
+	light.isLine = FALSE;
+	return TRUE;
 }
 
 // ------------------------------------------------------------------------------------------------

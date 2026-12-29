@@ -230,6 +230,17 @@ void AIPlayer::queueSupplyTruck( void )
 			// GLA dozers (workers) are also resource gatherers, so make sure it isn't a worker. jba.
 			if (order->m_isResourceGatherer) {
 				truckInQueue = true;
+				// The first gatherer of a supply center is expected to come out of its factory without
+				// training. If it never shows up, the order would wait on that factory forever and block
+				// every further gatherer order; release the factory so the order gets trained normally.
+				if (order->m_factoryID != INVALID_ID &&
+					static_cast<UnsignedInt>(team->m_frameStarted + 30*LOGICFRAMES_PER_SECOND) < TheGameLogic->getFrame()) {
+					Object *factory = TheGameLogic->findObjectByID(order->m_factoryID);
+					ProductionUpdateInterface *pu = factory ? factory->getProductionUpdateInterface() : nullptr;
+					if (pu == nullptr || pu->getProductionCount() == 0) {
+						order->m_factoryID = INVALID_ID;
+					}
+				}
 			}
 		}
 	}	
@@ -491,7 +502,7 @@ Object *AIPlayer::buildStructureNow(const ThingTemplate *bldgPlan, BuildListInfo
 			Coord3D rallyPoint;
 			Bool gotOffset = false;
 			if (fabs(info->getRallyOffset()->x) > 1.0f || fabs(info->getRallyOffset()->y)>1.0f) {
-				gotOffset;
+				gotOffset = true;
 			}
 			if (!exitInterface->getNaturalRallyPoint(rallyPoint)) {
 				rallyPoint = *info->getLocation();
@@ -671,7 +682,7 @@ Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildLi
 			Coord3D rallyPoint;
 			Bool gotOffset = false;
 			if (fabs(info->getRallyOffset()->x) > 1.0f || fabs(info->getRallyOffset()->y)>1.0f) {
-				gotOffset;
+				gotOffset = true;
 			}
 			if (!exitInterface->getNaturalRallyPoint(rallyPoint)) {
 				rallyPoint = *info->getLocation();
@@ -748,6 +759,11 @@ void AIPlayer::processBaseBuilding( void )
 							// make sure dozer is working on him.
 							ObjectID builder = bldg->getBuilderID();
 							Object* myDozer = TheGameLogic->findObjectByID(builder);
+							if (myDozer && (myDozer->getControllingPlayer() != m_player || myDozer->isDisabledByType( DISABLED_UNMANNED ))) {
+								// captured or without a driver
+								myDozer = nullptr;
+								bldg->setBuilder( nullptr );
+							}
 							if (myDozer==nullptr) {
 								DEBUG_LOG(("AI's Dozer got killed.  Find another dozer.\n"));
  								myDozer = findDozer(bldg->getPosition());
@@ -856,26 +872,26 @@ void AIPlayer::processBaseBuilding( void )
 void AIPlayer::aiPreTeamDestroy( const Team *deletedTeam )
 {
 	{
-		for (DLINK_ITERATOR<TeamInQueue> iter = iterate_TeamBuildQueue(); !iter.done(); iter.advance())
+		for (DLINK_ITERATOR<TeamInQueue> iter = iterate_TeamBuildQueue(); !iter.done(); )
 		{
 			TeamInQueue *team = iter.cur();
+			iter.advance();	// before the entry goes away; several entries may share the team
 			if (team->m_team == deletedTeam) {
 				// The members of the team all got killed before we could finish building the team.
 				removeFrom_TeamBuildQueue(team);
 				deleteInstanceOf(team);
-				iter = iterate_TeamBuildQueue();
 			}
 		}
 	}
 	{
-		for ( DLINK_ITERATOR<TeamInQueue> iter = iterate_TeamReadyQueue(); !iter.done(); iter.advance())
+		for ( DLINK_ITERATOR<TeamInQueue> iter = iterate_TeamReadyQueue(); !iter.done(); )
 		{
 			TeamInQueue *team = iter.cur();
+			iter.advance();	// before the entry goes away; several entries may share the team
 			if (team->m_team == deletedTeam) {
 				// The members of the team all got killed before we could activate the team.
 				removeFrom_TeamReadyQueue(team);
 				deleteInstanceOf(team);
-				iter = iterate_TeamReadyQueue();
 			}
 		}
 	}
@@ -903,18 +919,21 @@ void AIPlayer::guardSupplyCenter( Team *team, Int minSupplies )
 		team->getTeamAsAIGroup(theGroup);
 		Coord3D location = *warehouse->getPosition();
 		// It's probably a defensive move - position towards the enemy.
-		Region2D bounds;
-		Int enemyNdx = TheScriptEngine->getSkirmishEnemyPlayer()->getPlayerIndex();
-		getPlayerStructureBounds(&bounds, enemyNdx);
-		Coord3D offset;
-		offset.zero();
-		offset.x = location.x - (bounds.lo.x+bounds.hi.x)*0.5f;
-		offset.y = location.y - (bounds.lo.y+bounds.hi.y)*0.5f;
-		offset.normalize();
-		Real radius = warehouse->getGeometryInfo().getBoundingCircleRadius()*0.8f;
+		// An AI series without a human may have none.
+		Player *enemyPlayer = TheScriptEngine->getSkirmishEnemyPlayer();
+		if (enemyPlayer) {
+			Region2D bounds;
+			getPlayerStructureBounds(&bounds, enemyPlayer->getPlayerIndex());
+			Coord3D offset;
+			offset.zero();
+			offset.x = location.x - (bounds.lo.x+bounds.hi.x)*0.5f;
+			offset.y = location.y - (bounds.lo.y+bounds.hi.y)*0.5f;
+			offset.normalize();
+			Real radius = warehouse->getGeometryInfo().getBoundingCircleRadius()*0.8f;
 
-		location.x -= offset.x*radius;
-		location.y -= offset.y*radius;
+			location.x -= offset.x*radius;
+			location.y -= offset.y*radius;
+		}
 		theGroup->groupGuardPosition( &location, GUARDMODE_NORMAL, CMD_FROM_SCRIPT );
 
 	}
@@ -925,7 +944,7 @@ void AIPlayer::guardSupplyCenter( Team *team, Int minSupplies )
 //-------------------------------------------------------------------------------------------------
 Bool AIPlayer::isSupplySourceAttacked( void )
 {
-	const Int SCAN_RATE = 10; // don't scan more often than every 10 seconds.
+	const Int SCAN_RATE = 10*LOGICFRAMES_PER_SECOND; // don't scan more often than every 10 seconds.
 	UnsignedInt curFrame = TheGameLogic->getFrame();
 	if (curFrame==0) {
 		m_supplySourceAttackCheckFrame = curFrame+SCAN_RATE;
@@ -1107,6 +1126,7 @@ void AIPlayer::onUnitProduced( Object *factory, Object *unit )
 											// The supply truck ai issues dock commands, and they become confused.
 											// Thus, player.  jba.  ;(
 											ai->aiDock(obj, CMD_FROM_PLAYER);
+											break;	// one supply center per gatherer
 										}
 									}
 							}
@@ -1169,6 +1189,8 @@ Bool AIPlayer::computeSuperweaponTarget(const SpecialPowerTemplate *power, Coord
 	Int xCount, yCount;
 	bounds.lo.x += weaponRadius;
 	bounds.hi.x -= weaponRadius;
+	bounds.lo.y += weaponRadius;
+	bounds.hi.y -= weaponRadius;
 	if (bounds.hi.x<bounds.lo.x) {
 		bounds.hi.x = bounds.lo.x = (bounds.hi.x+bounds.lo.x)/2.0f;
 	}
@@ -1252,9 +1274,7 @@ Bool AIPlayer::computeSuperweaponTarget(const SpecialPowerTemplate *power, Coord
 		for( y = 0; y < yCount; y++ ) 
 		{
 			pos.x = bestPos.x + (x-5)*(weaponRadius/10);
-			// EA bug: x instead of y, so the fine search only runs along the diagonal. Kept on purpose,
-			// a fix would change game results and break existing replays.
-			pos.y = bestPos.y + (x-5)*(weaponRadius/10);
+			pos.y = bestPos.y + (y-5)*(weaponRadius/10);
 			pos.z = 0;
 			Int curCash = getPlayerSuperweaponValue( &pos, playerNdx, weaponRadius, targetMilitaryUnits );
 			if ( curCash > cash) 
@@ -1824,8 +1844,8 @@ void AIPlayer::buildUpgrade(const AsciiString &upgrade)
 			}
 			if (!canUpgradeHere) continue;
 			ProductionUpdateInterface *pu = factory->getProductionUpdateInterface();
-			// If it doesn't produce, continue.
-			if (!pu) continue;
+			// If it doesn't produce or its queue is full, continue.
+			if (!pu || pu->canQueueUpgrade(curUpgrade) != CanMakeType::CANMAKE_OK) continue;
 			// Try to queue it.
 			if (pu->queueUpgrade(curUpgrade)) {
 				AsciiString msg = TheNameKeyGenerator->keyToName(m_player->getPlayerNameKey());
@@ -1854,7 +1874,7 @@ void AIPlayer::buildBySupplies(Int minimumCash, const AsciiString& thingName)
 {
 	Object *bestSupplyWarehouse = findSupplyCenter(minimumCash);
 	const ThingTemplate* tTemplate = TheThingFactory->findTemplate(thingName);
-	if (!tTemplate->isKindOf(KINDOF_CASH_GENERATOR)) {
+	if (tTemplate && !tTemplate->isKindOf(KINDOF_CASH_GENERATOR)) {
 		// Build by the current warehouse.
 		Object *curWarehouse = TheGameLogic->findObjectByID(m_curWarehouseID);
 		if (curWarehouse) {
@@ -1872,10 +1892,11 @@ void AIPlayer::buildBySupplies(Int minimumCash, const AsciiString& thingName)
 		offset.y = location.y - m_baseCenter.y;
 		offset.normalize();
 		Real radius = 3*PATHFIND_CELL_SIZE_F;
-		if (!tTemplate->isKindOf(KINDOF_CASH_GENERATOR)) {
+		Player *enemyPlayer = TheScriptEngine->getSkirmishEnemyPlayer();
+		if (enemyPlayer && !tTemplate->isKindOf(KINDOF_CASH_GENERATOR)) {
 			// It's probably a defensive structure - build towards the enemy.
 			Region2D bounds;
-			Int enemyNdx = TheScriptEngine->getSkirmishEnemyPlayer()->getPlayerIndex();
+			Int enemyNdx = enemyPlayer->getPlayerIndex();
 			getPlayerStructureBounds(&bounds, enemyNdx);
 			offset.x = location.x - (bounds.lo.x+bounds.hi.x)*0.5f;
 			offset.y = location.y - (bounds.lo.y+bounds.hi.y)*0.5f;
@@ -2338,7 +2359,10 @@ void AIPlayer::updateBridgeRepair(void)
 			m_structuresInQueue--;
 		}
 	}
-	if (m_structuresInQueue == 0) return;
+	if (m_structuresInQueue == 0) {
+		m_repairDozer = INVALID_ID; // free for other work
+		return;
+	}
 
 	// Got a bridge to repair.
 	Object *dozer = nullptr;
@@ -2347,7 +2371,7 @@ void AIPlayer::updateBridgeRepair(void)
 	if (m_repairDozer==INVALID_ID) {
 		m_dozerIsRepairing = false;
 		// Need a dozer.
-		if (m_dozerQueuedForRepair) {
+		if (m_dozerQueuedForRepair && dozerInQueue()) {
 			return; // we're waiting for one.
 		}
 		dozer = findDozer(&bridgePos);
@@ -2360,13 +2384,13 @@ void AIPlayer::updateBridgeRepair(void)
 			return;
 		}
 		queueDozer();
-		m_dozerQueuedForRepair = true;
+		m_dozerQueuedForRepair = dozerInQueue(); // without a factory or money nothing was queued
 		return;
 	}
 
 	dozer = TheGameLogic->findObjectByID(m_repairDozer);
-	if (dozer==nullptr) {
-		m_repairDozer=INVALID_ID; // we got killed.
+	if (dozer==nullptr || dozer->getControllingPlayer() != m_player || dozer->isDisabledByType( DISABLED_UNMANNED )) {
+		m_repairDozer=INVALID_ID; // we got killed or captured.
 		m_bridgeTimer=0;
 		return; // Just try to find a dozer next frame.
 	}
@@ -2397,6 +2421,7 @@ void AIPlayer::updateBridgeRepair(void)
 					AIUpdateInterface *ai=dozer->getAI();
 					TheAI->pathfinder()->adjustToPossibleDestination(dozer, ai->getLocomotorSet(), &pos);
 					dozer->getAI()->aiMoveToPosition(&pos, CMD_FROM_AI);
+					m_repairDozer = INVALID_ID; // free for other work
 					return;
 				}
 			}
@@ -3817,7 +3842,24 @@ void AIPlayer::getPlayerStructureBounds( Region2D *bounds, Int playerNdx, Bool c
 				Object *pObj = iter2.cur();
 				if (!pObj) 
 					continue;
-				if( pObj->isKindOf(KINDOF_STRUCTURE) ) 
+				if (!pObj->isKindOf(KINDOF_STRUCTURE))
+				{
+					// only used if there is no structure
+					const Coord3D *unitPos = pObj->getPosition();
+					if (firstObject) {
+						objBounds.lo.x = objBounds.hi.x = unitPos->x;
+						objBounds.lo.y = objBounds.hi.y = unitPos->y;
+						firstObject = false;
+					}
+					else
+					{
+						if (objBounds.lo.x>unitPos->x) objBounds.lo.x = unitPos->x;
+						if (objBounds.lo.y>unitPos->y) objBounds.lo.y = unitPos->y;
+						if (objBounds.hi.x<unitPos->x) objBounds.hi.x = unitPos->x;
+						if (objBounds.hi.y<unitPos->y) objBounds.hi.y = unitPos->y;
+					}
+				}
+				else
 				{
 					if( conservative && pObj->isKindOf( KINDOF_CONSERVATIVE_BUILDING ) )
 					{
@@ -3830,18 +3872,6 @@ void AIPlayer::getPlayerStructureBounds( Region2D *bounds, Int playerNdx, Bool c
 					}
 					
 					Coord3D pos = *pObj->getPosition();
-					if (firstObject) {
-						objBounds.lo.x = objBounds.hi.x = pos.x;
-						objBounds.lo.y = objBounds.hi.y = pos.y;
-						firstObject = false;
-					}	
-					else 
-					{
-						if (objBounds.lo.x>pos.x) objBounds.lo.x = pos.x;
-						if (objBounds.lo.y>pos.y) objBounds.lo.y = pos.y;
-						if (objBounds.hi.x<pos.x) objBounds.hi.x = pos.x;
-						if (objBounds.hi.y<pos.y) objBounds.hi.y = pos.y;
-					}
 					if (firstStructure) 
 					{
 						bounds->lo.x = bounds->hi.x = pos.x;
@@ -3859,7 +3889,7 @@ void AIPlayer::getPlayerStructureBounds( Region2D *bounds, Int playerNdx, Bool c
 			}
 		}
 	}
-	if (!firstStructure) {
+	if (firstStructure) {
 		// Player had no structures, so use unit bounds.
 		*bounds = objBounds;
 	}

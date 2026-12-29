@@ -48,12 +48,15 @@ public:
 	UnsignedByte * getRawData();
 
 	Int getPercentComplete(void);
+	UnsignedInt getMemoryUse() const { return m_dataLength + m_numChunks; }
+	UnsignedInt getLastChunkTime() const { return m_lastChunkTime; }	///< timeGetTime() of the last new chunk
 
 	NetCommandWrapperListNode *m_next;
 
 protected:
 	UnsignedShort m_commandID;
 	UnsignedInt m_playerID;
+	UnsignedInt m_lastChunkTime;
 	UnsignedByte *m_data;
 	UnsignedInt m_dataLength;
 	Bool *m_chunksPresent;

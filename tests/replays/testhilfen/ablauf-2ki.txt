@@ -1,9 +1,9 @@
-# Testhilfen-Ablauf fuer den Replay-Test
+# Test aids script for the replay test
 #
-# Zeilen: Logik-Frame  Befehl  [Ziel: Spielerindex oder kiN = N-ter KI-Spieler; ohne = lokaler Spieler]   (30 Logik-Frames = 1 s Spielzeit)
-# Gedacht fuer runner.py record mit 2 KI: der lokale Spieler ist Beobachter, die Befehle gehen an
-# die KI-Spieler (aufgeloeste Indizes in den Zeilen "TESTHILFE" im CRC-Protokoll). Jede Testhilfe, die die
-# Logik beruehrt, kommt mindestens einmal vor; das Replay muss beim Abspielen CRC-gleich laufen.
+# Lines: logic frame  command  [target: player index or kiN = N-th AI player; none = local player]   (30 logic frames = 1 s of game time)
+# Meant for runner.py record with 2 AI: the local player is an observer, the commands go to
+# the AI players (resolved indices in the "TESTHILFE" lines of the CRC log). Every test aid that touches the
+# logic occurs at least once; the replay must play back CRC-equal.
 300   money_plus  ai1
 330   freeze_money  ai1
 360   unlimited_power  ai1

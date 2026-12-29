@@ -51,6 +51,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/LanguageFilter.h"
 #include "GameClient/CommandXlat.h"
+#include "Engine/Utf16.h"
 
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ScriptEngine.h"
@@ -445,6 +446,18 @@ WindowMsgHandledType ControlBarSystem( GameWindow *window, UnsignedInt msg,
 				HideQuitMenu( );
 				TheInGameUI->selectNextIdleWorker();
 			}
+			else if( TheControlBar->isSpecialPowerShortcutToggle( control ) )
+			{
+				TheControlBar->toggleSpecialPowerShortcutCollapsed();
+			}
+			else if( TheControlBar->isSpecialPowerShortcutScrollUp( control ) )
+			{
+				TheControlBar->scrollSpecialPowerShortcut( 1 );
+			}
+			else if( TheControlBar->isSpecialPowerShortcutScrollDown( control ) )
+			{
+				TheControlBar->scrollSpecialPowerShortcut( -1 );
+			}
 			else
 			{
 				//
@@ -471,10 +484,13 @@ WindowMsgHandledType ControlBarSystem( GameWindow *window, UnsignedInt msg,
 					GameMessage *msg2 = TheMessageStream->appendMessage( GameMessage::MSG_SET_BEACON_TEXT );
 					UnicodeString newText = GadgetTextEntryGetText( control );
 					TheLanguageFilter->filterLine(newText);
-					const WideChar * c = newText.str();
-					while ( c && *c )
+					// one argument per UTF-16 code unit, the unit the replay and the packets hold
+					const Engine::Utf16::WideText unitsOfText( newText.str(), static_cast<size_t>( newText.getLength() ) );
+					for ( size_t i = 0; i < unitsOfText.size(); ++i )
 					{
-						msg2->appendWideCharArgument( *c++ );
+						if ( unitsOfText.units()[i] == 0 )
+							break;
+						msg2->appendWideCharArgument( static_cast<WideChar>( unitsOfText.units()[i] ) );
 					}
 					msg2->appendWideCharArgument( L'\0' ); // trailing NULL
 				}

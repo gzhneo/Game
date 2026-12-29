@@ -1,14 +1,14 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Messwerkzeug: stellt die Gerüstwerte der eigenen Naturmodelle denen der
-# EA-Originale gegenüber. Nur zum Vergleichen -- erzeugt und verändert keine Datei; die Bauwerkzeuge (natur_bauen.py,
-# objekt_ersetzen.py, baum_ersetzen.py, w3d_geruest.py) lesen keine EA-Datei.
+# Measuring tool: compares the skeleton values of the own nature models with those of the
+# EA originals. For comparison only -- creates and changes no file; the build tools (natur_bauen.py,
+# objekt_ersetzen.py, baum_ersetzen.py, w3d_geruest.py) read no EA file.
 #
-#   python natur_messen.py <ea-ordner> [<eigen-ordner>] [<modell>...]
+#   python natur_messen.py <ea-folder> [<own-folder>] [<model>...]
 #
-# <ea-ordner>: aus den EA-Archiven entpackte Modelle (big_werkzeug.py entpacke ... pmrocks01.w3d ...), außerhalb des
-# Repos; <eigen-ordner>: Standard Data/Natur/Art/W3D. Ausgabe je Modell: Zeile für Zeile EA | eigen, '*' = abweichend.
+# <ea-folder>: models unpacked from the EA archives (big_werkzeug.py entpacke ... pmrocks01.w3d ...), outside the
+# repo; <own-folder>: default Data/Natur/Art/W3D. Output per model: line by line EA | own, '*' = differs.
 import os
 import sys
 
@@ -22,7 +22,7 @@ MODELLE = ['PMRocks01', 'PMRocks03', 'PMmcluster', 'PMgaldrum', 'PMgaldrum_D', '
 
 def main():
     if len(sys.argv) < 2:
-        sys.exit('Aufruf: python natur_messen.py <ea-ordner> [<eigen-ordner>] [<modell>...]')
+        sys.exit('Usage: python natur_messen.py <ea-folder> [<own-folder>] [<model>...]')
     ea_ordner = sys.argv[1]
     rest = sys.argv[2:]
     eigen = os.path.normpath(os.path.join(HIER, '..', '..', '..', 'Data', 'Natur', 'Art', 'W3D'))
@@ -31,7 +31,7 @@ def main():
     for m in rest or MODELLE:
         ea_pfad = os.path.join(ea_ordner, m.lower() + '.w3d')
         if not os.path.exists(ea_pfad):
-            print('== %s: EA-Datei fehlt (%s)' % (m, ea_pfad))
+            print('== %s: EA file missing (%s)' % (m, ea_pfad))
             continue
         a = w3d_geruest.zeilen(open(ea_pfad, 'rb').read())
         b = w3d_geruest.zeilen(open(os.path.join(eigen, m + '.W3D'), 'rb').read())

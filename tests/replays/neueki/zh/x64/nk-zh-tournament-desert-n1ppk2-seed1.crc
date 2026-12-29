@@ -1,0 +1,1419 @@
+TEXTURETIER SD wanted Auto (Settings.ini) reason output height below 900 height 600 budget 15419 MB uma no available SD,HD,UHD package 7 rejected 0
+MOD folder ProjectData\Inhalt\BaeumeFrei\ files 217
+FREE CONTENT ProjectData\Inhalt\BaeumeFrei\ files 217 tier SD manifest 101
+MOD folder ProjectData\Inhalt\FreierBoden\ files 723
+FREE CONTENT ProjectData\Inhalt\FreierBoden\ files 723 tier SD manifest -1
+MOD folder ProjectData\Inhalt\FreieStrassen\ files 63
+FREE CONTENT ProjectData\Inhalt\FreieStrassen\ files 63 tier SD manifest 63
+TEXTUREPACK replaced 0 textures 164
+VIDEOMEM AMD Radeon RX 9070 (1002:7550), UMA no, budget 15419 MB (used 0 MB), dedicated 16191 MB, shared 48862 MB
+WORKERS 30
+PREFETCH plan files 1022 mb 1478
+D3D11EFFECTS flags 0xCFDDFFFF sharpen 0.50 msaa -1 backend 1 shadowmap 4096 terrain 0.50 ground_detail 1.00 mountains 1.00 relief 2.00 tessellation 2.00 factor 16 pixel 8 probe 0 rock_tess 1.00
+GRAPHICSCARD 1002:7550 AMD Radeon RX 9070 by 2
+PREFETCH files 1022 mb 1478 ms 375
+STATE frame 0 mode 6 players 1 objects 0 recorder 2 particles 0/0
+STATE frame 1 mode 2 players 1 objects 0 recorder 0 particles 0/0
+SLOTS mode 2 seed 1 localSlot 0
+SLOT 0 state 5 ai 0 template -2 start 0 color 3 team -1 kind 0
+SLOT 1 state 4 ai 1 template 8 start 1 color 0 team 0 kind 1
+SLOT 2 state 4 ai 1 template 12 start 0 color 7 team 1 kind 0
+TERRAINTILES dds Art/Terrain/TLSand05a.dds tiles 36 extent 128
+TERRAINTILES dds Art/Terrain/TXSand04b.dds tiles 4 extent 128
+TERRAINTILES dds Art/Terrain/TMDirt13a.dds tiles 4 extent 128
+TERRAINTILES dds Art/Terrain/TXSand04c.dds tiles 4 extent 128
+TERRAINTILES dds Art/Terrain/TLCliff12a.dds tiles 100 extent 128
+TERRAINTILES dds Art/Terrain/TXRock03b.dds tiles 4 extent 128
+TERRAINTILES dds Art/Terrain/TMDirt12a.dds tiles 16 extent 128
+TERRAINTILES dds Art/Terrain/TXRock02a.dds tiles 4 extent 128
+TERRAINTILES dds Art/Terrain/TMSand11a.dds tiles 16 extent 128
+TERRAINTILES dds Art/Terrain/TMSand09a.dds tiles 16 extent 128
+TERRAINTILES dds Art/Terrain/TMSand07a.dds tiles 16 extent 128
+TERRAINTILES dds Art/Terrain/TMDirt14a.dds tiles 16 extent 128
+TERRAINTILES dds Art/Terrain/TMDirt07e.dds tiles 16 extent 128
+TERRAINTILES dds Art/Terrain/TMGras36a.dds tiles 16 extent 128
+TERRAINTILES dds Art/Terrain/TXRock07a.dds tiles 4 extent 128
+TERRAINTILES dds Art/Terrain/TMSand09g.dds tiles 16 extent 128
+TERRAINTILES dds Art/Terrain/TXAsph03a.dds tiles 4 extent 128
+TERRAINTILES dds Art/Terrain/TXConc04a.dds tiles 4 extent 128
+TERRAINTILES dds Art/Terrain/TXRock06a.dds tiles 4 extent 128
+GROUNDDETAIL classes 19 with_detail 19 mappings 253 grid 28 x 15 atlas 1024
+TERRAINRELIEF tiles 300 of 300 level 2 atlas 4096 x 2048
+TERRAINTESS tiles 300 of 300 level 1 classes 19 of 19 grid 270 x 340 deviating 0
+AIOFF 0 player 3 parts 134232064 high 2555904
+0 75ADB071
+STATE frame 0 mode 2 players 6 objects 146 recorder 0 particles 2/0
+STATE frame 1 mode 2 players 6 objects 148 recorder 0 particles 2/0
+AISKILLS 2 player 3 list 2 before 0 points 1 enemy_seen 0 worth 0.63 0.67 0.00 0.00 0.00
+30 67B397E4
+60 4CEC3CF6
+AIOPENING 63 player 3 start_money 10000 class standard money_factor 1.00
+AIPOWER 63 player 3 production 0 consumption 0 underpowered_s 0 power_plants 0 defence 0
+AITHREAT 63 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 63 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 0 squad_shares 0 small_force 0 regrow 0 started 0 force 0/0 units 0/0 idle_s 0 gather_s 0 attack_s 0
+AIECONOMY 63 player 3 build Tank_ChinaPowerPlant have 0 target 5 reserve 0 reason power
+AIPOSTS 63 player 3 posts 1 army 0 posted 0 idle_home 0 idle_field 0 script_team 0 mission 0
+AIWORKERS 63 player 3 have 1 queued 1 wanted 2 ordered 0 lost 0
+AIBUDGET 63 player 3 money 10150 base 1000 free 9150 priority_open 1
+AIMONEY 63 player 3 money 10150 delta 10150 free 9150 reserve 0 base 1000 need 0 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 11650 spent 1500 other 1500 harvesters 0 gather_rate 0
+AIECONOMY 63 player 3 situation reserve 0 centres 0 money 10150 hackers 0 harvesters 0 need 0 income_buildings 0 tech 0 free 2 gather_rate 0 minutes_left 999.0 invest 1
+90 DE554EB6
+120 A3B7087C
+AIFOCUS 150 player 3 enemy 4 before -1 reason choice cost 1542
+150 11CC34EC
+180 21D90C41
+210 A1EDFBE6
+240 270D68D8
+270 CF4D1B90
+300 B09D877D
+330 3471451E
+360 5D1ABA10
+AIPOWER 363 player 3 production 0 consumption 0 underpowered_s 0 power_plants 0 defence 0
+390 A9931F01
+420 B8111DFC
+450 06D06ACA
+480 FFBF26AC
+510 4AA12972
+540 21B85A9C
+570 D610C6A8
+600 C15F0462
+630 24B60DDE
+660 98BE6170
+AIPOWER 663 player 3 production 0 consumption 0 underpowered_s 0 power_plants 1 defence 0
+690 EBEFF852
+720 3F1358EA
+750 B770892F
+780 3DEA0FBA
+810 77AF4D50
+840 8EC211EA
+870 8DB0E59A
+900 9D8EE81A
+STATE frame 900 mode 2 players 6 objects 156 recorder 0 particles 4/0
+930 CE900D1B
+960 31BD9E89
+AIPOWER 963 player 3 production 0 consumption 0 underpowered_s 0 power_plants 2 defence 0
+AITHREAT 963 player 3 threat 0 emergency 0 held_seconds 0
+AIPOSTS 963 player 3 posts 1 army 0 posted 0 idle_home 0 idle_field 0 script_team 0 mission 0
+AIWORKERS 963 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+990 4860D865
+1020 51D6C23D
+1050 D8B58A76
+1080 E4D6F8C8
+1110 74834C56
+1140 A2D44F5F
+1170 540C37AB
+1200 563F5528
+1230 C9CBDFEB
+1260 80B61D45
+AIPOWER 1263 player 3 production 0 consumption 0 underpowered_s 0 power_plants 2 defence 0
+1290 E124649B
+1320 D906BA0C
+1350 7E90CB80
+1380 7479AE86
+1410 D7782CD8
+1440 C0E1632D
+1470 2DE49E13
+1500 279D328F
+1530 4B84FD87
+1560 5714369C
+AIPOWER 1563 player 3 production 20 consumption 0 underpowered_s 0 power_plants 2 defence 1
+1590 F7079AA7
+1620 A22B13A6
+1650 A74C620E
+1680 4CBAE7B3
+1710 B2ECF844
+1740 8EB2BDD1
+1770 20C00914
+1800 E17B56C6
+STATE frame 1800 mode 2 players 6 objects 173 recorder 0 particles 4/0
+1830 C8595306
+1860 C200D8E0
+AIPOWER 1863 player 3 production 20 consumption 0 underpowered_s 0 power_plants 2 defence 1
+AIMIX 1863 player 3 front 0/449 anti_vehicle 0/200 anti_infantry 1000/150 anti_air 0/100 siege 0/100 distance 1700
+AITHREAT 1863 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 1863 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 6 no_target 0 squad_ratio 0 squad_shares 0 small_force 114 regrow 0 started 0 force 0/3750 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIPOSTS 1863 player 3 posts 2 army 1500 posted 0 idle_home 0 idle_field 0 script_team 1500 mission 0
+AIWORKERS 1863 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIBUDGET 1863 player 3 money 15300 base 0 free 15300 priority_open 0
+AIMONEY 1863 player 3 money 15300 delta 5150 free 15300 reserve 0 base 0 need 0 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 10600 spent 5450 other 5450 harvesters 0 gather_rate 0
+AIECONOMY 1863 player 3 situation reserve 40050 centres 1 money 15300 hackers 0 harvesters 0 need 0 income_buildings 0 tech 0 free 2 gather_rate 0 minutes_left 999.0 invest 1
+1890 0C20D0D6
+1920 ECA308F8
+1950 D32CF6A6
+1980 8BFAABC3
+2010 06EBE8CF
+2040 3C67B7CD
+2070 3F129E38
+2100 73BF45B5
+AIENEMYMODEL 2103 player 3 rush 0 turtle 1 air 0 stealth 0 army 0 air_value 0 defence 2300 stealthed 0
+2130 B141E583
+2160 67C16731
+AIPOWER 2163 player 3 production 20 consumption 0 underpowered_s 0 power_plants 2 defence 1
+2190 757EAFAF
+2220 F28602B9
+2250 1CBB7F48
+2280 AD058169
+2310 B8593CE4
+2340 34FC9DFF
+2370 ECB7BC34
+2400 954FCC68
+2430 5C64507E
+2460 D7F290AD
+AIPOWER 2463 player 3 production 20 consumption 1 underpowered_s 0 power_plants 2 defence 2
+2490 6A0F5D81
+2520 BFD78BDA
+2550 67D29916
+2580 3A28BFE9
+2610 AA6ACEA3
+2640 7B4ADFF4
+2670 385868D3
+2700 7B48D023
+STATE frame 2700 mode 2 players 6 objects 188 recorder 0 particles 4/0
+2730 C0A193FD
+2760 4D26E39D
+AIPOWER 2763 player 3 production 20 consumption 1 underpowered_s 0 power_plants 2 defence 2
+AIMIX 2763 player 3 front 0/449 anti_vehicle 0/200 anti_infantry 1000/150 anti_air 0/100 siege 0/100 distance 1700
+AITHREAT 2763 player 3 threat 0 emergency 0 held_seconds 0
+AISCRIPT 2763 player 3 teams 2 value 1500 top China Tech Building Capture. 31=750;China Tech Capture Team. 31=750;
+AIPOSTS 2763 player 3 posts 2 army 1500 posted 0 idle_home 0 idle_field 0 script_team 1500 mission 0
+AIWORKERS 2763 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+2790 8FD9A411
+2820 0C262930
+2850 287BF1A6
+2880 2FDEB06F
+2910 7AB3DD33
+2940 C2104A44
+2970 A26BFBD8
+3000 04F85DEA
+3030 72A17CDE
+3060 62DF65AD
+AIPOWER 3063 player 3 production 20 consumption 4 underpowered_s 0 power_plants 2 defence 2
+3090 82CDFEE9
+3120 4FB88CBC
+3150 30AAA78A
+3180 21EB8847
+3210 B5DF3B4B
+3240 6AAADC32
+3270 687C37CF
+3300 3D691A79
+3330 FA77A44D
+3360 F3A9B670
+AIPOWER 3363 player 3 production 20 consumption 7 underpowered_s 0 power_plants 2 defence 2
+AIECONOMY 3363 player 3 expansion Tank_ChinaSupplyCenter reserve 38925 centres 1 reason growth
+3390 158D0E64
+3420 C874CF65
+3450 46EAE24E
+3480 FBD01CFC
+3510 B0B45069
+3540 05296207
+3570 B5886F27
+3600 79FE978D
+STATE frame 3600 mode 2 players 6 objects 196 recorder 0 particles 8/2
+3630 064C7092
+3660 07265F71
+AIPOWER 3663 player 3 production 20 consumption 7 underpowered_s 0 power_plants 2 defence 2
+AIMIX 3663 player 3 front 0/190 anti_vehicle 0/47 anti_infantry 1000/380 anti_air 0/95 siege 0/285 distance 1238
+AITHREAT 3663 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 3663 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 0 squad_shares 0 small_force 120 regrow 0 started 0 force 0/5625 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIPOSTS 3663 player 3 posts 2 army 1500 posted 0 idle_home 0 idle_field 0 script_team 1500 mission 0
+AIWORKERS 3663 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIBUDGET 3663 player 3 money 10900 base 0 free 10900 priority_open 1
+AIMONEY 3663 player 3 money 10900 delta -4400 free 10900 reserve 0 base 0 need 1500 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 3000 spent 7400 other 7400 harvesters 3 gather_rate 1125
+AIECONOMY 3663 player 3 situation reserve 38550 centres 1 money 10900 hackers 0 harvesters 3 need 1500 income_buildings 0 tech 0 free 2 gather_rate 1125 minutes_left 34.3 invest 1
+3690 8CDEDA6E
+3720 935444FD
+3750 10883726
+3780 12BDEFD0
+3810 1098158E
+3840 AEFD8154
+3870 1365F3A4
+3900 86F2C816
+3930 93D0DA2D
+3960 E2BF05C3
+AIPOWER 3963 player 3 production 20 consumption 7 underpowered_s 0 power_plants 2 defence 2
+3990 15B43844
+4020 A952D16E
+4050 40050379
+4080 411ECE6C
+4110 F24766FC
+AIECONOMY 4113 player 3 harvester Tank_ChinaVehicleSupplyTruck have 3 target 5
+4140 C43DC543
+4170 9F2816B2
+4200 C034EDAF
+4230 8A6AC400
+4260 5E881E10
+AIPOWER 4263 player 3 production 20 consumption 8 underpowered_s 0 power_plants 2 defence 2
+4290 07FE751C
+4320 FAE161D6
+4350 F395E032
+4380 FE4D3863
+4410 00EAB8D4
+AIECONOMY 4413 player 3 harvester Tank_ChinaVehicleSupplyTruck have 4 target 5
+4440 6432C214
+4470 BEC05D0A
+4500 D20C1BF9
+STATE frame 4500 mode 2 players 6 objects 201 recorder 0 particles 36/74
+4530 027BF8E0
+4560 37C45C24
+AIPOWER 4563 player 3 production 20 consumption 9 underpowered_s 0 power_plants 3 defence 2
+AIMIX 4563 player 3 front 277/195 anti_vehicle 277/391 anti_infantry 445/48 anti_air 0/97 siege 0/265 distance 955
+AITHREAT 4563 player 3 threat 0 emergency 0 held_seconds 0
+AISCRIPT 4563 player 3 teams 3 value 1825 top China Tech Building Capture. 31=750;China CT - Base Def 1. 31=700;China Tech Capture Team. 31=375;
+AIPOSTS 4563 player 3 posts 3 army 1825 posted 0 idle_home 0 idle_field 0 script_team 1825 mission 0
+AIWORKERS 4563 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIECONOMY 4563 player 3 tech TechOilDerrick unit Tank_ChinaInfantryRedguard pos 1765 1877
+4590 6C2A75A2
+4620 EBFF59C2
+4650 323830FC
+4680 968FE868
+4710 4B236336
+AIECONOMY 4713 player 3 tech_end unit_gone duration 5
+4740 EC37475C
+4770 02D0C48E
+4800 8EEEA4C8
+4830 1B3F9582
+4860 1339E9EB
+AIPOWER 4863 player 3 production 20 consumption 10 underpowered_s 0 power_plants 3 defence 2
+4890 CCF6D46B
+4920 7B7EFE93
+4950 4B6870D5
+4980 A004AECA
+5010 9B41E810
+5040 B07A43B2
+5070 B65F74C8
+5100 5BDA8AB0
+5130 F7D8DE8B
+5160 2753DD22
+AIPOWER 5163 player 3 production 20 consumption 10 underpowered_s 0 power_plants 3 defence 2
+5190 1D90FC97
+5220 C455032A
+5250 14DDF682
+5280 12E9A4F3
+5310 1097C8BA
+5340 2D1C3F38
+5370 1B282867
+5400 B616DD5F
+STATE frame 5400 mode 2 players 6 objects 216 recorder 0 particles 23/0
+5430 D57E23C7
+5460 CFE182A8
+AIPOWER 5463 player 3 production 30 consumption 10 underpowered_s 0 power_plants 3 defence 3
+AIMIX 5463 player 3 front 440/162 anti_vehicle 330/324 anti_infantry 228/187 anti_air 0/81 siege 0/243 distance 649
+AITHREAT 5463 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 5463 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 0 squad_shares 0 small_force 120 regrow 0 started 0 force 0/5625 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIPOSTS 5463 player 3 posts 3 army 3550 posted 0 idle_home 0 idle_field 0 script_team 3550 mission 0
+AIWORKERS 5463 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIBUDGET 5463 player 3 money 1750 base 0 free 1750 priority_open 0
+AIMONEY 5463 player 3 money 1750 delta -9150 free 1750 reserve 0 base 0 need 0 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 3300 spent 12450 other 12450 harvesters 7 gather_rate 1125
+AIECONOMY 5463 player 3 situation reserve 55350 centres 2 money 1750 hackers 0 harvesters 7 need 0 income_buildings 0 tech 0 free 2 gather_rate 1125 minutes_left 49.2 invest 1
+5490 D7F10A49
+5520 60015389
+5550 05F345D8
+5580 3844671B
+5610 0590056F
+AITAKEOVER 5629 player 3 team China CT - Base Def 1. 31 units 2 value 1400
+5640 73ADCB4D
+AISQUAD 5643 player 3 picked 2 of 2 value 1400 ratio 0.85 min_ratio 0.80 invited 0 covered 1 defenders 1 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 5658 player 3 picked 2 of 2 value 1400 ratio 0.85 min_ratio 0.80 invited 0 covered 1 defenders 1 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+5670 3A80133B
+AISQUAD 5673 player 3 picked 2 of 2 value 1400 ratio 0.85 min_ratio 0.80 invited 0 covered 1 defenders 1 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 5688 player 3 picked 2 of 2 value 1400 ratio 0.85 min_ratio 0.80 invited 0 covered 1 defenders 1 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+5700 C6C5BCAC
+AISQUAD 5703 player 3 picked 2 of 2 value 1400 ratio 0.85 min_ratio 0.80 invited 0 covered 1 defenders 1 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 5718 player 3 picked 2 of 2 value 1400 ratio 0.85 min_ratio 0.80 invited 0 covered 1 defenders 1 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+5730 832F7202
+AISQUAD 5733 player 3 picked 2 of 2 value 1400 ratio 0.85 min_ratio 0.80 invited 0 covered 1 defenders 1 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 5748 player 3 picked 2 of 2 value 1400 ratio 0.85 min_ratio 0.80 invited 0 covered 1 defenders 1 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+5760 C1CD1811
+AIPOWER 5763 player 3 production 30 consumption 10 underpowered_s 0 power_plants 3 defence 3
+AISQUAD 5763 player 3 picked 2 of 2 value 1400 ratio 0.85 min_ratio 0.80 invited 0 covered 1 defenders 1 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 5778 player 3 picked 2 of 2 value 1400 ratio 0.85 min_ratio 0.80 invited 0 covered 1 defenders 1 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+5790 74B1A628
+AISQUAD 5793 player 3 picked 2 of 2 value 1400 ratio 0.85 min_ratio 0.80 invited 0 covered 1 defenders 1 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 5808 player 3 picked 2 of 2 value 1400 ratio 0.85 min_ratio 0.80 invited 0 covered 1 defenders 1 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+5820 990C54F9
+AISQUAD 5823 player 3 picked 2 of 2 value 1400 ratio 0.85 min_ratio 0.80 invited 0 covered 1 defenders 1 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+AISQUAD 5838 player 3 picked 2 of 2 value 1400 ratio 0.85 min_ratio 0.80 invited 0 covered 1 defenders 1 second_wave 0 front 1000 anti_air 0 siege 0 ok 1 missing 16
+5850 BBDC000D
+AIGUARD 5853 player 3 workers_back 1 defenders 2 pos 162 1989
+5880 E0E6CA52
+AIGUARD 5883 player 3 workers_back 1 defenders 0 pos 203 2000
+5910 FA3827A2
+AIGUARD 5913 player 3 workers_back 1 defenders 0 pos 239 2032
+5940 07A7E853
+AIENEMYMODEL 5943 player 3 rush 1 turtle 1 air 0 stealth 0 army 1600 air_value 0 defence 9000 stealthed 0
+AIGUARD 5943 player 3 workers_back 1 defenders 0 pos 275 2075
+5970 0AAE9EEF
+AIGUARD 5973 player 3 workers_back 1 defenders 0 pos 275 2075
+6000 22EBB24E
+AIGUARD 6003 player 3 workers_back 1 defenders 0 pos 275 2075
+6030 6AB32D4B
+AIGUARD 6033 player 3 workers_back 1 defenders 0 pos 275 2075
+AITAKEOVER 6043 player 3 team China H 2W Base Guards. 31 units 2 value 1400
+AIDEFENCE 6048 player 3 threat 650 units 2 value 1400 pos 275 2075
+6060 B0E04352
+AIPOWER 6063 player 3 production 30 consumption 10 underpowered_s 0 power_plants 3 defence 3
+AIGUARD 6063 player 3 workers_back 1 defenders 0 pos 275 2075
+6090 7BAC7D10
+AIGUARD 6093 player 3 workers_back 1 defenders 0 pos 275 2075
+6120 B795B862
+AIGUARD 6123 player 3 workers_back 1 defenders 0 pos 275 2075
+AIDEFENCE 6138 player 3 threat 650 units 1 value 375 pos 275 2075
+6150 E2E14AB8
+AIGUARD 6153 player 3 workers_back 1 defenders 0 pos 275 2075
+6180 5C576378
+AIGUARD 6183 player 3 workers_back 1 defenders 0 pos 275 2075
+6210 288450EE
+AIGUARD 6213 player 3 workers_back 1 defenders 0 pos 275 2075
+6240 B66E3DA8
+6270 26DBF5C5
+6300 740D1D75
+STATE frame 6300 mode 2 players 6 objects 237 recorder 0 particles 52/86
+AITAKEOVER 6313 player 3 team China H 2ND Wave Tanks. 31 units 3 value 2100
+AIDEFENCE 6318 player 3 threat 650 units 2 value 1400 pos 275 2075
+6330 181D2B66
+6360 DF430951
+AIPOWER 6363 player 3 production 30 consumption 11 underpowered_s 0 power_plants 3 defence 3
+AIMIX 6363 player 3 front 416/173 anti_vehicle 260/346 anti_infantry 323/152 anti_air 0/86 siege 0/240 distance 827
+AITHREAT 6363 player 3 threat 650 emergency 0 held_seconds 0
+AISCRIPT 6363 player 3 teams 3 value 2200 top China Tech Building Capture. 31=750;China Tech Capture Team. 31=750;China H 2ND Wave Fast Attack. 31=700;
+AIPOSTS 6363 player 3 posts 3 army 7850 posted 0 idle_home 0 idle_field 0 script_team 2200 mission 0
+AIWORKERS 6363 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+6390 67F7798D
+6420 4B01CBF8
+6450 C533044F
+6480 86650935
+6510 52D5D3CF
+6540 5E9B7245
+AIDEFENCE 6558 player 3 threat 650 units 1 value 375 pos 275 2075
+6570 9D657045
+6600 E964ACC5
+6630 AD03608D
+6660 D1DC9CCB
+AIPOWER 6663 player 3 production 30 consumption 11 underpowered_s 0 power_plants 3 defence 4
+6690 4C4A80BA
+6720 8B9897FB
+6750 1E4169A3
+6780 E7792404
+6810 67061E2E
+6840 B9BD6EDB
+6870 5124030B
+AITAKEOVER 6879 player 3 team China H 2ND Wave Fast Attack. 31 units 2 value 1400
+AISCOUT 6888 player 3 scout Tank_ChinaTankGattling target 742 573 again
+AISQUAD 6888 player 3 picked 3 of 3 value 2100 ratio 0.10 min_ratio 0.80 invited 0 covered 1 defenders 2 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 17
+6900 986D43C4
+6930 F52C1EFC
+6960 38BD8F9A
+AIPOWER 6963 player 3 production 30 consumption 11 underpowered_s 0 power_plants 3 defence 4
+6990 D96E4BF2
+7020 D92C4A96
+7050 77C1518E
+7080 E42BC830
+7110 6F993662
+AIECONOMY 7113 player 3 tech TechOilDerrick unit Tank_ChinaInfantryRedguard pos 1765 1877
+7140 C7866E0D
+7170 F0CCDD68
+7200 511DDD31
+STATE frame 7200 mode 2 players 6 objects 263 recorder 0 particles 51/91
+7230 54311F1C
+7260 05F92087
+AIPOWER 7263 player 3 production 30 consumption 11 underpowered_s 0 power_plants 3 defence 5
+AIMIX 7263 player 3 front 448/168 anti_vehicle 224/246 anti_infantry 327/299 anti_air 0/84 siege 0/201 distance 615
+AITHREAT 7263 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 7263 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 25 squad_shares 0 small_force 95 regrow 0 started 0 force 0/5625 units 0/5 idle_s 60 gather_s 0 attack_s 0
+AIPOSTS 7263 player 3 posts 3 army 12050 posted 4900 idle_home 4900 idle_field 0 script_team 5000 mission 700
+AIWORKERS 7263 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIBUDGET 7263 player 3 money 8300 base 1000 free 7300 priority_open 1
+AIMONEY 7263 player 3 money 8300 delta 6550 free 7300 reserve 0 base 1000 need 0 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 16600 spent 10050 other 10050 harvesters 7 gather_rate 2475
+AIECONOMY 7263 player 3 situation reserve 49725 centres 2 money 8300 hackers 0 harvesters 7 need 0 income_buildings 0 tech 0 free 2 gather_rate 2475 minutes_left 20.1 invest 0
+7290 C513D634
+7320 7574DC42
+7350 DA173A6E
+7380 4D182EE0
+7410 1B280BFC
+AIDEFENCE 7428 player 3 threat 750 units 9 value 5975 pos 1113 1344
+7440 51021538
+AITAKEOVER 7463 player 3 team China H 2W Base Guards. 31 units 2 value 1400
+7470 6225CF14
+AIDEFENCE 7473 player 3 threat 750 units 2 value 1400 pos 1107 1402
+7500 68B8EDF4
+7530 7C64266C
+7560 C73B8642
+AIPOWER 7563 player 3 production 30 consumption 11 underpowered_s 0 power_plants 3 defence 5
+7590 2CF2B51B
+7620 93DC5B33
+7650 E49E1F21
+7680 6790EA22
+7710 40227671
+AIECONOMY 7713 player 3 lead minutes_left 11.8 gather_rate 4088 elite_min 10.5 yield_elite 240 need 14
+AITAKEOVER 7731 player 3 team China H 2W Guard Combat Zone. 31 units 2 value 1400
+7740 7A58B390
+AITAKEOVER 7756 player 3 team China H 2ND Wave Tanks. 31 units 3 value 2100
+7770 A6DEC63C
+AISQUAD 7788 player 3 picked 5 of 5 value 3500 ratio 0.06 min_ratio 0.80 invited 0 covered 1 defenders 5 second_wave 0 front 1000 anti_air 0 siege 0 ok 0 missing 17
+7800 5C8131B9
+7830 EF793009
+7860 938709B2
+AIPOWER 7863 player 3 production 30 consumption 11 underpowered_s 0 power_plants 3 defence 5
+7890 432162D7
+7920 B2F97711
+7950 323440F2
+7980 9ADB491C
+8010 9BD7B190
+8040 B335F10C
+8070 761567F0
+8100 7914FC4E
+STATE frame 8100 mode 2 players 6 objects 272 recorder 0 particles 191/350
+8130 D943CF27
+AITAKEOVER 8153 player 3 team China H 3W Base Guards. 31 units 1 value 700
+8160 852DDCF7
+AIPOWER 8163 player 3 production 30 consumption 11 underpowered_s 0 power_plants 3 defence 5
+AIMIX 8163 player 3 front 459/170 anti_vehicle 284/340 anti_infantry 256/201 anti_air 0/85 siege 0/203 distance 688
+AITHREAT 8163 player 3 threat 0 emergency 0 held_seconds 0
+AISCRIPT 8163 player 3 teams 3 value 3600 top China Bunker Team 1. 31=1500;China H 2ND Wave Fast Attack. 31=1400;China H 3RD Wave Tanks C. 31=700;
+AIPOSTS 8163 player 3 posts 3 army 14850 posted 4900 idle_home 4900 idle_field 0 script_team 3600 mission 0
+AIWORKERS 8163 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+8190 8A5F883B
+8220 25BC3316
+8250 398C8B03
+8280 53EE0000
+8310 11ADB3A3
+8340 5462B163
+8370 DDBBF02C
+8400 70A62E33
+8430 E4A4FB17
+8460 3E30493D
+AIPOWER 8463 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 5
+8490 D9F1DE2E
+8520 2F4B9251
+8550 B0F0DBC3
+8580 BC131E35
+8610 B31F44C0
+8640 BB7CF6D1
+8670 9CED0B11
+AISQUAD 8688 player 3 picked 11 of 11 value 7375 ratio 0.74 min_ratio 0.80 invited 0 covered 1 defenders 4 second_wave 0 front 949 anti_air 0 siege 0 ok 0 missing 17
+8700 C943DEBC
+8730 CD435858
+AISQUAD 8733 player 3 picked 12 of 12 value 8075 ratio 1.03 min_ratio 0.80 invited 0 covered 1 defenders 4 second_wave 0 front 953 anti_air 0 siege 0 ok 1 missing 16
+AIATTACK 8733 player 3 gather enemy 4 units 12 value 8075 usable 10839 pos 974 1510
+AIATTACK 8748 player 3 launch alone enemy 4 units 12 value 8075 target 929 1107
+AIMICRO 8754 player 3 situation focus 1 spacing 0 spread 0 own 12 enemies 8
+8760 7DCE2D0D
+AIPOWER 8763 player 3 production 30 consumption 14 underpowered_s 0 power_plants 4 defence 5
+AITARGET 8778 player 3 target Demo_GLATunnelNetwork id 253 winner 0 ratio 2.62 path_threat 0
+8790 F4C183E1
+8820 BAFD6A93
+AITAKEOVER 8849 player 3 team China H 2ND Wave Fast Attack. 31 units 2 value 1400
+8850 4BCB334F
+8880 CA1A674F
+8910 00AFC6F9
+AIREPAIR 8913 player 3 sent 1 hurt 1 pads 3
+AITAKEOVER 8922 player 3 team China Bunker Team 1. 31 units 5 value 1875
+8940 09EA7947
+8970 FA61BFB0
+9000 37B7CB71
+STATE frame 9000 mode 2 players 6 objects 291 recorder 0 particles 197/301
+9030 A08DBE8A
+AIMICRO 9054 player 3 situation focus 18 spacing 0 spread 0 own 12 enemies 27
+9060 D8987E35
+AIPOWER 9063 player 3 production 30 consumption 17 underpowered_s 0 power_plants 4 defence 6
+AIMIX 9063 player 3 front 438/179 anti_vehicle 348/359 anti_infantry 213/195 anti_air 0/89 siege 0/174 distance 552
+AITHREAT 9063 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 9063 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 77 squad_shares 0 small_force 21 regrow 0 started 1 force 8075/5625 units 12/5 idle_s 49 gather_s 0 attack_s 10
+AIPOSTS 9063 player 3 posts 3 army 18825 posted 3275 idle_home 3275 idle_field 0 script_team 6400 mission 8075
+AIWORKERS 9063 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIBUDGET 9063 player 3 money 43950 base 400 free 43550 priority_open 1
+AIMONEY 9063 player 3 money 43950 delta 35650 free 43550 reserve 0 base 400 need 1500 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 47700 spent 12050 other 12050 harvesters 7 gather_rate 4088
+AIECONOMY 9063 player 3 situation reserve 44025 centres 2 money 43950 hackers 0 harvesters 7 need 1500 income_buildings 0 tech 0 free 1 gather_rate 4088 minutes_left 10.8 invest 0
+9090 335BD5E3
+9120 66327243
+9150 21D80FBD
+9180 4AEE8DA3
+9210 F81C0C69
+9240 64080060
+9270 95478660
+9300 A3E6AB2E
+9330 894FD447
+AIATTACK 9348 player 3 resupply units 8 value 3650
+AIMICRO 9354 player 3 situation focus 25 spacing 65 spread 0 own 10 enemies 20
+9360 F819F9E4
+AIPOWER 9363 player 3 production 30 consumption 17 underpowered_s 0 power_plants 4 defence 6
+AITARGET 9378 player 3 target Demo_GLASupplyStash id 238 winner 0 ratio 4.58 path_threat 379
+AIMARCH 9378 player 3 joined units 8 value 3650 wave
+9390 F34C1DE4
+9420 298D41F9
+9450 E9B257C0
+9480 FE4332E5
+9510 F2A8FBD5
+9540 4D9CD16A
+9570 1AA36ADF
+AIGUARD 9573 player 3 workers_back 1 defenders 0 pos 1879 1900
+9600 9E36A1C5
+AIGUARD 9603 player 3 workers_back 1 defenders 0 pos 1879 1920
+9630 8F7DFCB1
+AIGUARD 9633 player 3 workers_back 1 defenders 0 pos 1880 1940
+AIMICRO 9654 player 3 situation focus 21 spacing 133 spread 0 own 17 enemies 16
+9660 58D4C6E2
+AIPOWER 9663 player 3 production 30 consumption 17 underpowered_s 0 power_plants 4 defence 7
+AIGUARD 9663 player 3 workers_back 1 defenders 0 pos 1880 1960
+9690 E90EA322
+AIMARCH 9693 player 3 stuck units 1
+9720 985936C1
+9750 3B160169
+9780 CF2BE8C8
+AITAKEOVER 9782 player 3 team China H 3RD Wave Tanks. 31 units 2 value 1400
+AITAKEOVER 9804 player 3 team China H 3RD Wave Tanks C. 31 units 5 value 3500
+9810 C249C9E7
+AIECONOMY 9813 player 3 tech_end captured duration 90
+9840 BC8094DA
+9870 927E7C3F
+9900 32C4597E
+STATE frame 9900 mode 2 players 6 objects 326 recorder 0 particles 166/392
+9930 96C75BE5
+AIATTACK 9948 player 3 resupply units 5 value 3500
+AIMICRO 9954 player 3 situation focus 28 spacing 21 spread 0 own 16 enemies 31
+9960 899CBDA4
+AIPOWER 9963 player 3 production 30 consumption 17 underpowered_s 0 power_plants 4 defence 7
+AIMIX 9963 player 3 front 436/226 anti_vehicle 387/400 anti_infantry 176/122 anti_air 0/100 siege 0/151 distance 529
+AITHREAT 9963 player 3 threat 0 emergency 0 held_seconds 0
+AISCRIPT 9963 player 3 teams 5 value 6825 top China H 3RD Wave Tanks F. 31=2800;China H 5W Base Guards. 31=1400;China Bunker Team 1. 31=1125;China Tech Capture Team. 31=750;China Tech Building Capture. 31=750;
+AIPOSTS 9963 player 3 posts 3 army 21675 posted 0 idle_home 0 idle_field 0 script_team 6825 mission 12750
+AIWORKERS 9963 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIMARCH 9978 player 3 joined units 5 value 3500 wave
+9990 A2EC8878
+AITARGET 10008 player 3 target Demo_GLAStingerSite id 178 winner 0 ratio 4.12 path_threat 694
+AITAKEOVER 10013 player 3 team China H 5W Base Guards. 31 units 2 value 1400
+10020 4ADB0D82
+10050 0AB15CE2
+10080 DF2FFE3B
+10110 E7ECCBB0
+AIECONOMY 10113 player 3 harvester Tank_ChinaVehicleSupplyTruck have 7 target 9
+AIECONOMY 10113 player 3 harvester Tank_ChinaVehicleSupplyTruck have 8 target 9
+10140 C6969A0B
+10170 C22761F5
+10200 0D7B68DE
+10230 19D134FE
+AIMARCH 10233 player 3 stuck units 1
+AIMICRO 10254 player 3 situation focus 20 spacing 11 spread 0 own 18 enemies 36
+10260 F94F166E
+AIPOWER 10263 player 3 production 30 consumption 17 underpowered_s 0 power_plants 4 defence 7
+10290 62B2E2A3
+AITAKEOVER 10296 player 3 team China H 3RD Wave Tanks F. 31 units 5 value 3500
+10320 8E9B0A90
+10350 5F37009D
+AISTRIKE 10350 player 3 special_power Tank_SuperweaponTankParadrop use landing value 1024 wanted 300 held_s 1 x 1005 y 584
+10380 2BA754D7
+AIMARCH 10383 player 3 stuck units 1
+10410 7D2F7BE6
+10440 2D892D8C
+AIMARCH 10443 player 3 stuck units 1
+10470 BB6EEF6D
+10500 49A05F4A
+AIMARCH 10503 player 3 stuck units 1
+10530 D1ACE82B
+AIATTACK 10548 player 3 resupply units 7 value 4900
+AIMICRO 10554 player 3 situation focus 29 spacing 87 spread 0 own 15 enemies 30
+10560 CFA0386E
+AIPOWER 10563 player 3 production 30 consumption 17 underpowered_s 0 power_plants 4 defence 7
+AIGUARD 10563 player 3 workers_back 1 defenders 1 pos 1204 933
+10590 BFDA3A43
+AIGUARD 10593 player 3 workers_back 1 defenders 0 pos 1224 935
+10620 4BCC151F
+AIGUARD 10623 player 3 workers_back 1 defenders 0 pos 1109 947
+AITARGET 10638 player 3 target Demo_GLAStingerSite id 159 winner 0 ratio 2.25 path_threat 0
+10650 22E18929
+AIGUARD 10653 player 3 workers_back 1 defenders 0 pos 1095 965
+10680 D356F9D7
+10710 5D248235
+10740 34425B84
+10770 D9AE4821
+10800 725B61D6
+STATE frame 10800 mode 2 players 6 objects 311 recorder 0 particles 239/656
+10830 B55AC435
+AIMICRO 10854 player 3 situation focus 38 spacing 38 spread 0 own 11 enemies 28
+10860 4AEC42D3
+AIPOWER 10863 player 3 production 30 consumption 18 underpowered_s 0 power_plants 4 defence 8
+AIMIX 10863 player 3 front 402/172 anti_vehicle 482/339 anti_infantry 114/222 anti_air 0/86 siege 0/179 distance 746
+AITHREAT 10863 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 10863 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 0 squad_shares 0 small_force 0 regrow 0 started 0 force 8075/5625 units 12/5 idle_s 0 gather_s 0 attack_s 60
+AIPOSTS 10863 player 3 posts 4 army 20750 posted 700 idle_home 700 idle_field 0 script_team 8000 mission 10650
+AIWORKERS 10863 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+AIBUDGET 10863 player 3 money 36075 base 1200 free 34875 priority_open 1
+AIMONEY 10863 player 3 money 36075 delta -7875 free 34875 reserve 0 base 1200 need 0 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 8200 spent 16075 other 16075 harvesters 10 gather_rate 4931
+AIECONOMY 10863 player 3 situation reserve 83250 centres 3 money 36075 hackers 0 harvesters 10 need 0 income_buildings 0 tech 1 free 0 gather_rate 4931 minutes_left 16.9 invest 0
+10890 EA60EA56
+AIMARCH 10908 player 3 joined units 7 value 4900 wave
+10920 E0FA9BBC
+AITAKEOVER 10926 player 3 team China Bunker Team 1. 31 units 5 value 1875
+AISCOUT 10938 player 3 scout Tank_ChinaTankBattleMaster target 711 221 again
+10950 A06891E3
+AISKILLS 10962 player 3 list 2 before 2 points 1 enemy_seen 1 worth 0.81 0.96 0.00 0.00 0.00
+10980 078440C2
+11010 EC7A9B0D
+11040 30D05821
+11070 12851692
+11100 A773B26B
+11130 8FD9428E
+AIATTACK 11148 player 3 resupply units 6 value 2575
+AIMICRO 11154 player 3 situation focus 34 spacing 0 spread 0 own 17 enemies 27
+11160 CE7908FB
+AIPOWER 11163 player 3 production 40 consumption 18 underpowered_s 0 power_plants 4 defence 9
+AIMARCH 11178 player 3 joined units 6 value 2575 wave
+11190 DB70C0BB
+11220 0D3E8922
+AITARGET 11238 player 3 target Demo_GLAPalace id 613 winner 0 ratio 2.48 path_threat 0
+AIROLES 11238 player 3 template Tank_ChinaInfantryRedguard roles anti_infantry 
+AIROLES 11238 player 3 template Tank_ChinaInfantryTankHunter roles anti_vehicle 
+AIBUILD 11238 player 3 unit Tank_ChinaInfantryRedguard cost 375 money 34400 choice role
+11250 384E466E
+11280 7C17E75F
+11310 A8C28937
+AITAKEOVER 11327 player 3 team China H 5W Base Guards. 31 units 2 value 1400
+11340 64511E3E
+11370 4743C070
+11400 F12B5029
+11430 9563889E
+AIFINISH 11433 player 3 on army 20800 enemies 6400
+AIMICRO 11454 player 3 situation focus 25 spacing 34 spread 0 own 20 enemies 27
+11460 96FEB2FC
+AIPOWER 11463 player 3 production 40 consumption 18 underpowered_s 0 power_plants 4 defence 9
+11490 5D3ECFCD
+11520 8CDCBC3D
+11550 734C0530
+AIATTACK 11568 player 3 end forecast phase 2 duration 94 value 10050 start 22700
+AIATTACK 11568 player 3 regrow_from value 29510 until 16968
+AIMARCH 11568 player 3 retreat units 19 to 1041 2115
+11580 C01474AF
+11610 95714612
+AIBUILD 11613 player 3 unit Tank_ChinaInfantryRedguard cost 375 money 33475 choice role
+11640 5E159E62
+11670 753EED60
+11700 D1834B5D
+STATE frame 11700 mode 2 players 6 objects 298 recorder 0 particles 149/473
+AITAKEOVER 11728 player 3 team China H 5TH Wave Tanks F. 31 units 5 value 3500
+11730 B8B7A291
+AIBUILD 11733 player 3 upgrade Upgrade_ChinaChainGuns cost 1500 money 33050
+11760 9FDF7391
+AIPOWER 11763 player 3 production 40 consumption 18 underpowered_s 0 power_plants 4 defence 9
+AIMIX 11763 player 3 front 394/174 anti_vehicle 413/270 anti_infantry 192/296 anti_air 0/87 siege 0/171 distance 725
+AITHREAT 11763 player 3 threat 0 emergency 0 held_seconds 0
+AISCRIPT 11763 player 3 teams 5 value 6175 top China H 5TH Wave Tanks B. 31=2100;China Bunker Team 3. 31=1875;China Tech Capture Team. 31=750;China Tech Building Capture. 31=750;China H 5TH Wave Tanks C2. 31=700;
+AIPOSTS 11763 player 3 posts 4 army 21500 posted 4200 idle_home 4200 idle_field 0 script_team 6175 mission 9675
+AIWORKERS 11763 player 3 have 2 queued 0 wanted 2 ordered 0 lost 0
+11790 40162485
+11820 E17ED662
+11850 D73503C3
+11880 161752A7
+11910 CFC13964
+AITAKEOVER 11930 player 3 team China Bunker Team 3. 31 units 5 value 1875
+11940 DB177A34
+AIWORKERS 11943 player 3 order Tank_ChinaVehicleDozer at Tank_ChinaCommandCenter reason more ordered 1 lost 0
+11970 F121D5C6
+12000 94216A1C
+12030 A1984DB6
+12060 7484677C
+AIPOWER 12063 player 3 production 40 consumption 18 underpowered_s 0 power_plants 4 defence 9
+12090 CED4B8D4
+12120 6339AA49
+12150 2C658703
+AITAKEOVER 12158 player 3 team China H 5TH Wave Tanks B. 31 units 3 value 2100
+12180 003CB942
+12210 EA30D0E9
+12240 D77E32E0
+12270 90B738C1
+AIGUARD 12273 player 3 workers_back 1 defenders 6 pos 1042 1051
+12300 72B7A4CC
+AIGUARD 12303 player 3 workers_back 1 defenders 6 pos 1053 1093
+12330 265D9F41
+AIGUARD 12333 player 3 workers_back 1 defenders 3 pos 1065 1134
+AIMARCH 12333 player 3 retreat_end home units 16 value 8600
+AIPOSTS 12348 player 3 posts 4 army 22950 posted 8600 idle_home 8600 idle_field 0 script_team 3975 mission 0
+AISQUAD 12348 player 3 picked 16 of 16 value 8600 ratio 0.00 min_ratio 0.40 invited 0 covered 1 defenders 6 second_wave 0 front 651 anti_air 0 siege 0 ok 0 missing 17
+12360 42D2630D
+AIPOWER 12363 player 3 production 40 consumption 18 underpowered_s 0 power_plants 4 defence 10
+AIGUARD 12363 player 3 workers_back 1 defenders 6 pos 1065 1134
+AISQUAD 12363 player 3 picked 10 of 10 value 5700 ratio 0.75 min_ratio 0.40 invited 0 covered 1 defenders 5 second_wave 0 front 736 anti_air 0 siege 0 ok 1 missing 16
+AIATTACK 12363 player 3 gather enemy 4 units 10 value 5700 usable 20655 pos 626 1434 finish
+12390 9CE0340F
+AIGUARD 12393 player 3 workers_back 1 defenders 0 pos 1065 1134
+AIBUILD 12408 player 3 unit Tank_ChinaInfantryRedguard cost 375 money 30800 choice role
+12420 5DEC8253
+AIGUARD 12423 player 3 workers_back 1 defenders 0 pos 1065 1134
+AITAKEOVER 12424 player 3 team China H 5TH Wave Tanks C2. 31 units 2 value 1400
+12450 FA667046
+AIGUARD 12453 player 3 workers_back 1 defenders 0 pos 1065 1134
+12480 768A1DEC
+AIGUARD 12483 player 3 workers_back 1 defenders 0 pos 1005 1174
+12510 5B6794BD
+AIGUARD 12513 player 3 workers_back 1 defenders 0 pos 1005 1174
+12540 FD0CCA0C
+AIGUARD 12543 player 3 workers_back 1 defenders 0 pos 1005 1174
+12570 0AD14ED4
+AIGUARD 12573 player 3 workers_back 1 defenders 0 pos 1049 1162
+12600 4F057CD9
+STATE frame 12600 mode 2 players 6 objects 293 recorder 0 particles 134/305
+AIGUARD 12603 player 3 workers_back 1 defenders 0 pos 936 1257
+AIATTACK 12618 player 3 launch alone enemy 4 units 14 value 7850 target 1159 762
+AIMICRO 12624 player 3 situation focus 10 spacing 9 spread 0 own 14 enemies 6
+12630 9853368C
+AIGUARD 12633 player 3 workers_back 1 defenders 1 pos 1092 1197
+AITARGET 12648 player 3 target Demo_GLAStingerSite id 252 winner 0 ratio 1.19 path_threat 56
+12660 DFD452B3
+AIPOWER 12663 player 3 production 40 consumption 21 underpowered_s 0 power_plants 4 defence 10
+AIMIX 12663 player 3 front 394/174 anti_vehicle 385/290 anti_infantry 219/276 anti_air 0/87 siege 0/172 distance 631
+AITHREAT 12663 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 12663 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 1 squad_shares 0 small_force 0 regrow 0 started 1 force 5700/2250 units 10/3 idle_s 1 gather_s 8 attack_s 50
+AIWORKERS 12663 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIBUDGET 12663 player 3 money 31725 base 1200 free 30525 priority_open 1
+AIMONEY 12663 player 3 money 31725 delta -4350 free 30525 reserve 0 base 1200 need 0 unit 1125 upgrade 1500 defence 0 factory 0 economy 0 worker 1000 income 9100 spent 13450 other 9825 harvesters 10 gather_rate 5728
+AIECONOMY 12663 player 3 situation reserve 75750 centres 3 money 31725 hackers 0 harvesters 10 need 0 income_buildings 0 tech 1 free 0 gather_rate 5728 minutes_left 13.2 invest 0
+12690 1EE8BC25
+12720 8B51C062
+12750 664A16A6
+12780 5CE581B1
+AIBUILD 12783 player 3 unit Tank_ChinaInfantryRedguard cost 375 money 31175 choice role
+12810 29945985
+12840 285D8F43
+12870 AD3AF00D
+AITAKEOVER 12884 player 3 team China H 5W Base Guards. 31 units 2 value 1400
+12900 9A437640
+AIMICRO 12924 player 3 situation focus 7 spacing 18 spread 0 own 14 enemies 4
+12930 FFE57853
+AIMARCH 12933 player 3 start halts 2 form_up 800 853 path 1
+12960 2CC394DD
+AIPOWER 12963 player 3 production 40 consumption 21 underpowered_s 0 power_plants 4 defence 11
+12990 C4B2C08C
+13020 B0836F11
+13050 C82EABDA
+13080 11BB174C
+AIBUILD 13083 player 3 upgrade Upgrade_ChinaBlackNapalm cost 2000 money 30500
+13110 0C936756
+13140 28BDB79D
+AIBUILD 13158 player 3 unit Tank_ChinaInfantryRedguard cost 375 money 28500 choice role
+13170 EB45E496
+AIMARCH 13188 player 3 halt 1 of 2 near 86 seconds 8 waited 8
+13200 52433AD1
+AIATTACK 13218 player 3 resupply units 8 value 4950
+13230 73714096
+AISCRIPT 13248 player 3 teams 5 value 6875 top China H 5TH Wave Tanks F. 31=2100;China Bunker Team 3. 31=1875;China H 5TH Wave Tanks B. 31=1400;China Tech Capture Team. 31=750;China Tech Building Capture. 31=750;
+AIPOSTS 13248 player 3 posts 4 army 27625 posted 700 idle_home 700 idle_field 0 script_team 6875 mission 12800
+13260 A0C2EB05
+AIPOWER 13263 player 3 production 40 consumption 21 underpowered_s 0 power_plants 4 defence 11
+13290 49841533
+13320 2A8911F3
+AIMARCH 13338 player 3 joined units 8 value 4950 wave
+AIMICRO 13344 player 3 situation focus 1 spacing 0 spread 0 own 22 enemies 11
+13350 47C8CFBA
+13380 44914ED8
+13410 A868E556
+13440 BB101F79
+AIMARCH 13458 player 3 meets enemies 300 front 2850 force 12800 close_up
+13470 0FEE09B8
+13500 A3D88A4D
+STATE frame 13500 mode 2 players 6 objects 304 recorder 0 particles 106/318
+AITARGET 13518 player 3 target Demo_GLATunnelNetwork id 162 winner 0 ratio 1.67 path_threat 0
+AIMARCH 13518 player 3 assault units 22 value 12800 near 95
+13530 6B9DDF17
+AIBUILD 13533 player 3 unit Tank_ChinaInfantryTankHunter cost 375 money 29175 choice role
+13560 B02A20B6
+AIPOWER 13563 player 3 production 40 consumption 21 underpowered_s 0 power_plants 4 defence 11
+AIMIX 13563 player 3 front 388/180 anti_vehicle 366/361 anti_infantry 244/178 anti_air 0/90 siege 0/188 distance 558
+AITHREAT 13563 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 13563 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIECONOMY 13563 player 3 lead minutes_left 12.5 gather_rate 5728 elite_min 10.5 yield_elite 240 need 14
+13590 47097521
+13620 4241D8E1
+AIMICRO 13644 player 3 situation focus 15 spacing 12 spread 0 own 22 enemies 26
+13650 A248E131
+13680 9CBB9070
+13710 7FCD23C8
+13740 839691B3
+AIBUILD 13743 player 3 unit Tank_ChinaInfantryTankHunter cost 375 money 29250 choice role
+13770 B3854431
+AITAKEOVER 13782 player 3 team China Bunker Team 3. 31 units 5 value 1875
+13800 CEB854F3
+13830 5C0A0D08
+13860 ACC458A3
+AIPOWER 13863 player 3 production 40 consumption 24 underpowered_s 0 power_plants 4 defence 12
+13890 5DBE3249
+13920 D7897853
+AIMARCH 13938 player 3 stuck units 1
+AIMICRO 13944 player 3 situation focus 51 spacing 127 spread 0 own 21 enemies 28
+13950 CE157904
+AITAKEOVER 13966 player 3 team China H 5TH Wave Tanks F. 31 units 5 value 3500
+AIROLES 13968 player 3 template Tank_ChinaTankBattleMaster roles front anti_vehicle 
+AIROLES 13968 player 3 template Tank_ChinaTankGattling roles front anti_infantry 
+AIROLES 13968 player 3 template Tank_ChinaTankDragon roles front anti_infantry 
+AIBUILD 13968 player 3 unit Tank_ChinaTankDragon cost 700 money 26800 choice role
+13980 C55F8F79
+14010 A1B6713A
+14040 14D126BA
+14070 A69622F2
+14100 0F7E5DF7
+AITARGET 14118 player 3 target Demo_GLATunnelNetwork id 194 winner 0 ratio 2.50 path_threat 0
+14130 BA25D406
+AIPOSTS 14148 player 3 posts 4 army 30525 posted 12250 idle_home 11550 idle_field 0 script_team 5050 mission 11400
+14160 7A3B7B88
+AIPOWER 14163 player 3 production 40 consumption 27 underpowered_s 0 power_plants 5 defence 12
+14190 EDCAC2AE
+14220 8BF68624
+AIMICRO 14244 player 3 situation focus 51 spacing 220 spread 0 own 18 enemies 31
+14250 8CF2D0EA
+14280 E1A5E8DF
+14310 C05B613D
+14340 B3A8E05E
+AIATTACK 14358 player 3 resupply units 28 value 13750
+14370 9A4B1DF1
+14400 D898F8DD
+STATE frame 14400 mode 2 players 6 objects 350 recorder 0 particles 262/927
+AIGUARD 14403 player 3 workers_back 3 defenders 0 pos 990 1594
+AITAKEOVER 14418 player 3 team China H 5TH Wave Tanks B. 31 units 5 value 3500
+AIDEFENCE 14418 player 3 threat 600 units 1 value 700 pos 1012 1576
+AIBUILD 14418 player 3 unit Tank_ChinaTankDragon cost 700 money 26850 choice role
+14430 67A69B79
+AIDEFENCE 14433 player 3 threat 600 units 1 value 375 pos 1012 1576
+AIGUARD 14433 player 3 workers_back 3 defenders 0 pos 990 1594
+AIBUILD 14433 player 3 unit Tank_ChinaTankDragon cost 700 money 26750 choice role
+14460 BDD90FD4
+AIPOWER 14463 player 3 production 50 consumption 30 underpowered_s 0 power_plants 5 defence 12
+AIMIX 14463 player 3 front 371/195 anti_vehicle 412/390 anti_infantry 216/191 anti_air 0/97 siege 0/125 distance 445
+AITHREAT 14463 player 3 threat 300 emergency 0 held_seconds 0
+AIGATE 14463 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 0 squad_shares 0 small_force 0 regrow 0 started 0 force 5700/2250 units 10/3 idle_s 0 gather_s 0 attack_s 60
+AIWORKERS 14463 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIGUARD 14463 player 3 workers_back 3 defenders 3 pos 1002 1558
+AIBUDGET 14463 player 3 money 26050 base 0 free 26050 priority_open 0
+AIMONEY 14463 player 3 money 26050 delta -5675 free 26050 reserve 0 base 0 need 0 unit 3600 upgrade 2000 defence 0 factory 0 economy 0 worker 0 income 9850 spent 15525 other 9925 harvesters 10 gather_rate 7214
+AIECONOMY 14463 player 3 situation reserve 67350 centres 3 money 26050 hackers 0 harvesters 10 need 0 income_buildings 0 tech 2 free 0 gather_rate 7214 minutes_left 9.3 invest 0
+14490 D79EA626
+14520 BA4C1961
+AIMICRO 14544 player 3 situation focus 57 spacing 107 spread 0 own 12 enemies 30
+14550 12631C27
+AIATTACK 14568 player 3 end forecast phase 2 duration 65 value 6075 start 12800
+AIATTACK 14568 player 3 regrow_from value 16640 until 19968
+AIMARCH 14568 player 3 joined units 28 value 13750 retreat
+AIMARCH 14568 player 3 retreat units 39 to 626 1434
+14580 2F88BA58
+14610 CA805933
+14640 BDA74AE2
+14670 53E8EAE4
+14700 B0498E85
+14730 49812FE8
+14760 83F0DC1E
+AIPOWER 14763 player 3 production 50 consumption 30 underpowered_s 0 power_plants 5 defence 12
+14790 E04AF0A2
+14820 D2DD286D
+14850 EC67202B
+14880 48327615
+AIMARCH 14883 player 3 retreat_end home units 37 value 18425
+AISCRIPT 14898 player 3 teams 4 value 3700 top China Bunker Team 3. 31=1875;China Tech Capture Team. 31=750;China H 5W Base Guards. 31=700;China Bunker Team 4. 31=375;
+AIPOSTS 14898 player 3 posts 4 army 28800 posted 16875 idle_home 4625 idle_field 0 script_team 3700 mission 0
+AISQUAD 14898 player 3 picked 32 of 32 value 16875 ratio 2.00 min_ratio 0.40 invited 0 covered 0 defenders 0 second_wave 0 front 622 anti_air 0 siege 0 ok 1 missing 0
+AIATTACK 14898 player 3 gather enemy 4 units 32 value 16875 usable 25920 pos 1051 2031 finish
+14910 28888AC6
+14940 A4358DF5
+14970 C6E1D6C0
+15000 3B36DF9F
+15030 780C2F30
+AIGUARD 15033 player 3 workers_back 2 defenders 0 pos 1061 1977
+15060 837F6D6B
+AIPOWER 15063 player 3 production 50 consumption 30 underpowered_s 0 power_plants 5 defence 12
+AIGUARD 15063 player 3 workers_back 1 defenders 0 pos 1097 1953
+15090 DBE2A8A5
+AIGUARD 15093 player 3 workers_back 1 defenders 0 pos 1104 1950
+AIDEFENCE 15108 player 3 threat 2550 units 1 value 700 pos 1096 1967
+15120 93D0FF41
+AIGUARD 15123 player 3 workers_back 1 defenders 0 pos 1123 1938
+15150 70508AF9
+AIGUARD 15153 player 3 workers_back 1 defenders 0 pos 1106 1956
+15180 C3709250
+AIGUARD 15183 player 3 workers_back 1 defenders 0 pos 1091 1976
+15210 AA64E1B4
+AIDEFENCE 15213 player 3 threat 1300 units 1 value 375 pos 1708 1921
+AIGUARD 15213 player 3 workers_back 1 defenders 0 pos 1103 1995
+15240 1A43F7CA
+AIGUARD 15243 player 3 workers_back 1 defenders 0 pos 1106 1996
+15270 73ED6502
+AIGUARD 15273 player 3 workers_back 1 defenders 0 pos 1094 1987
+15300 A3FD2A54
+STATE frame 15300 mode 2 players 6 objects 361 recorder 0 particles 671/1562
+AIGUARD 15303 player 3 workers_back 1 defenders 0 pos 1074 2014
+15330 14A6A073
+AIGUARD 15333 player 3 workers_back 2 defenders 0 pos 1655 1934
+AIMARCH 15348 player 3 start halts 2 form_up 1060 1218 path 1
+AIATTACK 15348 player 3 launch alone enemy 4 units 39 value 20475 target 1159 762
+AIMICRO 15354 player 3 situation focus 3 spacing 0 spread 0 own 39 enemies 18
+15360 4565598E
+AIPOWER 15363 player 3 production 50 consumption 30 underpowered_s 0 power_plants 5 defence 12
+AIMIX 15363 player 3 front 378/184 anti_vehicle 374/368 anti_infantry 247/185 anti_air 0/92 siege 0/170 distance 524
+AITHREAT 15363 player 3 threat 1300 emergency 0 held_seconds 0
+AIWORKERS 15363 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIGUARD 15363 player 3 workers_back 2 defenders 0 pos 1655 1934
+AIMARCH 15363 player 3 meets enemies 1050 front 1500 force 20475 close_up
+AITARGET 15378 player 3 target Demo_GLAPalace id 613 winner 0 ratio 3.62 path_threat 0
+15390 6A388E44
+AIGUARD 15393 player 3 workers_back 2 defenders 0 pos 1655 1934
+15420 3A2C0C41
+15450 AB912746
+15480 9587343F
+15510 6710D799
+15540 E6B2FE7B
+15570 75943B30
+15600 8A3F23F2
+15630 B5AF1C79
+AIENEMYMODEL 15633 player 3 rush 0 turtle 1 air 0 stealth 0 army 7850 air_value 0 defence 14200 stealthed 0
+AIECONOMY 15633 player 3 build Tank_ChinaAirfield have 0 target 1 reserve 0 reason airfield
+AIBUILD 15633 player 3 unit Tank_ChinaInfantryTankHunter cost 375 money 25575 choice role
+AIMICRO 15654 player 3 situation focus 4 spacing 0 spread 0 own 39 enemies 17
+15660 ADBEF962
+AIPOWER 15663 player 3 production 50 consumption 30 underpowered_s 0 power_plants 5 defence 12
+AIMARCH 15663 player 3 stuck units 1
+AIECONOMY 15663 player 3 build Tank_ChinaInternetCenter have 0 target 3 reserve 61500 reason growth
+15690 5D6552C7
+15720 D4C28A07
+AIDEFENCE 15723 player 3 threat 1300 units 1 value 700 pos 1677 1943
+15750 186CF441
+AITAKEOVER 15754 player 3 team China Bunker Team 3. 31 units 3 value 1125
+15780 E5DC0C36
+AIDEFENCE 15783 player 3 threat 1300 units 1 value 700 pos 1677 1943
+AIPOSTS 15798 player 3 posts 4 army 30150 posted 0 idle_home 0 idle_field 0 script_team 6075 mission 20475
+15810 2D4527AC
+15840 001EB403
+AIBUILD 15843 player 3 unit Tank_ChinaInfantryTankHunter cost 375 money 21750 choice role
+AIDEFENCE 15858 player 3 threat 650 units 3 value 1125 pos 1655 1934
+15870 D0C8AC5C
+15900 42C9C919
+AIDEFENCE 15918 player 3 threat 650 units 1 value 700 pos 1655 1934
+15930 ABE24D71
+AIMICRO 15954 player 3 situation focus 8 spacing 21 spread 0 own 39 enemies 17
+15960 8DFE0050
+AIPOWER 15963 player 3 production 50 consumption 30 underpowered_s 0 power_plants 5 defence 12
+15990 4F684D28
+16020 1D624E29
+16050 6EFECAD0
+AIBUILD 16053 player 3 unit Tank_ChinaInfantryTankHunter cost 375 money 22875 choice role
+16080 6EB42BA7
+AITAKEOVER 16082 player 3 team China H 5W Base Guards. 31 units 2 value 1400
+16110 D4028222
+AIREPAIR 16113 player 3 sent 1 hurt 1 pads 3
+16140 A3E87DED
+16170 19A331CE
+16200 48DC41ED
+STATE frame 16200 mode 2 players 6 objects 349 recorder 0 particles 264/729
+16230 C4A84438
+AIMICRO 16254 player 3 situation focus 5 spacing 0 spread 0 own 37 enemies 31
+16260 F58A7D26
+AIPOWER 16263 player 3 production 50 consumption 30 underpowered_s 0 power_plants 5 defence 12
+AIMIX 16263 player 3 front 383/190 anti_vehicle 414/380 anti_infantry 201/164 anti_air 0/95 siege 0/169 distance 529
+AITHREAT 16263 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 16263 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 0 squad_shares 0 small_force 0 regrow 0 started 1 force 16875/2250 units 32/3 idle_s 0 gather_s 15 attack_s 44
+AIWORKERS 16263 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIBUDGET 16263 player 3 money 21650 base 0 free 21650 priority_open 0
+AIMONEY 16263 player 3 money 21650 delta -4400 free 21650 reserve 0 base 0 need 0 unit 1125 upgrade 0 defence 0 factory 0 economy 2500 worker 0 income 10500 spent 14900 other 11275 harvesters 10 gather_rate 7807
+AIECONOMY 16263 player 3 situation reserve 58725 centres 3 money 21650 hackers 0 harvesters 10 need 0 income_buildings 1 tech 1 free 0 gather_rate 7807 minutes_left 7.5 invest 1
+AIBUILD 16263 player 3 unit Tank_ChinaInfantryTankHunter cost 375 money 21650 choice role
+16290 5DB4E1DE
+16320 AEA96FB3
+16350 9015BF2F
+AISCOUT 16368 player 3 scout Tank_ChinaTankGattling target 711 221 again
+AITARGET 16368 player 3 target Demo_GLACommandCenter id 148 winner 0 ratio 2.16 path_threat 0
+AITAKEOVER 16374 player 3 team China Bunker Team 4. 31 units 5 value 1875
+16380 1795BF7F
+16410 A34BA182
+16440 9D776C7A
+16470 0CF9DEEB
+AIATTACK 16473 player 3 resupply units 9 value 3700
+16500 33854977
+16530 13CAB615
+AIMARCH 16533 player 3 stuck units 1
+AIMICRO 16554 player 3 situation focus 17 spacing 0 spread 0 own 36 enemies 16
+16560 FAAD2BD5
+AIPOWER 16563 player 3 production 50 consumption 30 underpowered_s 0 power_plants 5 defence 12
+16590 BFFC1DB1
+16620 7724005E
+AITAKEOVER 16640 player 3 team China H 5TH Wave Tanks B. 31 units 5 value 3500
+16650 CE31130B
+16680 33254FDD
+AIBUILD 16683 player 3 unit Tank_ChinaInfantryRedguard cost 375 money 21050 choice role
+AISCRIPT 16698 player 3 teams 4 value 6075 top China H 5TH Wave Tanks F. 31=2100;China Bunker Team 4. 31=1875;China H 5TH Wave Tanks B2. 31=1400;China H 5W Base Guards. 31=700;
+AIPOSTS 16698 player 3 posts 4 army 34825 posted 4575 idle_home 4575 idle_field 0 script_team 6075 mission 22775
+16710 0AC25628
+16740 D35202AE
+AIBUILD 16758 player 3 unit Tank_ChinaJetMIG cost 1600 money 21125 choice air share 35 jets 0 helicopters 0
+16770 B8D0C082
+16800 D7B8E4C3
+AIENEMYMODEL 16818 player 3 rush 0 turtle 1 air 0 stealth 1 army 5600 air_value 0 defence 14200 stealthed 1500
+AIMARCH 16818 player 3 joined units 9 value 3700 wave
+16830 B4815445
+AIBUILD 16833 player 3 upgrade Upgrade_ChinaSatelliteHackOne cost 1000 money 19575
+AIMICRO 16854 player 3 situation focus 38 spacing 4 spread 0 own 44 enemies 24
+16860 78F8BE7D
+AIPOWER 16863 player 3 production 50 consumption 31 underpowered_s 0 power_plants 5 defence 12
+AIMICRO 16878 player 3 spread_out units 44 spacing 75 superweapon 0
+16890 1DFBEF9D
+AIMARCH 16893 player 3 meets enemies 1500 front 15525 force 21375 close_up
+16920 7A24DB8D
+16950 A2450E4A
+AITARGET 16968 player 3 target Demo_GLAStingerSite id 252 winner 0 ratio 9.20 path_threat 0
+AIMARCH 16968 player 3 start halts 1 form_up 852 850 path 1
+16980 616613C9
+AIMARCH 16983 player 3 meets enemies 3650 front 15150 force 20675 close_up
+17010 E095F91E
+17040 577F0F81
+AIBUILD 17058 player 3 unit Tank_ChinaInfantryRedguard cost 375 money 19225 choice role
+17070 FB65E906
+AIATTACK 17073 player 3 resupply units 9 value 5975
+17100 4E781314
+STATE frame 17100 mode 2 players 6 objects 339 recorder 0 particles 168/541
+AIMARCH 17103 player 3 joined units 9 value 5975 wave
+17130 6ACD8267
+AIMICRO 17154 player 3 situation focus 22 spacing 8 spread 44 own 52 enemies 26
+17160 B054850E
+AIPOWER 17163 player 3 production 50 consumption 31 underpowered_s 0 power_plants 5 defence 12
+AIMIX 17163 player 3 front 381/178 anti_vehicle 411/357 anti_infantry 207/159 anti_air 0/89 siege 0/213 distance 606
+AITHREAT 17163 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 17163 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+17190 A11D9362
+AIAIRMISSION 17193 player 3 start strike aircraft Tank_ChinaJetMIG count 1 ready 1 target Demo_GLAInfantryRebel worth 292 expected_loss 0.0
+AIBUILD 17193 player 3 unit Tank_ChinaJetMIG cost 1600 money 17400 choice air share 35 jets 1 helicopters 0
+17220 D723C45D
+AIAIRMISSION 17238 player 3 home reason destroyed count 1 recent_lost 0 recent_destroyed 292
+17250 A8BD9402
+17280 CD5F0D12
+AITAKEOVER 17301 player 3 team China H 5W Base Guards. 31 units 2 value 1400
+17310 DFEFA9B9
+17340 001A2C30
+17370 496A3D28
+17400 B924EE00
+17430 7964701F
+AIBUILD 17433 player 3 upgrade Upgrade_ChinaSatelliteHackTwo cost 2500 money 14700
+AIBUILD 17433 player 3 unit Tank_ChinaInfantryRedguard cost 375 money 12200 choice role
+AIMICRO 17454 player 3 situation focus 2 spacing 95 spread 0 own 52 enemies 29
+17460 153A692B
+AIPOWER 17463 player 3 production 50 consumption 31 underpowered_s 0 power_plants 5 defence 14
+17490 41853218
+17520 8B3DC3C5
+17550 C4BD9798
+AISTRIKE 17550 player 3 special_power Tank_SuperweaponTankParadrop use landing value 7676 wanted 300 held_s 0 x 1159 y 762
+AITARGET 17568 player 3 target Demo_GLAStingerSite id 1700 winner 0 ratio 22.44 path_threat 39
+AIMARCH 17568 player 3 start halts 1 form_up 1114 920 path 1
+AIECONOMY 17576 player 3 build Tank_ChinaPowerPlant have -2 target 5 reserve 0 reason power
+AIECONOMY 17576 player 3 blocked Tank_ChinaGattlingCannon balance 8 reason power
+17580 94CFAD00
+AIMARCH 17583 player 3 meets enemies 4600 front 17675 force 25950 close_up
+AIPOSTS 17598 player 3 posts 5 army 36325 posted 1400 idle_home 1400 idle_field 0 script_team 8225 mission 25950
+AITAKEOVER 17602 player 3 team China H 5TH Wave Tanks B2. 31 units 2 value 1400
+17610 A49F1394
+AIECONOMY 17613 player 3 harvester Tank_ChinaVehicleSupplyTruck have 10 target 12
+AIECONOMY 17613 player 3 harvester Tank_ChinaVehicleSupplyTruck have 11 target 12
+AIBUILD 17628 player 3 unit Tank_ChinaJetMIG cost 1600 money 18875 choice air share 35 jets 2 helicopters 0
+17640 FFDA0635
+17670 E80D3C70
+AIAIRMISSION 17673 player 3 start strike aircraft Tank_ChinaJetMIG count 1 ready 1 target Demo_GLATankScorpion worth 1268 expected_loss 0.0
+17700 8CE19A4A
+17730 A067B8B2
+AIMICRO 17754 player 3 situation focus 20 spacing 22 spread 0 own 50 enemies 37
+AISKILLS 17758 player 3 list 2 before 2 points 3 enemy_seen 1 worth 0.97 1.17 0.00 0.00 0.00
+17760 31ACCA30
+AISTRIKE 17760 player 3 special_power SuperweaponArtilleryBarrage use area value 9450 wanted 750 held_s 0 x 1673 y 407
+AIPOWER 17763 player 3 production 50 consumption 33 underpowered_s 0 power_plants 5 defence 14
+AIECONOMY 17763 player 3 harvester Tank_ChinaVehicleSupplyTruck have 10 target 12
+17790 5771118C
+AISTRIKE 17790 player 3 special_power SuperweaponEMPPulse use disable value 5166 wanted 1190 held_s 1 x 1656 y 1144
+17820 8C15925D
+AISTRIKE 17820 player 3 special_power SuperweaponChinaCarpetBomb use area value 11638 wanted 526 held_s 2 x 1172 y 680
+17850 3FC9613A
+17880 4CBD674C
+AIAIRMISSION 17883 player 3 end reason back count 1 recent_lost 0 recent_destroyed 123
+17910 0B594005
+17940 D240DE26
+17970 A89A7E8D
+AIAIRMISSION 17988 player 3 home reason destroyed count 1 recent_lost 0 recent_destroyed 1374
+18000 F1BB3D69
+STATE frame 18000 mode 2 players 6 objects 410 recorder 0 particles 351/1220
+AIECONOMY 18003 player 3 build Tank_ChinaPowerPlant have 2 target 5 reserve 0 reason power
+18030 B48B2C9B
+AIMICRO 18054 player 3 situation focus 18 spacing 88 spread 0 own 48 enemies 72
+18060 F8BE14E6
+AIPOWER 18063 player 3 production 50 consumption 33 underpowered_s 0 power_plants 5 defence 14
+AIMIX 18063 player 3 front 329/193 anti_vehicle 422/386 anti_infantry 248/188 anti_air 0/96 siege 0/134 distance 463
+AITHREAT 18063 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 18063 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 0 squad_shares 0 small_force 0 regrow 0 started 0 force 16875/2250 units 32/3 idle_s 0 gather_s 0 attack_s 60
+AIWORKERS 18063 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIAIRMISSION 18063 player 3 start strike aircraft Tank_ChinaJetMIG count 2 ready 2 target Demo_GLATankScorpion worth 1268 expected_loss 0.0
+AIBUDGET 18063 player 3 money 15870 base 1000 free 14870 priority_open 1
+AIMONEY 18063 player 3 money 15870 delta -5780 free 14870 reserve 0 base 1000 need 2500 unit 6300 upgrade 3500 defence 0 factory 0 economy 0 worker 0 income 23175 spent 28955 other 19155 harvesters 13 gather_rate 7991
+AIECONOMY 18063 player 3 situation reserve 51150 centres 4 money 15870 hackers 0 harvesters 13 need 2500 income_buildings 1 tech 0 free 0 gather_rate 7991 minutes_left 6.4 invest 1
+AIBUILD 18063 player 3 unit Tank_ChinaJetMIG cost 1600 money 15870 choice air share 25 jets 3 helicopters 0
+18090 9C2930BA
+18120 519179B2
+18150 FB20AD7E
+AITARGET 18168 player 3 target Demo_GLACommandCenter id 148 winner 0 ratio 3.65 path_threat 0
+AIMARCH 18168 player 3 assault units 48 value 24175 near 96
+18180 18597148
+18210 A374B089
+18240 F18CEAC4
+18270 6C5CEE89
+18300 B3292F67
+18330 818ED677
+AIAIRMISSION 18348 player 3 end reason back count 1 recent_lost 0 recent_destroyed 846
+AIMICRO 18354 player 3 situation focus 84 spacing 31 spread 0 own 45 enemies 63
+18360 7D91A1FF
+AIPOWER 18363 player 3 production 50 consumption 33 underpowered_s 0 power_plants 5 defence 14
+18390 8AD2641B
+AIAIRMISSION 18393 player 3 home reason destroyed count 2 recent_lost 0 recent_destroyed 2064
+AIAIRMISSION 18408 player 3 start strike aircraft Tank_ChinaJetMIG count 1 ready 1 target Demo_GLATankScorpion worth 1268 expected_loss 0.0
+AIBUILD 18408 player 3 unit Tank_ChinaInfantryRedguard cost 375 money 11670 choice role
+18420 B22043DB
+18450 BE5E4EFD
+AITAKEOVER 18475 player 3 team China H 5TH Wave Tanks B. 31 units 5 value 3500
+18480 E12518D7
+AIATTACK 18483 player 3 resupply units 10 value 6350
+AISCRIPT 18498 player 3 teams 4 value 8550 top China H 5TH Wave Tanks F. 31=5600;China H 5W Base Guards. 31=1400;China H 5TH Wave Tanks C. 31=800;China Alert Capture Neutral. 31=750;
+AIPOSTS 18498 player 3 posts 5 army 37300 posted 0 idle_home 0 idle_field 0 script_team 8550 mission 27300
+AIAIRMISSION 18498 player 3 start strike aircraft Tank_ChinaJetMIG count 1 ready 1 target Demo_GLATunnelNetwork worth 1560 expected_loss 0.0
+AIBUILD 18498 player 3 upgrade Upgrade_ChinaAircraftArmor cost 1000 money 8545
+18510 317FE9F3
+AIMARCH 18513 player 3 joined units 10 value 6350 wave
+AIAIRMISSION 18513 player 3 home reason destroyed count 1 recent_lost 0 recent_destroyed 3316
+18540 2DEB5266
+18570 DA7F553D
+AIDEFENCE 18588 player 3 threat 650 units 1 value 375 pos 1430 1462
+18600 21FE0530
+AIDEFENCE 18618 player 3 threat 1300 units 1 value 375 pos 1402 1448
+18630 991E94C9
+AIMARCH 18633 player 3 stuck units 1
+AIMICRO 18654 player 3 situation focus 41 spacing 35 spread 0 own 52 enemies 57
+18660 1A21E3BD
+AIPOWER 18663 player 3 production 50 consumption 31 underpowered_s 0 power_plants 6 defence 13
+AIAIRMISSION 18678 player 3 home reason destroyed count 1 recent_lost 0 recent_destroyed 3923
+18690 EA5D432D
+18720 5EEEECF5
+18750 B051A0FB
+AITARGET 18768 player 3 target Demo_GLAStingerSite id 252 winner 0 ratio 8.52 path_threat 0
+18780 A10F471E
+18810 DAA2C80D
+AIROLES 18813 player 3 template Tank_ChinaTankEmperor roles front anti_vehicle 
+AIROLES 18813 player 3 template Tank_ChinaTankECM roles 
+AIBUILD 18813 player 3 unit Tank_ChinaTankDragon cost 700 money 8065 choice role
+18840 BCA34E0C
+AIDEFENCE 18843 player 3 threat 650 units 1 value 700 pos 1309 1455
+18870 961D94AA
+18900 E1386122
+STATE frame 18900 mode 2 players 6 objects 408 recorder 0 particles 798/3086
+AIAIRMISSION 18903 player 3 end reason back count 2 recent_lost 0 recent_destroyed 2897
+18930 8686A938
+AIMICRO 18954 player 3 situation focus 54 spacing 103 spread 0 own 48 enemies 31
+18960 ECC40E08
+AIPOWER 18963 player 3 production 50 consumption 31 underpowered_s 0 power_plants 6 defence 13
+AIMIX 18963 player 3 front 346/178 anti_vehicle 439/297 anti_infantry 214/281 anti_air 0/89 siege 0/153 distance 620
+AITHREAT 18963 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 18963 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+18990 D387235B
+19020 66EC74F2
+AIMARCH 19023 player 3 stuck units 1
+AIAIRMISSION 19038 player 3 end reason back count 1 recent_lost 0 recent_destroyed 2415
+19050 01A166B4
+19080 863A703C
+19110 7C1C2384
+AIAIRMISSION 19113 player 3 end reason back count 1 recent_lost 0 recent_destroyed 2183
+19140 A09D3BE5
+AIMARCH 19143 player 3 stuck units 1
+19170 DB0D52D3
+19200 62B78777
+19230 E4C2C31B
+AITAKEOVER 19241 player 3 team China H 5W Base Guards. 31 units 2 value 1400
+AIMICRO 19254 player 3 situation focus 42 spacing 0 spread 0 own 42 enemies 22
+19260 F77D8763
+AIPOWER 19263 player 3 production 50 consumption 34 underpowered_s 0 power_plants 6 defence 14
+19290 FC55E240
+19320 3F41FC29
+19350 E646336A
+19380 C82BC679
+AIPOSTS 19398 player 3 posts 5 army 39175 posted 3600 idle_home 3600 idle_field 0 script_team 11975 mission 22900
+19410 D49711B3
+19440 68C37C6A
+19470 5AFDCCC4
+19500 DFEA2420
+19530 7AC5644D
+AIMICRO 19554 player 3 situation focus 51 spacing 0 spread 0 own 42 enemies 34
+19560 93D4505A
+AIPOWER 19563 player 3 production 50 consumption 34 underpowered_s 0 power_plants 6 defence 14
+19590 3D9C036E
+19620 106E69A5
+19650 D717823D
+19680 28B73DEF
+19710 65A4AF03
+19740 E80960A0
+19770 39C92C5C
+19800 F4AC9161
+STATE frame 19800 mode 2 players 6 objects 383 recorder 0 particles 499/1405
+AIATTACK 19803 player 3 resupply units 8 value 4300
+19830 EF5914A4
+AIMARCH 19833 player 3 joined units 8 value 4300 wave
+AIMICRO 19854 player 3 situation focus 93 spacing 0 spread 0 own 46 enemies 20
+19860 5E14A7B3
+AIPOWER 19863 player 3 production 60 consumption 37 underpowered_s 0 power_plants 7 defence 15
+AIMIX 19863 player 3 front 367/197 anti_vehicle 437/49 anti_infantry 194/395 anti_air 0/98 siege 0/258 distance 1115
+AITHREAT 19863 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 19863 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 0 squad_shares 0 small_force 0 regrow 0 started 0 force 16875/2250 units 32/3 idle_s 0 gather_s 0 attack_s 60
+AIWORKERS 19863 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIBUDGET 19863 player 3 money 4335 base 5000 free -665 priority_open 1
+AIMONEY 19863 player 3 money 4335 delta -11535 free -665 reserve 0 base 5000 need 2500 unit 2675 upgrade 1000 defence 0 factory 0 economy 0 worker 0 income 6600 spent 18135 other 14460 harvesters 14 gather_rate 7333
+AIECONOMY 19863 player 3 situation reserve 44025 centres 4 money 4335 hackers 2 harvesters 14 need 2500 income_buildings 1 tech 0 free 0 gather_rate 7333 minutes_left 6.0 invest 1
+19890 3B948FA3
+19920 46D03DE3
+AIMARCH 19923 player 3 stuck units 2
+19950 8AC6607C
+AITARGET 19953 player 3 target Demo_GLAStingerSite id 1700 winner 0 ratio 16.04 path_threat 0
+19980 0AA9EBA0
+AIAIRMISSION 19998 player 3 start strike aircraft Tank_ChinaJetMIG count 4 ready 4 target Demo_GLAArmsDealer worth 3250 expected_loss 0.0
+20010 1F6F7956
+20040 70472DA5
+AIAIRMISSION 20058 player 3 home reason destroyed count 4 recent_lost 0 recent_destroyed 3861
+20070 B745B2D0
+20100 BCB11B95
+AITAKEOVER 20128 player 3 team China H 5TH Wave Tanks F. 31 units 4 value 2800
+20130 295BB140
+AIMICRO 20154 player 3 situation focus 105 spacing 0 spread 0 own 45 enemies 12
+20160 025F3BA3
+AIPOWER 20163 player 3 production 70 consumption 40 underpowered_s 0 power_plants 7 defence 15
+20190 7E566BB4
+20220 659E6B5F
+20250 4CC32806
+20280 AD6458B2
+AISCRIPT 20298 player 3 teams 5 value 13175 top China H 5TH Wave Tanks C. 31=4600;China H 5TH Wave Tanks F. 31=3500;China H 5TH Wave Tanks B. 31=2100;China H 5W Guard Combat Zone. 31=1900;China Alert Capture Neutral. 31=1075;
+AIPOSTS 20298 player 3 posts 5 army 39300 posted 2800 idle_home 2800 idle_field 0 script_team 13175 mission 23325
+20310 569DBC28
+20340 16854B43
+20370 1F560E2B
+20400 500CAD3C
+20430 F2F56720
+AIMICRO 20454 player 3 situation focus 29 spacing 0 spread 0 own 44 enemies 14
+20460 3C631B3B
+AIPOWER 20463 player 3 production 70 consumption 40 underpowered_s 0 power_plants 7 defence 16
+20490 4468860D
+20520 CA4D12DC
+AIMARCH 20523 player 3 stuck units 2
+20550 63BBD365
+AIMARCH 20568 player 3 stuck units 1
+20580 3C9DB5F9
+20610 3295A70F
+AIMARCH 20613 player 3 stuck units 1
+20640 323F9127
+20670 77B573E2
+20700 850D31E0
+STATE frame 20700 mode 2 players 6 objects 288 recorder 0 particles 169/381
+20730 15FDB41B
+AIAIRMISSION 20748 player 3 end reason back count 4 recent_lost 0 recent_destroyed 1525
+AIMICRO 20754 player 3 situation focus 27 spacing 0 spread 0 own 44 enemies 29
+20760 50FACDAB
+AIPOWER 20763 player 3 production 70 consumption 43 underpowered_s 0 power_plants 7 defence 16
+AIMIX 20763 player 3 front 361/254 anti_vehicle 441/50 anti_infantry 196/400 anti_air 0/100 siege 0/195 distance 997
+AITHREAT 20763 player 3 threat 0 emergency 0 held_seconds 0
+AIWORKERS 20763 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+20790 91AD12DD
+20820 2C15FB2F
+20850 C9715BBC
+20880 70CCE7E0
+20910 74FB438E
+20940 52DB0487
+20970 5FB2A2CB
+AITAKEOVER 20984 player 3 team China H 5TH Wave Tanks B. 31 units 5 value 3500
+AIATTACK 20988 player 3 resupply units 7 value 4900
+21000 A9E01C2F
+AIMARCH 21018 player 3 joined units 7 value 4900 wave
+21030 9AD940AF
+AIMICRO 21054 player 3 situation focus 48 spacing 0 spread 0 own 49 enemies 23
+21060 4CD8027A
+AIPOWER 21063 player 3 production 70 consumption 43 underpowered_s 0 power_plants 7 defence 16
+AIMARCH 21078 player 3 stuck units 1
+21090 60F4FA54
+21120 B11D8EDD
+AITARGET 21123 player 3 target Demo_GLASupplyStash id 238 winner 0 ratio 91.96 path_threat 0
+21150 9EEE1708
+AIMARCH 21153 player 3 stuck units 1
+AIMARCH 21168 player 3 stuck units 1
+21180 B572622A
+AIMARCH 21183 player 3 stuck units 1
+AIPOSTS 21198 player 3 posts 5 army 40425 posted 0 idle_home 0 idle_field 0 script_team 10675 mission 26450
+21210 7DBF1E6D
+21240 A31E0AB5
+21270 591A09D8
+AIAIRMISSION 21273 player 3 start strike aircraft Tank_ChinaJetMIG count 1 ready 4 target Demo_GLASupplyStash worth 2535 expected_loss 0.0
+21300 E1CFC888
+AIMARCH 21303 player 3 stuck units 1
+AIMARCH 21318 player 3 stuck units 1
+21330 E01151E3
+AIMARCH 21333 player 3 stuck units 1
+AIENEMYMODEL 21348 player 3 rush 0 turtle 1 air 0 stealth 0 army 0 air_value 0 defence 800 stealthed 0
+AIMARCH 21348 player 3 stuck units 1
+AIMICRO 21354 player 3 situation focus 76 spacing 52 spread 0 own 48 enemies 15
+21360 7FF3CDDE
+AIPOWER 21363 player 3 production 70 consumption 43 underpowered_s 0 power_plants 7 defence 16
+AIAIRMISSION 21378 player 3 start strike aircraft Tank_ChinaJetMIG count 2 ready 3 target Demo_GLATunnelNetwork worth 1560 expected_loss 0.0
+21390 A2FCC08C
+21420 1D8EDED8
+AIMARCH 21423 player 3 stuck units 1
+AIMARCH 21438 player 3 stuck units 1
+AIAIRMISSION 21438 player 3 home reason destroyed count 2 recent_lost 0 recent_destroyed 2162
+21450 C1C95C93
+21480 D4CBF34C
+AIMARCH 21483 player 3 stuck units 1
+AIMARCH 21498 player 3 stuck units 1
+21510 86FBF587
+21540 7DE2B48E
+21570 2A52BBF2
+AIAIRMISSION 21588 player 3 start strike aircraft Tank_ChinaJetMIG count 1 ready 1 target Demo_GLASupplyStash worth 2535 expected_loss 0.0
+21600 6A276357
+STATE frame 21600 mode 2 players 6 objects 363 recorder 0 particles 534/1563
+AIAIRMISSION 21603 player 3 home reason destroyed count 1 recent_lost 0 recent_destroyed 4266
+21630 28C694E8
+AITARGET 21633 player 3 target Demo_GLASupplyStash id 6317 winner 0 ratio 1000000.00 path_threat 0
+AIMARCH 21633 player 3 start halts 2 form_up 1080 481 path 1
+AIMARCH 21648 player 3 stuck units 1
+AIMICRO 21654 player 3 situation focus 209 spacing 36 spread 0 own 48 enemies 3
+21660 408AD83D
+AIPOWER 21663 player 3 production 70 consumption 43 underpowered_s 0 power_plants 7 defence 16
+AIMIX 21663 player 3 front 363/449 anti_vehicle 444/200 anti_infantry 192/150 anti_air 0/100 siege 0/100 distance 573
+AITHREAT 21663 player 3 threat 0 emergency 0 held_seconds 0
+AIGATE 21663 player 3 cooldown 0 assist 0 grace 0 threat 0 no_enemy 0 no_target 0 squad_ratio 0 squad_shares 0 small_force 0 regrow 0 started 0 force 16875/2250 units 32/3 idle_s 0 gather_s 0 attack_s 60
+AIWORKERS 21663 player 3 have 3 queued 0 wanted 3 ordered 1 lost 0
+AIBUDGET 21663 player 3 money 115 base 2000 free -1885 priority_open 1
+AIMONEY 21663 player 3 money 115 delta -4220 free -1885 reserve 0 base 2000 need 2500 unit 0 upgrade 0 defence 0 factory 0 economy 0 worker 0 income 8055 spent 12275 other 12275 harvesters 14 gather_rate 7529
+AIECONOMY 21663 player 3 situation reserve 36600 centres 4 money 115 hackers 3 harvesters 14 need 2500 income_buildings 1 tech 0 free 0 gather_rate 7529 minutes_left 4.9 invest 1
+21690 FEC33169
+AITAKEOVER 21710 player 3 team China H 5W Base Guards. 31 units 2 value 1400
+21720 77EF19B9
+AIDEFEAT 21748 player 4 side GLADemolitionGeneral reason no_objects units 0 buildings 0
+21750 200FFBD9
+AIATTACK 21753 player 3 end enemy_defeated phase 2 duration 213 value 26450 start 45700
+AIAIRMISSION 21753 player 3 home reason destroyed count 1 recent_lost 0 recent_destroyed 6021
+AISCRIPT 21768 player 3 teams 5 value 11750 top China H 5TH Wave Tanks F. 31=4200;China H 5W Guard Combat Zone. 31=3800;China Bunker Team 4. 31=1875;China Alert Capture Neutral. 31=1075;China H 5W ECM Guards. 31=800;
+AIPOSTS 21768 player 3 posts 5 army 42900 posted 29750 idle_home 11050 idle_field 18700 script_team 11750 mission 0
+21780 F6B051CE
+21810 57450079
+AIREPAIR 21813 player 3 sent 2 hurt 2 pads 3
+21840 5E8396FD
+21870 EBE1C776
+AITAKEOVER 21891 player 3 team China H 5TH Wave Tanks F. 31 units 5 value 3500
+21900 AC392B8F
+AITAKEOVER 21911 player 3 team China Bunker Team 4. 31 units 5 value 1875
+21930 C7E19588
+21960 E4ADA78C
+AITAKEOVER 21960 player 3 team China H 5W ECM Guards. 31 units 1 value 800
+AIPOWER 21963 player 3 production 70 consumption 43 underpowered_s 0 power_plants 7 defence 16
+21990 BA28A36F
+22020 5374C2E6
+AIAIRMISSION 22023 player 3 end reason back count 2 recent_lost 0 recent_destroyed 4185
+22050 4FF062C1
+STATE frame 0 mode 6 players 1 objects 0 recorder 2 particles 0/0
+BENCH ticks 22048 mean 0.929 p50 0.780 p95 2.368 p99 3.816 max 16.628 total 20475 ms
+FRAMES frames 21990 mean 0.933 p50 0.783 p95 2.371 p99 3.852 max 26.510 total 20515 ms
+PATHFINDING 0.0960 ms per tick with requests (11635 ticks, max 6.140 ms) requests 25059 cells 2600120 queue 2.2 max 52 rest 0.01 requests_per_tick 6218 3616 1614 187 batch_max 3.791 ms wait_ticks mean 0.2 p95 1 max 4 queue_full 0 batches 11811 goal_taken 73 resumed 120 searched_again 92 search_ahead 0.0889 ms
+PATHFINDING_KINDS path 20867 cells 1688446 ms 1365.0 max 2.42 nearest 1103 cells 322925 ms 205.5 max 3.77 attack 2872 cells 582688 ms 197.5 max 1.46 cost 5096 cells 1011 ms 0.5 max 0.02 ground 95 cells 27663 ms 31.8 max 1.76 evade 506 cells 17526 ms 5.1 max 0.06 line_of_sight 994046 steps 8976869 aborts 981834 pool_empty 0 path_failures 1 of_pool_empty 0
+LOGICPHASES 22051 ticks, 0.7166 ms per tick (mean/max ms): script 0.0463/8.971 terrain 0.0001/0.013 commands 0.0016/23.816 updates 0.4242/7.406 ai 0.1606/20.931 build 0.0002/0.012 partition 0.0722/7.684 tick_end 0.0114/0.643
+LOGICMODULES 56 types (ms per tick, calls per tick, longest call ms): AIUpdateInterface 0.2102 48.3 2.438 PhysicsBehavior 0.0341 62.3 6.800 WorkerAIUpdate 0.0265 13.4 1.450 ProductionUpdate 0.0196 45.4 7.019 ObjectWeaponStatusHelper 0.0190 84.5 0.304 SupplyTruckAIUpdate 0.0182 8.1 0.766 StealthDetectorUpdate 0.0125 3.8 0.303 DozerAIUpdate 0.0074 2.4 0.734 MissileAIUpdate 0.0045 2.3 0.289 HordeUpdate 0.0044 13.1 0.236 SlowDeathBehavior 0.0033 6.1 2.587 StealthUpdate 0.0032 16.9 0.139
+LOGICPEAK from tick 31: longest tick 22050 23.823 ms: script 0.000 terrain 0.000 commands 23.816 updates 0.000 ai 0.003 build 0.001 partition 0.001 tick_end 0.002; longest update 7.019 ms tick 1374 ProductionUpdate on Tank_ChinaBarracks
+COLLISIONS 22056 ticks, 0.0650 ms per tick (max 7.679): cells 0.0241 pairs 0.0091 tests 0.0077 on_collide 0.0241 per tick: objects 79.9 pairs 151.0 touching 30.3
+GPUEFFECTS flags 0xCFDDFFFF samples 1 frames 49 frame 9.0821 ms (49) ground_detail draws 0.0 of 0.0 cells 300 table 1 textures -1 mountains draws 0.0 heightfield 0 x 0 textures -1 relief draws 0.0 atlas 1 tessellation draws 0.0 sections 0.00 patches 0 points 0 triangles 0 measured 0 heights 1 rock 0.00 cb_ring writes 425.8 wraps 0.15
+PARTICLETIME simulation 0.0003 ms per tick (53 ticks, 0.0 particles) prepare 0.0000 ms per frame (0 frames, 0.0 particles visible)
+EXIT code 0

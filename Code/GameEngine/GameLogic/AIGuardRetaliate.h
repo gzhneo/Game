@@ -85,6 +85,7 @@ public:
 	}
 
 	virtual Bool shouldExit(const StateMachine* machine) const override;
+	void xferConditions( Xfer *xfer );
 };
 
 
@@ -148,6 +149,7 @@ private:
 
 	GuardRetaliateExitConditions m_exitConditions; 
 	AIAttackState *m_attackState;
+	Bool m_reenterAfterLoad = FALSE;		///< the save game does not hold the attack
 	AIEnterState *m_enterState;
 };
 
@@ -156,7 +158,7 @@ class AIGuardRetaliateIdleState : public State
 {
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(AIGuardRetaliateIdleState, "AIGuardRetaliateIdleState")		
 public:
-	AIGuardRetaliateIdleState( StateMachine *machine ) : State( machine, "AIGuardRetaliateIdleState" ) { }
+	AIGuardRetaliateIdleState( StateMachine *machine ) : State( machine, "AIGuardRetaliateIdleState" ) { m_guardeePos.zero(); }
 	virtual StateReturnType onEnter( void ) override;
 	virtual StateReturnType update( void ) override;
 	virtual void onExit( StateExitType status ) override;
@@ -195,6 +197,7 @@ private:
 
 	GuardRetaliateExitConditions m_exitConditions; 
 	AIAttackState *m_attackState;
+	Bool m_reenterAfterLoad = FALSE;		///< the save game does not hold the attack
 };
 
 //--------------------------------------------------------------------------------------
@@ -207,6 +210,7 @@ public:
 	AIGuardRetaliateReturnState( StateMachine *machine ) : AIInternalMoveToState( machine, "AIGuardRetaliateReturn" ) 
 	{
 		m_nextReturnScanTime = 0;
+		m_reenterAfterLoad = FALSE;
 	}
 	virtual StateReturnType onEnter( void ) override;
 	virtual StateReturnType update( void ) override;
@@ -218,6 +222,7 @@ protected:
 	virtual void loadPostProcess() override;
 private:
 	UnsignedInt m_nextReturnScanTime;
+	Bool m_reenterAfterLoad;			///< loaded from a game without the running move
 };
 EMPTY_DTOR(AIGuardRetaliateReturnState)
 
@@ -255,6 +260,7 @@ private:
 	AIGuardRetaliateMachine* getGuardMachine() { return static_cast<AIGuardRetaliateMachine*>(getMachine()); }
 	GuardRetaliateExitConditions m_exitConditions; 
 	AIAttackState *m_attackState;
+	Bool m_reenterAfterLoad = FALSE;		///< the save game does not hold the attack
 };
 
 //--------------------------------------------------------------------------------------

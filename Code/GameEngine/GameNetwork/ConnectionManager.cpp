@@ -99,6 +99,7 @@ void ConnectionManager::init()
 	for (i = 0; i < MAX_SLOTS; ++i) {
 		m_fileProgress[i].clear();
 	}
+	m_frameResends.fill(FrameResend());
 }
 
 UnsignedInt ConnectionManager::getPingFrame()
@@ -176,6 +177,7 @@ void ConnectionManager::update(Bool isInGame) {
 
 	// take the packets from the transport, break them up into commands, and give them to the appropriate connections.
 	doRelay();
+	answerFrameResendRequests();
 
 	// send any necessary keep-alive packets.
 	doKeepAlive();

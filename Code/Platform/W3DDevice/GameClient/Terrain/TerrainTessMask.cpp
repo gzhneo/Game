@@ -18,11 +18,13 @@
 #include "GameClient/TerrainRoads.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/PolygonTrigger.h"
 #include "GameLogic/TerrainLogic.h"
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/W3DRoadBuffer.h"
 #include "W3DDevice/GameClient/WorldHeightMap.h"
 #include "WW3D2/Common/renderdevice.h"
+#include "LogicMath/LogicMath.h"
 
 namespace
 {
@@ -104,7 +106,7 @@ void TerrainTessMask::clearSegment(Real x0, Real y0, Real x1, Real y1, Real half
 void TerrainTessMask::clearBox(Real x, Real y, Real angle, Real halfLength, Real halfWidth)
 {
 	const Real reach = sqrtf(halfLength * halfLength + halfWidth * halfWidth) + CLEAR_MARGIN + FADE_WIDTH;
-	const Real c = cosf(angle), s = sinf(angle);
+	const Real c = LogicMath::cosf(angle), s = LogicMath::sinf(angle);
 	const Int gx0 = static_cast<Int>(floorf((x - reach) / MAP_XY_FACTOR)) + m_border;
 	const Int gx1 = static_cast<Int>(ceilf((x + reach) / MAP_XY_FACTOR)) + m_border;
 	const Int gy0 = static_cast<Int>(floorf((y - reach) / MAP_XY_FACTOR)) + m_border;
@@ -236,6 +238,16 @@ void TerrainTessMask::addStructures(const Real *scorchDiscs, Int scorchCount)
 	}
 }
 
+UnsignedInt TerrainTessMask::waterSignature() const
+{
+	UnsignedInt sig = 2166136261u;
+	for (const PolygonTrigger *trigger = PolygonTrigger::getFirstPolygonTrigger(); trigger; trigger = trigger->getNext()) {
+		if (trigger->isWaterArea() && trigger->getNumPoints() > 0)
+			sig = (sig ^ static_cast<UnsignedInt>(trigger->getPoint(0)->z)) * 16777619u;
+	}
+	return sig;
+}
+
 void TerrainTessMask::update(WorldHeightMap *map, const Real *scorchDiscs, Int scorchCount)
 {
 	if (!map)
@@ -243,6 +255,7 @@ void TerrainTessMask::update(WorldHeightMap *map, const Real *scorchDiscs, Int s
 	const Bool newMap = map != m_map || map->getXExtent() != m_width || map->getYExtent() != m_height;
 	if (newMap) {
 		buildStatic(map);
+		m_waterSignature = m_staticWaterSignature = waterSignature();
 		m_countdown = 0;
 	}
 	if (!m_mask)
@@ -253,10 +266,22 @@ void TerrainTessMask::update(WorldHeightMap *map, const Real *scorchDiscs, Int s
 	}
 	m_countdown = CHECK_INTERVAL;
 	const UnsignedInt sig = structureSignature(scorchDiscs, scorchCount);
-	if (!newMap && sig == m_signature)
+	// Rebuild once the water stands still: while it rises, every check would test the whole grid again.
+	const UnsignedInt water = waterSignature();
+	const Bool waterMoved = water != m_staticWaterSignature && water == m_waterSignature;
+	m_waterSignature = water;
+	if (waterMoved) {
+		buildStatic(map);
+		m_staticWaterSignature = water;
+		if (!m_mask)
+			return;
+	}
+	if (!newMap && !waterMoved && sig == m_signature)
 		return;
 	m_signature = sig;
 	memcpy(m_mask, m_static, static_cast<size_t>(m_width) * static_cast<size_t>(m_height));
 	addStructures(scorchDiscs, scorchCount);
-	RenderDevice::Set_Terrain_Tess_Mask(m_mask, m_width, m_height);
+	++m_version;
+	if (m_forDevice)
+		RenderDevice::Set_Terrain_Tess_Mask(m_mask, m_width, m_height);
 }

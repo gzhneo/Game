@@ -1,6 +1,6 @@
-# Skirmish starten und waehrend des Ladebildschirms das Fenster schliessen (WM_CLOSE aus einem Zeitgeber,
-# weil die Hauptschleife beim Laden steht; der Ladebildschirm holt die Nachricht ab). Das Programm beendet
-# sich nach dem Laden, ohne dass die Partie beginnt.
+# Start a skirmish and close the window during the loading screen (WM_CLOSE from a timer,
+# because the main loop stands still while loading; the loading screen picks up the message). The program quits
+# after loading without the game beginning.
 mainMenu
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonSkirmish
@@ -11,5 +11,5 @@ wait 10
 click SkirmishGameOptionsMenu.wnd:ButtonStart
 closeAfter 1500
 wait 20000
-log WM_CLOSE ohne Wirkung
+log WM_CLOSE without effect
 quit

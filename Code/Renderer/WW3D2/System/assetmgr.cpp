@@ -111,8 +111,10 @@
 #include "meshrenderer.h"
 #include "metalmap.h"
 #include "w3dexclusionlist.h"
-#include <ini.h>
+#include <INI.H>
+#if defined(_WIN32)
 #include <windows.h>
+#endif
 #include <stdio.h>
 #include "texture.h"
 #include "wwprofile.h"

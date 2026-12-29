@@ -28,8 +28,10 @@
 #include "vector4.h"
 
 // Anonymous struct in the union as in D3DMATRIX is intended; C4201 is disabled only here.
+#if defined(_MSC_VER)
 #pragma warning(push)
 #pragma warning(disable: 4201)
+#endif
 struct WWD3DMatrix
 {
 	union {
@@ -41,7 +43,9 @@ struct WWD3DMatrix
 		};
 		float m[4][4];
 	};
+#if defined(_MSC_VER)
 #pragma warning(pop)
+#endif
 
 	float& operator()(int row, int col) { return m[row][col]; }
 	const float& operator()(int row, int col) const { return m[row][col]; }

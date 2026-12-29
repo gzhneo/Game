@@ -41,6 +41,7 @@ class W3DSnowManager : public SnowManager
 	virtual void updateIniSettings(void) override;
 	
 	void	render(RenderInfoClass &rinfo);
+	Bool	renderOnGpu(RenderInfoClass &rinfo);	///< false: not selected or not possible, draw the quads
 	void	renderAsQuads(RenderInfoClass &rinfo, Int cubeOriginX, Int cubeOriginY, Int cubeDimX, Int cubeDimY);
 	void	ReleaseResources(void);
 	Bool	ReAcquireResources(void);

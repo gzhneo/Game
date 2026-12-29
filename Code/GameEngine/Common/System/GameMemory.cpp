@@ -46,7 +46,17 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 // SYSTEM INCLUDES 
+#include <climits>
 #include <mutex>
+#include <new>
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <link.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <unwind.h>
+#endif
 
 // USER INCLUDES 
 #include "Common/GameMemory.h"
@@ -1645,6 +1655,17 @@ void* MemoryPool::allocateBlockDoNotZeroImplementation(DECLARE_LITERALSTRING_ARG
 {
 	ScopedCriticalSection scopedCriticalSection(TheMemoryPoolCriticalSection);
 
+#if defined(MEMORYPOOL_ASAN_BYPASS) && !defined(_WIN32)
+	// Each block on its own from malloc, so that the sanitizer sees its bounds and lifetime.
+	void *separate = ::malloc(static_cast<size_t>(getAllocationSize()));
+	if (!separate)
+		throw ERROR_OUT_OF_MEMORY;
+	++m_usedBlocksInPool;
+	if (m_peakUsedBlocksInPool < m_usedBlocksInPool)
+		m_peakUsedBlocksInPool = m_usedBlocksInPool;
+	return separate;
+#else
+
 	if (m_firstBlobWithFreeBlocks != nullptr && !m_firstBlobWithFreeBlocks->hasAnyFreeBlocks()) 
 	{
 		// hmm... the current 'free' blob has nothing available. look and see if there
@@ -1704,6 +1725,7 @@ void* MemoryPool::allocateBlockDoNotZeroImplementation(DECLARE_LITERALSTRING_ARG
 #endif
 
 	return block->getUserData();
+#endif // MEMORYPOOL_ASAN_BYPASS
 }
 
 //-----------------------------------------------------------------------------
@@ -1730,6 +1752,10 @@ void MemoryPool::freeBlock(void* pBlockPtr)
 
 	ScopedCriticalSection scopedCriticalSection(TheMemoryPoolCriticalSection);
 
+#if defined(MEMORYPOOL_ASAN_BYPASS) && !defined(_WIN32)
+	::free(pBlockPtr);
+	--m_usedBlocksInPool;
+#else
 	MemoryPoolSingleBlock *block = MemoryPoolSingleBlock::recoverBlockFromUserData(pBlockPtr);
 	MemoryPoolBlob *blob = block->getOwningBlob();
 #ifdef MEMORYPOOL_DEBUG
@@ -1765,6 +1791,7 @@ void MemoryPool::freeBlock(void* pBlockPtr)
 #ifdef MEMORYPOOL_DEBUG
 	m_factory->adjustTotals(tagString, -1*getAllocationSize(), 0);
 #endif
+#endif // MEMORYPOOL_ASAN_BYPASS
 }
 
 //-----------------------------------------------------------------------------
@@ -2593,8 +2620,13 @@ void DynamicMemoryAllocator::debugVisitRawBlocks( MemoryBlockVisitor fn, void *c
 //-----------------------------------------------------------------------------
 void MemoryPoolFactory::debugVisitAllBlocks( MemoryBlockVisitor fn, void *ctx )
 {
-	for (MemoryPool *pool = m_firstPoolInFactory; pool; pool = pool->getNextPoolInList())
-		pool->debugVisitBlocks(fn, ctx);
+	// one after the other: the allocator takes the pool lock inside its own
+	{
+		ScopedCriticalSection poolLock(TheMemoryPoolCriticalSection);
+		for (MemoryPool *pool = m_firstPoolInFactory; pool; pool = pool->getNextPoolInList())
+			pool->debugVisitBlocks(fn, ctx);
+	}
+	ScopedCriticalSection dmaLock(TheDmaCriticalSection);
 	for (DynamicMemoryAllocator *dma = m_firstDmaInFactory; dma; dma = dma->getNextDmaInList())
 		dma->debugVisitRawBlocks(fn, ctx);
 }
@@ -3557,24 +3589,210 @@ void MemoryPoolFactory::debugMemoryReport(Int flags, Int startCheckpoint, Int en
 #endif
 
 static int theLinkTester = 0;
+#ifdef _WIN32
+#define COUNT_FOR_LINK_TEST() ++theLinkTester
+#else
+// Only during initialization: afterwards every thread would write the counter.
+#define COUNT_FOR_LINK_TEST() do { if (!theMainInitFlag) ++theLinkTester; } while (0)
+#endif
+
+// The allocator counts in Int and adds its headers; a larger request must fail, not wrap to a small block.
+static Int allocationSize(size_t size)
+{
+	constexpr size_t HEADER_ROOM = 4096;
+	if (size > static_cast<size_t>(INT_MAX) - HEADER_ROOM)
+		throw std::bad_alloc();
+	return static_cast<Int>(size);
+}
 
 //-----------------------------------------------------------------------------
 void* STLSpecialAlloc::allocate(size_t __n) 
 {  
-	++theLinkTester;
+	COUNT_FOR_LINK_TEST();
 	preMainInitMemoryManager();
 	DEBUG_ASSERTCRASH(TheDynamicMemoryAllocator != nullptr, ("must init memory manager before calling global operator new"));
-	return TheDynamicMemoryAllocator->allocateBytes(static_cast<Int>(__n), "STL_"); 
+	return TheDynamicMemoryAllocator->allocateBytes(allocationSize(__n), "STL_"); 
 }
 
 //-----------------------------------------------------------------------------
 void STLSpecialAlloc::deallocate(void* __p, size_t) 
 { 
-	++theLinkTester;
+	COUNT_FOR_LINK_TEST();
 	preMainInitMemoryManager();
 	DEBUG_ASSERTCRASH(TheDynamicMemoryAllocator != nullptr, ("must init memory manager before calling global operator new"));
 	TheDynamicMemoryAllocator->freeBytes(__p); 
 }
+
+//-----------------------------------------------------------------------------
+// The replaced operator new also serves the shared libraries of the process (graphics driver, shader compiler).
+// What they allocate lives as long as they like and is no leak of the game, so the leak report leaves it out.
+// The origin is the first caller outside of the C++ runtime, which allocates on behalf of whoever called it: the
+// code of libstdc++ and the std:: templates instantiated in the program, which libraries call in place of their own.
+// Windows has no such case: there a DLL keeps its own operator new.
+#if defined(MEMORYPOOL_DEBUG) && !defined(MEMORYPOOL_ASAN_BYPASS) && !defined(_WIN32)
+namespace
+{
+struct CodeRange
+{
+	uintptr_t begin = 0, end = 0;
+	bool holds(uintptr_t address) const { return address >= begin && address < end; }
+};
+
+struct LoadedCode
+{
+	CodeRange program, runtime;
+	uintptr_t bias = 0;	// load address of the program
+};
+
+int findLoadedCode(dl_phdr_info *info, size_t, void *result)
+{
+	LoadedCode &code = *static_cast<LoadedCode *>(result);
+	// The program comes first and has no name.
+	CodeRange *range = info->dlpi_name[0] == '\0' && code.program.end == 0 ? &code.program
+		: strstr(info->dlpi_name, "libstdc++") != nullptr ? &code.runtime : nullptr;
+	if (range == nullptr)
+		return 0;
+	if (range == &code.program)
+		code.bias = info->dlpi_addr;
+	for (int i = 0; i < info->dlpi_phnum; ++i)
+	{
+		const auto &header = info->dlpi_phdr[i];
+		if (header.p_type == PT_LOAD && (header.p_flags & PF_X) != 0)
+		{
+			range->begin = info->dlpi_addr + header.p_vaddr;
+			range->end = range->begin + header.p_memsz;
+		}
+	}
+	return 0;
+}
+
+const LoadedCode &loadedCode()
+{
+	static const LoadedCode code = []
+	{
+		LoadedCode found;
+		dl_iterate_phdr(findLoadedCode, &found);
+		return found;
+	}();
+	return code;
+}
+
+// The functions of the program that are std:: or __gnu_cxx templates, sorted by address. They are read from the
+// symbol table of the executable, because only a part of them is known to the dynamic loader.
+struct StdTemplates
+{
+	CodeRange *ranges = nullptr;
+	size_t count = 0;
+
+	StdTemplates()
+	{
+		const int file = open("/proc/self/exe", O_RDONLY | O_CLOEXEC);
+		if (file < 0)
+			return;
+		struct stat state;
+		void *mapped = fstat(file, &state) == 0 ? mmap(nullptr, static_cast<size_t>(state.st_size), PROT_READ, MAP_PRIVATE, file, 0) : MAP_FAILED;
+		close(file);
+		if (mapped == MAP_FAILED)
+			return;
+		const char *image = static_cast<const char *>(mapped);
+		const ElfW(Ehdr) &header = *reinterpret_cast<const ElfW(Ehdr) *>(image);
+		const ElfW(Shdr) *sections = reinterpret_cast<const ElfW(Shdr) *>(image + header.e_shoff);
+		for (int s = 0; s < header.e_shnum; ++s)
+		{
+			if (sections[s].sh_type != SHT_SYMTAB)
+				continue;
+			const ElfW(Sym) *symbols = reinterpret_cast<const ElfW(Sym) *>(image + sections[s].sh_offset);
+			const char *names = image + sections[sections[s].sh_link].sh_offset;
+			const size_t total = sections[s].sh_size / sizeof(ElfW(Sym));
+			ranges = static_cast<CodeRange *>(::malloc(total * sizeof(CodeRange)));
+			for (size_t i = 0; ranges != nullptr && i < total; ++i)
+			{
+				const ElfW(Sym) &symbol = symbols[i];
+				if (ELF64_ST_TYPE(symbol.st_info) != STT_FUNC || symbol.st_value == 0 || !isStdName(names + symbol.st_name))
+					continue;
+				ranges[count].begin = loadedCode().bias + symbol.st_value;
+				ranges[count].end = ranges[count].begin + symbol.st_size;
+				++count;
+			}
+		}
+		munmap(mapped, static_cast<size_t>(state.st_size));
+		if (ranges != nullptr)
+			qsort(ranges, count, sizeof(CodeRange), [](const void *a, const void *b)
+			{
+				const uintptr_t x = static_cast<const CodeRange *>(a)->begin, y = static_cast<const CodeRange *>(b)->begin;
+				return x < y ? -1 : x > y ? 1 : 0;
+			});
+	}
+
+	static bool isStdName(const char *name)
+	{
+		for (const char *prefix : { "_ZNSt", "_ZNKSt", "_ZSt", "_ZN9__gnu_cxx", "_ZNK9__gnu_cxx" })
+			if (strncmp(name, prefix, strlen(prefix)) == 0)
+				return true;
+		return false;
+	}
+
+	bool holds(uintptr_t address) const
+	{
+		size_t low = 0, high = count;
+		while (low < high)
+		{
+			const size_t middle = (low + high) / 2;
+			if (ranges[middle].end <= address)
+				low = middle + 1;
+			else
+				high = middle;
+		}
+		return low < count && ranges[low].begin <= address;
+	}
+};
+
+bool isCxxRuntime(uintptr_t address)
+{
+	static const StdTemplates templates;
+	const LoadedCode &code = loadedCode();
+	// address is a return address: the call is before it
+	return code.runtime.holds(address) || templates.holds(address - 1);
+}
+
+struct CallerSearch
+{
+	uintptr_t first = 0;	// the return address inside the C++ runtime the search starts from
+	uintptr_t caller = 0;
+	bool passed = false;
+};
+
+_Unwind_Reason_Code findCaller(_Unwind_Context *context, void *argument)
+{
+	CallerSearch &search = *static_cast<CallerSearch *>(argument);
+	const uintptr_t address = _Unwind_GetIP(context);
+	search.passed = search.passed || address == search.first;
+	if (!search.passed || isCxxRuntime(address))
+		return _URC_NO_REASON;
+	search.caller = address;
+	return _URC_END_OF_STACK;
+}
+
+void *ignoreLeaksOfLibraries(void *block, const void *returnAddress)
+{
+	uintptr_t caller = reinterpret_cast<uintptr_t>(returnAddress);
+	if (isCxxRuntime(caller))
+	{
+		CallerSearch search;
+		search.first = caller;
+		_Unwind_Backtrace(findCaller, &search);
+		caller = search.caller;
+	}
+	// An unknown caller counts as the game, so that nothing is hidden by accident.
+	if (caller != 0 && !loadedCode().program.holds(caller))
+		MemoryPoolSingleBlock::recoverBlockFromUserData(block)->debugIgnoreLeaksForThisBlock();
+	return block;
+}
+}	// namespace
+#define IGNORE_LEAKS_OF_LIBRARIES(block) ignoreLeaksOfLibraries(block, __builtin_return_address(0))
+#else
+#define IGNORE_LEAKS_OF_LIBRARIES(block) (block)
+#endif
 
 //-----------------------------------------------------------------------------
 /**
@@ -3582,10 +3800,10 @@ void STLSpecialAlloc::deallocate(void* __p, size_t)
 */
 void *operator new(size_t size)
 {
-	++theLinkTester;
+	COUNT_FOR_LINK_TEST();
 	preMainInitMemoryManager();
 	DEBUG_ASSERTCRASH(TheDynamicMemoryAllocator != nullptr, ("must init memory manager before calling global operator new"));
-	return TheDynamicMemoryAllocator->allocateBytes(static_cast<Int>(size), "global operator new");
+	return IGNORE_LEAKS_OF_LIBRARIES(TheDynamicMemoryAllocator->allocateBytes(allocationSize(size), "global operator new"));
 }
 
 //-----------------------------------------------------------------------------
@@ -3594,10 +3812,10 @@ void *operator new(size_t size)
 */
 void *operator new[](size_t size)
 {
-	++theLinkTester;
+	COUNT_FOR_LINK_TEST();
 	preMainInitMemoryManager();
 	DEBUG_ASSERTCRASH(TheDynamicMemoryAllocator != nullptr, ("must init memory manager before calling global operator new"));
-	return TheDynamicMemoryAllocator->allocateBytes(static_cast<Int>(size), "global operator new[]");
+	return IGNORE_LEAKS_OF_LIBRARIES(TheDynamicMemoryAllocator->allocateBytes(allocationSize(size), "global operator new[]"));
 }
  
 //-----------------------------------------------------------------------------
@@ -3606,7 +3824,7 @@ void *operator new[](size_t size)
 */
 void operator delete(void *p)
 {
-	++theLinkTester;
+	COUNT_FOR_LINK_TEST();
 	preMainInitMemoryManager();
 	DEBUG_ASSERTCRASH(TheDynamicMemoryAllocator != nullptr, ("must init memory manager before calling global operator delete"));
 	TheDynamicMemoryAllocator->freeBytes(p);
@@ -3618,11 +3836,30 @@ void operator delete(void *p)
 */
 void operator delete[](void *p)
 {
-	++theLinkTester;
+	COUNT_FOR_LINK_TEST();
 	preMainInitMemoryManager();
 	DEBUG_ASSERTCRASH(TheDynamicMemoryAllocator != nullptr, ("must init memory manager before calling global operator delete"));
 	TheDynamicMemoryAllocator->freeBytes(p);
 }
+
+#if defined(MEMORYPOOL_ASAN_BYPASS) && !defined(_WIN32)
+// The sanitizer has its own versions of the other forms, which would not end up in the ones above: memory of
+// those would be freed, or allocated, past them.
+void operator delete(void *p, size_t) noexcept { ::operator delete(p); }
+void operator delete[](void *p, size_t) noexcept { ::operator delete[](p); }
+void *operator new(size_t size, const std::nothrow_t &) noexcept
+{
+	try { return ::operator new(size); }
+	catch (...) { return nullptr; }
+}
+void *operator new[](size_t size, const std::nothrow_t &) noexcept
+{
+	try { return ::operator new[](size); }
+	catch (...) { return nullptr; }
+}
+void operator delete(void *p, const std::nothrow_t &) noexcept { ::operator delete(p); }
+void operator delete[](void *p, const std::nothrow_t &) noexcept { ::operator delete[](p); }
+#endif
 
 //-----------------------------------------------------------------------------
 /**
@@ -3630,13 +3867,13 @@ void operator delete[](void *p)
 */
 void* operator new(size_t size, const char * fname, int)
 {
-	++theLinkTester;
+	COUNT_FOR_LINK_TEST();
 	preMainInitMemoryManager();
 	DEBUG_ASSERTCRASH(TheDynamicMemoryAllocator != nullptr, ("must init memory manager before calling global operator new"));
 #ifdef MEMORYPOOL_DEBUG
-	return TheDynamicMemoryAllocator->allocateBytesImplementation(static_cast<Int>(size), fname);
+	return TheDynamicMemoryAllocator->allocateBytesImplementation(allocationSize(size), fname);
 #else
-	return TheDynamicMemoryAllocator->allocateBytesImplementation(static_cast<Int>(size));
+	return TheDynamicMemoryAllocator->allocateBytesImplementation(allocationSize(size));
 #endif
 }
 
@@ -3646,7 +3883,7 @@ void* operator new(size_t size, const char * fname, int)
 */
 void operator delete(void * p, const char *, int)
 {
-	++theLinkTester;
+	COUNT_FOR_LINK_TEST();
 	preMainInitMemoryManager();
 	DEBUG_ASSERTCRASH(TheDynamicMemoryAllocator != nullptr, ("must init memory manager before calling global operator delete"));
 	TheDynamicMemoryAllocator->freeBytes(p);
@@ -3658,13 +3895,13 @@ void operator delete(void * p, const char *, int)
 */
 void* operator new[](size_t size, const char * fname, int)
 {
-	++theLinkTester;
+	COUNT_FOR_LINK_TEST();
 	preMainInitMemoryManager();
 	DEBUG_ASSERTCRASH(TheDynamicMemoryAllocator != nullptr, ("must init memory manager before calling global operator new"));
 #ifdef MEMORYPOOL_DEBUG
-	return TheDynamicMemoryAllocator->allocateBytesImplementation(static_cast<Int>(size), fname);
+	return TheDynamicMemoryAllocator->allocateBytesImplementation(allocationSize(size), fname);
 #else
-	return TheDynamicMemoryAllocator->allocateBytesImplementation(static_cast<Int>(size));
+	return TheDynamicMemoryAllocator->allocateBytesImplementation(allocationSize(size));
 #endif
 }
 
@@ -3674,7 +3911,7 @@ void* operator new[](size_t size, const char * fname, int)
 */
 void operator delete[](void * p, const char *, int)
 {
-	++theLinkTester;
+	COUNT_FOR_LINK_TEST();
 	preMainInitMemoryManager();
 	DEBUG_ASSERTCRASH(TheDynamicMemoryAllocator != nullptr, ("must init memory manager before calling global operator delete"));
 	TheDynamicMemoryAllocator->freeBytes(p);
@@ -3684,7 +3921,7 @@ void operator delete[](void * p, const char *, int)
 #ifdef MEMORYPOOL_OVERRIDE_MALLOC
 void *calloc(size_t a, size_t b)
 {
-	++theLinkTester;
+	COUNT_FOR_LINK_TEST();
 	preMainInitMemoryManager();
 	DEBUG_ASSERTCRASH(TheDynamicMemoryAllocator != nullptr, ("must init memory manager"));
 	return TheDynamicMemoryAllocator->allocateBytes(a * b, "calloc");
@@ -3695,7 +3932,7 @@ void *calloc(size_t a, size_t b)
 #ifdef MEMORYPOOL_OVERRIDE_MALLOC
 void  free(void * p)
 {
-	++theLinkTester;
+	COUNT_FOR_LINK_TEST();
 	preMainInitMemoryManager();
 	DEBUG_ASSERTCRASH(TheDynamicMemoryAllocator != nullptr, ("must init memory manager"));
 	TheDynamicMemoryAllocator->freeBytes(p);
@@ -3706,7 +3943,7 @@ void  free(void * p)
 #ifdef MEMORYPOOL_OVERRIDE_MALLOC
 void *malloc(size_t a)
 {
-	++theLinkTester;
+	COUNT_FOR_LINK_TEST();
 	preMainInitMemoryManager();
 	DEBUG_ASSERTCRASH(TheDynamicMemoryAllocator != nullptr, ("must init memory manager"));
 	return TheDynamicMemoryAllocator->allocateBytesDoNotZero(a, "malloc");
@@ -3755,6 +3992,7 @@ void initMemoryManager()
 	
 	theLinkTester = 0; 
 
+#ifdef _WIN32
 	linktest = new char;
 	delete linktest;
 
@@ -3764,6 +4002,18 @@ void initMemoryManager()
 	// Placement new with the (const char*, int) overload (link test only).
 	linktest = new ("", 1) char;
 	delete linktest;
+#else
+	// The operators are called as functions: a new expression whose memory is not used may be removed
+	// together with its delete (clang does so), and the count below would come up short.
+	linktest = static_cast<char *>(::operator new(1));
+	::operator delete(linktest);
+
+	linktest = static_cast<char *>(::operator new[](8));
+	::operator delete[](linktest);
+
+	linktest = static_cast<char *>(::operator new(1, "", 1));
+	::operator delete(linktest);
+#endif
 
 #ifdef MEMORYPOOL_OVERRIDE_MALLOC
 	linktest = (char*)malloc(1);
@@ -3867,7 +4117,7 @@ void shutdownMemoryManager()
 //-----------------------------------------------------------------------------
 void* createW3DMemPool(const char *poolName, int allocationSize)
 {
-	++theLinkTester;
+	COUNT_FOR_LINK_TEST();
 	preMainInitMemoryManager();
 	MemoryPool* pool = TheMemoryPoolFactory->createMemoryPool(poolName, allocationSize, 0, 0);
 	DEBUG_ASSERTCRASH(pool && pool->getAllocationSize() == ::roundUpMemBound(allocationSize), ("bad w3d pool"));

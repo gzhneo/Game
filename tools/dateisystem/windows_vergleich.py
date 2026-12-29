@@ -2,14 +2,14 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Dateisystem unter Windows mit EA-Daten: Index des Spiels gegen VfsDump (10.8).
+"""File system under Windows with EA data: index of the game against VfsDump (10.8).
 
-Der alte Namensbaum und -altesDateisystem sind entfernt; die alte Vorrangregel bildet VfsDump nach (tools/dateisystem/pruefen.sh).
-Teil A: Indexabzug (-dumpFileIndex, -freeContent ea) gegen VfsDump ohne Mod, fuer einen Mod als BIG, einen Mod als ZIP
-(je 40 Dateien aus Data/FreierBoden, die Dateien des freien Bodens ueberschreiben) und fuer -baseGame; vergleichen.py muss
-"gleich" melden. VfsDump kennt das Texturpaket (Texturstufen\\Paket) nicht: liegt eines bei den Assets, --stufe sd nehmen.
-Teil B: Ladezeit des Kartenladens (Zeile LOADTIME, Replay als Szene), Median ohne den kalten ersten Lauf; der Vergleichswert
-des alten Dateisystems steht in 10.7.
+The old name tree and -altesDateisystem are removed; VfsDump reproduces the old precedence rule (tools/dateisystem/pruefen.sh).
+Part A: index dump (-dumpFileIndex, -freeContent ea) against VfsDump without a mod, for a mod as BIG, a mod as ZIP
+(40 files each from Data/FreierBoden, which overwrite files of the free ground) and for -baseGame; vergleichen.py must
+report "equal". VfsDump does not know the texture package (Texturstufen\\Paket): if there is one with the assets, use --stufe sd.
+Part B: load time of map loading (line LOADTIME, replay as scene), median without the cold first run; the comparison value
+of the old file system is in 10.7.
 
   python tools/dateisystem/windows_vergleich.py --exe build-x64/GeneralsMD/Code/Main/Release/GZHNeoZH.exe
       --vfsdump build-x64/Code/Tools/VfsDump/Release/VfsDump.exe --basegame <Generals-Assets>
@@ -18,7 +18,6 @@ import argparse
 import glob
 import os
 import re
-import shutil
 import statistics
 import subprocess
 import sys
@@ -30,6 +29,8 @@ sys.path.insert(0, os.path.join(WURZEL, "tools", "abnahme"))
 sys.path.insert(0, HIER)
 import slot  # noqa: E402
 import beispiel  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import pfade  # noqa: E402
 
 
 def win(pfad):
@@ -48,13 +49,13 @@ def lauf(exe, out, szene, extra):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--exe", required=True, help="GZHNeoZH.exe (Release), mit verlinkten Assets im selben Ordner")
-    p.add_argument("--vfsdump", required=True, help="VfsDump.exe (build-x64/Code/Tools/VfsDump/<Konfiguration>)")
-    p.add_argument("--stufe", choices=("sd", "hd", "uhd"), default="hd", help="Texturstufe fuer Teil A und B")
-    p.add_argument("--basegame", help="Ordner mit Generals-Archiven fuer -baseGame (nur Zero Hour)")
+    p.add_argument("--exe", required=True, help="GZHNeoZH.exe (Release), with linked assets in the same folder")
+    p.add_argument("--vfsdump", required=True, help="VfsDump.exe (build-x64/Code/Tools/VfsDump/<configuration>)")
+    p.add_argument("--stufe", choices=("sd", "hd", "uhd"), default="hd", help="texture level for part A and B")
+    p.add_argument("--basegame", help="folder with Generals archives for -baseGame (Zero Hour only)")
     p.add_argument("--out", default="render-out/dateisystem_win")
-    p.add_argument("--runden", type=int, default=6, help="Teil B: Laeufe je Weg und Replay")
-    p.add_argument("--replay", action="append", help="Teil B: Replay (mehrfach), Standard: zwei Zero-Hour-Referenzreplays")
+    p.add_argument("--runden", type=int, default=6, help="part B: runs per path and replay")
+    p.add_argument("--replay", action="append", help="part B: replay (repeatable), default: two Zero Hour reference replays")
     a = p.parse_args()
     global STUFE
     STUFE = a.stufe
@@ -62,12 +63,11 @@ def main():
     spiel = os.path.dirname(exe)
     zh = os.path.basename(exe).lower().startswith("gzhneozh")
     out = os.path.abspath(a.out)
-    shutil.rmtree(out, ignore_errors=True)
-    os.makedirs(out)
+    pfade.leeren(out)
 
     quelle = sorted(glob.glob(os.path.join(WURZEL, "Data", "FreierBoden", "Art", "Terrain", "*.dds")))[:40]
     if not quelle:
-        sys.exit("Data/FreierBoden/Art/Terrain/*.dds fehlt")
+        sys.exit("Data/FreierBoden/Art/Terrain/*.dds missing")
     inhalt = [(os.path.basename(f), open(f, "rb").read()) for f in quelle]
     os.makedirs(os.path.join(out, "mod_big"))
     big = os.path.join(out, "mod_big", "mod.big")
@@ -77,14 +77,14 @@ def main():
         for n, d in inhalt:
             z.writestr("Art/Terrain/" + n, d)
 
-    # Spielschalter, VfsDump-Schalter; die Archive heissen in beiden Abzuegen wie auf der Befehlszeile des Spiels
+    # game switches, VfsDump switches; the archives are named in both dumps as on the command line of the game
     faelle = [("ohne_mod", [], []),
               ("mod_big", ["-mod", win(big)], ["--mod", big + "=" + win(big)]),
               ("mod_zip", ["-mod", win(zip_pfad)], ["--mod", zip_pfad + "=" + win(zip_pfad)])]
     if a.basegame:
         faelle.append(("basegame", ["-baseGame", a.basegame], ["--basegame", a.basegame + "=" + a.basegame]))
     ok = True
-    print("== A: Indexabzug des Spiels gegen VfsDump")
+    print("== A: index dump of the game against VfsDump")
     for name, mod, vfs in faelle:
         neu = win(os.path.join(out, name + "_spiel.txt"))
         lauf(exe, os.path.join(out, "lauf_" + name), ["--scene", "shellmap"], ["-dumpFileIndex", neu, "-freeContent", "ea"] + mod)
@@ -93,10 +93,10 @@ def main():
             subprocess.call([a.vfsdump, spiel, "--tier", STUFE] + (["--zh"] if zh else []) + vfs, stdout=f)
         r = subprocess.run([sys.executable, os.path.join(HIER, "vergleichen.py"), neu, ref],
                            cwd=WURZEL, capture_output=True, text=True)
-        zeilen = [z for z in r.stdout.splitlines() if z.startswith(("Spiel ", "nur im")) or z in ("gleich", "ABWEICHUNG")]
+        zeilen = [z for z in r.stdout.splitlines() if z.startswith(("game ", "only in")) or z in ("equal", "DIFFERENT")]
         aus_mod = sum(1 for z in open(neu, encoding="latin-1")
                       if z.split("\t")[-1].strip().lower().endswith(("mod.big", "mod.zip")))
-        print(f"{name:10} rc {r.returncode}  " + " | ".join(zeilen) + f"  | Pfade aus dem Mod: {aus_mod}", flush=True)
+        print(f"{name:10} rc {r.returncode}  " + " | ".join(zeilen) + f"  | paths from the mod: {aus_mod}", flush=True)
         ok = ok and r.returncode == 0
 
     print("== B: Ladezeit des Kartenladens")
@@ -119,8 +119,8 @@ def main():
                 except OSError:
                     pass
                 werte.setdefault((name, weg), []).append(ms)
-                print(f"  {name} {weg} Runde {runde}: {ms} ms", flush=True)
-    print("== Median ohne die erste Runde (kalter Dateicache)")
+                print(f"  {name} {weg} round {runde}: {ms} ms", flush=True)
+    print("== Median without the first round (cold file cache)")
     for (name, weg), w in sorted(werte.items()):
         brauchbar = [x for x in w[1:] if x is not None]
         if brauchbar:

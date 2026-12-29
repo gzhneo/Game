@@ -88,6 +88,8 @@ public:
 	void init(WorldHeightMap *pMap, Real worldCellSizeX, Real worldCellSizeY);
 	void reset(void);
 	TextureClass *getShroudTexture(void) { return m_pDstTexture;}	//<return shroud projection texture.
+	/// The texture for shaders and the mapping of a world position to it (xy scale, zw offset); nullptr without one.
+	WW3DTextureHandle getWorldMapping(float (&uv)[4]);
 	void ReleaseResources(void);	///<release resources that can't survive D3D device reset.
 	Bool ReAcquireResources(void);	///<allocate resources that can't survive D3D device reset.
 	void fillShroudData(W3DShroudLevel level);	///<sets the state of the current shroud to some constant value

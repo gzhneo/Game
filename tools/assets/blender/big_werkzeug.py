@@ -1,15 +1,15 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# .big-Archive lesen und schreiben für die Modell-Werkzeuge. Nur lesend auf EA-Archive.
+# Read and write .big archives for the model tools. Read-only on EA archives.
 #
-#   python big_werkzeug.py suche <muster> <archiv.big>...        Einträge, deren Pfad <muster> enthält (mit MD5)
-#   python big_werkzeug.py entpacke <archiv.big> <ziel> <name>... Einträge nach Dateinamen (ohne Pfad, ohne
-#                                                                 Groß-/Kleinschreibung) in <ziel> entpacken
-#   python big_werkzeug.py grep <text> <archiv.big> [kontext]     Text in INI/TXT-Einträgen suchen
-#   python big_werkzeug.py packe <ziel.big> <archivpfad>=<datei>...   Testarchiv schreiben
+#   python big_werkzeug.py suche <pattern> <archive.big>...      entries whose path contains <pattern> (with MD5)
+#   python big_werkzeug.py entpacke <archive.big> <target> <name>... entries by file name (without path, case-
+#                                                                 insensitive) are extracted into <target>
+#   python big_werkzeug.py grep <text> <archive.big> [context]    search text in INI/TXT entries
+#   python big_werkzeug.py packe <target.big> <archive path>=<file>...   write a test archive
 #                                                                 (z. B. Art\W3D\AvHummer.W3D=export\AVHUMMER.w3d)
-# DDS-Kodierung für das Packen einer Textur: humvee_packen.py.
+# DDS encoding for packing a texture: humvee_packen.py.
 import hashlib
 import os
 import struct
@@ -97,4 +97,4 @@ if __name__ == '__main__':
     elif cmd == 'packe':
         packe(sys.argv[2], sys.argv[3:])
     else:
-        sys.exit('unbekannter Befehl: ' + cmd + ' (suche, entpacke, grep, packe)')
+        sys.exit('unknown command: ' + cmd + ' (`suche`, `entpacke`, `grep`, `packe`)')

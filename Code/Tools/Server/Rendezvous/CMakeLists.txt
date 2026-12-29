@@ -13,7 +13,8 @@ add_executable(gzh-rendezvous
 	${RENDEZVOUS_ENGINE}/RendezvousServer.cpp
 	${RENDEZVOUS_ENGINE}/InviteCode.cpp
 	${RENDEZVOUS_ENGINE}/NetAddress.cpp
-	${RENDEZVOUS_ENGINE}/RateLimiter.cpp
+	${RENDEZVOUS_ENGINE}/AddressBudget.cpp
+	${RENDEZVOUS_ENGINE}/PacketSeal.cpp
 	${RENDEZVOUS_ENGINE}/Monocypher.cpp
 )
 target_include_directories(gzh-rendezvous PRIVATE ${SHARED_GAMEENGINE_DIR} ${SHARED_ENGINE_DIR} ${SHARED_CORE_DIR})

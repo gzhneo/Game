@@ -61,8 +61,10 @@ const char *USAGE =
 	"  report <file> [--translations] [--dialog] [--limit <n>] <language>...|all\n"
 	"  verify <language>             state of the translations and the speech files of a language\n"
 	"  reset-dialog <language>       forget which speech files were confirmed, save main.db\n"
-	"  import-game <language> <file> translations from a game file (.csf or .str of that language),\n"
-	"                                matched by label; saves main.db\n"
+	"  import-game <language> <file> [--any-language]\n"
+	"                                translations from a game file (.csf or .str of that language),\n"
+	"                                matched by label; saves main.db. --any-language takes a .csf whose\n"
+	"                                header names another language\n"
 	"  csf-to-str <in.csf> <out.str> a .csf as text, e.g. the English one as Generals.str to start from\n"
 	"  dump [<language>]             the database as text\n"
 	"  convert <in> <out>            a sheet into another format (.xlsx, .ods, .csv)\n"
@@ -440,7 +442,8 @@ int cmdResetDialog(Project &p, const std::vector<std::string> &args)
 int cmdImportGame(Project &p, const std::vector<std::string> &args)
 {
 	std::vector<Lang> langs;
-	if (args.size() != 2 || !languageArg(args[0], langs) || langs.size() != 1)
+	const bool anyLanguage = args.size() == 3 && args[2] == "--any-language";
+	if ((args.size() != 2 && !anyLanguage) || !languageArg(args[0], langs) || langs.size() != 1)
 		return usage("import-game needs a language and a file");
 	if (!open(p, false))
 		return 1;
@@ -452,9 +455,16 @@ int cmdImportGame(Project &p, const std::vector<std::string> &args)
 	std::vector<std::uint8_t> data;
 	std::vector<StrOutLabel> labels;
 	std::string error;
-	if (!readFile(pathFromText(args[1]), data, error) || !readGameFile(data, labels, error))
+	Lang fileLanguage = Lang::Unknown;
+	if (!readFile(pathFromText(args[1]), data, error) || !readGameFile(data, labels, error, &fileLanguage))
 	{
 		std::cerr << "BabylonTool: " << error << "\n";
+		return 1;
+	}
+	if (!anyLanguage && fileLanguage != Lang::Unknown && fileLanguage != langs[0])
+	{
+		std::cerr << "BabylonTool: \"" << args[1] << "\" is a " << langName(fileLanguage) << " file, not " << langName(langs[0])
+				  << "; nothing imported (--any-language takes it anyway).\n";
 		return 1;
 	}
 	const GameImportResult r = importGameFile(p.db, langs[0], labels);
@@ -487,7 +497,7 @@ int cmdCsfToStr(const std::vector<std::string> &args)
 	}
 	std::cout << labels.size() << " labels written to " << args[1] << "\n";
 	if (lost)
-		std::cout << "Warning: " << lost << " characters outside Latin-1 written as '?'\n";
+		std::cout << "Warning: " << lost << " characters outside code page 1252 written as '?'\n";
 	return 0;
 }
 

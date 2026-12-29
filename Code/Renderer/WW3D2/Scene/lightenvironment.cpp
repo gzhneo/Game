@@ -53,8 +53,9 @@ const float DIFFUSE_TO_AMBIENT_FRACTION = 1.0f;
 /*
 ** Static variables
 */
-static float _LightingLODCutoff			= 0.5f;
-static float _LightingLODCutoff2			= 0.5f * 0.5f;
+// 0: every light with any intensity stays a directed light. Above 0, weaker lights also count as ambient.
+static float _LightingLODCutoff			= 0.0f;
+static float _LightingLODCutoff2			= 0.0f;
 
 
 /************************************************************************************************
@@ -225,7 +226,8 @@ LightEnvironmentClass::LightEnvironmentClass(void) :
 	ObjectCenter(0,0,0),
 	OutputAmbient(0,0,0),
 	FillLight(),
-	FillIntensity(0.0f)
+	FillIntensity(0.0f),
+	SnowCover(false)
 {
 }
 
@@ -240,6 +242,7 @@ void LightEnvironmentClass::Reset(const Vector3 & object_center,const Vector3 & 
 	LightCount = 0;
 	ObjectCenter = object_center;
 	OutputAmbient = ambient;
+	SnowCover = false;
 }
 
 

@@ -287,11 +287,9 @@ Object* CommandButtonHuntUpdate::scanClosestTarget(void)
 		if (isCaptureBuilding) 
 		{
 			filters[3] = nullptr;  // It's ok (in fact necessary for oil derricks) to capture special buildings.
-			if (spTemplate->getSpecialPowerType() == SPECIAL_TIMED_CHARGES) 
-				isPlaceExplosive = true;
-			if (spTemplate->getSpecialPowerType() == SPECIAL_TANKHUNTER_TNT_ATTACK) 
-				isPlaceExplosive = true;
 		}
+		isPlaceExplosive = spTemplate->getSpecialPowerType() == SPECIAL_TIMED_CHARGES ||
+			spTemplate->getSpecialPowerType() == SPECIAL_TANKHUNTER_TNT_ATTACK;
 	}
 
 	ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( me->getPosition(), data->m_scanRange, 

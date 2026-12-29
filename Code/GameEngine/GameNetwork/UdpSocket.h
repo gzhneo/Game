@@ -50,10 +50,20 @@ public:
 
 private:
 	static constexpr UnsignedInt64 NONE = ~static_cast<UnsignedInt64>(0);
+#if !defined(_WIN32)
+	// the sockets that receive the broadcasts of one bound adapter (UdpSocketPosix.cpp)
+	static constexpr Int BROADCAST_LISTENERS = 2;
+	Bool openBroadcastListeners( void );
+	void closeBroadcastListeners( void );
+	UnsignedInt64 m_broadcast[BROADCAST_LISTENERS] = { NONE, NONE };
+	UnsignedInt m_broadcastInterface = 0;
+	UnsignedInt m_boundIPv4 = 0;
+#endif
 
 	Bool startWinsock( void );
 	Bool openIPv4( UnsignedInt ipv4, UnsignedShort port );
 	void openIPv6( UnsignedShort port );
+	/// Bytes of the next datagram, 0 if none waits, -1 if one was refused and the next is to be read.
 	Int receiveIPv6( unsigned char *buffer, Int capacity, ::Engine::NetAddress &from );
 	void rememberReplyRoute( const ::Engine::NetAddress &peer, const std::uint8_t local[16], UnsignedInt interfaceIndex );
 

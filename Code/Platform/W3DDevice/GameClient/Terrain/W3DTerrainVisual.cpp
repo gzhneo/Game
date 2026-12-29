@@ -31,7 +31,9 @@
 #include <stdio.h>
 #include "Engine/ThreadRole.h"
 #include <stdlib.h>
+#if defined(_WIN32)
 #include <windows.h>
+#endif
 
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
@@ -65,6 +67,7 @@
 #include "WW3D2/Scene/coltype.h"
 #include "WW3D2/Scene/coltest.h"
 #include "WW3D2/System/assetmgr.h"
+#include "LogicMath/LogicMath.h"
 
 
 
@@ -112,7 +115,7 @@ class TestSeismicFilter : public SeismicSimulationFilterBase
       
           if ( distance < radius )
           {
-            Real distScalar = cos( ( distance / radius * (PI/2) ) );
+            Real distScalar = LogicMath::cosf( ( distance / radius * (PI/2) ) );
             Real height = (offsScalar * distScalar); 
 
             workspace[ (radius + x) +  workspaceWidth * (radius + y) ] = height + heightMap->getBilinearSampleSeismicZVelocity( centerX + x,  centerY + y ) ;//kaleidoscope
@@ -860,6 +863,7 @@ void W3DTerrainVisual::addProp(const ThingTemplate *tTemplate, const Coord3D *po
 	{
 		state.set(MODELCONDITION_NIGHT);
 	}
+	Bool takesSnow = TheGlobalData->m_weather == WEATHER_SNOWY;	// lying snow, unless snow chooses another model
 	AsciiString modelName;
 	Real scale = tTemplate->getAssetScale();
 	const ModuleInfo& mi = tTemplate->getDrawModuleInfo();
@@ -870,10 +874,15 @@ void W3DTerrainVisual::addProp(const ThingTemplate *tTemplate, const Coord3D *po
 		if (md)
 		{
 			modelName = md->getBestModelNameForWB(state);
+			if (takesSnow)
+			{
+				state.set(MODELCONDITION_SNOW, 0);
+				takesSnow = md->getBestModelNameForWB(state).compareNoCase(modelName) == 0;
+			}
 		}
 	}
 	if (m_terrainRenderObject && modelName.isNotEmpty()) {
-		m_terrainRenderObject->addProp(1, *pos, angle, scale, modelName);
+		m_terrainRenderObject->addProp(1, *pos, angle, scale, modelName, takesSnow);
 	}
 }
  

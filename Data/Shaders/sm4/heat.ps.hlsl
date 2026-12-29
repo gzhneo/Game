@@ -16,8 +16,8 @@
 //                lit yellow object can still pass. Averaged over 4x4 pixels.
 //                (The mask is blurred to 1/8 resolution by bloom.ps.hlsl pass 1 afterwards.)
 //   HEAT_PASS 1  distortion: the scene is sampled with a small offset that follows a few moving
-//                sine waves, scaled by the mask. The mask is also sampled a little above the pixel,
-//                so the shimmer reaches upward over the flame. Everything outside the mask stays
+//                sine waves, scaled by the mask. The mask is also sampled a little below the pixel
+//                (y points down), so the shimmer reaches upward over the flame. Everything outside the mask stays
 //                bit-identical to the source.
 //
 // Inputs: t0 = scene, t1 = mask (pass 1). e_source = 1/size of the
@@ -55,7 +55,7 @@ float4 main(float4 pos : SV_Position) : SV_Target
 	const float2 lo = (e_rect.xy + 0.5) * e_source.xy;
 	const float2 hi = (e_rect.zw - 0.5) * e_source.xy;
 	float m = max(fx_mask.SampleLevel(fx_linear, uv, 0).r,
-				  fx_mask.SampleLevel(fx_linear, uv + float2(0.0, -28.0) * e_source.xy, 0).r);
+				  fx_mask.SampleLevel(fx_linear, uv + float2(0.0, 28.0) * e_source.xy, 0).r);
 	m = saturate(m * 2.0);
 	float2 o = float2(0.0, 0.0);
 	if (m > 0.01) {

@@ -12,6 +12,7 @@
 #include "Engine/EngineInternal.h"
 
 #include "Common/FileSystem.h"
+#include "Common/InstallInfo.h"
 #include "Common/file.h"
 
 #include <DirectXTex.h>
@@ -78,6 +79,14 @@ const std::vector<std::string> &textures()
 	return s_textures;
 }
 
+// Pictures are scaled with the Windows imaging filter; without it the box filter only halves, so the
+// triangle filter takes its place.
+#if defined(_WIN32)
+constexpr DirectX::TEX_FILTER_FLAGS SCALE_FILTER = DirectX::TEX_FILTER_BOX;
+#else
+constexpr DirectX::TEX_FILTER_FLAGS SCALE_FILTER = DirectX::TEX_FILTER_TRIANGLE;
+#endif
+
 bool readFile(const std::string &path, std::vector<uint8_t> &bytes)
 {
 	if (!TheFileSystem || !TheFileSystem->doesFileExist(path.c_str()))
@@ -92,7 +101,8 @@ bool readFile(const std::string &path, std::vector<uint8_t> &bytes)
 	return ok;
 }
 
-// The texture as 8-bit RGBA, from the .dds of that name first (as the renderer prefers it), else the .tga.
+// The texture as 8-bit RGBA, from the .dds of that name first (as the renderer prefers it), else the .tga. As in
+// the game, the folder of the language comes first: pictures with text in them live there.
 bool loadTexture(const std::string &name, DirectX::ScratchImage &rgba)
 {
 	std::string base = name;
@@ -102,10 +112,17 @@ bool loadTexture(const std::string &name, DirectX::ScratchImage &rgba)
 	std::vector<uint8_t> bytes;
 	DirectX::ScratchImage loaded;
 	HRESULT hr = E_FAIL;
-	if (readFile(TEXTURE_FOLDER + base + ".dds", bytes))
-		hr = DirectX::LoadFromDDSMemory(bytes.data(), bytes.size(), DirectX::DDS_FLAGS_NONE, nullptr, loaded);
-	if (FAILED(hr) && readFile(TEXTURE_FOLDER + base + ".tga", bytes))
-		hr = DirectX::LoadFromTGAMemory(bytes.data(), bytes.size(), DirectX::TGA_FLAGS_NONE, nullptr, loaded);
+	const std::string language = GetGameLanguage().str();
+	const std::string localized = language.empty() ? std::string() : "Data\\" + language + "\\" + TEXTURE_FOLDER;
+	for (const std::string &folder : {localized, std::string(TEXTURE_FOLDER)})
+	{
+		if (folder.empty() || SUCCEEDED(hr))
+			continue;
+		if (readFile(folder + base + ".dds", bytes))
+			hr = DirectX::LoadFromDDSMemory(bytes.data(), bytes.size(), DirectX::DDS_FLAGS_NONE, nullptr, loaded);
+		if (FAILED(hr) && readFile(folder + base + ".tga", bytes))
+			hr = DirectX::LoadFromTGAMemory(bytes.data(), bytes.size(), DirectX::TGA_FLAGS_NONE, nullptr, loaded);
+	}
 	if (FAILED(hr) || !loaded.GetImage(0, 0, 0))
 		return false;
 	const DirectX::Image &image = *loaded.GetImage(0, 0, 0);
@@ -149,7 +166,7 @@ MEAPI int32_t meTextureThumbnail(const char *name, int32_t size, uint8_t *rgba)
 	const size_t w = (std::max<size_t>)(1, static_cast<size_t>(image.width * scale + 0.5));
 	const size_t h = (std::max<size_t>)(1, static_cast<size_t>(image.height * scale + 0.5));
 	DirectX::ScratchImage scaled;
-	if (FAILED(DirectX::Resize(image, w, h, DirectX::TEX_FILTER_BOX, scaled)) || !scaled.GetImage(0, 0, 0))
+	if (FAILED(DirectX::Resize(image, w, h, SCALE_FILTER, scaled)) || !scaled.GetImage(0, 0, 0))
 		return 0;
 	const DirectX::Image &fitted = *scaled.GetImage(0, 0, 0);
 	std::memset(rgba, 0, static_cast<size_t>(size) * static_cast<size_t>(size) * 4);
@@ -198,7 +215,7 @@ bool MapEditorEngine::textureCrop(const std::string &file, float u0, float v0, f
 	const size_t w = (std::max<size_t>)(1, static_cast<size_t>(static_cast<double>(cut.width) * scale + 0.5));
 	const size_t h = (std::max<size_t>)(1, static_cast<size_t>(static_cast<double>(cut.height) * scale + 0.5));
 	DirectX::ScratchImage scaled;
-	if (FAILED(DirectX::Resize(cut, w, h, DirectX::TEX_FILTER_BOX, scaled)) || !scaled.GetImage(0, 0, 0))
+	if (FAILED(DirectX::Resize(cut, w, h, SCALE_FILTER, scaled)) || !scaled.GetImage(0, 0, 0))
 		return false;
 	const DirectX::Image &fitted = *scaled.GetImage(0, 0, 0);
 	std::memset(rgba, 0, static_cast<size_t>(size) * static_cast<size_t>(size) * 4);

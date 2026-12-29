@@ -60,7 +60,7 @@ class FFmpegFile
 
 	protected:
 		static Int	readPacket( void *opaque, UnsignedByte *buf, Int bufSize );
-		static Int64	seekPacket( void *opaque, Int64 offset, Int whence );
+		static int64_t	seekPacket( void *opaque, int64_t offset, Int whence );
 
 		File						*m_file;
 		AVIOContext			*m_avioCtx;

@@ -56,7 +56,7 @@ struct FieldParse;
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
-enum ModuleType 
+enum ModuleType : Int	// the template parser passes a marker outside the list
 {
 	MODULETYPE_BEHAVIOR = 0,
 

@@ -56,6 +56,7 @@ NetCommandWrapperListNode::NetCommandWrapperListNode(NetWrapperCommandMsg *msg)
 
 	m_commandID = msg->getWrappedCommandID();
 	m_playerID = msg->getPlayerID();
+	m_lastChunkTime = timeGetTime();
 }
 
 NetCommandWrapperListNode::~NetCommandWrapperListNode() {
@@ -92,7 +93,10 @@ UnsignedInt NetCommandWrapperListNode::getRawDataLength() {
 // Wrapped commands come in chunks from other players. Chunk count, total size, offset and length
 // decide the allocation and where each chunk is copied, so they must be consistent.
 static const UnsignedInt MAX_WRAPPED_COMMAND_SIZE = 8 * 1024 * 1024;
-static const Int MAX_PENDING_WRAPPED_COMMANDS = 32;
+// Unfinished commands of one player; one that gets no more chunks makes room after a while.
+static const Int MAX_PENDING_WRAPPED_COMMANDS = 16;
+static const UnsignedInt MAX_PENDING_WRAPPED_MEMORY = 4 * MAX_WRAPPED_COMMAND_SIZE;
+static const UnsignedInt WRAPPED_COMMAND_TIMEOUT = 60 * 1000;	// milliseconds
 
 static Bool isConsistentChunk(NetWrapperCommandMsg *msg, UnsignedInt numChunks, UnsignedInt totalLength)
 {
@@ -120,15 +124,16 @@ void NetCommandWrapperListNode::copyChunkData(NetWrapperCommandMsg *msg) {
 		return;
 	}
 
-	m_chunksPresent[msg->getChunkNumber()] = TRUE;
 	if (!isConsistentChunk(msg, m_numChunks, m_dataLength)) {
 		DEBUG_LOG(("NetCommandWrapperListNode::copyChunkData() - inconsistent chunk dropped\n"));
 		return;
 	}
+	m_chunksPresent[msg->getChunkNumber()] = TRUE;
 
 	UnsignedInt offset = msg->getDataOffset();
 	memcpy(m_data + offset, msg->getData(), msg->getDataLength());
 	++m_numChunksPresent;
+	m_lastChunkTime = timeGetTime();
 }
 
 UnsignedByte * NetCommandWrapperListNode::getRawData() {
@@ -189,18 +194,33 @@ void NetCommandWrapperList::processWrapper(NetCommandRef *ref) {
 	}
 
 	if (temp == nullptr) {
-		Int pending = 0;
-		for (NetCommandWrapperListNode *n = m_list; n != nullptr; n = n->m_next)
-			++pending;
-		if (pending >= MAX_PENDING_WRAPPED_COMMANDS) {
-			DEBUG_LOG(("NetCommandWrapperList::processWrapper() - too many incomplete wrapped commands, dropped\n"));
-			return;
-		}
 		const UnsignedInt numChunks = msg->getNumChunks();
 		const UnsignedInt totalLength = msg->getTotalDataLength();
 		if (numChunks == 0 || totalLength == 0 || totalLength > MAX_WRAPPED_COMMAND_SIZE || numChunks > totalLength
 			|| !isConsistentChunk(msg, numChunks, totalLength)) {
 			DEBUG_LOG(("NetCommandWrapperList::processWrapper() - wrapper with %u chunks / %u bytes dropped\n", numChunks, totalLength));
+			return;
+		}
+		Int pending = 0;
+		UnsignedInt memory = totalLength + numChunks;
+		const UnsignedInt now = timeGetTime();
+		for (NetCommandWrapperListNode *n = m_list; n != nullptr; ) {
+			NetCommandWrapperListNode *next = n->m_next;
+			if (n->getPlayerID() == msg->getPlayerID()) {
+				if (!n->isComplete() && now - n->getLastChunkTime() > WRAPPED_COMMAND_TIMEOUT) {
+					DEBUG_LOG(("NetCommandWrapperList::processWrapper() - unfinished command %d of player %d given up\n",
+						(int)n->getCommandID(), (int)n->getPlayerID()));
+					removeFromList(n);
+				} else {
+					++pending;
+					memory += n->getMemoryUse();
+				}
+			}
+			n = next;
+		}
+		if (pending >= MAX_PENDING_WRAPPED_COMMANDS || memory > MAX_PENDING_WRAPPED_MEMORY) {
+			DEBUG_LOG(("NetCommandWrapperList::processWrapper() - too many incomplete wrapped commands of player %d, dropped\n",
+				(int)msg->getPlayerID()));
 			return;
 		}
 		temp = newInstance(NetCommandWrapperListNode)(msg);
@@ -231,9 +251,18 @@ NetCommandList * NetCommandWrapperList::getReadyCommands()
 				deleteInstanceOf(msg);
 				msg = nullptr;
 			}
+			// The sender names the wrapped command by its own ID; another one could stand twice in the list.
+			if (msg != nullptr && msg->getCommand()->getID() != temp->getCommandID()) {
+				DEBUG_LOG(("NetCommandWrapperList::getReadyCommands() - wrapped command %d in chunks for command %d dropped\n",
+					(int)msg->getCommand()->getID(), (int)temp->getCommandID()));
+				deleteInstanceOf(msg);
+				msg = nullptr;
+			}
 			if (msg != nullptr) {
 				NetCommandRef *ret = retlist->addMessage(msg->getCommand());
-				ret->setRelay(msg->getRelay());
+				if (ret != nullptr) {	// null: the command is in the list already
+					ret->setRelay(msg->getRelay());
+				}
 
 				deleteInstanceOf(msg);
 				msg = nullptr;
@@ -256,7 +285,8 @@ void NetCommandWrapperList::removeFromList(NetCommandWrapperListNode *node) {
 	NetCommandWrapperListNode *temp = m_list;
 	NetCommandWrapperListNode *prev = nullptr;
 
-	while ((temp != nullptr) && (temp->getCommandID() != node->getCommandID())) {
+	// by the node itself: two players may have commands with the same ID
+	while ((temp != nullptr) && (temp != node)) {
 		prev = temp;
 		temp = temp->m_next;
 	}

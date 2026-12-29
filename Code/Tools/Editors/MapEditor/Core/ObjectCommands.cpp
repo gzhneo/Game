@@ -11,6 +11,7 @@
 #include "Model/MapIO.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace MapEditorCore
 {
@@ -276,6 +277,8 @@ int trailingNumber(const std::string &id)
 	{
 		if (id[i] < '0' || id[i] > '9')
 			return -1;
+		if (n > (std::numeric_limits<int>::max() - 10) / 10)
+			return -1;	// not a number the editor gave
 		n = n * 10 + (id[i] - '0');
 	}
 	return n;
@@ -301,7 +304,7 @@ std::unique_ptr<InsertObjects> pasteObjects(const MapModel::Map &map, const Clip
 		{
 			if (const auto id = o.properties.getInt("waypointID"))
 			{
-				nextWaypoint = std::max(nextWaypoint, *id + 1);
+				nextWaypoint = std::max(nextWaypoint, *id < std::numeric_limits<std::int32_t>::max() ? *id + 1 : *id);
 				waypointNames.push_back(o.properties.getAscii("waypointName").value_or(""));
 			}
 			else if (const auto unique = o.properties.getAscii("uniqueID"))

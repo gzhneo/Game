@@ -8,6 +8,7 @@
 // the status line.
 
 #include "App/MainWindow.h"
+#include "App/Common.h"
 #include "App/Windows/SidesWindow.h"
 #include "App/EngineClient.h"
 #include "App/Icons.h"
@@ -53,7 +54,7 @@ QString mapName(const MapModel::Map &map, const QString &fallback)
 	{
 		if (const auto name = map.worldInfo->getAscii("mapName"))
 		{
-			QString n = QString::fromStdString(*name);
+			QString n = latin(*name);
 			// Official maps name a string table entry ("MAP:AlpineAssault"); show the key readable.
 			if (n.startsWith(QStringLiteral("MAP:")))
 				n = n.mid(4);
@@ -164,7 +165,7 @@ QWidget *MainWindow::buildMapPage()
 		lc->addWidget(label(T("TEXTURES"), "Section"));
 		auto *list = new QListWidget;
 		for (const MapModel::TextureClass &tc : map.blendTiles->textureClasses)
-			list->addItem(utf8(tc.name));
+			list->addItem(latin(tc.name));
 		lc->addWidget(list, 1);
 	}
 	else
@@ -197,7 +198,7 @@ QWidget *MainWindow::buildMapPage()
 			? T("This map uses older format versions. Saving writes the newest ones, like the old WorldBuilder; the content stays the same.")
 			: QString();
 		for (const std::string &w : rr.warnings)
-			text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + T("Note:") + QStringLiteral(" ") + utf8(w);
+			text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + T("Note:") + QStringLiteral(" ") + latin(w);
 		note->setText(text);
 		note->setWordWrap(true);
 		note->setStyleSheet(QStringLiteral("background: %1; color: %2; padding: 8px 14px; border-bottom: 1px solid %3;")

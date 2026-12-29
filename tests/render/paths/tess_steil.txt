@@ -1,8 +1,8 @@
-# schwarze Teile mit Tessellation an Steilhaengen nachstellen (Alpine Assault, Orte aus fels_alpine.txt).
-# Je Ort langsam von der Standardansicht auf nah (0,35 und 0,2) und von der Standardneigung auf flach (15), damit der
-# Uebergang von "Kamera ueber dem Gelaende" zu "Auge oder Nahebene im Gelaende" in vielen Bildern liegt (-logCamera
-# meldet je Bild den Abstand). Ein Bild alle 30 Logik-Frames.
-# frame   x      y      zoom       drehung   neigung
+# Reproduce black parts with tessellation on steep slopes (Alpine Assault, places from fels_alpine.txt).
+# Per place slowly from the default view to close (0.35 and 0.2) and from the default pitch to flat (15), so that the
+# transition from "camera above the terrain" to "eye or near plane in the terrain" lies in many images (-logCamera
+# reports the distance per image). One image every 30 logic frames.
+# frame   x      y      zoom       rotation   pitch
 0         0.875  0.875  standard   180       standard
 60        0.875  0.875  standard   180       standard
 300       0.875  0.875  0.35       180       standard

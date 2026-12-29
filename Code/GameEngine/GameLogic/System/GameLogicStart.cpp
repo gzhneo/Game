@@ -20,6 +20,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "Common/LogicToClient.h"
+#include "GameLogic/Module/ParkingPlaceBehavior.h"
 #include "formatinto.h"
 #include "GameLogic/DesyncReport.h"
 #include "Common/LogicAudio.h"
@@ -71,6 +72,7 @@
 #include "GameClient/GameWindowTransitions.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/AICommanderPlayer.h"
 #include "GameLogic/CaveSystem.h"
 #include "GameLogic/CrateSystem.h"
 #include "GameLogic/FPUControl.h"
@@ -103,6 +105,8 @@
 #include "GameLogic/AIStats.h"
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
+#include <cstring>
 #include <unordered_map>
 #include <vector>
 
@@ -511,9 +515,11 @@ static void populateRandomStartPosition( GameInfo *game )
 	// see if a start spot has been chosen at all yet
 	Bool hasStartSpotBeenPicked = FALSE;
 	Bool taken[MAX_SLOTS];
+	Int teamPosIdx[MAX_SLOTS];
 	for (i=0; i<MAX_SLOTS; ++i)
 	{
 		taken[i] = (i<numPlayers)?FALSE:TRUE;
+		teamPosIdx[i] = -1;  //team has no starting position yet
 	}
 	for (i=0; i<MAX_SLOTS; ++i)
 	{
@@ -527,12 +533,12 @@ static void populateRandomStartPosition( GameInfo *game )
 		{
 			hasStartSpotBeenPicked = TRUE;
 			taken[posIdx] = TRUE;
+			// Random partners of this player start next to him.
+			const Int team = slot->getTeamNumber();
+			if (team > -1 && team < MAX_SLOTS && teamPosIdx[team] == -1)
+				teamPosIdx[team] = posIdx;
 		}
 	}
-
-	Int teamPosIdx[MAX_SLOTS];
-	for (i=0; i<MAX_SLOTS; ++i)
-		teamPosIdx[i] = -1;  //team has no starting position yet
 
 	// now pick non-observer spots
 	for (i=0; i<MAX_SLOTS; ++i)
@@ -545,7 +551,13 @@ static void populateRandomStartPosition( GameInfo *game )
 		Int posIdx = slot->getStartPos();
 		if (posIdx >= 0  &&  posIdx < numPlayers)
 			continue;  //position already assigned
-		DEBUG_ASSERTCRASH(posIdx == -1, ("Non-random bad start position %d in slot %d\n", posIdx, i));
+		// A position the map does not have (the lobby only checks against MAX_SLOTS) counts as random.
+		if (posIdx != -1)
+		{
+			DEBUG_LOG(("Start position %d in slot %d is not on this map, picking one\n", posIdx, i));
+			posIdx = -1;
+			slot->setStartPos(-1);
+		}
 
 		//choose a starting position
 		Int team = slot->getTeamNumber();
@@ -600,6 +612,8 @@ static void populateRandomStartPosition( GameInfo *game )
 				} //for posInx
 
 				DEBUG_ASSERTCRASH(farthestIndex >= 0, ("Couldn't find a farthest spot!\n"));
+				if (farthestIndex < 0)
+					farthestIndex = 0;	// more players than positions
 				slot->setStartPos(farthestIndex);
 				taken[farthestIndex] = TRUE;
 				if( team > -1 )
@@ -705,6 +719,221 @@ void GameLogic::updateLoadProgress( Int progress )
 /** Entry point for starting a new game, the engine is already in clean state at this
 	* point and ready to load up with all the data */
 // ------------------------------------------------------------------------------------------------
+// Exercise scenes (-sceneFile): places units for the skirmish players so that a fight starts without a base build-up.
+//   unit <slot> <Template> <x> <y> [degrees]   one unit for the player of that slot ("@Name" = Name of the player's side);
+//                                              an aircraft parks at an airfield placed before it for the slot, else it flies
+//   path <x> <y> [<x> <y> ...]                 the unit of the line before drives straight from point to point
+//   clear <slot> [Template]                    removes the units of that player (not its structures), or only that template
+//   hunt <slot>                                the units placed for that slot hunt the enemy
+//   move <slot> <x> <y>                        the units placed for that slot since its last move line go there as one group
+//   squad <slot>                               the units placed for that slot, without aircraft, go into an attack of the command layer
+//   camera <x> <y>                             the view looks at that point (picture scenes)
+//   alias <Name> <Side> <Template>             "@Name" is <Template> for players of <Side> (game data without <Side><Name>)
+// Slot numbers are those of -skirmishAI (slot 0 is the observer). Lines starting with # are comments.
+static AsciiString sceneTemplateName( const std::vector<std::pair<AsciiString, AsciiString> > &aliases, Player *player, const char *name )
+{
+	// "@Rifleman" is the unit of the player's own side
+	AsciiString side = player ? player->getSide() : AsciiString::TheEmptyString;
+	AsciiString key = side;
+	key.concat( " " );
+	key.concat( name + 1 );
+	for( size_t i = 0; i < aliases.size(); ++i )
+	{
+		if( aliases[i].first == key )
+			return aliases[i].second;
+	}
+	side.concat( name + 1 );
+	return side;
+}
+
+// An aircraft without a parking place takes off at once (JetAIUpdate), so it gets one at an airfield of its player.
+static void parkSceneAircraft( Object *aircraft, const std::vector<Object *> &placed )
+{
+	for( Object *airfield : placed )
+	{
+		if( airfield->getControllingPlayer() != aircraft->getControllingPlayer() )
+			continue;
+		ParkingPlaceBehaviorInterface *parking = nullptr;
+		for( BehaviorModule **m = airfield->getBehaviorModules(); *m && parking == nullptr; ++m )
+			parking = (*m)->getParkingPlaceBehaviorInterface();
+		if( parking == nullptr || !parking->hasAvailableSpaceFor( aircraft->getTemplate() ) )
+			continue;
+		ParkingPlaceBehaviorInterface::PPInfo info;
+		if( !parking->reserveSpace( aircraft->getID(), 0.0f, &info ) )
+			continue;
+		aircraft->setProducer( airfield );
+		aircraft->setOrientation( info.parkingOrientation );
+		aircraft->setPosition( &info.parkingSpace );
+		return;
+	}
+}
+
+static void placeSceneUnits()
+{
+	FILE *f = fopen( TheGlobalData->m_sceneFile.str(), "r" );
+	if( f == nullptr )
+	{
+		GameEngine_RunnerLog( "ERROR scene file cannot be read" );
+		return;
+	}
+	std::vector<std::pair<AsciiString, AsciiString> > aliases;
+	std::vector<Int> squads;
+	std::vector<Object *> placed;
+	std::vector<Int> placedSlot;
+	std::vector<Int> hunters;
+	struct SceneMove { Coord3D goal; std::vector<Object *> units; };
+	std::vector<SceneMove> moves;
+	size_t firstUnmoved[MAX_SLOTS] = {};
+	char line[512];
+	while( fgets( line, sizeof( line ), f ) )
+	{
+		char word[32], name[128];
+		Int slot = 0;
+		Real x = 0, y = 0, degrees = 0;
+		if( line[0] == '#' || sscanf( line, "%31s", word ) != 1 )
+			continue;
+		AsciiString playerName;
+		if( strcmp( word, "unit" ) == 0 && sscanf( line, "%*s %d %127s %f %f %f", &slot, name, &x, &y, &degrees ) >= 4 )
+		{
+			playerName.format( "player%d", slot );
+			Player *player = ThePlayerList->findPlayerWithNameKey( TheNameKeyGenerator->nameToKey( playerName ) );
+			AsciiString templateName = name;
+			if( player && name[0] == '@' )
+				templateName = sceneTemplateName( aliases, player, name );
+			const ThingTemplate *tmpl = TheThingFactory->findTemplate( templateName );
+			if( player == nullptr || tmpl == nullptr || player->getDefaultTeam() == nullptr )
+			{
+				GameEngine_RunnerLog( "ERROR scene: unit line does not match a player or template" );
+				continue;
+			}
+			Object *obj = TheThingFactory->newObject( tmpl, player->getDefaultTeam() );
+			if( obj == nullptr )
+				continue;
+			Coord3D pos;
+			pos.x = x;
+			pos.y = y;
+			pos.z = TheTerrainLogic ? TheTerrainLogic->getGroundHeight( x, y ) : 0.0f;
+			Real waterZ = 0.0f;
+			if( obj->isKindOf( KINDOF_BOAT ) && TheTerrainLogic && TheTerrainLogic->isUnderwater( x, y, &waterZ ) )
+				pos.z = waterZ;
+			obj->setOrientation( degrees * PI / 180.0f );
+			obj->setPosition( &pos );
+			if( obj->isKindOf( KINDOF_AIRCRAFT ) )
+				parkSceneAircraft( obj, placed );
+			placed.push_back( obj );
+			placedSlot.push_back( slot );
+		}
+		else if( strcmp( word, "path" ) == 0 && !placed.empty() && placed.back()->getAIUpdateInterface() )
+		{
+			// "path x y x y ...": the last unit drives straight from point to point, without looking for a way
+			std::vector<Coord3D> path;
+			const char *next = line + 4;
+			int used = 0;
+			Coord3D pos;
+			pos.z = 0.0f;
+			while( sscanf( next, "%f %f%n", &pos.x, &pos.y, &used ) == 2 )
+			{
+				path.push_back( pos );
+				next += used;
+			}
+			if( !path.empty() )
+				placed.back()->getAIUpdateInterface()->aiFollowPath( &path, nullptr, CMD_FROM_AI );
+		}
+		else if( strcmp( word, "clear" ) == 0 && sscanf( line, "%*s %d %127s", &slot, name ) >= 1 )
+		{
+			playerName.format( "player%d", slot );
+			Player *player = ThePlayerList->findPlayerWithNameKey( TheNameKeyGenerator->nameToKey( playerName ) );
+			if( player == nullptr )
+				continue;
+			// optional template filter, "@Name" as for "unit"
+			AsciiString only;
+			if( sscanf( line, "%*s %*d %127s", name ) == 1 )
+				only = name[0] == '@' ? sceneTemplateName( aliases, player, name ) : AsciiString( name );
+			std::vector<Object *> victims;
+			for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+			{
+				if( obj->getControllingPlayer() == player && ( only.isEmpty() ? !obj->isKindOf( KINDOF_STRUCTURE ) : obj->getTemplate()->getName() == only ) )
+					victims.push_back( obj );
+			}
+			for( size_t i = 0; i < victims.size(); ++i )
+				TheGameLogic->destroyObject( victims[i] );
+		}
+		else if( strcmp( word, "hunt" ) == 0 && sscanf( line, "%*s %d", &slot ) == 1 )
+			hunters.push_back( slot );
+		else if( strcmp( word, "move" ) == 0 && sscanf( line, "%*s %d %f %f", &slot, &x, &y ) == 3 && slot >= 0 && slot < MAX_SLOTS )
+		{
+			SceneMove move;
+			move.goal.set( x, y, TheTerrainLogic ? TheTerrainLogic->getGroundHeight( x, y ) : 0.0f );
+			for( size_t i = firstUnmoved[slot]; i < placed.size(); ++i )
+			{
+				if( placedSlot[i] == slot && placed[i]->getAIUpdateInterface() )
+					move.units.push_back( placed[i] );
+			}
+			firstUnmoved[slot] = placed.size();
+			moves.push_back( move );
+		}
+		else if( strcmp( word, "squad" ) == 0 && sscanf( line, "%*s %d", &slot ) == 1 )
+			squads.push_back( slot );
+		else if( strcmp( word, "camera" ) == 0 && sscanf( line, "%*s %f %f", &x, &y ) == 2 )
+		{
+			Coord3D pos;
+			pos.x = x;
+			pos.y = y;
+			pos.z = TheTerrainLogic ? TheTerrainLogic->getGroundHeight( x, y ) : 0.0f;
+			if( TheTacticalView )
+				TheTacticalView->lookAt( &pos );
+		}
+		else if( strcmp( word, "alias" ) == 0 )
+		{
+			char side[64], templateName[128];
+			if( sscanf( line, "%*s %127s %63s %127s", name, side, templateName ) == 3 )
+			{
+				AsciiString key = side;
+				key.concat( " " );
+				key.concat( name );
+				aliases.push_back( std::make_pair( key, AsciiString( templateName ) ) );
+			}
+		}
+	}
+	fclose( f );
+	for( size_t i = 0; i < placed.size(); ++i )
+	{
+		if( std::find( hunters.begin(), hunters.end(), placedSlot[i] ) == hunters.end() )
+			continue;
+		AIUpdateInterface *ai = placed[i]->getAIUpdateInterface();
+		if( ai )
+			ai->aiHunt( CMD_FROM_AI );
+	}
+	for( const SceneMove &move : moves )
+	{
+		AIGroup *group = TheAI->createGroup();
+		for( Object *obj : move.units )
+		{
+			group->add( obj );
+			AIStats_noteTrafficGoal( obj, move.goal );
+		}
+		group->groupMoveToPosition( &move.goal, FALSE, CMD_FROM_PLAYER );
+		TheAI->destroyGroup( group );
+	}
+	for( size_t s = 0; s < squads.size(); ++s )
+	{
+		AsciiString playerName;
+		playerName.format( "player%d", squads[s] );
+		Player *player = ThePlayerList->findPlayerWithNameKey( TheNameKeyGenerator->nameToKey( playerName ) );
+		AICommanderPlayer *commander = player ? AICommanderPlayer::commanderOf( player ) : nullptr;
+		if( commander == nullptr )
+			continue;
+		std::vector<Object *> units;
+		for( size_t i = 0; i < placed.size(); ++i )
+		{
+			// aircraft fly missions of their own
+			if( placedSlot[i] == squads[s] && placed[i]->getAIUpdateInterface() && !placed[i]->isKindOf( KINDOF_AIRCRAFT ) )
+				units.push_back( placed[i] );
+		}
+		commander->adoptSceneForce( units );
+	}
+}
+
 void GameLogic::startNewGame( Bool loadingSaveGame )
 {
 	// The engine does not tick regularly while loading (building the map, reading assets), so the
@@ -1076,7 +1305,8 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 				// classic AI keeps the same value, so its games stay CRC-identical.
 				if (slot->isAI() && slot->getAIKind() != AI_KIND_CLASSIC)
 					d.setInt(TheKey_skirmishDifficulty, d.getInt(TheKey_skirmishDifficulty) | (slot->getAIKind() << 8)
-						| (slot->getAIPersonality() << 16));	// third byte: personality of the new AI
+						| (slot->getAIPersonality() << 16)	// third byte: personality of the new AI
+						| (slot->getAITier() << 24));				// fourth byte: tier above Brutal
 			}
 
 			AsciiString slotNameAscii;
@@ -1156,7 +1386,10 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 			for (int i=0; i<MAX_SLOTS; ++i)
 			{
 				const GameSlot *slot = game->getConstSlot(i);
-				if (slot->isOccupied() && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER)
+				// A loaded slot holds the observer's real template (set below at the first start), so ask the template.
+				const PlayerTemplate *slotTemplate = ThePlayerTemplateStore->getNthPlayerTemplate(slot->getPlayerTemplate());
+				const Bool isObserver = slot->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER || (slotTemplate && slotTemplate->isObserver());
+				if (slot->isOccupied() && !isObserver)
 				{
 					if (slot->getTeamNumber() == -1 || slot->getTeamNumber() != lastTeam)
 					{
@@ -1971,6 +2204,9 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 	//setGameLoading(FALSE);
 	setLoadingMap( FALSE );
 
+	if( loadingSaveGame == FALSE && TheGlobalData->m_sceneFile.isNotEmpty() )
+		placeSceneUnits();
+
 #ifdef DUMP_PERF_STATS
 	GetPrecisionTimer(&endTime64);
 	WWFormat::Into(Buf, "Total startnewgame={:f}\n", (static_cast<double>(endTime64-startTime64)/static_cast<double>(freq64)*1000.0));
@@ -2072,6 +2308,9 @@ Bool GameLogic::loadMapINI( AsciiString mapName )
 	// may come further down in the same map.ini.
 	if (TheWeaponStore)
 		TheWeaponStore->postProcessLoad();
+	// The same for the prerequisites of objects.
+	if (TheThingFactory)
+		TheThingFactory->resolveMapPrerequisites();
 
 	// now look for a string file
 	WWFormat::Into(fullFledgeFilename, "{}\\map.str", filename);

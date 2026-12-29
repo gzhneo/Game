@@ -44,7 +44,7 @@
 #include "Common/PerfMetrics.h"
 #include "Common/PerfTimer.h"
 #include "Engine/Clock.h"
-#include <algorithm>	// std::sort in PathfindOpenList::releaseAll
+#include "Engine/GridLine.h"
 
 #include "AIPathfindInternal.h"
 
@@ -121,7 +121,7 @@ Bool Pathfinder::validMovementPosition( Bool isCrusher, LocomotorSurfaceTypeMask
 
 	// check if the destination cell is classified as an obstacle,
 	// and we happen to be ignoring it
-	if (toCell->isObstaclePresent( m_ignoreObstacleID ))
+	if (toCell->getObstacleID() != INVALID_ID && toCell->isObstaclePresent( currentContext().getIgnoreObstacleID() ))
 		return true;
 
 	if (isCrusher && toCell->isObstacleFence()) {
@@ -866,93 +866,23 @@ Int Pathfinder::iterateCellsAlongLine( const Coord3D& startWorld, const Coord3D&
 }
 
 /**
- * Given two world-space points, call callback for each cell.
- * Uses Bresenham line algorithm from www.gamedev.net.
+ * Given two cells, call callback for each cell from start to end, both included.
  */
 Int Pathfinder::iterateCellsAlongLine( const ICoord2D &start, const ICoord2D &end, 
 																			PathfindLayerEnum layer, CellAlongLineProc proc, void* userData )
 {
-	Int delta_x = abs(end.x - start.x);			// The difference between the x's
-	Int delta_y = abs(end.y - start.y);			// The difference between the y's
-	Int x = start.x;												// Start x off at the first pixel
-	Int y = start.y;												// Start y off at the first pixel
-
-	Int xinc1, xinc2;
-	if (end.x >= start.x)								// The x-values are increasing
-	{
-		xinc1 = 1;
-		xinc2 = 1;
-	}
-	else																// The x-values are decreasing
-	{
-		xinc1 = -1;
-		xinc2 = -1;
-	}
-
-	Int yinc1, yinc2;
-	if (end.y >= start.y)               // The y-values are increasing
-	{
-		yinc1 = 1;
-		yinc2 = 1;
-	}
-	else																// The y-values are decreasing
-	{
-		yinc1 = -1;
-		yinc2 = -1;
-	}
-
-	Bool checkY = true;
-	Int den, num, numadd, numpixels;
-	if (delta_x >= delta_y)							// There is at least one x-value for every y-value
-	{
-		xinc1 = 0;												// Don't change the x when numerator >= denominator
-		yinc2 = 0;												// Don't change the y for every iteration
-		den = delta_x;
-		num = delta_x / 2;
-		numadd = delta_y;
-		numpixels = delta_x;							// There are more x-values than y-values
-	}
-	else																// There is at least one y-value for every x-value
-	{
-		checkY = false;
-		xinc2 = 0;												// Don't change the x for every iteration
-		yinc1 = 0;												// Don't change the y when numerator >= denominator
-		den = delta_y;
-		num = delta_y / 2;
-		numadd = delta_x;
-		numpixels = delta_y;							// There are more y-values than x-values
-	}
-
+	Int result = 0;
 	PathfindCell* from = nullptr;
-	for (Int curpixel = 0; curpixel <= numpixels; curpixel++)
+	Engine::walkGridLine(start.x, start.y, end.x, end.y, [&](Int x, Int y)
 	{
 		PathfindCell* to = getCell( layer, x, y );
-		if (to==nullptr) return 0;
-		
-		Int ret = (*proc)(this, from, to, x, y, userData);
-		if (ret != 0)
-			return ret;
-
-		num += numadd;										// Increase the numerator by the top of the fraction
-		if (num >= den)										// Check if numerator >= denominator
-		{
-			num -= den;											// Calculate the new numerator value
-			x += xinc1;											// Change the x as appropriate
-			y += yinc1;											// Change the y as appropriate
-			from = to;
-			to = getCell( layer, x, y );
-			if (to==nullptr) return 0;
-			Int ret2 = (*proc)(this, from, to, x, y, userData);
-			if (ret2 != 0)
-				return ret2;
-		}
-		x += xinc2;												// Change the x as appropriate
-		y += yinc2;												// Change the y as appropriate
-
+		if (to == nullptr)
+			return false;
+		result = (*proc)(this, from, to, x, y, userData);
 		from = to;
-	}
-
-	return 0;
+		return result == 0;
+	});
+	return result;
 }
 
 static ObjectID getSlaverID(const Object* o)
@@ -1390,7 +1320,7 @@ Bool Pathfinder::isLinePassable( const Object *obj, LocomotorSurfaceTypeMask acc
 																Bool allowPinched)
 {
 	LinePassableStruct info;
-	//CRCDEBUG_LOG(("Pathfinder::isLinePassable(): %d %d %d \n", m_ignoreObstacleID, m_isMapReady, m_isTunneling));
+	//CRCDEBUG_LOG(("Pathfinder::isLinePassable(): %d %d %d \n", context.getIgnoreObstacleID(), m_isMapReady, context.isTunneling()));
 
 	info.obj = obj;
 	info.acceptableSurfaces = acceptableSurfaces;

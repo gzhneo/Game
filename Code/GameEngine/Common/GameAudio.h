@@ -267,6 +267,8 @@ class AudioManager : public SubsystemInterface
 	
 		virtual AudioEventInfo *newAudioEventInfo( AsciiString newEventName );
     virtual void addAudioEventInfo( AudioEventInfo * newEventInfo );
+		/// Definition from the INI of a map: an existing event is kept and comes back when the game is reset.
+		AudioEventInfo *overrideAudioEventInfo( const AsciiString &eventName );
 		virtual AudioEventInfo *findAudioEventInfo( AsciiString eventName ) const;
 
 		const AudioSettings *getAudioSettings( void ) const;
@@ -329,6 +331,7 @@ class AudioManager : public SubsystemInterface
 
     // Remove all AudioEventInfo's with the m_isLevelSpecific flag
     virtual void removeLevelSpecificAudioEventInfos( void );
+		void restoreOverriddenAudioEventInfos( void );
     
     void removeAllAudioRequests( void );
     
@@ -343,6 +346,7 @@ class AudioManager : public SubsystemInterface
 		std::vector<AsciiString> m_musicTracks;
 
 		AudioEventInfoHash m_allAudioEventInfo;
+		AudioEventInfoHash m_overriddenAudioEventInfo;	///< as they were before the map changed them
 		AudioHandle theAudioHandlePool;
 		std::list<std::pair<AsciiString, Real> > m_adjustedVolumes;
 

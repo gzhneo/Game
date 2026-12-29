@@ -2,30 +2,30 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Befehle aus fremder Hand ausfuehren: Replays mit veraenderten Befehlsargumenten.
+"""Execute commands from a foreign hand: replays with altered command arguments.
 
-Die Befehle eines Replays sind dieselben, die im Netzspiel von Mitspielern kommen; das Spiel fuehrt
-sie beim Abspielen aus (GameLogic::logicMessageDispatcher). Die Referenzreplays (KI gegen KI, lokaler
-Spieler Beobachter) enthalten nur Kamera- und CRC-Befehle; das Werkzeug fuegt deshalb im Namen der
-KI-Spieler Befehle aller Netzwerk-Befehlstypen ein (aus MessageStream.h, meist nach einer Auswahl
-von Objektnummern), mit zufaelligen Argumentlisten aus ueblichen und grenzwertigen Werten, und
-veraendert daneben vorhandene Befehle. Der Aufbau der Datei bleibt intakt, damit die Wiedergabe die
-Befehle erreicht.
+The commands of a replay are the same ones that come from other players in a network game; the game executes
+them when playing back (GameLogic::logicMessageDispatcher). The reference replays (AI against AI, local
+player observer) contain only camera and CRC commands; the tool therefore inserts, in the name of the
+AI players, commands of all network command types (from MessageStream.h, mostly after a selection
+of object numbers), with random argument lists from usual and borderline values, and
+also alters existing commands. The structure of the file stays intact so that playback reaches the
+commands.
 
-  replaycmd.py selftest <rep>...                      lesen und unveraendert schreiben ergibt dieselbe Datei
-  replaycmd.py dump <rep>                             Befehle auflisten
-  replaycmd.py types                                  Nummern und Namen der Netzwerk-Befehle
-  replaycmd.py mutate <rep> <Ordner> [--count N] [--seed S] [--from-frame F]
-                                                      N Varianten und manifest.txt (was geaendert ist)
-  replaycmd.py fremdversion <rep> <ziel>              Kopie mit veraenderter ini-CRC im Kopf: das Wiedergabe-Menue
-                                                      fragt beim Laden nach (Dialog "andere Version")
-  replaycmd.py play --exe <GZHNeo.exe|GZHNeoZH.exe> <Ordner> [--timeout S] [--parallel N] [--extra ...]
-                                                      (Windows) jede Variante mit -runner abspielen;
-                                                      Absturz, Haenger, Exit-Code in bericht.txt
+  replaycmd.py selftest <rep>...                      reading and writing unchanged gives the same file
+  replaycmd.py dump <rep>                             list the commands
+  replaycmd.py types                                  numbers and names of the network commands
+  replaycmd.py mutate <rep> <folder> [--count N] [--seed S] [--from-frame F]
+                                                      N variants and manifest.txt (what is changed)
+  replaycmd.py fremdversion <rep> <target>            copy with an altered ini CRC in the head: the playback menu
+                                                      asks on loading (dialog "other version")
+  replaycmd.py play --exe <GZHNeo.exe|GZHNeoZH.exe> <folder> [--timeout S] [--parallel N] [--extra ...]
+                                                      (Windows) play every variant with -runner;
+                                                      crash, hang, exit code in bericht.txt
 
-Abweichende CRCs sind bei veraenderten Befehlen erwartet und zaehlen nicht; gesucht sind Abstuerze,
-Assertions (Debug-Build ohne -ignoreAsserts zeigt den Dialog: mit --extra -ignoreAsserts laufen
-lassen und das Debug-Log lesen) und Haenger."""
+Deviating CRCs are expected with altered commands and do not count; what is searched for are crashes,
+assertions (a debug build without -ignoreAsserts shows the dialog: run with --extra -ignoreAsserts
+and read the debug log) and hangs."""
 import argparse
 import concurrent.futures
 import os
@@ -36,7 +36,7 @@ import time
 import struct
 import sys
 
-# Argumenttypen (GameMessageArgumentDataType) und ihre Groesse in der Datei (RecorderClass::readArgument)
+# argument types (GameMessageArgumentDataType) and their size in the file (RecorderClass::readArgument)
 INTEGER, REAL, BOOLEAN, OBJECTID, DRAWABLEID, TEAMID, LOCATION, PIXEL, PIXELREGION, TIMESTAMP, WIDECHAR = range(11)
 ARG_SIZE = {INTEGER: 4, REAL: 4, BOOLEAN: 1, OBJECTID: 4, DRAWABLEID: 4, TEAMID: 4, LOCATION: 12,
             PIXEL: 8, PIXELREGION: 16, TIMESTAMP: 4, WIDECHAR: 2}
@@ -48,9 +48,9 @@ MESSAGE_HEADER = os.path.join(HERE, "..", "..", "..", "Code", "GameEngine", "Com
 
 
 def network_messages():
-    """{Nummer: Name} der Befehle, die ueber das Netz gehen (GameMessage::Type aus MessageStream.h)."""
+    """{number: name} of the commands that go over the network (GameMessage::Type from MessageStream.h)."""
     text = open(MESSAGE_HEADER, encoding="latin-1").read()
-    text = re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.S)   # in einem Durchgang: "//***" ist kein Blockanfang
+    text = re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.S)   # in one pass: "//***" is not a block start
     body = text[text.index("MSG_BEGIN_NETWORK_MESSAGES"):text.index("MSG_BEGIN_DEBUG_NETWORK_MESSAGES")]
     names = re.findall(r"\b(MSG_\w+)\s*(?:=\s*(\d+))?\s*,", body)
     result, value = {}, None
@@ -64,8 +64,8 @@ def network_messages():
 class Command:
     def __init__(self, frame, type_, player, groups, args):
         self.frame, self.type, self.player = frame, type_, player
-        self.groups = groups        # [(Argumenttyp, Anzahl)]
-        self.args = args            # [(Argumenttyp, Bytes)]
+        self.groups = groups        # [(argument type, count)]
+        self.args = args            # [(argument type, bytes)]
 
     def encode(self):
         out = struct.pack("<IiiB", self.frame, self.type, self.player, len(self.groups))
@@ -81,22 +81,22 @@ def skip_cstring(d, pos, width):
         if d[pos:pos + width] == b"\0" * width:
             return pos + width
         pos += width
-    raise ValueError("Zeichenkette ohne Ende")
+    raise ValueError("string without end")
 
 
 def parse(data):
-    """Kopf (Bytes), Befehle, Rest (was nicht als Befehl lesbar ist)."""
+    """Head (bytes), commands, rest (what cannot be read as a command)."""
     if data[:6] != b"GENREP":
-        raise ValueError("kein Replay (GENREP fehlt)")
-    pos = 6 + 8 + 8 + 4 + 1 + 1 + MAX_SLOTS          # Zeiten (time_t, 64 Bit), Framedauer, Flags
+        raise ValueError("no replay (GENREP missing)")
+    pos = 6 + 8 + 8 + 4 + 1 + 1 + MAX_SLOTS          # times (time_t, 64 bit), frame duration, flags
     pos = skip_cstring(data, pos, 2)                 # Name
     pos += 16                                        # SYSTEMTIME
     pos = skip_cstring(data, pos, 2)                 # Version
     pos = skip_cstring(data, pos, 2)                 # Versionszeit
-    pos += 12                                        # Versionsnummer, exe-CRC, ini-CRC
+    pos += 12                                        # version number, exe CRC, ini CRC
     pos = skip_cstring(data, pos, 1)                 # Spieloptionen
-    pos = skip_cstring(data, pos, 1)                 # lokaler Slot
-    pos += 16                                        # Schwierigkeit, Spielart, Rangpunkte, max. FPS
+    pos = skip_cstring(data, pos, 1)                 # local slot
+    pos += 16                                        # difficulty, game type, rank points, max. FPS
     header = data[:pos]
     commands = []
     while pos + 13 <= len(data):
@@ -131,7 +131,7 @@ def build(header, commands, rest):
 
 
 def interesting(t, rng):
-    """Ein Wert, der Grenzen prueft, als Bytes des Argumenttyps."""
+    """A value that tests limits, as bytes of the argument type."""
     if t in (INTEGER, TIMESTAMP):
         v = rng.choice([0, 1, -1, 2, 7, 8, 16, 255, 256, 1000, 65535, 0x7FFFFFFF, -0x80000000, rng.randrange(-5000, 5000)])
         return struct.pack("<i", v)
@@ -166,7 +166,7 @@ def regroup(args):
 
 
 def mutate_command(c, rng):
-    """Veraendert einen Befehl; liefert die Beschreibung."""
+    """Alters a command; returns the description."""
     kind = rng.random()
     if c.args and kind < 0.6:
         i = rng.randrange(len(c.args))
@@ -181,13 +181,13 @@ def mutate_command(c, rng):
         n = rng.randrange(len(c.args))
         c.args = c.args[:n]
         c.groups = regroup(c.args)
-        return f"Argumente gekuerzt auf {n}"
+        return f"arguments shortened to {n}"
     if kind < 0.9:
         t = rng.choice(list(ARG_SIZE))
         c.args.append((t, interesting(t, rng)))
         c.groups = regroup(c.args)
         return f"Argument angehaengt ({ARG_NAME[t]})"
-    # Argument eines anderen Typs an derselben Stelle (Handler lesen Argumente nach Position)
+    # argument of another type at the same place (handlers read arguments by position)
     if c.args:
         i = rng.randrange(len(c.args))
         t = rng.choice(list(ARG_SIZE))
@@ -198,7 +198,7 @@ def mutate_command(c, rng):
 
 
 def plausible(t, rng):
-    """Ein Wert im ueblichen Bereich: kleine Zahlen, Objektnummern einer laufenden Partie, Orte auf der Karte."""
+    """A value in the usual range: small numbers, object numbers of a running game, places on the map."""
     if t in (INTEGER, TIMESTAMP):
         return struct.pack("<i", rng.randrange(0, 64))
     if t == REAL:
@@ -217,7 +217,7 @@ def plausible(t, rng):
 
 
 def synthetic(frame, type_, player, rng):
-    """Ein Befehl mit zufaelliger Argumentliste; die Handler lesen die Argumente nach Position."""
+    """A command with a random argument list; the handlers read the arguments by position."""
     args = []
     for _ in range(rng.choice([0, 1, 1, 2, 2, 3, 4, 6])):
         t = rng.choice([INTEGER, INTEGER, OBJECTID, OBJECTID, LOCATION, BOOLEAN, REAL, TEAMID, PIXEL,
@@ -227,7 +227,7 @@ def synthetic(frame, type_, player, rng):
 
 
 def inject(cmds, messages, rng, from_frame):
-    """Fuegt vor einem vorhandenen Befehl meist eine Auswahl und dann einen Befehl eines KI-Spielers ein."""
+    """Inserts before an existing command usually a selection and then a command of an AI player."""
     i = rng.choice([k for k, c in enumerate(cmds) if c.frame >= from_frame])
     frame = cmds[i].frame
     player = rng.choice([1, 2, 3, 4, 5, 2, 3]) if rng.random() < 0.9 else rng.choice([-1, 0, 15, 16, 100])
@@ -240,8 +240,8 @@ def inject(cmds, messages, rng, from_frame):
         new.append(Command(frame, select_type, player, regroup(select), select))
     new.append(synthetic(frame, type_, player, rng))
     cmds[i:i] = new
-    return f"Frame {frame}, Spieler {player}: {messages[type_]} mit {len(new[-1].args)} Argumenten" + \
-        (" (nach Auswahl)" if len(new) == 2 else "")
+    return f"frame {frame}, player {player}: {messages[type_]} with {len(new[-1].args)} arguments" + \
+        (" (after selection)" if len(new) == 2 else "")
 
 
 def cmd_selftest(a):
@@ -250,8 +250,8 @@ def cmd_selftest(a):
         data = open(p, "rb").read()
         header, commands, rest = parse(data)
         same = build(header, commands, rest) == data
-        print(f"{'OK  ' if same and not rest else 'FEHL'} {p}: {len(commands)} Befehle, Kopf {len(header)} Byte, "
-              f"Rest {len(rest)} Byte")
+        print(f"{'OK  ' if same and not rest else 'FAIL'} {p}: {len(commands)} commands, head {len(header)} bytes, "
+              f"rest {len(rest)} bytes")
         bad += not same or bool(rest)
     return 1 if bad else 0
 
@@ -261,7 +261,7 @@ def cmd_dump(a):
     for c in commands:
         args = " ".join(f"{ARG_NAME[t]}:{raw.hex()}" for t, raw in c.args)
         print(f"{c.frame:6d} typ {c.type:5d} spieler {c.player:2d}  {args}")
-    print(f"{len(commands)} Befehle, Rest {len(rest)} Byte")
+    print(f"{len(commands)} commands, rest {len(rest)} bytes")
     return 0
 
 
@@ -275,10 +275,10 @@ def cmd_mutate(a):
     rng = random.Random(a.seed)
     data = open(a.rep, "rb").read()
     header, commands, rest = parse(data)
-    # CRC-Befehle (Typ MSG_LOGIC_CRC) zaehlen mit; veraendert wird, was nach --from-frame kommt
+    # CRC commands (type MSG_LOGIC_CRC) count too; what comes after --from-frame is altered
     candidates = [i for i, c in enumerate(commands) if c.frame >= a.from_frame]
     if not candidates:
-        print("keine Befehle ab diesem Frame")
+        print("no commands from this frame")
         return 1
     messages = {v: n for v, n in network_messages().items()
                 if n not in ("MSG_SET_REPLAY_CAMERA", "MSG_LOGIC_CRC")}
@@ -288,23 +288,23 @@ def cmd_mutate(a):
         for n in range(a.count):
             cmds = [Command(c.frame, c.type, c.player, list(c.groups), list(c.args)) for c in commands]
             notes = []
-            # zuerst die vorhandenen Befehle veraendern (die Indizes gelten noch), dann einfuegen
+            # first alter the existing commands (the indices still apply), then insert
             for _ in range(rng.randint(0, 2)):
                 i = rng.choice(candidates)
-                notes.append(f"Befehl {i} (Frame {cmds[i].frame}, Typ {cmds[i].type}): {mutate_command(cmds[i], rng)}")
+                notes.append(f"command {i} (frame {cmds[i].frame}, type {cmds[i].type}): {mutate_command(cmds[i], rng)}")
             for _ in range(rng.randint(1, 8)):
                 notes.append(inject(cmds, messages, rng, a.from_frame))
             name = f"{base}-m{n:04d}.rep"
             with open(os.path.join(a.out, name), "wb") as f:
                 f.write(build(header, cmds, rest))
             manifest.write(f"{name}\t" + "; ".join(notes) + "\n")
-    print(f"{a.count} Varianten in {a.out} (manifest.txt)")
+    print(f"{a.count} variants in {a.out} (manifest.txt)")
     return 0
 
 
 def cmd_play(a):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "determinism"))
-    import runner  # run_game: Fenster, Zeitlimit
+    import runner  # run_game: window, time limit
     notes = {}
     manifest = os.path.join(a.dir, "manifest.txt")
     if os.path.isfile(manifest):
@@ -323,19 +323,19 @@ def cmd_play(a):
         rep = os.path.abspath(os.path.join(a.dir, name))
         code, secs, crashes = runner.run_game(a.exe, ["-runner", "-replay", rep, "-multiInstance"], a.timeout, a.extra)
         if code is None:
-            result = f"HAENGER (Zeitlimit {a.timeout} s)"
+            result = f"HANG (time limit {a.timeout} s)"
         elif code not in expected:
-            result = f"ABSTURZ (Exit-Code {code})" + (" " + ", ".join(crashes) if a.parallel <= 1 and crashes else "")
+            result = f"CRASH (exit code {code})" + (" " + ", ".join(crashes) if a.parallel <= 1 and crashes else "")
         elif a.parallel <= 1 and crashes:
-            result = "ABSTURZ " + ", ".join(crashes)
+            result = "CRASH " + ", ".join(crashes)
         else:
-            result = "OK" if code == 0 else "Abweichung (erwartet)"
+            result = "OK" if code == 0 else "deviation (expected)"
         line = f"{name}\t{result}\t{secs:.0f} s\t{notes.get(name, '')}"
         with lock:
             print(line, flush=True)
             report.write(line + "\n")
             report.flush()
-        return result.startswith(("ABSTURZ", "HAENGER"))
+        return result.startswith(("CRASH", "HANG"))
 
     # --parallel N: N games at once, the report lines come in finishing order
     with open(os.path.join(a.dir, "bericht.txt"), "w", encoding="utf-8") as report:
@@ -372,14 +372,14 @@ def cmd_play(a):
             kinds[l] = kinds.get(l, 0) + 1
     for text, n in sorted(kinds.items(), key=lambda kv: -kv[1])[:15]:
         print(f"{n:5d} x {text[:200]}")
-    print(f"{len(reps)} Varianten, {failed} mit Absturz oder Haenger, {len(asserts)} mit Assertion (bericht.txt, assertions.txt)")
+    print(f"{len(reps)} variants, {failed} with crash or hang, {len(asserts)} with assertion (bericht.txt, assertions.txt)")
     return 1 if failed else 0
 
 
 def crc_offset(data):
-    """Lage von Versionsnummer, exe-CRC und ini-CRC im Kopf."""
+    """Position of version number, exe CRC and ini CRC in the head."""
     if data[:6] != b"GENREP":
-        raise ValueError("kein Replay (GENREP fehlt)")
+        raise ValueError("no replay (GENREP missing)")
     pos = 6 + 8 + 8 + 4 + 1 + 1 + MAX_SLOTS
     pos = skip_cstring(data, pos, 2)
     pos += 16

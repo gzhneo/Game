@@ -54,6 +54,9 @@ class FFmpegVideoStream : public VideoStream
 		AVPacket							*m_packet;
 		SwsContext						*m_swsCtx;
 		SwrContext						*m_swrCtx;
+		Int							m_swrInChannels;	///< format of the decoded audio m_swrCtx was built for (rebuilt if it changes)
+		Int							m_swrInFormat;		///< enum AVSampleFormat
+		Int							m_swrInRate;
 		Int							m_swsSrcFormat;		///< enum AVPixelFormat, cast at its two use sites (see header comment above); pix_fmt the current m_swsCtx was built for (rebuilt if it changes)
 
 		IXAudio2SourceVoice		*m_audioVoice;
@@ -88,7 +91,6 @@ class FFmpegVideoStream : public VideoStream
 		virtual void	frameNext( void ) override;
 		virtual Int		frameIndex( void ) override;
 		virtual Int		frameCount( void ) override;
-		virtual void	frameGoto( Int index ) override;
 		virtual Bool	hasPlayedToEnd( void ) override;
 		virtual Int		height( void ) override;
 		virtual Int		width( void ) override;

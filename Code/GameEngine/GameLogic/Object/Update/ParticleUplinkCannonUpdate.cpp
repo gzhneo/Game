@@ -57,11 +57,13 @@
 #include "GameLogic/WeaponSet.h"
 #include "GameLogic/Weapon.h"
 #include "GameLogic/TerrainLogic.h"
+#include "GameLogic/Module/BridgeBehavior.h"
 #include "GameLogic/Module/SpecialPowerModule.h"
 #include "GameLogic/Module/ParticleUplinkCannonUpdate.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Module/LaserUpdate.h"
 #include "GameLogic/Module/ActiveBody.h"
+#include "LogicMath/LogicMath.h"
 
 // OuterEffectNumBones comes from INI; the per-node arrays hold MAX_OUTER_NODES entries.
 static int outerNodeCount( const ParticleUplinkCannonUpdateModuleData *data )
@@ -285,6 +287,10 @@ Bool ParticleUplinkCannonUpdate::initiateIntentToDoSpecialPower(const SpecialPow
 	}
 
 //	getObject()->getControllingPlayer()->getAcademyStats()->recordSpecialPowerUsed( specialPowerTemplate );
+
+	// A captured cannon may have been fired in another mode before.
+	m_manualTargetMode = FALSE;
+	m_scriptedWaypointMode = FALSE;
 
 	if( !BitTest( commandOptions, COMMAND_FIRED_BY_SCRIPT ) )
 	{
@@ -518,7 +524,7 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 				Real cxDistance = (factor * data->m_swathOfDeathDistance ) - (data->m_swathOfDeathDistance * 0.5f); //cx is cartesian x
 
 				//Now calculate the amplitude value.
-				Real height = sin( radians );
+				Real height = LogicMath::sinf( radians );
 				Real cxHeight = height * data->m_swathOfDeathAmplitude;
 
 				Coord3D buildingToInitialTargetVector;
@@ -637,7 +643,7 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 				TheGameClient->addScorch( &m_currentTargetPosition, scorchRadius, scorchID );
 
 				//Calculate next scorch mark frame.
-				Real nextFactor = static_cast<Real>(m_scorchMarksMade) / static_cast<Real>(data->m_totalScorchMarks);
+				Real nextFactor = static_cast<Real>(m_scorchMarksMade) / static_cast<Real>(max(data->m_totalScorchMarks, 1u));
 				m_nextScorchMarkFrame = static_cast<UnsignedInt>(orbitalBirthFrame + nextFactor * (orbitalDeathFrame - orbitalBirthFrame));
 
 				//Generate iteration of fxlist for beam hitting ground.
@@ -658,8 +664,8 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 
 				DamageInfo damageInfo;
 
-				Real totalFiringSeconds = static_cast<Real>(data->m_totalFiringFrames / LOGICFRAMES_PER_SECOND);
-				Real damagePerPulse = static_cast<Real>(totalFiringSeconds * data->m_damagePerSecond) / static_cast<Real>(data->m_totalDamagePulses);
+				Real totalFiringSeconds = static_cast<Real>(data->m_totalFiringFrames) / static_cast<Real>(LOGICFRAMES_PER_SECOND);
+				Real damagePerPulse = static_cast<Real>(totalFiringSeconds * data->m_damagePerSecond) / static_cast<Real>(max(data->m_totalDamagePulses, 1u));
 
 				damageInfo.in.m_amount = damagePerPulse;
 				damageInfo.in.m_sourceID = me->getID();
@@ -671,10 +677,12 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 
 				ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( &m_currentTargetPosition, damageRadius, DistanceCalculationType::FROM_CENTER_2D, filters );
 				MemoryPoolObjectHolder hold( iter );
+				BridgeBlastLimiter bridgeLimiter;
 				for( Object *obj = iter->first(); obj; obj = iter->next() )
 				{
 					BodyModuleInterface *body = obj->getBodyModule();
-					if( body )
+					damageInfo.in.m_amount = damagePerPulse;
+					if( body && bridgeLimiter.limitDamage( obj, &damageInfo.in ) )
 					{
 						body->attemptDamage( &damageInfo );
 					}
@@ -696,7 +704,7 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 				}
 
 				//Calculate next damage pulse frame.
-				Real nextFactor = static_cast<Real>(m_damagePulsesMade) / static_cast<Real>(data->m_totalDamagePulses);
+				Real nextFactor = static_cast<Real>(m_damagePulsesMade) / static_cast<Real>(max(data->m_totalDamagePulses, 1u));
 				m_nextDamagePulseFrame = static_cast<UnsignedInt>(orbitalBirthFrame + nextFactor * (orbitalDeathFrame - orbitalBirthFrame));
 			}
 		}
@@ -1107,6 +1115,8 @@ Bool ParticleUplinkCannonUpdate::calculateUpBonePositions()
 	Coord3D pos;
 	if( draw )
 	{
+		// Bones of the drawn animation: these positions only place the beam, particles and FX and are not part of the
+		// logic checksum (crc() covers only the base class), so they may follow the client.
 		if( data->m_connectorBoneName.isNotEmpty() && draw->getCurrentClientBonePositions( data->m_connectorBoneName.str(), 0, &pos, &mtx, 1 ) )
 		{
 			obj->convertBonePosToWorldPos( &pos, &mtx, &m_connectorNodePosition, &mtx );
@@ -1479,5 +1489,34 @@ void ParticleUplinkCannonUpdate::loadPostProcess( void )
 
 	// extend base class
 	UpdateModule::loadPostProcess();
+
+	// Sounds are not part of a saved game: start the loops that setLogicalStatus() and
+	// createOrbitToTargetLaser() leave running in this state.
+	const auto resume = []( AudioEventRTS &sound )
+	{
+		if( sound.getEventName().isNotEmpty() )
+			sound.setPlayingHandle( TheLogicAudio->addAudioEvent( &sound ) );
+	};
+	const ObjectID id = getObject()->getID();
+	if( m_status >= STATUS_CHARGING && m_status <= STATUS_ALMOST_READY )
+	{
+		m_powerupSound.setObjectID( id );
+		resume( m_powerupSound );
+	}
+	if( m_status >= STATUS_PREPARING && m_status <= STATUS_PREFIRE )
+	{
+		m_unpackToReadySound.setObjectID( id );
+		resume( m_unpackToReadySound );
+	}
+	if( m_status >= STATUS_FIRING && m_status <= STATUS_PACKING )
+	{
+		m_firingToIdleSound.setObjectID( id );
+		resume( m_firingToIdleSound );
+	}
+	if( m_laserStatus == LASERSTATUS_BORN && m_orbitToTargetBeamID != INVALID_DRAWABLE_ID )
+	{
+		m_annihilationSound.setDrawableID( m_orbitToTargetBeamID );
+		resume( m_annihilationSound );
+	}
 
 }  // end loadPostProcess

@@ -35,6 +35,8 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
+
+#include <algorithm>
 #include "Common/LogicToClient.h"
 #include "Common/Player.h"
 #include "Common/Xfer.h"
@@ -42,6 +44,7 @@
 #include "Common/ThingFactory.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
+#include "GameLogic/GameLogic.h"
 #include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/OverlordContain.h"
@@ -168,7 +171,8 @@ void OverlordContain::onBodyDamageStateChange( const DamageInfo* damageInfo,
 	if( newState != BODY_RUBBLE  &&  m_containListSize == 1 )
 	{
 		Object *myGuy = m_containList.front();
-		myGuy->getBodyModule()->setDamageState( newState );
+		if( TheGameLogic->isObjectPointerLive( myGuy ) )
+			myGuy->getBodyModule()->setDamageState( newState );
 	}
 }
 
@@ -188,7 +192,7 @@ ContainModuleInterface *OverlordContain::getRedirectedContain() const
 	// trouble finding me to say goodbye as messages get sucked up the pipe to him.
 
 	Object *myGuy = m_containList.front();
-	if( myGuy )
+	if( myGuy && TheGameLogic->isObjectPointerLive( myGuy ) )
 		return myGuy->getContain();
 
 	return nullptr;// Or say no if they have no contain.
@@ -219,7 +223,8 @@ void OverlordContain::onDie( const DamageInfo *damageInfo )
 	
 	deactivateRedirectedContain();
 	Object *myGuy = m_containList.front();
-	myGuy->kill();
+	if( TheGameLogic->isObjectPointerLive( myGuy ) )
+		myGuy->kill();
 	
 	TransportContain::onDie( damageInfo );
 }
@@ -251,7 +256,8 @@ void OverlordContain::onCapture( Player *oldOwner, Player *newOwner )
 	
 	// Need to capture our specific rider.  He will then kick passengers out if he is a Transport
 	Object *myGuy = m_containList.front();
-	myGuy->setTeam( newOwner->getDefaultTeam() );
+	if( TheGameLogic->isObjectPointerLive( myGuy ) )
+		myGuy->setTeam( newOwner->getDefaultTeam() );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -329,15 +335,21 @@ void OverlordContain::removeAllContained( Bool exposeStealthUnits )
 		return;
 	}
 	
+	// Work on a copy: removing a rider can remove further entries from the live list.
 	const ContainedItemsList *fullList = getRedirectedContain()->getContainedItemsList();
+	const ContainedItemsList snapshot( *fullList );
 
-	Object *obj;
-	ContainedItemsList::const_iterator it;
-	it = (*fullList).begin();
-	while( it != (*fullList).end() )
+	for( ContainedItemsList::const_iterator it = snapshot.begin(); it != snapshot.end(); ++it )
 	{
-		obj = *it;
-		it++;
+		Object *obj = *it;
+		if( !TheGameLogic->isObjectPointerLive( obj ) )
+		{
+			DEBUG_CRASH(("OverlordContain::removeAllContained - '%s' holds a destroyed occupant\n", getObject()->getTemplate()->getName().str()));
+			continue;
+		}
+		// An earlier occupant can take this one out of the container; the copy still lists it.
+		if( std::find( (*fullList).begin(), (*fullList).end(), obj ) == (*fullList).end() )
+			continue;
 		removeFromContain( obj, exposeStealthUnits );
 	}
 }

@@ -62,6 +62,7 @@
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/Module/BehaviorModule.h"
 #include "GameLogic/Module/BodyModule.h"
+#include "GameLogic/Module/BridgeBehavior.h"
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/LaserUpdate.h"
 #include "GameLogic/Module/UpdateModule.h"
@@ -77,6 +78,7 @@
 #include "GameLogic/Module/ProjectileStreamUpdate.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/TerrainLogic.h"
+#include "LogicMath/LogicMath.h"
 
 #define RATIONALIZE_ATTACK_RANGE
 #define ATTACK_RANGE_IS_2D
@@ -886,7 +888,7 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 		if (distSqr < minAttackRangeSqr-0.5f && !isProjectileDetonation)
 #endif
 		{
-			DEBUG_ASSERTCRASH(distSqr > minAttackRangeSqr*0.8f, ("*** victim is closer than min attack range (%f vs %f) of this weapon -- why did we attempt to fire?\n",sqrtf(distSqr),sqrtf(minAttackRangeSqr)));
+			// A moving target can close inside min attack range during pre-attack or burst; reject quietly like max range above.
 
 			//-extraLogging 
 			#if defined(_DEBUG)
@@ -912,7 +914,7 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 			targetPos.set( victimPos );
 		}
 		Real reAngle = getWeaponRecoilAmount();
-		Real reDir = reAngle != 0.0f ? (atan2(victimPos->y - sourcePos->y, victimPos->x - sourcePos->x)) : 0.0f;
+		Real reDir = reAngle != 0.0f ? (LogicMath::atan2f(victimPos->y - sourcePos->y, victimPos->x - sourcePos->x)) : 0.0f;
 		VeterancyLevel v = sourceObj->getVeterancyLevel();
 		const FXList* fx = isProjectileDetonation ? getProjectileDetonateFX(v) : getFireFX(v);
 		
@@ -1315,11 +1317,13 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 				damageInfo.in.m_sourcePlayerMask = 0;
 				damageInfo.in.m_damageStatusType = damageStatusType;
 				damageInfo.in.m_amount = HUGE_DAMAGE_AMOUNT;
-				source->attemptDamage( &damageInfo );
+				if( source )	// may have died before a delayed hit
+					source->attemptDamage( &damageInfo );
 				return;
 			}
 		}
 		MemoryPoolObjectHolder hold(iter);
+		BridgeBlastLimiter bridgeLimiter;
 
 		for (; curVictim != nullptr; curVictim = iter ? iter->nextWithNumeric(&curVictimDistSqr) : nullptr)
 		{
@@ -1479,6 +1483,9 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 					}
 				}
 			}
+
+			if( !bridgeLimiter.limitDamage( curVictim, &damageInfo.in ) )
+				continue;
 
 			curVictim->attemptDamage(&damageInfo);
 			//DEBUG_ASSERTLOG(damageInfo.out.m_noEffect, ("WeaponTemplate::dealDamageInternal: dealt to %s %08lx: attempted %f, actual %f (%f)\n",
@@ -1886,7 +1893,7 @@ void Weapon::setClipPercentFull(Real percent, Bool allowReduction)
 	if (static_cast<UnsignedInt>(ammo) > m_ammoInClip || (allowReduction && static_cast<UnsignedInt>(ammo) < m_ammoInClip))
 	{
 		m_ammoInClip = ammo;
-		m_status = m_ammoInClip ? OUT_OF_AMMO : READY_TO_FIRE;
+		m_status = m_ammoInClip ? READY_TO_FIRE : OUT_OF_AMMO;
 		//CRCDEBUG_LOG(("Weapon::setClipPercentFull() just set m_status to %d (ammo in clip is %d)\n", m_status, m_ammoInClip));
 		m_whenLastReloadStarted = TheGameLogic->getFrame();
 		m_whenWeCanFireAgain = m_whenLastReloadStarted;		
@@ -2056,7 +2063,7 @@ Bool Weapon::computeApproachTarget(const Object *source, const Object *target, c
 		if (source->isAboveTerrain())
 		{
 			// Don't do a 180 degree turn.
-			Real angle = atan2(-dir.y, -dir.x);
+			Real angle = LogicMath::atan2f(-dir.y, -dir.x);
 			Real relAngle = source->getOrientation()- angle;
 			if (relAngle>2*PI) relAngle -= 2*PI;
 			if (relAngle<-2*PI) relAngle += 2*PI;
@@ -2069,7 +2076,7 @@ Bool Weapon::computeApproachTarget(const Object *source, const Object *target, c
 
 		if (angleOffset != 0.0f)
 		{
-			Real angle = atan2(dir.y, dir.x);
+			Real angle = LogicMath::atan2f(dir.y, dir.x);
 			dir.x = static_cast<Real>(Cos(angle + angleOffset));
 			dir.y = static_cast<Real>(Sin(angle + angleOffset));
 		}
@@ -2116,7 +2123,7 @@ Bool Weapon::computeApproachTarget(const Object *source, const Object *target, c
 
 		if (angleOffset != 0.0f)
 		{
-			Real angle = atan2(dir.y, dir.x);
+			Real angle = LogicMath::atan2f(dir.y, dir.x);
 			dir.x = static_cast<Real>(Cos(angle + angleOffset));
 			dir.y = static_cast<Real>(Sin(angle + angleOffset));
 		}
@@ -2226,6 +2233,8 @@ Bool Weapon::isWithinAttackRange(const Object *source, const Object *target) con
 		{
 			//We're close enough to fire off ranged weapons -- but in the case of contact weapons
 			//we want to do a more detailed check to see if we're actually colliding with the target.
+			// This can run inside a partition filter (PartitionFilterWithinAttackRange); the nested
+			// query keeps its own visited set, see getClosestObjects.
 			ObjectIterator *iter = ThePartitionManager->iteratePotentialCollisions( source->getPosition(), source->getGeometryInfo(), 0.0f );
 			MemoryPoolObjectHolder hold( iter );
 			for( Object *them = iter->first(); them; them = iter->next() )
@@ -2560,7 +2569,7 @@ Bool Weapon::privateFireWeapon(
 				}
 
 				// it's a mine, but doesn't have LandMineInterface...
-				if( !found && victimObj->isKindOf( KINDOF_MINE ) || victimObj->isKindOf( KINDOF_BOOBY_TRAP ) || victimObj->isKindOf( KINDOF_DEMOTRAP ) )
+				if( !found && ( victimObj->isKindOf( KINDOF_MINE ) || victimObj->isKindOf( KINDOF_BOOBY_TRAP ) || victimObj->isKindOf( KINDOF_DEMOTRAP ) ) )
 				{
 					VeterancyLevel v = sourceObj->getVeterancyLevel();
 					FXList::doFXPos(m_template->getFireFX(v), victimObj->getPosition(), victimObj->getTransformMatrix(), 0, victimObj->getPosition(), 0);

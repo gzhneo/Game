@@ -41,6 +41,7 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectIter.h"
 #include "GameLogic/PartitionManager.h"
+#include "GameLogic/Module/BridgeBehavior.h"
 #include "GameLogic/Module/FlammableUpdate.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Module/NeutronMissileSlowDeathUpdate.h"
@@ -321,6 +322,7 @@ void NeutronMissileSlowDeathBehavior::doBlast( const BlastInfo *blastInfo )
 																																			 DistanceCalculationType::FROM_CENTER_2D, 
 																																			 nullptr );
 		MemoryPoolObjectHolder hold( iter );
+		BridgeBlastLimiter bridgeLimiter;
 		Object *other;
 		const Coord3D *otherPos;
 		Coord3D forceVector;
@@ -361,7 +363,7 @@ void NeutronMissileSlowDeathBehavior::doBlast( const BlastInfo *blastInfo )
 			}  // end else
 					
 			// do actual damage
-			if( damageInfo.in.m_amount )
+			if( damageInfo.in.m_amount && bridgeLimiter.limitDamage( other, &damageInfo.in ) )
 			{
 
 				// do damage

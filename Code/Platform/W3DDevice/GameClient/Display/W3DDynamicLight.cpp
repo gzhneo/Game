@@ -37,6 +37,7 @@ LightClass(LightClass::POINT)
 
 	m_priorEnable = false;
 	m_enabled = true;
+	m_inLightPass = false;
 
 }
 

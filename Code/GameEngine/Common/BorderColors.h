@@ -21,22 +21,24 @@
 // jkmcd
 #pragma once
 
+#include "Lib/GzhCompat.h"
+
 struct BorderColor
 {
 	const char *m_colorName;	// C++20: const
-	long m_borderColor;
+	GzhLong32 m_borderColor;
 };
 
 const BorderColor BORDER_COLORS[] = 
 {
-	{ "Orange",					static_cast<long>(0xFFFF8700), },
-	{ "Green",					static_cast<long>(0xFF00FF00), },
-	{ "Blue",						static_cast<long>(0xFF0000FF), },
-	{ "Cyan",						static_cast<long>(0xFF00FFFF), },
-	{ "Magenta",				static_cast<long>(0xFFFF00FF), },
-	{ "Yellow",					static_cast<long>(0xFFFFFF00), },
-	{ "Purple",					static_cast<long>(0xFF9E00FF), },
-	{ "Pink",						static_cast<long>(0xFFFF8670), },
+	{ "Orange",					static_cast<GzhLong32>(0xFFFF8700), },
+	{ "Green",					static_cast<GzhLong32>(0xFF00FF00), },
+	{ "Blue",						static_cast<GzhLong32>(0xFF0000FF), },
+	{ "Cyan",						static_cast<GzhLong32>(0xFF00FFFF), },
+	{ "Magenta",				static_cast<GzhLong32>(0xFFFF00FF), },
+	{ "Yellow",					static_cast<GzhLong32>(0xFFFFFF00), },
+	{ "Purple",					static_cast<GzhLong32>(0xFF9E00FF), },
+	{ "Pink",						static_cast<GzhLong32>(0xFFFF8670), },
 };
 
-const long BORDER_COLORS_SIZE = sizeof(BORDER_COLORS) / sizeof (BORDER_COLORS[0]);
+const GzhLong32 BORDER_COLORS_SIZE = sizeof(BORDER_COLORS) / sizeof (BORDER_COLORS[0]);

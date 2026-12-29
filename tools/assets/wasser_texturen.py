@@ -1,29 +1,29 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Texturen fuer das Wasser erzeugen:
-#
+# Generate textures for the water:
+#   python tools/assets/wasser_texturen.py [--roh <GZH_WERKZEUGE>\cc0\hdri] [--ziel Data/Textures/Wasser] [--vorschau <folder>]
 #   python tools/assets/wasser_texturen.py [--roh <GZH_WERKZEUGE>\cc0\hdri] [--ziel Data/Textures/Wasser] [--vorschau <ordner>]
 #
-# 1. wellen.dds (256x256, volle Mip-Kette): zwei kachelbare Wellenfelder, prozedural aus einem Seegangsspektrum
-#    (Phillips-Spektrum mit Windrichtung, zufaellige Phasen mit festem Startwert) per FFT gerechnet. Ganzzahlige
-#    Wellenzahlen, dadurch nahtlos. Gespeichert ist die Neigung (dh/dx, dh/dy), nicht die Normale: gemittelt in den
-#    Mip-Stufen bleibt sie richtig (glatter in der Ferne). R,G = Lage A (Windwellen), B,A = Lage B (Kraeuselung).
-# 2. schaum.dds (256x256): R = Schaummuster (Zellrauschen und 1/f-Rauschen, kachelbar, gleichverteilt), G =
-#    grossraeumige Variation (kachelbares 1/f-Rauschen, gegen sichtbare Kachelung der Wellen), B = zweites
-#    Schaummuster (feiner), A = 255.
-# 3. himmel_<tageszeit>.dds (256x256, obere Halbkugel stereografisch, volle Mip-Kette): Umgebungskarte fuer die
-#    Spiegelung aus je einem CC0-HDRI von Poly Haven (Liste HDRIS unten, Herkunft in ASSET_CREDITS.md). Die Sonne
-#    wird gekappt (Sonnenglanz rechnet der Shader aus der Lichtrichtung der Karte), das Bild so gedreht, dass die
-#    Sonne in Richtung +x steht (der Shader dreht sie auf die Lichtrichtung der Karte), auf mittlere Himmelshelligkeit 1
-#    zwischen 10 und 70 Grad Hoehe normiert und als Gamma 2,2 mit Faktor 0,5 gespeichert (Mittel ~ 0,5, Spielraum bis 2).
-#    Unter dem Horizont: Horizontfarbe (die Spiegelung schaut nie dorthin).
+# 1. wellen.dds (256x256, full mip chain): two tileable wave fields, procedurally from a sea state spectrum
+#    (Phillips spectrum with wind direction, random phases with a fixed seed) computed by FFT. Integer
+#    wave numbers, hence seamless. What is stored is the slope (dh/dx, dh/dy), not the normal: averaged in the
+#    mip levels it stays correct (smoother in the distance). R,G = layer A (wind waves), B,A = layer B (ripples).
+# 2. schaum.dds (256x256): R = foam pattern (cell noise and 1/f noise, tileable, uniformly distributed), G =
+#    large-scale variation (tileable 1/f noise, against visible tiling of the waves), B = second foam
+#    pattern (finer), A = 255.
+# 3. himmel_<time of day>.dds (256x256, upper hemisphere stereographic, full mip chain): environment map for the
+#    reflection from one CC0 HDRI each from Poly Haven (list HDRIS below, origin in ASSET_CREDITS.md). The sun
+#    is clipped (the shader computes the sun gloss from the light direction of the map), the image rotated so that the
+#    sun is in the direction +x (the shader rotates it to the light direction of the map), normalised to a mean sky brightness of 1
+#    between 10 and 70 degrees height and stored as gamma 2.2 with factor 0.5 (mean ~ 0.5, headroom up to 2).
+#    Below the horizon: horizon colour (the reflection never looks there).
 #
-# 4. wind.dds (256x256): grossraeumige Felder fuer Boeen, Wellenmischung, Kraeuselflecken und Farbe (Runde 3,
-#    nach Referenzfotos: echtes Wasser ist fleckig, nicht gleichmaessig bewegt).
+# 4. wind.dds (256x256): large-scale fields for gusts, wave mixing, ripple patches and colour (round 3,
+#    after reference photos: real water is patchy, not uniformly moved).
 #
-# Alle Ausgaben sind DDS mit 32 Bit A8R8G8B8 (BGRA im Speicher) und voller Mip-Kette -- gelesen von
-# W3DWater.cpp (loadWaterTexture). Das Ergebnis ist fest (Startwert), zweiter Lauf erzeugt dieselben Dateien.
+# All outputs are DDS with 32 bit A8R8G8B8 (BGRA in memory) and a full mip chain -- read by
+# W3DWater.cpp (loadWaterTexture). The result is fixed (seed), a second run produces the same files.
 import argparse
 import json
 import os
@@ -38,13 +38,13 @@ import pfade  # noqa: E402
 
 WURZEL = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 API = 'https://api.polyhaven.com'
-KOPF = {'User-Agent': 'cnc-generals-modernisierung (single request)'}
+KOPF = {'User-Agent': 'cnc-generals-modernization (single request)'}
 
-# Tageszeit des Spiels -> Poly-Haven-HDRI (CC0) und Hoehe in Grad, ab der das Bild freier Himmel ist
+# time of day of the game -> Poly Haven HDRI (CC0) and height in degrees from which the image is free sky
 HDRIS = {
     'morgen': ('citrus_orchard_road_puresky', 4.0),
-    # Nutzervorschlag war sundowner_overlook: dort reichen Terrasse und ein kahler Baum bis rund 40 Grad Hoehe, sie
-    # stuenden als dunkler Fleck in der Spiegelung. Statt dessen ein Himmel mit Wolken.
+    # the user suggestion was sundowner_overlook: there terrace and a bare tree reach up to about 40 degrees height, they
+    # would stand as a dark spot in the reflection. Instead a sky with clouds.
     'tag': ('kloofendal_48d_partly_cloudy_puresky', 4.0),
     'abend': ('belfast_sunset_puresky', 4.0),
     'nacht': ('kloppenheim_02_puresky', 4.0),
@@ -54,7 +54,7 @@ HDRIS = {
 # --- DDS -----------------------------------------------------------------------------------------------------------
 
 def mip_kette(bild, wrap_u=True):
-    """Box-Verkleinerung bis 1x1. bild: float32 HxWxC in 0..1 (oder Neigungen), Mittel ueber 2x2."""
+    """Box reduction down to 1x1. `bild`: float32 HxWxC in 0..1 (or slopes), mean over 2x2."""
     stufen = [bild]
     while bild.shape[0] > 1 or bild.shape[1] > 1:
         h, w = bild.shape[:2]
@@ -67,7 +67,7 @@ def mip_kette(bild, wrap_u=True):
 
 
 def schreibe_dds(pfad, stufen_bgra):
-    """stufen_bgra: Liste uint8-Felder HxWx4 in der Reihenfolge B,G,R,A (A8R8G8B8)."""
+    """stufen_bgra: list of uint8 fields HxWx4 in the order B,G,R,A (A8R8G8B8)."""
     h, w = stufen_bgra[0].shape[:2]
     flags = 0x1 | 0x2 | 0x4 | 0x8 | 0x1000 | 0x20000		# CAPS HEIGHT WIDTH PITCH PIXELFORMAT MIPMAPCOUNT
     kopf = struct.pack('<4sIIIIIII', b'DDS ', 124, flags, h, w, w * 4, 0, len(stufen_bgra))
@@ -89,27 +89,27 @@ def zu_bgra(rgba):
 # --- Wellen --------------------------------------------------------------------------------------------------------
 
 def wellenfeld(n, rng, wind_deg, peak_lambda, klein_lambda, streuung):
-    """Kachelbares Hoehenfeld aus einem Phillips-Spektrum; Rueckgabe Neigung (sx, sy) je Texel in Hoehe/Kachelbreite."""
-    k = np.fft.fftfreq(n, 1.0 / n)							# ganzzahlige Wellenzahlen je Kachel
+    """Tileable height field from a Phillips spectrum; returns slope (sx, sy) per texel in height/tile width."""
+    k = np.fft.fftfreq(n, 1.0 / n)							# integer wave numbers per tile
     kx, ky = np.meshgrid(k, k)
     kl = np.hypot(kx, ky)
     kl[0, 0] = 1.0
     w = np.array([np.cos(np.radians(wind_deg)), np.sin(np.radians(wind_deg))])
     kpeak = n / peak_lambda
     cosw = (kx * w[0] + ky * w[1]) / kl
-    richtung = streuung + (1.0 - streuung) * cosw ** 2			# etwas Seegang auch quer zum Wind
+    richtung = streuung + (1.0 - streuung) * cosw ** 2			# some sea state also across the wind
     spektrum = np.exp(-(kpeak / kl) ** 2) / kl ** 4 * richtung
-    spektrum *= np.exp(-(kl / (n / klein_lambda)) ** 2)			# kleinste Wellen daempfen (Mip 0 ohne Flimmern)
+    spektrum *= np.exp(-(kl / (n / klein_lambda)) ** 2)			# damp the smallest waves (mip 0 without flicker)
     spektrum[0, 0] = 0.0
     amp = np.sqrt(spektrum) * (rng.standard_normal((n, n)) + 1j * rng.standard_normal((n, n)))
     sx = np.real(np.fft.ifft2(1j * 2 * np.pi * kx * amp))
     sy = np.real(np.fft.ifft2(1j * 2 * np.pi * ky * amp))
     s = np.sqrt(np.mean(sx ** 2 + sy ** 2))
-    return sx / s, sy / s									# Einheit: mittlere Neigung 1
+    return sx / s, sy / s									# unit: mean slope 1
 
 
 def rauschen_1f(n, rng, beta, kmin, kmax):
-    """Kachelbares Rauschen mit Leistungsspektrum 1/k^beta zwischen kmin und kmax (Wellenzahl je Kachel), 0..1."""
+    """Tileable noise with power spectrum 1/k^beta between kmin and kmax (wave number per tile), 0..1."""
     k = np.fft.fftfreq(n, 1.0 / n)
     kx, ky = np.meshgrid(k, k)
     kl = np.hypot(kx, ky)
@@ -122,7 +122,7 @@ def rauschen_1f(n, rng, beta, kmin, kmax):
 
 
 def zellrauschen(n, rng, zellen):
-    """Kachelbares Zellrauschen (Worley): F2 - F1 der Abstaende zu zufaelligen Punkten, ergibt Schaumlinien."""
+    """Tileable cell noise (Worley): F2 - F1 of the distances to random points, yields foam lines."""
     punkte = (np.arange(zellen)[:, None] + rng.random((zellen, 2)) * 0.0)
     gx, gy = np.meshgrid(np.arange(zellen), np.arange(zellen))
     px = (gx + rng.random((zellen, zellen))) / zellen
@@ -143,7 +143,7 @@ def zellrauschen(n, rng, zellen):
 
 
 def zellrauschen_f1(n, rng, zellen):
-    """Kachelbares Zellrauschen: Abstand zum naechsten zufaelligen Punkt (F1), 0 am Punkt, etwa 1 am Zellrand."""
+    """Tileable cell noise: distance to the nearest random point (F1), 0 at the point, about 1 at the cell edge."""
     gx, gy = np.meshgrid(np.arange(zellen), np.arange(zellen))
     px = ((gx + rng.random((zellen, zellen))) / zellen).ravel()
     py = ((gy + rng.random((zellen, zellen))) / zellen).ravel()
@@ -158,7 +158,7 @@ def zellrauschen_f1(n, rng, zellen):
 
 
 def gleichverteilt(feld):
-    """Werte auf ihren Rang abbilden (0..1 gleichverteilt)."""
+    """Map values to their rank (0..1 uniformly distributed)."""
     flach = feld.ravel()
     rang = np.empty(flach.size)
     rang[np.argsort(flach, kind='stable')] = (np.arange(flach.size) + 0.5) / flach.size
@@ -168,16 +168,16 @@ def gleichverteilt(feld):
 def wellen_und_schaum(ziel, vorschau):
     n = 256
     rng = np.random.default_rng(61)
-    ax, ay = wellenfeld(n, rng, 30.0, 40.0, 3.0, 0.15)		# Lage A: Windwellen, Spitze bei 1/40 der Kachel
-    bx, by = wellenfeld(n, rng, 110.0, 14.0, 2.0, 0.35)		# Lage B: Kraeuselung, andere Richtung
-    skala = 3.0													# +-3 Standardabweichungen auf 0..1
+    ax, ay = wellenfeld(n, rng, 30.0, 40.0, 3.0, 0.15)		# layer A: wind waves, peak at 1/40 of the tile
+    bx, by = wellenfeld(n, rng, 110.0, 14.0, 2.0, 0.35)		# layer B: ripples, other direction
+    skala = 3.0													# +-3 standard deviations to 0..1
     rgba = np.stack([ax, ay, bx, by], axis=-1) / (2.0 * skala) + 0.5
     rgba = np.clip(rgba, 0.0, 1.0).astype(np.float32)
     schreibe_dds(os.path.join(ziel, 'wellen.dds'), [zu_bgra(s) for s in mip_kette(rgba)])
 
-    # Schaum: blasige Zellen (1 - F1 des Zellrauschens, weich) mal 1/f-Rauschen, dann auf Gleichverteilung gebracht
-    # (Rang). Der Shader vergleicht mit einer Schwelle: der Anteil Schaum ist dann gleich der gewuenschten Dichte, auch
-    # wenn die Mip-Stufen das Muster in der Ferne mitteln.
+    # foam: bubbly cells (1 - F1 of the cell noise, soft) times 1/f noise, then brought to uniform distribution
+    # (rank). The shader compares with a threshold: the foam share is then equal to the desired density, even
+    # when the mip levels average the pattern in the distance.
     z1 = zellrauschen_f1(n, rng, 7)
     z2 = zellrauschen_f1(n, rng, 17)
     schaum1 = gleichverteilt((1.0 - z1) * 0.55 + rauschen_1f(n, rng, 1.6, 2, 48) * 0.9)
@@ -197,8 +197,8 @@ def wellen_und_schaum(ziel, vorschau):
 
 
 def rauschen_gestreckt(n, rng, beta, kmin, kmax, wind_deg, streckung):
-    """Wie rauschen_1f, aber entlang der Windrichtung gestreckt (Boeenfelder sind laenglich), normiert auf Mittel 0,
-    Standardabweichung 1."""
+    """Like rauschen_1f, but stretched along the wind direction (gust fields are elongated), normalised to mean 0,
+    standard deviation 1."""
     k = np.fft.fftfreq(n, 1.0 / n)
     kx, ky = np.meshgrid(k, k)
     c, s_ = np.cos(np.radians(wind_deg)), np.sin(np.radians(wind_deg))
@@ -213,9 +213,9 @@ def rauschen_gestreckt(n, rng, beta, kmin, kmax, wind_deg, streckung):
 
 
 def wind(ziel, vorschau):
-    """wind.dds (256x256, Runde 3 nach Referenzfotos): R Boeenfelder (laenglich in Windrichtung 30 Grad, grob),
-    G Mischung der Wellenlagen (Richtung und Massstab, sehr grob), B feine Kraeuselflecken ("cat's paws"),
-    A Farbvariation (Trübung, grob). Eigener Startwert, aendert die uebrigen Texturen nicht."""
+    """wind.dds (256x256, round 3 after reference photos): R gust fields (elongated in wind direction 30 degrees, coarse),
+    G mix of the wave layers (direction and scale, very coarse), B fine ripple patches ("cat's paws"),
+    A colour variation (turbidity, coarse). Own seed, does not change the other textures."""
     n = 256
     rng = np.random.default_rng(62)
     boeen = rauschen_gestreckt(n, rng, 2.6, 2, 24, 30.0, 2.5)
@@ -294,37 +294,37 @@ def lum(c):
 def himmel(asset, klar_ab, roh, ziel, name, vorschau):
     hdr = lies_hdr(hdri_laden(asset, roh))
     h, w = hdr.shape[:2]
-    # auf 512x256 mitteln (Rauschen der Nachtbilder weg), dann weiter wie unten
+    # average to 512x256 (noise of the night images gone), then continue as below
     hdr = hdr.reshape(256, h // 256, 512, w // 512, 3).mean(axis=(1, 3))
     h, w = hdr.shape[:2]
-    hoehe = 90.0 - (np.arange(h) + 0.5) / h * 180.0			# Grad ueber dem Horizont je Zeile
+    hoehe = 90.0 - (np.arange(h) + 0.5) / h * 180.0			# degrees above the horizon per row
     L = lum(hdr)
-    # Sonne: hellster Punkt ueber dem Horizont
+    # sun: brightest point above the horizon
     y0, x0 = np.unravel_index(np.argmax(np.where(hoehe[:, None] > 0, L, 0)), L.shape)
     sonne_u = (x0 + 0.5) / w
     band = (hoehe > 10) & (hoehe < 70)
     mittel = L[band].mean()
     median = np.median(L[band])
-    # Sonne und Sonnenhof kappen (Farbton bleibt): hoechstens das 2,5-fache des Medians
+    # clip sun and sun halo (hue stays): at most 2.5 times the median
     grenze = 2.5 * median
     faktor = np.minimum(1.0, grenze / np.maximum(L, 1e-9))
     hdr = hdr * faktor[..., None]
     L = lum(hdr)
     mittel = L[band].mean()
     hdr = hdr / mittel
-    # Unter der Hoehe klar_ab (Gelaende, Baeume, gestreckter Horizont der Pure-Sky-Bilder) die Zeile bei klar_ab,
-    # quer weich gemittelt (ein Achtel der Breite, rundum): die Spiegelung schaut fast nie dorthin, soll dann aber
-    # keinen Streifen und keine Baumsilhouette zeigen.
+    # Below the height klar_ab (terrain, trees, stretched horizon of the Pure Sky images) the row at klar_ab,
+    # softly averaged across (an eighth of the width, all round): the reflection almost never looks there, but then should
+    # show no stripe and no tree silhouette.
     zeile = hdr[np.argmin(np.abs(hoehe - klar_ab))]
     breite = w // 8
     kern = np.ones(breite) / breite
     glatt = np.stack([np.convolve(np.concatenate([zeile[-breite:, c], zeile[:, c], zeile[:breite, c]]), kern, 'same')[breite:-breite]
                       for c in range(3)], axis=-1)
     hdr[hoehe < klar_ab] = glatt
-    # Sonne nach u = 0 (Richtung +x) drehen
+    # rotate the sun to u = 0 (direction +x)
     hdr = np.roll(hdr, -int(round(sonne_u * w)), axis=1)
-    # Obere Halbkugel stereografisch auf 256x256 (Mitte = Zenit, Rand = Horizont): der Shader braucht dafuer keine
-    # Winkelfunktionen (uv = R.xy / (1 + R.z) * 0.5 + 0.5), anders als bei der abstandstreuen Karte.
+    # upper hemisphere stereographic to 256x256 (centre = zenith, edge = horizon): the shader needs no
+    # trigonometric functions for it (uv = R.xy / (1 + R.z) * 0.5 + 0.5), unlike with the distance-preserving map.
     n = 256
     x = (np.arange(n) + 0.5) / n * 2.0 - 1.0
     X, Y = np.meshgrid(x, x)
@@ -341,7 +341,7 @@ def himmel(asset, klar_ab, roh, ziel, name, vorschau):
     ldr = np.clip(np.power(np.maximum(halb, 0.0), 1.0 / 2.2) * 0.5, 0.0, 1.0)
     rgba = np.concatenate([ldr, np.ones(ldr.shape[:2] + (1,))], axis=-1).astype(np.float32)
     schreibe_dds(os.path.join(ziel, 'himmel_%s.dds' % name), [zu_bgra(s) for s in mip_kette(rgba)])
-    print('himmel_%s: %s, Sonne bei u=%.3f Hoehe %.1f Grad, Himmelsmittel %.4g (Median %.4g), max nach Kappung %.2f' % (
+    print('himmel_%s: %s, sun at u=%.3f height %.1f degrees, sky mean %.4g (median %.4g), max after clipping %.2f' % (
         name, asset, sonne_u, hoehe[y0], mittel, median, float(ldr.max())))
     if vorschau:
         from PIL import Image

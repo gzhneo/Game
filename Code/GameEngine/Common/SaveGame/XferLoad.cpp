@@ -36,6 +36,7 @@
 #include "Common/Snapshot.h"
 #include "Common/XferLoad.h"
 #include "Engine/UserDataFiles.h"
+#include "Engine/Utf16.h"
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
@@ -231,13 +232,14 @@ void XferLoad::xferUnicodeString( UnicodeString *unicodeStringData )
 	UnsignedByte len;
 	xferUnsignedByte( &len );
 
-	// read all the string data
+	// read all the string data: len UTF-16 code units, which fill at most len characters
 	const Int MAX_XFER_LOAD_STRING_BUFFER = 1024;
+	static UnsignedShort units[ 256 ];
 	static WideChar buffer[ MAX_XFER_LOAD_STRING_BUFFER ];
 
 	if( len > 0 )
-		xferUser( buffer, sizeof( WideChar ) * len );
-	buffer[ len ] = 0;  // terminate
+		xferUser( units, static_cast<Int>( sizeof( UnsignedShort ) ) * len );
+	buffer[ Engine::Utf16::decode( units, len, buffer ) ] = 0;  // terminate
 
 	// save into unicode string
 	unicodeStringData->set( buffer );

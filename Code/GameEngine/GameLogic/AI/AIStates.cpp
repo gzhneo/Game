@@ -131,7 +131,10 @@ void AICommandParmsStorage::reconstitute(AICommandParms& parms) const
 void AICommandParmsStorage::doXfer(Xfer *xfer) 
 {
 	xfer->xferUser(&m_cmd, sizeof(m_cmd));
-	xfer->xferUser(&m_cmd, sizeof(m_cmdSource));
+	xfer->xferUser(&m_cmdSource, sizeof(m_cmdSource));
+	// Older saved games hold the command a second time here.
+	if (xfer->getXferMode() == XFER_LOAD && (m_cmdSource < 0 || m_cmdSource > CMD_DEFAULT_SWITCH_WEAPON))
+		m_cmdSource = CMD_FROM_AI;
 	xfer->xferCoord3D(&m_pos);
 	xfer->xferObjectID(&m_obj);
 	xfer->xferObjectID(&m_otherObj);
@@ -577,7 +580,9 @@ StateReturnType AIRappelState::update()
 			// if there are enemies... kill up to two. if we kill two, then we die ourselves,
 			// otherwise we enter the bldg.
 			const Int MAX_TO_KILL = 2;
-			Int numKilled = killEnemiesInContainer(obj, bldg, MAX_TO_KILL);
+			// Start protection: enemies inside are neither killed nor joined, the unit lands next to the building.
+			const Bool graceProtected = TheGameLogic->isGraceProtected( bldg, obj, 0 );
+			Int numKilled = graceProtected ? 0 : killEnemiesInContainer(obj, bldg, MAX_TO_KILL);
 			
 			if (numKilled > 0)
 			{
@@ -593,7 +598,7 @@ StateReturnType AIRappelState::update()
 			}
 			else
 			{
-				if (bldg->getContain() && bldg->getContain()->isValidContainerFor(obj, TRUE ))
+				if (!graceProtected && bldg->getContain() && bldg->getContain()->isValidContainerFor(obj, TRUE ))
 				{
 					bldg->getContain()->addToContain(obj);
 				}

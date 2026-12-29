@@ -8,7 +8,11 @@
 
 #include "gpudisplay.h"
 
+#if defined(_WIN32)
 #include <windows.h>
+#else
+#include "renderwindow.h"
+#endif
 #include <algorithm>
 #include <utility>
 
@@ -26,6 +30,7 @@ unsigned ModeCount = 0;
 unsigned Gpu_Display_Refresh_Modes()
 {
 	ModeCount = 0;
+#if defined(_WIN32)
 	DEVMODEW dm;
 	for (DWORD i = 0;; ++i) {
 		::ZeroMemory(&dm, sizeof(dm));
@@ -36,6 +41,16 @@ unsigned Gpu_Display_Refresh_Modes()
 		if (ModeCount == MAX_MODES) break;
 		Modes[ModeCount++] = std::make_pair(dm.dmPelsWidth, dm.dmPelsHeight);
 	}
+#else
+	if (RenderWindowSystem* system = Render_Window_System()) {
+		const unsigned count = system->Display_Mode_Count();
+		for (unsigned i = 0; i < count && ModeCount < MAX_MODES; ++i) {
+			unsigned width = 0, height = 0;
+			if (system->Display_Mode(i, &width, &height) && width != 0 && height != 0)
+				Modes[ModeCount++] = std::make_pair(width, height);
+		}
+	}
+#endif
 	std::sort(Modes, Modes + ModeCount);
 	ModeCount = static_cast<unsigned>(std::unique(Modes, Modes + ModeCount) - Modes);
 	return ModeCount;
@@ -51,6 +66,7 @@ bool Gpu_Display_Mode(unsigned index, unsigned* width, unsigned* height)
 
 bool Gpu_Display_Desktop_Size(unsigned* width, unsigned* height)
 {
+#if defined(_WIN32)
 	const POINT origin = { 0, 0 };
 	MONITORINFO info;
 	::ZeroMemory(&info, sizeof(info));
@@ -59,4 +75,12 @@ bool Gpu_Display_Desktop_Size(unsigned* width, unsigned* height)
 	if (width)  *width  = static_cast<unsigned>(info.rcMonitor.right - info.rcMonitor.left);
 	if (height) *height = static_cast<unsigned>(info.rcMonitor.bottom - info.rcMonitor.top);
 	return true;
+#else
+	RenderWindowSystem* system = Render_Window_System();
+	unsigned desktop_width = 0, desktop_height = 0;
+	if (!system || !system->Desktop_Size(&desktop_width, &desktop_height)) return false;
+	if (width)  *width  = desktop_width;
+	if (height) *height = desktop_height;
+	return true;
+#endif
 }

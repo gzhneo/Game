@@ -38,6 +38,15 @@ AudioEventInfo::~AudioEventInfo()
 {
 
 }
+
+//-------------------------------------------------------------------------------------------------
+static AudioEventInfo *infoToFill( const INI *ini, const AsciiString &name )
+{
+	if( ini->getLoadType() == INILoadType::INI_LOAD_CREATE_OVERRIDES )
+		return TheAudio->overrideAudioEventInfo( name );
+	return TheAudio->newAudioEventInfo( name );
+}
+
 // @todo: Get these functions unified.
 
 //-------------------------------------------------------------------------------------------------
@@ -50,15 +59,17 @@ void INI::parseMusicTrackDefinition( INI* ini )
 	const char* c = ini->getNextToken();
 	name.set( c );	
 
-	track = TheAudio->newAudioEventInfo( name );
+	track = infoToFill( ini, name );
 	if (!track) {
 		return;
 	}
 
 	AudioEventInfo *defaultInfo = TheAudio->findAudioEventInfo("DefaultMusicTrack");
 	if (defaultInfo) {
+		const Bool known = track->m_soundType == AudioType::AT_Music && track->m_audioName == name;
 		(*track) = (*defaultInfo);
-		TheAudio->addTrackName( name );
+		if( !known )
+			TheAudio->addTrackName( name );
 	}
 
 	track->m_audioName = name;
@@ -78,7 +89,7 @@ void INI::parseAudioEventDefinition( INI* ini )
 	const char* c = ini->getNextToken();
 	name.set( c );	
 
-	track = TheAudio->newAudioEventInfo( name );
+	track = infoToFill( ini, name );
 	if (!track) {
 		return;
 	}
@@ -105,7 +116,7 @@ void INI::parseDialogDefinition( INI* ini )
 	const char* c = ini->getNextToken();
 	name.set( c );	
 
-	track = TheAudio->newAudioEventInfo( name );
+	track = infoToFill( ini, name );
 	if (!track) {
 		return;
 	}

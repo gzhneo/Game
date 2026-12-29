@@ -144,7 +144,7 @@ void Drawable::captureObjectView( void )
 		{
 			for( ContainedItemsList::const_iterator it = contained->begin(); it != contained->end(); ++it )
 			{
-				if( (*it)->isKindOf( KINDOF_INFANTRY ) )
+				if( TheGameLogic->isObjectPointerLive( *it ) && (*it)->isKindOf( KINDOF_INFANTRY ) )
 					++view.containedInfantry;
 			}
 		}

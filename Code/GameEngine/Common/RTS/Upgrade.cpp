@@ -351,6 +351,26 @@ const UpgradeTemplate *UpgradeCenter::findUpgradeByKey( NameKeyType key ) const
 }
 
 //-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+Int UpgradeCenter::getCommandID( const UpgradeTemplate *upgrade ) const
+{
+	const auto it = std::find( m_mapAdded.begin(), m_mapAdded.end(), upgrade );
+	if( it != m_mapAdded.end() )
+		return static_cast<Int>(NAMEKEY_MAX) + static_cast<Int>(it - m_mapAdded.begin());
+	return static_cast<Int>(upgrade->getUpgradeNameKey());
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+const UpgradeTemplate *UpgradeCenter::findUpgradeByCommandID( Int id ) const
+{
+	if( id < static_cast<Int>(NAMEKEY_MAX) )
+		return findUpgradeByKey( static_cast<NameKeyType>(id) );
+	const size_t index = static_cast<size_t>(id - static_cast<Int>(NAMEKEY_MAX));
+	return index < m_mapAdded.size() ? m_mapAdded[ index ] : nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Find upgrade matching name */
 //-------------------------------------------------------------------------------------------------
 const UpgradeTemplate *UpgradeCenter::findUpgrade( const AsciiString& name ) const

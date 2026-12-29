@@ -2,15 +2,15 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Vergleicht die Liste des Spiels (-dumpFileIndex) mit der von VfsDump.
+"""Compares the game's list (-dumpFileIndex) with that of VfsDump.
 
-    vergleichen.py <Liste des Spiels> <Liste von VfsDump>
+    vergleichen.py <list of the game> <list of VfsDump>
 
-Rückgabewert 0, wenn beide Listen jeden Pfad demselben Archiv zuordnen. Sonst nennt das Skript die
-Zahl der Abweichungen je Art und die ersten Beispiele. Ein Pfad, den das Spiel mit `-` führt, war im
-alten Code nicht auffindbar (Pfad ohne Endung); das neue Dateisystem findet
-ihn. Solche Pfade werden getrennt genannt und zählen nicht als Abweichung. Die Listen werden bytegenau gelesen (Latin-1),
-Zeilenenden CRLF und LF gelten gleich.
+Exit code 0 if both lists assign every path to the same archive. Otherwise the script names the
+number of differences per kind and the first examples. A path that the game lists with `-` was not
+findable in the old code (path without extension); the new file system finds
+it. Such paths are named separately and do not count as a difference. The lists are read byte-exact (Latin-1),
+line endings CRLF and LF count as equal.
 """
 import sys
 
@@ -35,17 +35,17 @@ def main():
     nur_neu = sorted(set(neu) - set(spiel))
     alt_unerreichbar = sorted(k for k in set(spiel) & set(neu) if spiel[k] == "-")
     anders = sorted(k for k in set(spiel) & set(neu) if spiel[k] != neu[k] and spiel[k] != "-")
-    print(f"Spiel {len(spiel)} Pfade, VfsDump {len(neu)} Pfade")
-    print(f"nur im Spiel {len(nur_spiel)}, nur in VfsDump {len(nur_neu)}, anderes Archiv {len(anders)}")
+    print(f"game {len(spiel)} paths, VfsDump {len(neu)} paths")
+    print(f"only in the game {len(nur_spiel)}, only in VfsDump {len(nur_neu)}, other archive {len(anders)}")
     for k in alt_unerreichbar:
-        print(f"  im alten Code nicht auffindbar, jetzt aus {neu[k]}: {k}")
-    for titel, liste, zeigen in (("nur im Spiel", nur_spiel, lambda k: spiel[k]),
-                                 ("nur in VfsDump", nur_neu, lambda k: neu[k]),
-                                 ("anderes Archiv", anders, lambda k: f"Spiel {spiel[k]}, VfsDump {neu[k]}")):
+        print(f"  not findable in the old code, now from {neu[k]}: {k}")
+    for titel, liste, zeigen in (("only in the game", nur_spiel, lambda k: spiel[k]),
+                                 ("only in VfsDump", nur_neu, lambda k: neu[k]),
+                                 ("other archive", anders, lambda k: f"game {spiel[k]}, VfsDump {neu[k]}")):
         for k in liste[:10]:
             print(f"  {titel}: {k}  ({zeigen(k)})")
     gleich = not (nur_spiel or nur_neu or anders)
-    print("gleich" if gleich else "ABWEICHUNG")
+    print("equal" if gleich else "DIFFERENT")
     return 0 if gleich else 1
 
 

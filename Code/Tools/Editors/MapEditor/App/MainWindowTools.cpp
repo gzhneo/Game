@@ -8,6 +8,7 @@
 // a picture (in place of printing), and the about dialog.
 
 #include "App/MainWindow.h"
+#include "App/Common.h"
 #include "App/Widgets.h"
 
 #include "App/EngineClient.h"
@@ -154,7 +155,7 @@ void MainWindow::showMapIni()
 		edit->setLineWrapMode(QPlainTextEdit::NoWrap);
 		QFile file(folder.filePath(names[i]));
 		if (file.open(QIODevice::ReadOnly))
-			edit->setPlainText(QString::fromLatin1(file.readAll()));
+			edit->setPlainText(latin(file.readAll().toStdString()));
 		tabs->addTab(edit, names[i]);
 		edits[i] = edit;
 	}
@@ -169,7 +170,7 @@ void MainWindow::showMapIni()
 	{
 		const QString path = folder.filePath(names[i]);
 		// INI files of the game are single-byte text.
-		const QByteArray text = edits[i]->toPlainText().toLatin1();
+		const QByteArray text = QByteArray::fromStdString(ascii(edits[i]->toPlainText()));
 		if (text.trimmed().isEmpty())
 		{
 			QFile::remove(path);

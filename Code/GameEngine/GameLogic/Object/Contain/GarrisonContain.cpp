@@ -748,6 +748,17 @@ void GarrisonContain::trackTargets( void )
 }  // end trackTargets
 
 // ------------------------------------------------------------------------------------------------
+/** The model hides a stealthy garrison from everybody but its allies, so its garrisoned flag differs
+	* between the players. Redeploying on it would move the occupants on some machines only. */
+// ------------------------------------------------------------------------------------------------
+ModelConditionFlags GarrisonContain::getLogicalConditionFlags( const Drawable *draw ) const
+{
+	ModelConditionFlags flags = OpenContain::getLogicalConditionFlags( draw );
+	flags.set( MODELCONDITION_GARRISONED, getContainCount() > 0 );
+	return flags;
+}
+
+// ------------------------------------------------------------------------------------------------
 /** Remove all the objects at garrison points back to the center and redeploy them among the
 	* garrison points.  NOTE that we are preserving the frame in which the object was put
 	* at the garrison point originally as this method is used when the model condition changes
@@ -950,6 +961,14 @@ void GarrisonContain::matchObjectsToGarrisonPoints( void )
   }
   else
   {
+	  // redeployOccupants runs before onContaining in OpenContain::addToContain, and InitialRoster
+	  // adds occupants before the drawable is bound, so initialize lazily once the drawable exists.
+	  if ( !m_garrisonPointsInitialized )
+	  {
+		  if ( getContainCount() == 0 || getObject()->getDrawable() == nullptr )
+			  return;
+		  loadGarrisonPoints();
+	  }
 	  // are there any objects at the garrison points who now need to go back to the center of the structure
 	  removeInvalidObjectsFromGarrisonPoints();
 	  // are there any objects in the center that have now obtained targets and need to move to

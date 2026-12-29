@@ -45,7 +45,6 @@
 #include "Common/PerfMetrics.h"
 #include "Common/PerfTimer.h"
 #include "Engine/Clock.h"
-#include <algorithm>	// std::sort in PathfindOpenList::releaseAll
 
 #include "AIPathfindInternal.h"
 
@@ -142,7 +141,7 @@ inline void applyBlockZone(PathfindCell &targetCell, const PathfindCell &sourceC
 {	
 	DEBUG_ASSERTCRASH(sourceCell.getZone()>=firstZone && sourceCell.getZone()<firstZone+sizeOfZE, ("Memory overrun - FATAL ERROR."));
 	Int srcZone = zoneEquivalency[sourceCell.getZone()-firstZone];
-	DEBUG_ASSERTCRASH(targetCell.getZone()>=firstZone && sourceCell.getZone()<firstZone+sizeOfZE, ("Memory overrun - FATAL ERROR."));
+	DEBUG_ASSERTCRASH(targetCell.getZone()>=firstZone && targetCell.getZone()<firstZone+sizeOfZE, ("Memory overrun - FATAL ERROR."));
 	Int targetZone = zoneEquivalency[targetCell.getZone()-firstZone];
 	if (targetZone == srcZone) {
 		return; // already match.
@@ -166,7 +165,6 @@ m_interactsWithBridge(FALSE)
 	//Added By Sadullah Nader
 	//Initialization(s) inserted
 	m_firstZone = 0;
-	m_markedPassable = TRUE;
 	//
 }
 
@@ -201,7 +199,7 @@ static void xferZoneArray( Xfer *xfer, zoneStorageType *zones, UnsignedShort cou
 		xfer->xferUnsignedShort( &zones[ i ] );
 }
 
-void ZoneBlock::xferZones( Xfer *xfer )
+void ZoneBlock::xferZones( Xfer *xfer, Bool &passable )
 {
 	xfer->xferUnsignedShort( &m_firstZone );
 	xfer->xferUnsignedShort( &m_numZones );
@@ -226,8 +224,22 @@ void ZoneBlock::xferZones( Xfer *xfer )
 		xferZoneArray( xfer, m_groundRubbleZones, allocated );
 		xferZoneArray( xfer, m_crusherZones, allocated );
 	}
+	if( xfer->getXferMode() == XFER_LOAD && m_numZones >= 2 )
+	{
+		// getEffectiveZone uses the entries, less the first zone, as indices again
+		Bool valid = allocated >= m_numZones;
+		for( Int i = 0; valid && i < m_numZones; ++i )
+			valid = m_crusherZones[ i ] >= m_firstZone && m_crusherZones[ i ] - m_firstZone < allocated;
+		if( !valid )
+		{
+			freeZones();
+			m_numZones = 0;
+			DEBUG_CRASH(( "ZoneBlock::xferZones - bad zone tables" ));
+			throw SaveCode::SC_INVALID_DATA;
+		}
+	}
 	xfer->xferBool( &m_interactsWithBridge );
-	xfer->xferBool( &m_markedPassable );
+	xfer->xferBool( &passable );
 }
 
 /* Allocate zone equivalency arrays large enough to hold required entries.  If the arrays are already
@@ -502,7 +514,7 @@ void PathfindZoneManager::reset(void)  ///< Called when the map is reset.
 	freeBlocks();
 } 
 
-void PathfindZoneManager::xferZones( Xfer *xfer )
+void PathfindZoneManager::xferZones( Xfer *xfer, PathfindContext &context )
 {
 	xfer->xferUnsignedShort( &m_maxZone );
 	xfer->xferUnsignedInt( &m_nextFrameToCalculateZones );
@@ -531,6 +543,24 @@ void PathfindZoneManager::xferZones( Xfer *xfer )
 		xferZoneArray( xfer, m_crusherZones, allocated );
 		xferZoneArray( xfer, m_hierarchicalZones, allocated );
 	}
+	if( xfer->getXferMode() == XFER_LOAD )
+	{
+		// the entries are indices into the other tables
+		Bool valid = m_maxZone < allocated;
+		for( const zoneStorageType *table : { m_groundCliffZones, m_groundWaterZones, m_groundRubbleZones, m_terrainZones,
+			m_crusherZones, m_hierarchicalZones } )
+		{
+			for( Int i = 0; valid && i < allocated; ++i )
+				valid = table[ i ] < allocated;
+		}
+		if( !valid )
+		{
+			freeZones();
+			m_maxZone = 0;
+			DEBUG_CRASH(( "PathfindZoneManager::xferZones - bad zone tables" ));
+			throw SaveCode::SC_INVALID_DATA;
+		}
+	}
 
 	ICoord2D extent = m_zoneBlockExtent;
 	xfer->xferICoord2D( &extent );
@@ -540,7 +570,11 @@ void PathfindZoneManager::xferZones( Xfer *xfer )
 		throw SaveCode::SC_INVALID_DATA;
 	}
 	for( Int i = 0; i < extent.x * extent.y; ++i )
-		m_blockOfZoneBlocks[ i ].xferZones( xfer );
+	{
+		Bool passable = context.isBlockPassable( i );
+		m_blockOfZoneBlocks[ i ].xferZones( xfer, passable );
+		context.setBlockPassable( i, passable );
+	}
 }
 
 void PathfindZoneManager::markZonesDirty( Bool insert )  ///< Called when the zones need to be recalculated.
@@ -573,12 +607,15 @@ void PathfindZoneManager::calculateZones( PathfindCell **map, PathfindLayer laye
 
 
 	m_maxZone = 1;	// we start using zone 0 as a flag.
-	const Int maxZones=24000;
-	zoneStorageType zoneEquivalency[maxZones];
+	// Cells of different blocks never share a zone in this pass, so each block numbers its zones from 1 and is
+	// collapsed on its own. That bounds the tables by the cells of a block, not by the size of the map.
+	constexpr Int maxBlockZones = ZONE_BLOCK_SIZE*ZONE_BLOCK_SIZE + 1;
+	zoneStorageType zoneEquivalency[maxBlockZones];
+	zoneStorageType collapsedZones[maxBlockZones];
+	// Highest zone a cell can store, less one zone for each layer.
+	constexpr Int maxCellZone = PathfindCell::MAX_ZONE - (LAYER_LAST + 1);
+	Bool outOfZones = FALSE;
 	Int i, j;
-	for (i=0; i<maxZones; i++) {
-		zoneEquivalency[i] = static_cast<zoneStorageType>(i);
-	}
 	for (i=0; i<=LAYER_LAST; i++) {
 		layers[i].setZone(0);
 	}
@@ -605,6 +642,10 @@ void PathfindZoneManager::calculateZones( PathfindCell **map, PathfindLayer laye
 //				continue;
 //			}
 			m_zoneBlocks[xBlock][yBlock].setInteractsWithBridge(false);
+			for (i=0; i<maxBlockZones; i++) {
+				zoneEquivalency[i] = static_cast<zoneStorageType>(i);
+			}
+			Int numBlockZones = 1;
 			for( j=bounds.lo.y; j<=bounds.hi.y; j++ )	{
 				for( i=bounds.lo.x; i<=bounds.hi.x; i++ )	{
 					PathfindCell *cell = &map[i][j];
@@ -612,21 +653,17 @@ void PathfindZoneManager::calculateZones( PathfindCell **map, PathfindLayer laye
 
 					if (i>bounds.lo.x) {
 						if (map[i][j].getType() == map[i-1][j].getType()) {
-							applyZone(map[i][j], map[i-1][j], zoneEquivalency, m_maxZone);
+							applyZone(map[i][j], map[i-1][j], zoneEquivalency, numBlockZones);
 						}
 					}
 					if (j>bounds.lo.y) {
 						if (map[i][j].getType() == map[i][j-1].getType()) {
-							applyZone(map[i][j], map[i][j-1], zoneEquivalency, m_maxZone);
+							applyZone(map[i][j], map[i][j-1], zoneEquivalency, numBlockZones);
 						}
 					}
 					if (cell->getZone()==0) {
-						cell->setZone(m_maxZone);
-						m_maxZone++;
-//						if (m_maxZone>= maxZones) {
-//							DEBUG_CRASH(("Ran out of pathfind zones.  SERIOUS ERROR! jba."));
-//							break;
-//						}
+						cell->setZone(static_cast<zoneStorageType>(numBlockZones));
+						numBlockZones++;
 					}
 					if (cell->getConnectLayer() > LAYER_GROUND) {
  						m_zoneBlocks[xBlock][yBlock].setInteractsWithBridge(true);
@@ -634,107 +671,41 @@ void PathfindZoneManager::calculateZones( PathfindCell **map, PathfindLayer laye
 					
 				}
 			}
-			//DEBUG_LOG(("Collapsed zones %d\n", m_maxZone));
+
+			// Collapse the zones into a 1,2,3... sequence over all blocks, removing merged zones.
+			collapsedZones[0] = 0;
+			for (i=1; i<numBlockZones; i++) {
+				const Int zone = zoneEquivalency[i];
+				if (zone != i) {
+					collapsedZones[i] = collapsedZones[zone];
+				} else if (m_maxZone <= maxCellZone) {
+					collapsedZones[i] = m_maxZone;
+					++m_maxZone;
+				} else {
+					// Sharing the last zone only makes areas look connected that are not; every table index stays valid.
+					collapsedZones[i] = static_cast<zoneStorageType>(maxCellZone);
+					outOfZones = TRUE;
+				}
+			}
+			for( j=bounds.lo.y; j<=bounds.hi.y; j++ )	{
+				for( i=bounds.lo.x; i<=bounds.hi.x; i++ )	{
+					map[i][j].setZone(collapsedZones[map[i][j].getZone()]);
+				}
+			}
  		}
 	}
-
-	Int totalZones = m_maxZone;
-//	if (totalZones>maxZones/2) {
-//		DEBUG_LOG(("Max zones %d\n", m_maxZone));
-//	}
-
-	// Collapse the zones into a 1,2,3... sequence, removing collapsed zones.
-	m_maxZone = 1;
-	Int collapsedZones[maxZones];
-	collapsedZones[0] = 0;
-
-  i = 1;
-  while ( i < totalZones ) 
-  {
-		Int zone = zoneEquivalency[ i ];
-		if (zone == i) 
-    {
-			collapsedZones[ i ] = m_maxZone;
-			++m_maxZone;
-		}	
-    else 
-			collapsedZones[ i ] = collapsedZones[zone];
-
-    ++i;
-  }
-
-//	for (i=1; i<totalZones; i++) {
-//		Int zone = zoneEquivalency[i];
-//		if (zone == i) {
-//			collapsedZones[i] = m_maxZone;
-//			++m_maxZone;
-//		}	else {
-//			collapsedZones[i] = collapsedZones[zone];
-//		}
-//	}
-  
-
-
-
-
-
-//#ifdef DEBUG_QPF
-//#if defined(DEBUG_LOGGING)
-//	QueryPerformanceCounter((LARGE_INTEGER *)&endTime64);
-//	timeToUpdate = ((double)(endTime64-startTime64) / (double)(freq64));
-//	DEBUG_LOG(("Time to calculate first %f\n", timeToUpdate));
-//#endif
-//#endif
-
-
-
-
-
-
-	// Now map the zones in the map back into the collapsed zones.
-	j=globalBounds.lo.y;
-  while( j<=globalBounds.hi.y )	
-  {
-    i=globalBounds.lo.x;
-		while( i<=globalBounds.hi.x )	
-    {
-      PathfindCell &cell = map[i][j];
-			cell.setZone(static_cast<zoneStorageType>(collapsedZones[cell.getZone()]));
-			
-      //if (cell.getZone()==0) 
-      //{
-			//	DEBUG_CRASH(("Zone not set cell %d, %d", i, j));
-			//}
-      ++i;
-		}
-    ++j;
+	if (outOfZones) {
+		DEBUG_LOG(("Pathfind zones exhausted, more than %d are needed\n", maxCellZone));
 	}
-
-//	for( j=globalBounds.lo.y; j<=globalBounds.hi.y; j++ )	{
-//		for( i=globalBounds.lo.x; i<=globalBounds.hi.x; i++ )	{
-//			map[i][j].setZone(collapsedZones[map[i][j].getZone()]);
-////			if (map[i][j].getZone()==0) {
-////				DEBUG_CRASH(("Zone not set cell %d, %d", i, j));
-////			}
-//		}
-//	}
-
-
-
-
-
 
   i = 0;
 	while ( i <= LAYER_LAST ) 
   {
     PathfindLayer &r_thisLayer = layers[i];
 
-		Int zone = collapsedZones[r_thisLayer.getZone()];
-		if (zone == 0) 
-    {
-			zone = m_maxZone;
-			m_maxZone++;
-		}
+		// Layers do not take part in the pass above, each one gets a zone of its own.
+		Int zone = m_maxZone;
+		m_maxZone++;
 
     r_thisLayer.setZone( zone );
     r_thisLayer.applyZone();
@@ -750,31 +721,6 @@ void PathfindZoneManager::calculateZones( PathfindCell **map, PathfindLayer laye
 
     ++i;
 	}
-
-//	for (i=0; i<=LAYER_LAST; i++) {
-//		Int zone = collapsedZones[layers[i].getZone()];
-//		if (zone == 0) {
-//			zone = m_maxZone;
-//			m_maxZone++;
-//		}
-//		layers[i].setZone( zone );
-////		if (!layers[i].isUnused() && !layers[i].isDestroyed() && layers[i].getZone()==0) {
-////			DEBUG_CRASH(("Zone not set Layer %d", i));
-////		}
-//		layers[i].applyZone();
-//		if (!layers[i].isUnused() && !layers[i].isDestroyed()) {
-//			ICoord2D ndx;
-//			layers[i].getStartCellIndex(&ndx);
-//			setBridge(ndx.x, ndx.y, true);	
-//			layers[i].getEndCellIndex(&ndx);
-//			setBridge(ndx.x, ndx.y, true);	
-//		}
-//	}
-
-
-
-
-
 
 	allocateZones();
 
@@ -1230,61 +1176,6 @@ void PathfindZoneManager::updateZonesForModify(PathfindCell **map, PathfindLayer
 	}
 #endif
 
-}
-
-//
-// Set the passable flag for the block at this location.
-//
-void PathfindZoneManager::setPassable(Int cellX, Int cellY, Bool passable) 
-{
-	Int blockX = cellX/ZONE_BLOCK_SIZE;
-	Int blockY = cellY/ZONE_BLOCK_SIZE;
-
-	if (blockX<0 || blockX>=m_zoneBlockExtent.x) {
-		DEBUG_CRASH(("Invalid block."));
-		return;
-	}
-	if (blockY<0 || blockY>=m_zoneBlockExtent.y) {
-		DEBUG_CRASH(("Invalid block."));
-		return;
-	}
-	m_zoneBlocks[blockX][blockY].setPassable(passable);
-}
-
-//
-// Get the passable flag for the block at this location.
-//
-Bool PathfindZoneManager::isPassable(Int cellX, Int cellY) const
-{
-	Int blockX = cellX/ZONE_BLOCK_SIZE;
-	Int blockY = cellY/ZONE_BLOCK_SIZE;
-
-	if (blockX<0 || blockX>=m_zoneBlockExtent.x) {
-		DEBUG_CRASH(("Invalid block."));
-		return false;
-	}
-	if (blockY<0 || blockY>=m_zoneBlockExtent.y) {
-		DEBUG_CRASH(("Invalid block."));
-		return false;
-	}
-	return m_zoneBlocks[blockX][blockY].isPassable();
-}
-
-//
-// Get the passable flag for the block at this location.
-//
-Bool PathfindZoneManager::clipIsPassable(Int cellX, Int cellY) const
-{
-	Int blockX = cellX/ZONE_BLOCK_SIZE;
-	Int blockY = cellY/ZONE_BLOCK_SIZE;
-
-	if (blockX<0 || blockX>=m_zoneBlockExtent.x) {
-		return false;
-	}
-	if (blockY<0 || blockY>=m_zoneBlockExtent.y) {
-		return false;
-	}
-	return m_zoneBlocks[blockX][blockY].isPassable();
 }
 
 //

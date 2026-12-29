@@ -229,19 +229,46 @@ void Viewport3D::setPlacing(bool placing)
 
 void Viewport3D::setToolMode(bool on)
 {
+	finishTool();
 	m_toolMode = on;
-	m_toolDown = false;
 	if (on || m_placing)
 		setCursor(Qt::CrossCursor);
 	else
 		unsetCursor();
 }
 
+void Viewport3D::finishTool()
+{
+	if (!m_toolDown)
+		return;
+	m_toolDown = false;
+	if (!onTool)
+		return;
+	ToolEvent e;
+	e.kind = ToolEvent::Kind::Release;
+	e.x = m_toolX;
+	e.y = m_toolY;
+	onTool(e);
+}
+
 void Viewport3D::emitTool(ToolEvent::Kind kind, const QPointF &pos, Qt::KeyboardModifiers mods)
 {
 	ToolEvent e;
 	e.kind = kind;
-	if (!onTool || !groundAt(pos, e.x, e.y))
+	if (!onTool)
+		return;
+	if (groundAt(pos, e.x, e.y))
+	{
+		m_toolX = e.x;
+		m_toolY = e.y;
+	}
+	else if (kind == ToolEvent::Kind::Release)
+	{
+		// Released over the sky: the tool still has to end its step, at the last place it saw.
+		e.x = m_toolX;
+		e.y = m_toolY;
+	}
+	else
 		return;
 	// About eight pixels at the distance of the camera target (horizontal field of view 50 degrees).
 	const MeCamera c = EngineClient::instance().camera();

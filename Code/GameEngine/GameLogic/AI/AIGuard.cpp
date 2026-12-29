@@ -155,6 +155,15 @@ Bool ExitConditions::shouldExit(const StateMachine* machine) const
 	return false;
 }
 
+//--------------------------------------------------------------------------------------
+void ExitConditions::xferConditions( Xfer *xfer )
+{
+	xfer->xferInt( &m_conditionsToConsider );
+	xfer->xferCoord3D( &m_center );
+	xfer->xferReal( &m_radiusSqr );
+	xfer->xferUnsignedInt( &m_attackGiveUpFrame );
+}
+
 
 //-- AIGuardMachine -------------------------------------------------------------------------------
 //--------------------------------------------------------------------------------------
@@ -318,7 +327,7 @@ void AIGuardMachine::crc( Xfer *xfer )
 void AIGuardMachine::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 2;
+  XferVersion currentVersion = 3;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -339,6 +348,10 @@ void AIGuardMachine::xfer( Xfer *xfer )
 			m_areaToGuard = TheTerrainLogic->getTriggerAreaByName(triggerName);
 		}
 	} 
+
+	if (version>=3) {
+		xfer->xferUser(&m_guardMode, sizeof(m_guardMode));
+	}
 
 }  // end xfer
 
@@ -362,10 +375,29 @@ void AIGuardInnerState::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void AIGuardInnerState::xfer( Xfer *xfer )
 {
-  // version
-  XferVersion currentVersion = 1;
-  XferVersion version = currentVersion;
-  xfer->xferVersion( &version, currentVersion );
+	// version
+	// 2: the running attack; entering the state again on load would aim and count its time anew
+	XferVersion currentVersion = (xfer->getXferMode() == XFER_CRC) ? 1 : 2;
+	XferVersion version = currentVersion;
+	xfer->xferVersion( &version, currentVersion );
+
+	if (version >= 2)
+	{
+		m_exitConditions.xferConditions( xfer );
+		m_attackState = AIAttackState::xferNested( xfer, m_attackState, getMachine(), false, &m_exitConditions );
+		Bool entering = m_enterState != nullptr;
+		xfer->xferBool( &entering );
+		if (entering)
+		{
+			if (m_enterState == nullptr)
+				m_enterState = newInstance(AIEnterState)( getMachine() );
+			xfer->xferSnapshot( m_enterState );
+		}
+	}
+	else if (xfer->getXferMode() == XFER_LOAD)
+	{
+		m_reenterAfterLoad = TRUE;
+	}
 
 }  // end xfer
 
@@ -374,7 +406,9 @@ void AIGuardInnerState::xfer( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void AIGuardInnerState::loadPostProcess( void )
 {
-	onEnter();
+	if (m_reenterAfterLoad)
+		onEnter();
+	m_reenterAfterLoad = FALSE;
 }  // end loadPostProcess
 
 // ------------------------------------------------------------------------------------------------
@@ -493,10 +527,21 @@ void AIGuardOuterState::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void AIGuardOuterState::xfer( Xfer *xfer )
 {
-  // version
-  XferVersion currentVersion = 1;
-  XferVersion version = currentVersion;
-  xfer->xferVersion( &version, currentVersion );
+	// version
+	// 2: the running attack; entering the state again on load would aim and count its time anew
+	XferVersion currentVersion = (xfer->getXferMode() == XFER_CRC) ? 1 : 2;
+	XferVersion version = currentVersion;
+	xfer->xferVersion( &version, currentVersion );
+
+	if (version >= 2)
+	{
+		m_exitConditions.xferConditions( xfer );
+		m_attackState = AIAttackState::xferNested( xfer, m_attackState, getMachine(), false, &m_exitConditions );
+	}
+	else if (xfer->getXferMode() == XFER_LOAD)
+	{
+		m_reenterAfterLoad = TRUE;
+	}
 
 }  // end xfer
 
@@ -505,7 +550,9 @@ void AIGuardOuterState::xfer( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void AIGuardOuterState::loadPostProcess( void )
 {
-	onEnter();
+	if (m_reenterAfterLoad)
+		onEnter();
+	m_reenterAfterLoad = FALSE;
 }  // end loadPostProcess
 
 // ------------------------------------------------------------------------------------------------
@@ -617,11 +664,17 @@ void AIGuardReturnState::crc( Xfer *xfer )
 void AIGuardReturnState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  // 2: the running move; without its goal a loaded unit walked to the corner of the map
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 	
 	xfer->xferUnsignedInt(&m_nextReturnScanTime);
+
+	if (version >= 2)
+		AIInternalMoveToState::xfer( xfer );
+	else if (xfer->getXferMode() == XFER_LOAD)
+		m_reenterAfterLoad = TRUE;
 }  // end xfer
 
 // ------------------------------------------------------------------------------------------------
@@ -629,6 +682,7 @@ void AIGuardReturnState::xfer( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void AIGuardReturnState::loadPostProcess( void )
 {
+	AIInternalMoveToState::loadPostProcess();
 }  // end loadPostProcess
 
 //--------------------------------------------------------------------------------------
@@ -661,6 +715,14 @@ StateReturnType AIGuardReturnState::onEnter( void )
 //--------------------------------------------------------------------------------------
 StateReturnType AIGuardReturnState::update( void )
 {
+	if (m_reenterAfterLoad)
+	{
+		m_reenterAfterLoad = FALSE;
+		StateReturnType status = onEnter();
+		if (status != STATE_CONTINUE)
+			return status;
+	}
+
 	UnsignedInt now = TheGameLogic->getFrame();
 	if (now >= m_nextReturnScanTime)
 	{
@@ -693,11 +755,15 @@ void AIGuardIdleState::crc( Xfer *xfer )
 void AIGuardIdleState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 1;
+  // 2: where the guarded object was last
+  XferVersion currentVersion = 2;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 	
 	xfer->xferUnsignedInt(&m_nextEnemyScanTime);
+
+	if (version >= 2)
+		xfer->xferCoord3D(&m_guardeePos);
 }  // end xfer
 
 // ------------------------------------------------------------------------------------------------
@@ -903,16 +969,29 @@ void AIGuardAttackAggressorState::crc( Xfer *xfer )
 //-------------------------------------------------------------------------------------------------
 void AIGuardAttackAggressorState::xfer( Xfer *xfer )
 {
-  // version
-  XferVersion currentVersion = 1;
-  XferVersion version = currentVersion;
-  xfer->xferVersion( &version, currentVersion );
+	// version
+	// 2: the running attack; entering the state again on load would aim and count its time anew
+	XferVersion currentVersion = (xfer->getXferMode() == XFER_CRC) ? 1 : 2;
+	XferVersion version = currentVersion;
+	xfer->xferVersion( &version, currentVersion );
+
+	if (version >= 2)
+	{
+		m_exitConditions.xferConditions( xfer );
+		m_attackState = AIAttackState::xferNested( xfer, m_attackState, getMachine(), true, &m_exitConditions );
+	}
+	else if (xfer->getXferMode() == XFER_LOAD)
+	{
+		m_reenterAfterLoad = TRUE;
+	}
 
 }
 
 //-------------------------------------------------------------------------------------------------
 void AIGuardAttackAggressorState::loadPostProcess()
 {
-	onEnter();
+	if (m_reenterAfterLoad)
+		onEnter();
+	m_reenterAfterLoad = FALSE;
 }
 

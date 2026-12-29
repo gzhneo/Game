@@ -101,6 +101,36 @@ AsciiString ScienceStore::getInternalNameForScience(ScienceType science) const
 }
 
 //-----------------------------------------------------------------------------
+Int ScienceStore::getCommandID(ScienceType science) const
+{
+	Int mapIndex = 0;
+	for (const ScienceInfo* si : m_sciences)
+	{
+		if (si->isOverride())
+		{
+			if (si->m_science == science)
+				return static_cast<Int>(NAMEKEY_MAX) + mapIndex;
+			++mapIndex;
+		}
+	}
+	return static_cast<Int>(science);
+}
+
+//-----------------------------------------------------------------------------
+ScienceType ScienceStore::getScienceFromCommandID(Int id) const
+{
+	if (id < static_cast<Int>(NAMEKEY_MAX))
+		return static_cast<ScienceType>(id);
+	Int mapIndex = id - static_cast<Int>(NAMEKEY_MAX);
+	for (const ScienceInfo* si : m_sciences)
+	{
+		if (si->isOverride() && mapIndex-- == 0)
+			return si->m_science;
+	}
+	return SCIENCE_INVALID;
+}
+
+//-----------------------------------------------------------------------------
 // return a vector of all the currently-known science names
 // NOTE: this is really only for use by WorldBuilder! Please
 // do not use it in RTS!
@@ -150,6 +180,27 @@ const ScienceInfo* ScienceStore::findScienceInfo(ScienceType st) const
 		}
 	}
 	return nullptr;
+}
+
+//-----------------------------------------------------------------------------
+Bool ScienceStore::requiresItself(ScienceType st) const
+{
+	ScienceVec reached;
+	reached.push_back(st);
+	for (size_t i = 0; i < reached.size(); ++i)
+	{
+		const ScienceInfo* si = findScienceInfo(reached[i]);
+		if (si == nullptr)
+			continue;
+		for (ScienceType prereq : si->m_prereqSciences)
+		{
+			if (prereq == st)
+				return TRUE;
+			if (std::find(reached.begin(), reached.end(), prereq) == reached.end())
+				reached.push_back(prereq);
+		}
+	}
+	return FALSE;
 }
 
 //-----------------------------------------------------------------------------
@@ -223,6 +274,13 @@ const ScienceInfo* ScienceStore::findScienceInfo(ScienceType st) const
 
 		ini->initFromINI(info, myFieldParse);
 		info->m_science = st;
+		if (TheScienceStore->requiresItself(st))
+		{
+			DEBUG_CRASH(("Science %s is its own prerequisite, directly or through others\n",c));
+			info->m_prereqSciences.clear();	// nobody may follow the circle until the game data is dropped
+			throw INI_INVALID_DATA;
+		}
+		info->m_rootSciences.clear();	// an override starts with a copy that has the old roots
 		info->addRootSciences(info->m_rootSciences);
 	}
 }

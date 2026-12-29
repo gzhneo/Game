@@ -1076,7 +1076,9 @@ Bool WorkerAIUpdate::gainOneBox( Int remainingStock )
 	//i will announce that this supply source is now empty
 	if (remainingStock == 0)
 	{
-		Object* bestWarehouse = getObject()->getControllingPlayer()->getResourceGatheringManager()->findBestSupplyWarehouse( getObject() );
+		// the neutral player has no manager
+		ResourceGatheringManager* manager = getObject()->getControllingPlayer()->getResourceGatheringManager();
+		Object* bestWarehouse = manager ? manager->findBestSupplyWarehouse( getObject() ) : nullptr;
 		
 		Bool playDepleted = FALSE;
 		if ( bestWarehouse )
@@ -1422,8 +1424,8 @@ void WorkerAIUpdate::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void WorkerAIUpdate::xfer( Xfer *xfer )
 {
-  // version 2 adds m_isRebuild; the CRC stays at version 1
-  XferVersion currentVersion = (xfer->getXferMode() == XFER_CRC) ? 1 : 2;
+  // version 2 adds m_isRebuild, version 3 m_forcedBusyPending; the CRC stays at version 1
+  XferVersion currentVersion = (xfer->getXferMode() == XFER_CRC) ? 1 : 3;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
  
@@ -1469,6 +1471,8 @@ void WorkerAIUpdate::xfer( Xfer *xfer )
 	xfer->xferObjectID(&m_preferredDock);
 	xfer->xferInt(&m_numberBoxes);
 	xfer->xferBool(&m_forcePending);
+	if( version >= 3 )
+		xfer->xferBool(&m_forcedBusyPending);
 
 	//-------------------------- xfer Worker info
 	xfer->xferSnapshot(m_workerMachine);
@@ -1482,4 +1486,12 @@ void WorkerAIUpdate::loadPostProcess( void )
 {
  // extend base class
 	AIUpdateInterface::loadPostProcess();
+
+	// Still building: sounds are not part of a saved game.
+	if( m_currentTask == DOZER_TASK_BUILD && m_buildSubTask == DOZER_DO_BUILD_AT_DOCK )
+	{
+		const Object *site = TheGameLogic->findObjectByID( getTaskTarget( DOZER_TASK_BUILD ) );
+		if( site && site->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
+			startBuildingSound( site->getTemplate()->getPerUnitSound( "UnderConstruction" ), site->getID() );
+	}
 }  // end loadPostProcess

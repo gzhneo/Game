@@ -112,6 +112,13 @@ void W3DDependencyModelDraw::doDrawModule(const Matrix3D* transformMtx)
 }
 
 //-------------------------------------------------------------------------------------------------
+void W3DDependencyModelDraw::showInterpolated(const Matrix3D* transformMtx, Real alpha)
+{
+	// the bone in the container can move while our own transform stands still
+	W3DModelDraw::showInterpolated( transformMtx ? transformMtx : getDrawable()->getTransformMatrix(), alpha );
+}
+
+//-------------------------------------------------------------------------------------------------
 void W3DDependencyModelDraw::notifyDrawModuleDependencyCleared( )
 {
 	m_dependencyCleared = TRUE;

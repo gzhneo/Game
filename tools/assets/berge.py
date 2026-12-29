@@ -33,15 +33,15 @@ from PIL import Image
 HIER = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HIER))
 sys.path.insert(0, HIER)
-import boden_detail as bd  # noqa: E402  (Laden, Mip-Kette, Quantisierung, DDS)
+import boden_detail as bd  # noqa: E402  (load, mip chain, quantisation, DDS)
 
 ZIEL_TEX = os.path.join(REPO, "Data", "Textures", "Berge")
 
-# Name, Quelle, Id, Kantenlaenge, Parameter:
-#   streu   Streuung des Helligkeitsfaktors, gemessen in Mip-Stufe 1
-#   ao      Exponent der Umgebungsverdeckung in der Helligkeit
-#   grenze  Hochpass: Strukturen groesser als Kachel/grenze fallen weg (die Farbe kommt von EA)
-#   normal  Faktor auf die Neigung der Normalen (1 = wie gescannt)
+# Name, source, id, edge length, parameters:
+#   streu   spread of the brightness factor, measured in mip level 1
+#   ao      exponent of the ambient occlusion in the brightness
+#   `grenze`  high pass: structures larger than tile/limit are dropped (the colour comes from EA)
+#   normal  factor on the slope of the normals (1 = as scanned)
 TEXTUREN = [
     ("fels_grob", "polyhaven", "marble_cliff_03", 1024, {"streu": 0.26, "ao": 0.5, "grenze": 2.0, "normal": 1.0}),
     ("fels_fein", "polyhaven", "rock_face_03",    512,  {"streu": 0.12, "ao": 0.5, "grenze": 3.0, "normal": 1.0}),
@@ -49,7 +49,7 @@ TEXTUREN = [
 
 
 def box_auf(x, n):
-    """Auf n x n verkleinern (Flaechenmittel)."""
+    """Shrink to n x n (area mean)."""
     if x.shape[0] == n:
         return x
     if x.shape[0] % n == 0:
@@ -127,7 +127,7 @@ def cmd_bauen(a):
         Image.fromarray(np.tile(vor, (2, 2))).save(os.path.join(a.arbeit, name + "_hell.png"))
         nv = np.stack([stufen[0][..., 1], stufen[0][..., 2], np.full_like(stufen[0][..., 1], 255)], axis=-1)
         Image.fromarray(nv).save(os.path.join(a.arbeit, name + "_normal.png"))
-        print("%-10s %-16s %4d  Streuung %.3f  Min %.2f Max %.2f  Normale |xy| %.3f  Hoehe %.2f" % (
+        print("%-10s %-16s %4d  spread %.3f  min %.2f max %.2f  normal |xy| %.3f  height %.2f" % (
             name, aid, n, fak.std(), fak.min(), fak.max(), np.sqrt((nxy ** 2).sum(axis=-1)).mean(), h.mean()))
 
 

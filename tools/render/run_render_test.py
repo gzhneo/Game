@@ -22,7 +22,7 @@ Scenes (--scene):
   menu      Main menu without shell map (2D only)
   skirmish  Skirmish without menu: --map, --ai, --seed
   replay    Play a replay: --replay <file> (matching the architecture of the exe)
-  mission   Start a map directly (-file, debug builds only): --map "Maps\\md_usa01.map" -- campaign
+  mission   Start a map directly (-file): --map "Maps\\md_usa01.map" -- campaign
             missions including the cutscene
 
 Camera path: --path <file> moves the camera along the file (-cameraPath) and takes a picture every --every
@@ -86,10 +86,10 @@ def scene_args(a):
         return ["-noshellmap"]
     if a.scene == "replay":
         if not a.replay:
-            raise SystemExit("--scene replay braucht --replay")
+            raise SystemExit("--scene replay needs --replay")
         return ["-replay", os.path.abspath(a.replay)]
     if not a.map:
-        raise SystemExit(f"--scene {a.scene} braucht --map")
+        raise SystemExit(f"--scene {a.scene} needs --map")
     if a.scene == "mission":
         return ["-file", a.map]
     return ["-skirmish", a.map, "-skirmishAI", str(a.ai), "-skirmishSeed", str(a.seed)]
@@ -98,7 +98,7 @@ def scene_args(a):
 def parse_frames(text):
     frames = sorted({int(f) for f in text.split(",") if f.strip()})
     if not frames or frames[0] <= 0:
-        raise SystemExit("--frames: positive Client-Frame-Nummern, z. B. 300,900")
+        raise SystemExit("--frames: positive client frame numbers, e.g. 300,900")
     return frames
 
 
@@ -106,7 +106,7 @@ def path_frames(path, every):
     """Pictures of a camera path: -shotEvery records between the first and the last key point, at the first
     frame of each new multiple of every, named after the multiple."""
     if every <= 0:
-        raise SystemExit("--every: positive Anzahl Logik-Frames")
+        raise SystemExit("--every: positive number of logic frames")
     keys = []
     with open(path, "r", encoding="ascii", errors="replace") as f:
         for line in f:
@@ -114,7 +114,7 @@ def path_frames(path, every):
             if fields:
                 keys.append(int(fields[0]))
     if not keys:
-        raise SystemExit(f"--path: keine Stuetzpunkte in {path}")
+        raise SystemExit(f"--path: no support points in {path}")
     first, last = keys[0], keys[-1]
     return [n * every for n in range(max(first // every, 1), last // every + 1)], last
 
@@ -169,7 +169,7 @@ def dump_hung_process(pid, out):
             f.write(r.stdout)
         print(f"Haenger: Speicherauszug {dmp}, Aufrufstapel {stacks}")
     except (OSError, subprocess.SubprocessError) as e:
-        print(f"Speicherauszug fehlgeschlagen: {e}")
+        print(f"Memory dump failed: {e}")
 
 
 def run_game(a, out, fixed, frames, quit_after):

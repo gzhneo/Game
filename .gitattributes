@@ -14,6 +14,7 @@
 *.lib binary
 *.exe binary
 *.rep binary
+*.gz binary
 
 # Shell-Skripte immer mit LF, auch im Windows-Working-Tree -- Git-Bash scheitert sonst an CR
 *.sh text eol=lf

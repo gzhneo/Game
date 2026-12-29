@@ -27,7 +27,14 @@
 
 #include "GameNetwork/IPEnumeration.h"
 
+#if defined(_WIN32)
 #include <winsock2.h>
+#else
+#include "GameNetwork/PosixNetwork.h"
+#include "Lib/GzhSocket.h"
+
+#include <vector>
+#endif
 
 IPEnumeration::IPEnumeration( void )
 {
@@ -84,7 +91,25 @@ EnumeratedIP * IPEnumeration::getAddresses( void )
 	DEBUG_LOG(("Hostname is '%s'\n", hostname));
 	
 	// get host information from the host name
+#if defined(_WIN32)
 	HOSTENT* hostEnt = gethostbyname(hostname);
+#else
+	// Looking up the own host name gives a loopback address on many distributions: the adapters are
+	// asked instead, and the list is built from them like from the answer of Windows.
+	const std::vector<std::uint32_t> found = PosixNetwork::localIPv4Addresses();
+	std::vector<in_addr> entries(found.size());
+	std::vector<char *> pointers;
+	for (size_t i = 0; i < found.size(); ++i)
+	{
+		entries[i].s_addr = htonl(found[i]);
+		pointers.push_back(reinterpret_cast<char *>(&entries[i]));
+	}
+	pointers.push_back(nullptr);
+	hostent local{};
+	local.h_length = 4;
+	local.h_addr_list = pointers.data();
+	const hostent *hostEnt = &local;
+#endif
 	if (hostEnt == nullptr)
 	{
 		DEBUG_LOG(("Failed call to gethostnyname; WSAGetLastError returned %d\n", WSAGetLastError()));

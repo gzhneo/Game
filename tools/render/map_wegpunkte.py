@@ -2,13 +2,13 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Wegpunkte einer Karte (Startpositionen u. a.) in Weltkoordinaten und kartenrelativ (0..1) ausgeben --
-für Kamerafahrten zu einem Ort (Humvees an einer KI-Basis).
+"""Print the waypoints of a map (start positions and others) in world coordinates and map-relative (0..1) --
+for camera paths to a place (Humvees at an AI base).
 
   python tools/render/map_wegpunkte.py "Tournament Lake" [--alle]
 
-Ohne --alle nur die Startpunkte (Player_N_Start). Kartenrelativ heißt: bezogen auf die spielbare Fläche
-(Höhenfeld ohne Rand, 10 Welteinheiten je Zelle), wie -cameraPath sie erwartet.
+Without --alle only the start points (Player_N_Start). Map-relative means: relative to the playable area
+(height field without border, 10 world units per cell), as -cameraPath expects it.
 """
 import argparse
 import os
@@ -35,7 +35,7 @@ def karte_lesen(name):
             if nm.endswith(".map") and nm.split("/")[-2] == ziel:
                 f.seek(off)
                 return a, unpack_map(f.read(size))
-    raise SystemExit("Karte nicht gefunden: " + name)
+    raise SystemExit("Map not found: " + name)
 
 
 def unterchunks(body, names):
@@ -57,7 +57,7 @@ def main():
     w, h = struct.unpack("<ii", hm[:8])
     rand = struct.unpack("<i", hm[8:12])[0] if ver >= 3 else 0
     breite, hoehe = (w - 2 * rand) * 10.0, (h - 2 * rand) * 10.0
-    print("Karte %s (%s): Hoehenfeld %dx%d, Rand %d, spielbar %.0f x %.0f" % (a.karte, archiv, w, h, rand, breite, hoehe))
+    print("Map %s (%s): height field %dx%d, border %d, playable %.0f x %.0f" % (a.karte, archiv, w, h, rand, breite, hoehe))
     for nm, ver, body in unterchunks(top["ObjectsList"][1], names):
         if nm != "Object":
             continue
@@ -68,7 +68,7 @@ def main():
         dic = read_dict(body[p:], names)
         wp = dic.get("waypointName")
         if wp and (a.alle or wp.startswith("Player_")):
-            print("  %-24s Welt %8.1f %8.1f  relativ %.3f %.3f" % (wp, x, y, x / breite, y / hoehe))
+            print("  %-24s world %8.1f %8.1f  relative %.3f %.3f" % (wp, x, y, x / breite, y / hoehe))
         elif a.alle and not wp:
             pass
 

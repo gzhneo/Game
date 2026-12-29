@@ -440,6 +440,7 @@ void Win32Mouse::setDragScroll( Bool on )
 	m_dragPosition = cursor;
 	m_dragWasVisible = m_visible;
 	Mouse::setDragScroll( TRUE );
+	SetCapture( ApplicationHWnd );	// a fast move can leave the window; the release of the button must still arrive
 	setVisibility( FALSE );
 }
 
@@ -448,6 +449,8 @@ void Win32Mouse::endDrag( void )
 	if( !m_dragScroll )
 		return;
 	Mouse::setDragScroll( FALSE );
+	if( GetCapture() == ApplicationHWnd )
+		ReleaseCapture();
 	POINT screen = m_dragAnchor;
 	if( ApplicationHWnd != nullptr && ClientToScreen( ApplicationHWnd, &screen ) )
 		SetCursorPos( screen.x, screen.y );

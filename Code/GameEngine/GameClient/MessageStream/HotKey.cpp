@@ -99,9 +99,9 @@ GameMessageDisposition HotKeyTranslator::translateGameMessage(const GameMessage 
 		}
 		if(newModState != 0)
 			return disp;
-		WideChar key = TheKeyboard->getPrintableKey(static_cast<UnsignedByte>(msg->getArgument(0)->integer), 0);
+		const WideChar key[2] = { TheKeyboard->getPrintableKey(static_cast<UnsignedByte>(msg->getArgument(0)->integer), 0), 0 };
 		UnicodeString uKey;
-		uKey.set(&key);
+		uKey.set(key);
 		AsciiString aKey;
 		aKey.translate(uKey);
 		if(TheHotKeyManager && TheHotKeyManager->executeHotKey(aKey))

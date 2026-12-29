@@ -71,6 +71,7 @@ class AIObject;
 class Drawable;
 class Team;
 class ThingTemplate;
+class Xfer;
 
 //-----------------------------------------------------------------------------
 //           Type Defines
@@ -123,6 +124,7 @@ public:
 	inline const Coord3D *getPosition() const { return &m_cachedPos; }
 	inline Real getOrientation() const { return m_cachedAngle; }
 	const Coord3D *getUnitDirectionVector2D() const;
+	void xferTransformCache( Xfer *xfer );		///< angle and altitudes, which differ from the matrix by rounding
 	void getUnitDirectionVector2D(Coord3D& dir) const;
 	void getUnitDirectionVector3D(Coord3D& dir) const;
 

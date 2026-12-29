@@ -217,7 +217,7 @@ void AsciiString::trim()
 			int len = static_cast<int>(strlen(peek()));
 			for (int index = len-1; index >= 0; index--)
 			{
-				if (isspace(getCharAt(index)))
+				if (isspace(static_cast<unsigned char>(getCharAt(index))))
 				{
 					removeLastChar();
 				}
@@ -272,8 +272,14 @@ void AsciiString::format(AsciiString format, ...)
 {
 	validate();
 	va_list args;
-#pragma warning(suppress : 4840)
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4840)
+#endif
   va_start(args, format);
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 	format_va(format, args);
   va_end(args);
 	validate();

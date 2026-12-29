@@ -463,7 +463,13 @@ StateReturnType StateMachine::updateStateMachine()
 	}
 	else
 	{
-		DEBUG_CRASH(("State machine has no current state -- did you remember to call initDefaultState?"));
+#ifdef STATE_MACHINE_DEBUG
+		DEBUG_CRASH(("State machine has no current state -- did you remember to call initDefaultState? (owner %s, machine '%s', frame %u, default state %d)",
+			m_owner ? m_owner->getTemplate()->getName().str() : "null", m_name.str(), TheGameLogic ? TheGameLogic->getFrame() : 0u, (Int)m_defaultStateID));
+#else
+		DEBUG_CRASH(("State machine has no current state -- did you remember to call initDefaultState? (owner %s, frame %u)",
+			m_owner ? m_owner->getTemplate()->getName().str() : "null", TheGameLogic ? TheGameLogic->getFrame() : 0u));
+#endif
 		return STATE_FAILURE;
 	}
 }
@@ -828,7 +834,8 @@ void StateMachine::xfer( Xfer *xfer )
 	if (xfer->getXferMode() == XFER_LOAD)	{
 		// We are going to jump into the current state.	We don't call onEnter or onExit, because the 
 		// state was already active when we saved.
-		m_currentState = internalGetState( curStateID );
+		// A machine saved without a state stays without one (internalGetState would give the default state).
+		m_currentState = (curStateID == INVALID_STATE_ID) ? nullptr : internalGetState( curStateID );
 	}
 
 	// A save game keeps every state: the others hold values from their last use (a move state its last path goal
@@ -862,7 +869,16 @@ void StateMachine::xfer( Xfer *xfer )
 				// Hmm... too late to find out why we are getting NULL in our state, but if we let it go, we will Throw in xferSnapshot.
 				state = internalGetState(m_defaultStateID);
 			}
+
+			// loadPostProcess resumes a state (move sound, attack of a guarding unit), which is right only for
+			// the current one. The option also covers machines nested in the inactive states; an enclosing
+			// inactive state may have set it already.
+			const Bool skipPostProcess = state != m_currentState && !BitTest( xfer->getOptions(), XO_NO_POST_PROCESSING );
+			if (skipPostProcess)
+				xfer->setOptions( XO_NO_POST_PROCESSING );
 			xfer->xferSnapshot(state);
+			if (skipPostProcess)
+				xfer->clearOptions( XO_NO_POST_PROCESSING );
 		}
 
 	}	else {

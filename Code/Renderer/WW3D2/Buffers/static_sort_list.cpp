@@ -72,11 +72,13 @@ void DefaultStaticSortListClass::Add_To_List(RenderObjClass * robj, unsigned int
 	SortLists[sort_level].Add_Tail(robj, false);
 }
 
-void DefaultStaticSortListClass::Render_And_Clear(RenderInfoClass & rinfo)
+void DefaultStaticSortListClass::Render_And_Clear(RenderInfoClass & rinfo, unsigned int highest, unsigned int lowest)
 {
+	if (highest > MaxSort) highest = MaxSort;
+	if (lowest < MinSort) lowest = MinSort;
 	// We go from higher sort level to lower, since lower sort level means higher priority (in
 	// front), so lower sort level meshes need to be rendered later.
-	for(unsigned int sort_level = MaxSort; sort_level >= MinSort; sort_level--) {
+	for(unsigned int sort_level = highest; sort_level >= lowest; sort_level--) {
 		bool render=false;
 		for (	RenderObjClass *robj = SortLists[sort_level].Remove_Head(); robj;
 				robj->Release_Ref(), robj = SortLists[sort_level].Remove_Head())

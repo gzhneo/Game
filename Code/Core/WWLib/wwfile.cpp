@@ -37,10 +37,13 @@
 
 #include <stdio.h>
 #include <stdarg.h>
+#include "Lib/GzhCompat.h"
 #include <memory.h>
 #include "WWFILE.H"
 
+#if defined(_MSC_VER)
 #pragma warning(disable : 4514)
+#endif
 
 int FileClass::Printf(char *str, ...)
 {

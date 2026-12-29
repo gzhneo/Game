@@ -608,6 +608,9 @@ GameMessageDisposition MetaEventTranslator::translateGameMessage(const GameMessa
 				
 				// append the modifier keys to the message.
 				newMessage->appendIntegerArgument( msg->getArgument(1)->integer );
+
+				// The region has lost where the button was released, the place a command is meant for.
+				newMessage->appendPixelArgument( location );
 				break;
 			}
 		

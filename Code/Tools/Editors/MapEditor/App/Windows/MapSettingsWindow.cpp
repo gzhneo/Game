@@ -82,10 +82,10 @@ void MapSettingsWindow::refresh()
 	// General: name, time of day, weather, compression.
 	auto *general = new QWidget;
 	auto *form = new QFormLayout(general);
-	auto *name = new QLineEdit(QString::fromStdString(map.worldInfo ? map.worldInfo->getAscii("mapName").value_or("") : std::string()));
+	auto *name = new QLineEdit(latin(map.worldInfo ? map.worldInfo->getAscii("mapName").value_or("") : std::string()));
 	name->setObjectName(QStringLiteral("SettingsName"));
 	connect(name, &QLineEdit::editingFinished, this, [this, name] {
-		const std::string text = name->text().toStdString();
+		const std::string text = ascii(name->text());
 		m_settings.editSettings("Map name", [text](MapModel::Map &m) {
 			if (!m.worldInfo)
 				m.worldInfo = MapModel::PropertyMap{};

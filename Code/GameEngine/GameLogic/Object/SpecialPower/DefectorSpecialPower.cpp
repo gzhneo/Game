@@ -39,6 +39,7 @@
 #include "Common/Team.h"
 #include "Common/Xfer.h"
 
+#include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/DefectorSpecialPower.h"
 #include "GameLogic/Object.h"
 
@@ -115,6 +116,12 @@ void DefectorSpecialPower::doSpecialPowerAtObject( Object *objectToMakeDefector,
 	// another sanity check
 	const Object *self = getObject();
 	if (!self)
+	{
+		return;
+	}
+
+	// Start protection: no taking over enemy objects yet, and the power stays charged.
+	if (TheGameLogic->isGraceProtected( objectToMakeDefector, self, 0 ))
 	{
 		return;
 	}

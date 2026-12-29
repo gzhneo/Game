@@ -1,73 +1,71 @@
-# Syntaxpruefung ohne Windows (Hilfswerkzeug)
+# Syntax check without Windows (helper tool)
 
-Die Render-Dateien unter `Code/Renderer/WW3D2` und
-`Code/Platform` lassen sich nur unter Windows mit MSVC bauen. Fuer
-Umbauten wie die DirectX-11-Vorbereitung ist es aber
-schon viel wert, die Dateien wenigstens **uebersetzen** zu koennen: Tippfehler, falsche
-Signaturen, vergessene Casts und nicht mehr passende Aufrufe fallen dabei auf.
+The render files under `Code/Renderer/WW3D2` and
+`Code/Platform` can only be built under Windows with MSVC. For
+refactorings such as the DirectX 11 preparation it is already
+worth a lot to be able to at least **compile** the files: typos, wrong
+signatures, forgotten casts and calls that no longer fit show up that way.
 
-Dieses Verzeichnis baut dafuer eine Pruefumgebung aus frei verfuegbaren Teilen:
+This directory builds a check environment from freely available parts:
 
-- **clang** als Uebersetzer, mit `--target=x86_64-w64-mingw32`,
-- die **MinGW-w64-Windows-Header** (`d3d9.h`, `d3d11.h`, `dxgi.h`, `d3dcompiler.h`),
-- einen **Symlink-Spiegel** der Quellen, in dem Gross-/Kleinschreibung der Includes
-  und ein paar MSVC-Eigenheiten geradegezogen werden, ohne das Repository anzufassen.
+- **clang** as the compiler, with `--target=x86_64-w64-mingw32`,
+- the **MinGW-w64 Windows headers** (`d3d9.h`, `d3d11.h`, `dxgi.h`, `d3dcompiler.h`),
+- a **symlink mirror** of the sources in which the case of the includes
+  and a few MSVC quirks are straightened out without touching the repository.
 
-Es wird **nicht gelinkt und nichts ausgefuehrt** (`-fsyntax-only`); das Ergebnis ist
-keine Ersetzung fuer den Build und den Starttest unter Windows.
+It **does not link and does not run anything** (`-fsyntax-only`); the result is
+no replacement for the build and the start test under Windows.
 
-## Voraussetzungen (Debian/Ubuntu)
+## Requirements (Debian/Ubuntu)
 
     apt-get install -y clang mingw-w64-x86-64-dev
 
-## Benutzung
+## Usage
 
-    tools/syntaxcheck/setup.sh                     # Spiegel bauen (nach jeder Aenderung erneut)
+    tools/syntaxcheck/setup.sh                     # build the mirror (again after every change)
     tools/syntaxcheck/check.sh Renderer/WW3D2/Common/renderdevice.cpp
     tools/syntaxcheck/checkall.sh Renderer/WW3D2/*.cpp
 
-Pfade sind relativ zum Spiegel. Keine Ausgabe heisst fehlerfrei.
-`SYNTAXCHECK_DIR` waehlt einen anderen Ablageort fuer den Spiegel.
+Paths are relative to the mirror. No output means error-free.
+`SYNTAXCHECK_DIR` selects another location for the mirror.
 
-### Ein Quellordner
+### One source folder
 
-Seit Phase 8 Schritt 7 liegt der gesamte Quelltext beider
-Spiele unter `Code/`; die frueheren Baeume `Generals/Code` und `GeneralsMD/Code` gibt es nicht mehr.
-`setup.sh` spiegelt deshalb nur `SYNTAXCHECK_SHARED` (Vorgabe `Code`); `Tools` ueberspringt der
-Spiegel. `SYNTAXCHECK_SOURCE` ist nur noch ein optionaler zweiter Quellordner (Vorgabe: keiner) --
-ein schon vorhandener Eintrag wird dabei nie ueberschrieben, der erste Aufruf gewinnt. Unterhalb von
-`tree/` steht der Quelltext in derselben Struktur wie frueher ein Baum; alle `-I`-Listen und alle
-Pfadangaben an `check.sh` bleiben unveraendert.
+The entire source of both games lives under `Code/`; the former trees `Generals/Code` and `GeneralsMD/Code` no longer exist.
+`setup.sh` therefore only mirrors `SYNTAXCHECK_SHARED` (default `Code`); the mirror skips `Tools`.
+`SYNTAXCHECK_SOURCE` is only an optional second source folder (default: none) --
+an existing entry is never overwritten, the first call wins. Below
+`tree/` the source has the same structure as a tree used to have; all `-I` lists and all
+path arguments to `check.sh` stay unchanged.
 
-Jede Datei im Spiegel gehoert **beiden** Spielen. Wer sie ueber `tools/refactor/` aendert, aendert
-sie fuer beide.
+Every file in the mirror belongs to **both** games. Whoever changes it through `tools/refactor/` changes
+it for both.
 
-## Was die Skripte tun
+## What the scripts do
 
-| Datei | Aufgabe |
+| File | Purpose |
 |---|---|
-| `mktree.py` | Symlink-Spiegel eines Quellbaums, jede Datei zusaetzlich unter Kleinschreibnamen; zweimal aufgerufen (siehe oben) |
-| `mkalias.py` | fuer jede in den Quellen benutzte Include-Schreibweise einen passenden Symlink |
-| `patches.py` | MSVC-Eigenheiten im Spiegel geradeziehen (funktionaler Cast mit mehrwortigem Typnamen, `false` als Nullzeiger, `enum X;` ohne Basistyp, `friend class` als Deklaration) |
-| `gen_fwd.py` | Sammel-Vorwaertsdeklaration fuer `friend class`-Namen; Aliase fuer Systemheader in Grossschreibung |
-| `fixmirror.py` | Zweiphasenlookup in Templates: setzt im Spiegel `this->` vor Basisklassen-Member |
+| `mktree.py` | symlink mirror of a source tree, every file additionally under lowercase names; called twice (see above) |
+| `mkalias.py` | a matching symlink for every include spelling used in the sources |
+| `patches.py` | straighten out the remaining MSVC quirk in the mirror (`__try/__except` in `thread.cpp`) |
+| `gen_fwd.py` | collective forward declaration for `friend class` names; aliases for system headers in upper case |
+| `fixmirror.py` | two-phase lookup in templates: puts `this->` in front of base class members in the mirror |
 
-## Naehe zum echten Build
+## Closeness to the real build
 
-`check.sh` uebernimmt, was der MSVC-Build je Datei setzt: C++20, die globalen Definitionen der
-Wurzel-`CMakeLists.txt` (`WIN32_LEAN_AND_MEAN`, `_WIN32_WINNT=0x0A00`, ...), fuer
-`GameEngineDevice` das per `/FI` vorweg eingebundene `ForceOrder.h` (sonst gewinnt das `BitTest`
-aus `winnt.h` gegen das aus `Lib/BaseType.h`) und fuer `Main` den eigenen Ordner und
-`GAME_EDITION_NAME`. Was MinGW gegenueber dem Windows-10-SDK fehlt, ergaenzt
-`compat/mingw_compat.h` (nur Deklarationen, `SetThreadDescription`, `D3D11_RLDO_IGNORE_INTERNAL`);
-`x3daudio.h` kommt aus `tools/linuxtests/shim` (per `-idirafter`, echte MinGW-Header haben Vorrang).
-Mit diesem Stand (2026-09-27) fallen 29 von 832 Dateien aus, vorher 83.
+`check.sh` takes over what the MSVC build sets per file: C++20, the global definitions of the
+root `CMakeLists.txt` (`WIN32_LEAN_AND_MEAN`, `_WIN32_WINNT=0x0A00`, ...), for
+`GameEngineDevice` the `ForceOrder.h` included up front through `/FI` (otherwise the `BitTest`
+from `winnt.h` wins against the one from `Lib/BaseType.h`) and for `Main` its own folder and
+`GAME_EDITION_NAME`. What MinGW lacks compared with the Windows 10 SDK is added by
+`compat/mingw_compat.h` (declarations only, `SetThreadDescription`, `D3D11_RLDO_IGNORE_INTERNAL`);
+`x3daudio.h` comes from `tools/linuxtests/shim` (through `-idirafter`, real MinGW headers take precedence).
+With this state 29 of 832 files fail, before it 83.
 
-## Grenzen
+## Limits
 
-Einige Dateien bleiben ungeprueft, Liste in `baseline.txt`: alte MSVC-Konstrukte (Spezialisierung
-ohne `template<>`, `static_cast` von `void*` auf Funktionszeiger, `enum` unvollstaendig als Typ,
-CP1252-Zeichen in Zeichenliteralen), fehlende Fremdheader (FFmpeg, DirectXTex) und die aeltere
-XAudio2-Schnittstelle von MinGW. Unter MSVC uebersetzen sie. `tools/gate.sh --full` schlaegt fehl,
-sobald eine Datei **ausserhalb** von `baseline.txt` ausfaellt, und nennt Eintraege, die inzwischen
-durchgehen -- die dann aus der Liste streichen.
+Some files stay unchecked, list in `baseline.txt`: old MSVC constructs (`static_cast` from `void*` to a function pointer,
+CP1252 characters in character literals), missing third-party headers (FFmpeg, DirectXTex) and MinGW's older
+XAudio2 interface. They compile under MSVC. `tools/gate.sh --full` fails
+as soon as a file **outside** `baseline.txt` fails, and names entries that now
+pass -- remove those from the list.

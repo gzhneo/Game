@@ -25,6 +25,7 @@
 #include "Common/Recorder.h"
 #include "Common/UserSettings.h"
 #include "Engine/SessionHandshake.h"
+#include "Engine/UserDataFiles.h"
 #include "GameClient/GameText.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/MapUtil.h"
@@ -36,6 +37,8 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
+#include <system_error>
 
 using namespace Lobby;
 
@@ -102,7 +105,7 @@ namespace
 
 	Bool readTicket( const AsciiString &path, Ticket &out )
 	{
-		FILE *file = fopen(path.str(), "r");
+		FILE *file = ::Engine::openNarrowFile(path.str(), "r");
 		if (file == nullptr)
 			return FALSE;
 		char line[512];
@@ -167,7 +170,7 @@ void GameLobby::keepReturnTicket( void )
 	const ::Engine::NetAddress hostEndpoint = m_currentGame->getHostEndpoint();
 	if (slot <= 0 || host.identity == 0 || !(hostEndpoint.isV4() || hostEndpoint.isV6()))
 		return;
-	FILE *file = fopen(returnTicketPath().str(), "w");
+	FILE *file = ::Engine::openNarrowFile(returnTicketPath().str(), "w");
 	if (file == nullptr)
 	{
 		DEBUG_LOG(("GameLobby::keepReturnTicket - cannot write %s\n", returnTicketPath().str()));
@@ -187,7 +190,8 @@ void GameLobby::keepReturnTicket( void )
 
 void GameLobby::clearReturnTicket( void )
 {
-	remove(returnTicketPath().str());
+	std::error_code ignored;	// usually there is none
+	std::filesystem::remove(::Engine::pathFromNarrow(returnTicketPath().str()), ignored);
 }
 
 Bool GameLobby::hasReturnOffer( UnicodeString &hostName )
@@ -260,8 +264,8 @@ void GameLobby::startReturn( const ::Engine::SessionMessage &m )
 	AsciiString path = TheRecorder->getReplayDir();
 	TheFileSystem->createDirectory(path);
 	path.concat(returnFileName());
-	FILE *file = fopen(path.str(), "wb");
-	FILE *read = file != nullptr ? fopen(path.str(), "rb") : nullptr;
+	FILE *file = ::Engine::openNarrowFile(path.str(), "wb");
+	FILE *read = file != nullptr ? ::Engine::openNarrowFile(path.str(), "rb") : nullptr;
 	if (read == nullptr)
 	{
 		DEBUG_LOG(("GameLobby::startReturn - cannot write %s\n", path.str()));
@@ -710,6 +714,8 @@ void GameLobby::hostReturnUpdate( Spectator &s, UnsignedInt now )
 			record.identity = s.identity;
 			memcpy(record.key, s.key, sizeof(record.key));
 			record.endpoints = s.endpoints;
+			// it did not bind to the relay session again: its way stays the direct one
+			record.link = ::Engine::PeerLink();
 		}
 		else
 		{

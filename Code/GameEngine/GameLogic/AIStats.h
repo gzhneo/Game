@@ -45,6 +45,15 @@ void AIStats_logOrder( const Player *player, Bool structure, const ThingTemplate
 /// (eigene_basis = near the victim's base, feindbasis = near the killer's base, feld = elsewhere).
 void AIStats_logKill( const Object *killer, const Object *victim );
 
+/// Traffic of the ground units (every frame with -aiStats): how many want to move, wait for a path, are blocked, stand
+/// still although they want to move, or pass through others. AIStats_logTraffic writes the sums as a TRAFFIC line.
+void AIStats_sampleTraffic( UnsignedInt frame );
+void AIStats_logTraffic( void );
+
+/// The unit was sent to that point by a scene file: the TRAFFIC_ORDER line says when such units came to rest and how
+/// far from the point.
+void AIStats_noteTrafficGoal( const Object *obj, const Coord3D &goal );
+
 /// Is the game decided (one alliance left)? Then AISTAT for everyone, AIVICTORY and TRUE.
 Bool AIStats_logVictoryIfDecided( UnsignedInt frame );
 

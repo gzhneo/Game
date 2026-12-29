@@ -44,7 +44,7 @@
 // FORWARD REFERENCES /////////////////////////////////////////////////////////////////////////////
 class Player;
 class UpgradeTemplate;
-enum NameKeyType;
+enum NameKeyType : int;
 class Image;
 enum AcademyClassificationType : int;	// Explicit underlying type so declaration and definition match (C4471).
 
@@ -245,6 +245,11 @@ public:
 	const UpgradeTemplate *findUpgradeByKey( NameKeyType key ) const;		///< find upgrade by name key
 	const UpgradeTemplate *findUpgrade( const AsciiString& name ) const;				///< find and return upgrade by name
 	const UpgradeTemplate *findVeterancyUpgrade(VeterancyLevel level) const;				///< find and return upgrade by name
+
+	/// The number a command carries for an upgrade: the name key, but for an upgrade of the map INI its position in the
+	/// map INI above NAMEKEY_MAX. Name keys of a map depend on what a machine loaded before and differ in a network game.
+	Int getCommandID( const UpgradeTemplate *upgrade ) const;
+	const UpgradeTemplate *findUpgradeByCommandID( Int id ) const;
 
 	UpgradeTemplate *newUpgrade( const AsciiString& name );				///< allocate, link, and return new upgrade
 

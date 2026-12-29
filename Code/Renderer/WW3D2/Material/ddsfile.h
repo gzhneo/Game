@@ -198,9 +198,19 @@ class DDSFileClass
 	char Name[256];
 
 	static unsigned Calculate_DXTC_Surface_Size(unsigned width, unsigned height, WW3DFormat format);
-	unsigned BC7_Level_Size(unsigned level) const;
+	unsigned Exact_Level_Size(unsigned level) const;
 
 public:
+	// Bytes of mip level `level` of a block-compressed image (4x4 blocks of block_bytes, edges round up).
+	static unsigned Block_Level_Size(unsigned width, unsigned height, unsigned level, unsigned block_bytes)
+	{
+		unsigned w=width>>level;
+		unsigned h=height>>level;
+		if (!w) w=1;
+		if (!h) h=1;
+		return ((w+3)/4)*((h+3)/4)*block_bytes;
+	}
+
 	// You can pass the name in .tga or .dds format, the class will automatically try and load .dds file.
 	// Note that creating the object will only give you image info - call Load() to load the surfaces.
 	DDSFileClass(const char* name,unsigned reduction_factor);

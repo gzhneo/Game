@@ -170,6 +170,12 @@ protected:
 // INLINING ///////////////////////////////////////////////////////////////////
 
 // EXTERNALS //////////////////////////////////////////////////////////////////
+#if !defined(_WIN32)
+/// The character a key gives in the active keyboard layout, 0 if none (window package).
+WideChar PlatformLayoutKeyChar( Int dikCode, Bool shift, Bool altGr );
+Bool PlatformLayoutIsFrench( void );
+#endif
+
 #include "Engine/EngineContext.h"
 
 #endif // __KEYBOARD_H_

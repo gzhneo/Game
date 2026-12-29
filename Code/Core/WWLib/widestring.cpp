@@ -35,13 +35,18 @@
  * Functions:                                                                                  *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
+#if defined(_MSC_VER)
 #pragma warning(disable : 4514)
+#endif
 
 #include "widestring.h"
 #include "win.h"
 #include <stdio.h>
 #include <stdarg.h>
 #include <vector>
+#if !defined(_WIN32)
+#include "Engine/Cp1252.h"
+#endif
 
 
 ///////////////////////////////////////////////////////////////////
@@ -324,6 +329,7 @@ WideStringClass::Release_Resources (void)
 ///////////////////////////////////////////////////////////////////
 // Convert_From
 ///////////////////////////////////////////////////////////////////
+#if defined(_WIN32)  // MultiByteToWideChar
 bool WideStringClass::Convert_From (const char *text)
 {
 	if (text != nullptr) {
@@ -347,6 +353,24 @@ bool WideStringClass::Convert_From (const char *text)
 	// Failure.
 	return (false);
 }
+#else
+// The ANSI code page of the game data is 1252, whatever the locale says.
+bool WideStringClass::Convert_From (const char *text)
+{
+	if (text == nullptr) {
+		return (false);
+	}
+
+	const std::basic_string<WCHAR> wide = Engine::Cp1252::toWide<WCHAR> (text);
+	const int length = static_cast<int> (wide.size ()) + 1;
+	Uninitialised_Grow (length);
+	Store_Length (length - 1);
+	for (int index = 0; index < length; ++index) {
+		m_Buffer[index] = wide.c_str ()[index];
+	}
+	return (true);
+}
+#endif // _WIN32
 
 ///////////////////////////////////////////////////////////////////
 // Test if a Unicode string is within the ANSI range. (0 - 255)

@@ -1,5 +1,5 @@
 # Strassen frei, Nahpruefung zh tournament city
-# frame   x      y      zoom       drehung   neigung
+# frame   x      y      zoom       rotation   pitch
 # kreuzung4 sidewalk3
 0         0.462  0.431  0.45       0         standard
 120       0.462  0.431  0.45       0         standard

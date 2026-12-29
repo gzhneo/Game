@@ -44,6 +44,7 @@
 #include "matrix4.h"
 #include "wwdebug.h"
 #include <memory.h>
+#include "LogicMath/LogicMath.h"
 
 void VectorProcessorClass::Prefetch(void* address)
 {
@@ -192,6 +193,14 @@ void VectorProcessorClass::CopyIndexed(unsigned char* dst, const unsigned char* 
 	}
 }
 
+void VectorProcessorClass::CopyIndexed(unsigned short* dst, const unsigned short* src, const unsigned int *index, int count)
+{
+	for (int i=0; i<count; i++)
+	{
+		dst[i]=src[index[i]];
+	}
+}
+
 void VectorProcessorClass::CopyIndexed(float* dst, float* src, const unsigned int *index, int count)
 {
 	if (count<=0) return;
@@ -210,17 +219,13 @@ void VectorProcessorClass::Clamp(Vector4 *dst,const Vector4 *src, const float mi
 
 	for (i=0; i<count; i++)
 	{
-		dst[i].X=(src[i].X<min)?min:src[i].X;
-		dst[i].X=(src[i].X>max)?max:src[i].X;
+		dst[i].X=(src[i].X<min)?min:((src[i].X>max)?max:src[i].X);
 
-		dst[i].Y=(src[i].Y<min)?min:src[i].Y;
-		dst[i].Y=(src[i].Y>max)?max:src[i].Y;
+		dst[i].Y=(src[i].Y<min)?min:((src[i].Y>max)?max:src[i].Y);
 
-		dst[i].Z=(src[i].Z<min)?min:src[i].Z;
-		dst[i].Z=(src[i].Z>max)?max:src[i].Z;
+		dst[i].Z=(src[i].Z<min)?min:((src[i].Z>max)?max:src[i].Z);
 
-		dst[i].W=(src[i].W<min)?min:src[i].W;
-		dst[i].W=(src[i].W>max)?max:src[i].W;
+		dst[i].W=(src[i].W<min)?min:((src[i].W>max)?max:src[i].W);
 	}
 }
 
@@ -282,5 +287,5 @@ void VectorProcessorClass::ClampMin(float *dst, float *src, const float min, con
 void VectorProcessorClass::Power(float *dst, float *src, const float pow, const int count)
 {
 	for (int i=0; i<count; i++)
-		dst[i]=powf(src[i],pow);
+		dst[i]=LogicMath::powf(src[i],pow);
 }

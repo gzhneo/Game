@@ -31,3 +31,23 @@ bool Vulkan_Loader_Ready()
 	static const bool ready = volkInitialize() == VK_SUCCESS;
 	return ready;
 }
+
+#if !defined(_WIN32)
+#include "WW3D2/Common/renderwindow.h"
+
+bool Vulkan_Window_Extensions(std::vector<const char*>& names)
+{
+	RenderWindowSystem* system = Render_Window_System();
+	const char* found[8];
+	unsigned count = 0;
+	if (!system || !system->Vulkan_Instance_Extensions(found, 8, &count) || count == 0 || count > 8) return false;
+	names.insert(names.end(), found, found + count);
+	return true;
+}
+
+bool Vulkan_Queue_Presents(VkPhysicalDevice device, uint32_t queue_family)
+{
+	RenderWindowSystem* system = Render_Window_System();
+	return system && system->Vulkan_Presentation_Support(volkGetLoadedInstance(), device, queue_family);
+}
+#endif

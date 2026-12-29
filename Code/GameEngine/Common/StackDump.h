@@ -39,7 +39,9 @@ void StackDump(void (*callback)(const char*));
 
 // Writes a stackdump (provide a callback : gets called per line)
 // If callback is NULL then will write using OuputDebugString
+#if defined(_WIN32)
 void StackDumpFromContext(const CONTEXT* context, void (*callback)(const char*));
+#endif
 
 // Gets count* addresses from the current stack
 void FillStackAddresses(void**addresses, unsigned int count, unsigned int skip = 0);
@@ -47,10 +49,12 @@ void FillStackAddresses(void**addresses, unsigned int count, unsigned int skip =
 // Do full stack dump using an address array
 void StackDumpFromAddresses(void**addresses, unsigned int count, void (*callback)(const char*));
 
-void GetFunctionDetails(void *pointer, char*name, size_t nameSize, char*filename, size_t filenameSize, unsigned int* linenumber, unsigned int* address);
+void GetFunctionDetails(void *pointer, char*name, size_t nameSize, char*filename, size_t filenameSize, unsigned int* linenumber, std::uintptr_t* address);
 
 // Dumps out the exception info and stack trace.
+#if defined(_WIN32)
 void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info );
+#endif
 
 #else
 
@@ -62,10 +66,12 @@ __inline void FillStackAddresses(void**addresses, unsigned int count, unsigned i
 // Do full stack dump using an address array
 __inline void StackDumpFromAddresses(void**addresses, unsigned int count, void (*callback)(const char*)) {}
 
-__inline void GetFunctionDetails(void *pointer, char*name, size_t nameSize, char*filename, size_t filenameSize, unsigned int* linenumber, unsigned int* address) {}
+__inline void GetFunctionDetails(void *pointer, char*name, size_t nameSize, char*filename, size_t filenameSize, unsigned int* linenumber, std::uintptr_t* address) {}
 
 // Dumps out the exception info and stack trace.
+#if defined(_WIN32)
 __inline void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info ) {};
+#endif
 
 #endif
 

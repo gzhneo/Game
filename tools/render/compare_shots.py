@@ -48,14 +48,14 @@ DEFAULT_MIN_PSNR = 40.0
 DEFAULT_MAX_DIFF_RATIO = 0.001
 
 
-# --- Auszunehmende Bereiche ------------------------------------------------------------------------
+# --- Excluded areas ------------------------------------------------------------------------------
 class Rect:
-    """Rechteck in Pixeln oder Prozent; die Aufloesung ist erst beim Vergleich bekannt."""
+    """Rectangle in pixels or percent; the resolution is only known at the comparison."""
 
     def __init__(self, spec):
         parts = [p.strip() for p in spec.split(",")]
         if len(parts) != 4:
-            raise ValueError(f"--ignore {spec}: vier Werte erwartet (X,Y,BREITE,HOEHE)")
+            raise ValueError(f"--ignore {spec}: four values expected (X,Y,WIDTH,HEIGHT)")
         self.spec = spec
         self.values = []
         for p in parts:
@@ -64,10 +64,10 @@ class Rect:
             else:
                 self.values.append((float(p), False))
         if self.values[2][0] <= 0 or self.values[3][0] <= 0:
-            raise ValueError(f"--ignore {spec}: Breite und Hoehe muessen groesser als null sein")
+            raise ValueError(f"--ignore {spec}: width and height must be greater than zero")
 
     def resolve(self, width, height):
-        """Liefert (x0, y0, x1, y1), auf das Bild beschnitten; x1/y1 sind exklusiv."""
+        """Returns (x0, y0, x1, y1), clipped to the image; x1/y1 are exclusive."""
         ref = (width, height, width, height)
         out = []
         for (value, percent), base in zip(self.values, ref):
@@ -82,7 +82,7 @@ class Rect:
 
 
 def build_mask(width, height, rects):
-    """Ein Byte je Pixel: 1 = ausgenommen. None, wenn nichts auszunehmen ist."""
+    """One byte per pixel: 1 = excluded. None if there is nothing to exclude."""
     if not rects:
         return None, 0
     mask = bytearray(width * height)
@@ -101,7 +101,7 @@ def build_mask(width, height, rects):
 
 # --- BMP ------------------------------------------------------------------------------------------
 class Image:
-    """Bild als zusammenhaengende BGR-Bytes, Zeilen von oben nach unten."""
+    """Image as contiguous BGR bytes, rows from top to bottom."""
 
     def __init__(self, width, height, bgr):
         self.width = width
@@ -117,15 +117,15 @@ def read_bmp(path):
     with open(path, "rb") as f:
         data = f.read()
     if len(data) < 54 or data[:2] != b"BM":
-        raise ValueError(f"{path}: keine BMP-Datei")
+        raise ValueError(f"{path}: not a BMP file")
     pixel_offset = struct.unpack_from("<I", data, 10)[0]
     header_size = struct.unpack_from("<I", data, 14)[0]
     if header_size < 40:
-        raise ValueError(f"{path}: BMP-Kopf zu alt ({header_size} Byte)")
+        raise ValueError(f"{path}: BMP header too old ({header_size} bytes)")
     width, height, planes, bpp, compression = struct.unpack_from("<iiHHI", data, 18)
     if planes != 1 or bpp not in (24, 32):
-        raise ValueError(f"{path}: nur 24/32 Bit werden unterstuetzt (hat {bpp} Bit)")
-    # BI_RGB (0); BI_BITFIELDS (3) nur bei 32 Bit mit Standardmasken (BGRA) akzeptieren
+        raise ValueError(f"{path}: only 24/32 bit are supported (has {bpp} bit)")
+    # accept BI_RGB (0); BI_BITFIELDS (3) only for 32 bit with standard masks (BGRA)
     if compression not in (0, 3) or (compression == 3 and bpp != 32):
         raise ValueError(f"{path}: compressed BMP not supported (compression={compression})")
     top_down = height < 0
@@ -145,7 +145,7 @@ def read_bmp(path):
         if bytes_pp == 3:
             out[row * width * 3:(row + 1) * width * 3] = line
         else:
-            # BGRA -> BGR: Kanaele per Slice-Kopie umsortieren, Alpha weglassen
+            # BGRA -> BGR: reorder channels by slice copy, drop alpha
             bgr = bytearray(width * 3)
             bgr[0::3] = line[0::4]
             bgr[1::3] = line[1::4]
@@ -171,7 +171,7 @@ def write_bmp(path, image):
             f.write(pad)
 
 
-# --- Vergleich ------------------------------------------------------------------------------------
+# --- Comparison ------------------------------------------------------------------------------------
 BRIGHTNESS_WARN_PCT = 3.0   # brightness warning from this deviation of the mean luminance
 
 
@@ -194,7 +194,7 @@ def compare_images(ref, new, threshold=DEFAULT_THRESHOLD, diff_path=None, ignore
     for p in range(n_pixels):
         i = p * 3
         if mask is not None and mask[p]:
-            if diff_img is not None:      # ausgenommen: blau hinterlegt
+            if diff_img is not None:      # excluded: shaded blue
                 gray = (a[i] * 29 + a[i + 1] * 150 + a[i + 2] * 77) >> 8
                 diff_img[i] = min(255, 96 + gray // 2)
                 diff_img[i + 1] = gray // 4
@@ -237,7 +237,7 @@ def compare_images(ref, new, threshold=DEFAULT_THRESHOLD, diff_path=None, ignore
         "diff_ratio": over / n_compared,
         "pixels_compared": n_compared,
         "pixels_ignored": n_masked,
-        "brightness_ref": bright_ref,        # mittlere Luminanz 0..255
+        "brightness_ref": bright_ref,        # mean luminance 0..255
         "brightness_new": bright_new,
         "brightness_delta_pct": bright_delta,
     }
@@ -324,7 +324,7 @@ def run_compare(args):
 
 # --- Self test -----------------------------------------------------------------------------------
 def selftest():
-    w, h = 37, 23  # ungerade Breite -> Zeilen-Padding wird mitgetestet
+    w, h = 37, 23  # odd width -> row padding is tested too
     base = bytearray()
     for y in range(h):
         for x in range(w):
@@ -342,7 +342,7 @@ def selftest():
         back = read_bmp(p_ref)
         check((back.width, back.height, bytes(back.bgr)) == (w, h, bytes(ref.bgr)), "24-Bit-Rundreise")
 
-        # 32 Bit top-down von Hand schreiben und lesen
+        # write and read 32 bit top-down by hand
         p32 = os.path.join(tmp, "ref32.bmp")
         with open(p32, "wb") as f:
             size = w * h * 4
@@ -350,26 +350,26 @@ def selftest():
             f.write(struct.pack("<IiiHHIIiiII", 40, w, -h, 1, 32, 0, size, 0, 0, 0, 0))
             for p in range(w * h):
                 f.write(ref.bgr[p * 3:p * 3 + 3] + b"\xff")
-        check(bytes(read_bmp(p32).bgr) == bytes(ref.bgr), "32-Bit-top-down lesen")
+        check(bytes(read_bmp(p32).bgr) == bytes(ref.bgr), "read 32-bit top-down")
 
         r = compare_images(ref, back)
-        check(math.isinf(r["psnr"]) and r["pixels_over_threshold"] == 0, "identische Bilder")
+        check(math.isinf(r["psnr"]) and r["pixels_over_threshold"] == 0, "identical images")
 
         changed = bytearray(ref.bgr)
-        for p in range(0, w * h, 50):  # jedes 50. Pixel stark veraendern
+        for p in range(0, w * h, 50):  # change every 50th pixel strongly
             changed[p * 3 + 2] = (changed[p * 3 + 2] + 100) & 255
         diff_path = os.path.join(tmp, "diff.bmp")
         r = compare_images(ref, Image(w, h, bytes(changed)), diff_path=diff_path)
         expected = len(range(0, w * h, 50))
-        check(r["pixels_over_threshold"] == expected, f"abweichende Pixel {r['pixels_over_threshold']} statt {expected}")
-        check(r["psnr"] < 40, "starke Abweichung unter 40 dB")
-        check(os.path.isfile(diff_path) and read_bmp(diff_path).width == w, "Differenzbild geschrieben")
+        check(r["pixels_over_threshold"] == expected, f"differing pixels {r['pixels_over_threshold']} instead of {expected}")
+        check(r["psnr"] < 40, "strong deviation below 40 dB")
+        check(os.path.isfile(diff_path) and read_bmp(diff_path).width == w, "difference image written")
 
         noise = bytearray(ref.bgr)
         for i in range(0, len(noise), 3):
-            noise[i] = min(255, noise[i] + 1)  # +1 im Blaukanal: unter Schwelle, hoher PSNR
+            noise[i] = min(255, noise[i] + 1)  # +1 in the blue channel: below threshold, high PSNR
         r = compare_images(ref, Image(w, h, bytes(noise)))
-        check(r["pixels_over_threshold"] == 0 and r["psnr"] > 40, "Rauschen unter der Schwelle")
+        check(r["pixels_over_threshold"] == 0 and r["psnr"] > 40, "noise below the threshold")
 
         try:
             compare_images(ref, Image(w + 1, h, bytes((w + 1) * h * 3)))
@@ -377,65 +377,65 @@ def selftest():
         except ValueError:
             pass
 
-        # --- ausgenommene Bereiche ---------------------------------------------------------------
-        check(Rect("0,0,10,5").resolve(w, h) == (0, 0, 10, 5), "Rechteck in Pixeln")
-        check(Rect("0,0,100%,50%").resolve(40, 20) == (0, 0, 40, 10), "Rechteck in Prozent")
-        check(Rect("30,20,100,100").resolve(w, h) == (30, 20, w, h), "Rechteck wird beschnitten")
-        check(Rect("100,0,10,10").resolve(w, h) is None, "Rechteck ausserhalb des Bildes")
+        # --- excluded areas ---------------------------------------------------------------
+        check(Rect("0,0,10,5").resolve(w, h) == (0, 0, 10, 5), "rectangle in pixels")
+        check(Rect("0,0,100%,50%").resolve(40, 20) == (0, 0, 40, 10), "rectangle in percent")
+        check(Rect("30,20,100,100").resolve(w, h) == (30, 20, w, h), "rectangle is clipped")
+        check(Rect("100,0,10,10").resolve(w, h) is None, "rectangle outside the image")
         try:
             Rect("1,2,3")
-            check(False, "Rechteck mit zu wenig Werten")
+            check(False, "rectangle with too few values")
         except ValueError:
             pass
         try:
             Rect("0,0,0,10")
-            check(False, "Rechteck ohne Flaeche")
+            check(False, "rectangle without area")
         except ValueError:
             pass
 
-        # Ein Bild, das nur oben links abweicht: ohne Maske durchgefallen, mit Maske sauber.
+        # An image that differs only at the top left: fails without a mask, clean with a mask.
         corner = bytearray(ref.bgr)
         for y in range(6):
             for x in range(12):
                 corner[(y * w + x) * 3 + 2] = (corner[(y * w + x) * 3 + 2] + 120) & 255
         cand = Image(w, h, bytes(corner))
         r_plain = compare_images(ref, cand)
-        check(r_plain["pixels_over_threshold"] == 72, f"ohne Maske 72 Pixel, nicht {r_plain['pixels_over_threshold']}")
-        check(not within_tolerance(r_plain, DEFAULT_MIN_PSNR, DEFAULT_MAX_DIFF_RATIO), "ohne Maske ausserhalb der Toleranz")
+        check(r_plain["pixels_over_threshold"] == 72, f"without mask 72 pixels, not {r_plain['pixels_over_threshold']}")
+        check(not within_tolerance(r_plain, DEFAULT_MIN_PSNR, DEFAULT_MAX_DIFF_RATIO), "without mask outside the tolerance")
 
         r_mask = compare_images(ref, cand, ignore=[Rect("0,0,12,6")])
-        check(math.isinf(r_mask["psnr"]), "mit Maske identisch")
-        check(r_mask["pixels_over_threshold"] == 0, "mit Maske keine Abweichung")
-        check(r_mask["pixels_ignored"] == 72, f"72 Pixel ausgenommen, nicht {r_mask['pixels_ignored']}")
-        check(r_mask["pixels_compared"] == w * h - 72, "verglichene Pixel")
-        check(within_tolerance(r_mask, DEFAULT_MIN_PSNR, DEFAULT_MAX_DIFF_RATIO), "mit Maske innerhalb der Toleranz")
+        check(math.isinf(r_mask["psnr"]), "identical with mask")
+        check(r_mask["pixels_over_threshold"] == 0, "no deviation with mask")
+        check(r_mask["pixels_ignored"] == 72, f"72 pixels excluded, not {r_mask['pixels_ignored']}")
+        check(r_mask["pixels_compared"] == w * h - 72, "compared pixels")
+        check(within_tolerance(r_mask, DEFAULT_MIN_PSNR, DEFAULT_MAX_DIFF_RATIO), "within the tolerance with mask")
 
-        # Eine zu kleine Maske deckt den Unterschied nicht zu -- die Quote zaehlt gegen die
-        # verglichenen Pixel, nicht gegen alle.
+        # A mask that is too small does not cover the difference -- the ratio counts against the
+        # compared pixels, not against all.
         r_part = compare_images(ref, cand, ignore=[Rect("0,0,6,6")])
-        check(r_part["pixels_over_threshold"] == 36, f"halbe Maske 36 Pixel, nicht {r_part['pixels_over_threshold']}")
-        check(abs(r_part["diff_ratio"] - 36 / (w * h - 36)) < 1e-12, "Quote gegen die verglichenen Pixel")
+        check(r_part["pixels_over_threshold"] == 36, f"half mask 36 pixels, not {r_part['pixels_over_threshold']}")
+        check(abs(r_part["diff_ratio"] - 36 / (w * h - 36)) < 1e-12, "ratio against the compared pixels")
 
-        # Zwei Bereiche zusammen, mit Ueberlappung: doppelt gezaehlt wird nicht.
+        # Two areas together, with overlap: not counted twice.
         r_two = compare_images(ref, cand, ignore=[Rect("0,0,12,3"), Rect("0,0,12,6")])
-        check(r_two["pixels_ignored"] == 72, f"ueberlappende Bereiche einmal gezaehlt, nicht {r_two['pixels_ignored']}")
+        check(r_two["pixels_ignored"] == 72, f"overlapping areas counted once, not {r_two['pixels_ignored']}")
 
-        # Differenzbild mit Maske: der ausgenommene Bereich ist blau, nicht rot.
+        # Difference image with mask: the excluded area is blue, not red.
         p_masked = os.path.join(tmp, "diff_masked.bmp")
         compare_images(ref, cand, diff_path=p_masked, ignore=[Rect("0,0,12,6")])
         dm = read_bmp(p_masked)
         r0, g0, b0 = dm.pixel(0, 0)
-        check(b0 > r0 and b0 > g0, "ausgenommener Bereich im Differenzbild blau")
+        check(b0 > r0 and b0 > g0, "excluded area blue in the difference image")
 
         try:
             compare_images(ref, cand, ignore=[Rect("0,0,100%,100%")])
-            check(False, "ganz abgedeckte Maske")
+            check(False, "fully covered mask")
         except ValueError:
             pass
 
     if failures:
         for m in failures:
-            print(f"SELBSTTEST FEHLGESCHLAGEN: {m}")
+            print(f"SELF-TEST FAILED: {m}")
         return 2
     print("Self test ok")
     return 0

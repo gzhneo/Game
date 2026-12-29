@@ -58,7 +58,8 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 
-#include	<windows.h>
+#include	"Lib/GzhTypes.h"
+#include	"Lib/GzhFile.h"
 //#include <mmsystem.h>
 //#include	<windowsx.h>
 //#include	<winnt.h>

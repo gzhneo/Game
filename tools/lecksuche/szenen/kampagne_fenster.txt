@@ -1,5 +1,5 @@
-# Kampagne USA im Fenster mit Zeichnen, Ton und Videos (Zwischensequenzen, Missionsvideo): erste Mission,
-# Sieg, Punkteanzeige, "Weiter", zweite Mission eine Weile, beenden.
+# Campaign USA in a window with drawing, sound and videos (cutscenes, mission video): first mission,
+# win, score screen, "Continue", second mission for a while, quit.
 mainMenu
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonUSA

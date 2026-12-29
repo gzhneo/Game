@@ -39,10 +39,12 @@
 #ifndef REALCRC_H
 #define REALCRC_H
 
+#include "Lib/GzhCompat.h"
 
-unsigned long	CRC_Memory( const unsigned char *data, unsigned long length, unsigned long crc = 0 );
-unsigned long	CRC_String( const char *string, unsigned long crc = 0 );
-unsigned long	CRC_Stringi( const char *string, unsigned long crc = 0 );
+
+GzhULong32	CRC_Memory( const unsigned char *data, GzhULong32 length, GzhULong32 crc = 0 );
+GzhULong32	CRC_String( const char *string, GzhULong32 crc = 0 );
+GzhULong32	CRC_Stringi( const char *string, GzhULong32 crc = 0 );
 
 
 #endif

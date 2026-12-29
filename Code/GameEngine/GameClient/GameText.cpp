@@ -57,6 +57,7 @@
 #include "Common/file.h"
 #include "Common/FileSystem.h"
 #include "Engine/TextFiles.h"
+#include "Engine/Utf16.h"
 #include "Lib/SafeString.h"
 
 #include <algorithm>
@@ -134,6 +135,7 @@ class GameTextManager : public GameTextInterface
 		virtual AsciiStringVec& getStringsWithLabelPrefix(AsciiString label) override;
 
 		virtual void					initMapStringFile( const AsciiString& filename ) override;
+		virtual UnicodeString fetchFromMapStringFile( const AsciiString& filename, const AsciiString& label ) override;
 
 	protected:
 
@@ -233,6 +235,7 @@ GameTextManager::GameTextManager()
 #endif
 	m_mapStringInfo(nullptr),
 	m_mapStringLUT(nullptr),
+	m_mapTextCount(0),
 	m_projectStringInfo(nullptr),
 	m_projectStringLUT(nullptr),
 	m_projectTextCount(0),
@@ -386,6 +389,8 @@ void GameTextManager::reset( void )
 		delete [] m_mapStringLUT;
 		m_mapStringLUT = nullptr;
 	}
+
+	m_mapTextCount = 0;
 }
 
 
@@ -480,6 +485,16 @@ void GameTextManager::reverseWord ( Char *file, Char *lp )
 //============================================================================
 // GameTextManager::translateCopy
 //============================================================================
+
+// String files are in code page 1252; only 0x80 to 0x9F differ from Unicode.
+static WideChar wideFromCodePage1252( Char c )
+{
+	static const WideChar HIGH[32] = { 0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
+		0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122,
+		0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178 };
+	const UnsignedByte byte = static_cast<UnsignedByte>( c );
+	return ( byte >= 0x80 && byte <= 0x9F ) ? HIGH[byte - 0x80] : static_cast<WideChar>( byte );
+}
 
 void GameTextManager::translateCopy( WideChar *outbuf, Char *inbuf )
 {
@@ -588,13 +603,13 @@ void GameTextManager::translateCopy( WideChar *outbuf, Char *inbuf )
 					break;
 
 				default:
-					*outbuf++ = *inbuf & 0x00FF;
+					*outbuf++ = wideFromCodePage1252( *inbuf );
 					break;
 			}
 		}
 		else if( *inbuf != '\\' )
 		{
-			*outbuf++ = *inbuf & 0x00FF;
+			*outbuf++ = wideFromCodePage1252( *inbuf );
 		}
 		else
 			slash = TRUE;
@@ -656,13 +671,8 @@ Bool GameTextManager::loadCSF( const Char *filename )
 		m_stringInfo[i].label = entry.label.c_str();
 		m_maxLabelLen = std::max( m_maxLabelLen, static_cast<Int>(entry.label.size()) );
 
-		// the reader limits a text to fewer characters than m_tbuffer holds
-		size_t n = 0;
-		for ( char16_t c : entry.text )
-		{
-			m_tbuffer[n++] = static_cast<WideChar>(c);
-		}
-		m_tbuffer[n] = 0;
+		// the reader limits a text to fewer UTF-16 code units than m_tbuffer holds characters
+		m_tbuffer[ Engine::Utf16::decode( entry.text.data(), entry.text.size(), m_tbuffer ) ] = 0;
 		stripSpaces( m_tbuffer );
 		m_stringInfo[i].text = m_tbuffer;
 		m_stringInfo[i].speech = entry.speech.c_str();
@@ -756,7 +766,7 @@ void GameTextManager::loadProjectStrings( void )
 
 void GameTextManager::initMapStringFile( const AsciiString& filename )
 {
-	m_mapTextCount = 0;
+	GameTextManager::reset();	// frees the texts of the previous map
 	loadStringFile( filename.str(), m_mapStringInfo, m_mapTextCount, TRUE );
 
 	m_mapStringLUT = NEW StringLookUp[m_mapTextCount];
@@ -773,6 +783,29 @@ void GameTextManager::initMapStringFile( const AsciiString& filename )
 	}
 
 	qsort( m_mapStringLUT, m_mapTextCount, sizeof(StringLookUp), compareLUT  );
+}
+
+//============================================================================
+// GameTextManager::fetchFromMapStringFile
+//============================================================================
+
+UnicodeString GameTextManager::fetchFromMapStringFile( const AsciiString& filename, const AsciiString& label )
+{
+	StringInfo *const activeInfo = m_mapStringInfo;
+	StringLookUp *const activeLUT = m_mapStringLUT;
+	const Int activeCount = m_mapTextCount;
+	m_mapStringInfo = nullptr;
+	m_mapStringLUT = nullptr;
+	m_mapTextCount = 0;
+
+	initMapStringFile( filename );
+	const UnicodeString text = fetch( label );
+	GameTextManager::reset();
+
+	m_mapStringInfo = activeInfo;
+	m_mapStringLUT = activeLUT;
+	m_mapTextCount = activeCount;
+	return text;
 }
 
 //============================================================================

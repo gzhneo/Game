@@ -5,6 +5,7 @@
 */
 
 #include "App/Windows/SearchWindow.h"
+#include "App/Common.h"
 
 #include "App/Language.h"
 #include "App/Widgets.h"
@@ -38,11 +39,11 @@ QStringList describe(const MapModel::Map &map, const MapEditorCore::Reference &r
 		const MapModel::Sides &sides = *map.sides;
 		QStringList path;
 		if (r.path.side >= 0 && r.path.side < static_cast<int>(sides.sides.size()))
-			path << utf8(MapEditorCore::playerName(sides.sides[static_cast<std::size_t>(r.path.side)]));
+			path << latin(MapEditorCore::playerName(sides.sides[static_cast<std::size_t>(r.path.side)]));
 		if (const MapModel::ScriptGroup *group = r.path.group >= 0 ? MapEditorCore::groupAt(sides, r.path) : nullptr)
-			path << utf8(group->name);
+			path << latin(group->name);
 		if (const MapModel::Script *script = r.path.script >= 0 ? MapEditorCore::scriptAt(sides, r.path) : nullptr)
-			path << utf8(script->name);
+			path << latin(script->name);
 		place = path.join(QStringLiteral(" \u203a "));
 		if (r.kind == Kind::ScriptName)
 			kind = r.path.script >= 0 ? T("Script name") : T("Script group");
@@ -57,26 +58,26 @@ QStringList describe(const MapModel::Map &map, const MapEditorCore::Reference &r
 	}
 	else if (r.kind == Kind::Object)
 	{
-		kind = r.key.empty() ? T("Object type") : T("Object property %1").arg(utf8(r.key));
+		kind = r.key.empty() ? T("Object type") : T("Object property %1").arg(latin(r.key));
 		const MapModel::MapObject &o = (*map.objects)[static_cast<std::size_t>(r.index)];
-		place = T("%1 at %2, %3").arg(utf8(o.templateName)).arg(o.x, 0, 'f', 0).arg(o.y, 0, 'f', 0);
+		place = T("%1 at %2, %3").arg(latin(o.templateName)).arg(o.x, 0, 'f', 0).arg(o.y, 0, 'f', 0);
 	}
 	else if (r.kind == Kind::Team)
 	{
-		kind = T("Team property %1").arg(utf8(r.key));
-		place = utf8(MapEditorCore::teamName(map.sides->teams[static_cast<std::size_t>(r.index)]));
+		kind = T("Team property %1").arg(latin(r.key));
+		place = latin(MapEditorCore::teamName(map.sides->teams[static_cast<std::size_t>(r.index)]));
 	}
 	else if (r.kind == Kind::BuildList)
 	{
 		kind = T("Build list");
-		place = utf8(MapEditorCore::playerName(map.sides->sides[static_cast<std::size_t>(r.index)]));
+		place = latin(MapEditorCore::playerName(map.sides->sides[static_cast<std::size_t>(r.index)]));
 	}
 	else
 	{
 		kind = T("Area");
-		place = utf8((*map.polygons)[static_cast<std::size_t>(r.index)].name);
+		place = latin((*map.polygons)[static_cast<std::size_t>(r.index)].name);
 	}
-	return {kind, place, utf8(r.value)};
+	return {kind, place, latin(r.value)};
 }
 
 } // namespace
@@ -194,7 +195,7 @@ void SearchWindow::refresh()
 	MapEditorCore::SearchOptions options;
 	options.wholeValue = m_whole->isChecked();
 	options.matchCase = m_case->isChecked();
-	m_model->search(m_map, m_text->text().toStdString(), options);
+	m_model->search(m_map, ascii(m_text->text()), options);
 	m_view->resizeColumnToContents(0);
 	m_count->setText(m_text->text().isEmpty() ? QString() : T("%1 places").arg(m_model->hits().size()));
 }

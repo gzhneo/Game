@@ -17,11 +17,13 @@
 #
 # Rückgabewert 0, wenn alles gleich ist.
 import os
-import shutil
 import struct
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import pfade  # noqa: E402
 
 # (Label, englischer Text, englische Sprachdatei, deutscher Text, deutsche Sprachdatei); None: fehlt in der Datei
 TEXTS = [
@@ -42,7 +44,7 @@ TEXTS = [
 ]
 
 LANG_US = 0
-LANG_GERMAN = 3
+LANG_GERMAN = 2
 
 
 def write_csf(path, language, entries):
@@ -97,7 +99,7 @@ def main():
         return 2
     tool = os.path.abspath(sys.argv[1])
     work = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else tempfile.mkdtemp(prefix='babylon-rundlauf-')
-    shutil.rmtree(work, ignore_errors=True)
+    pfade.leeren(work)
     os.makedirs(os.path.join(work, 'Data'))
     english = [(l, e, ew) for l, e, ew, g, gw in TEXTS if e is not None]
     german = [(l, g, gw) for l, e, ew, g, gw in TEXTS if g is not None]

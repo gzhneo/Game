@@ -2,16 +2,16 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour (Electronic Arts).
 # Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Vergleichsseite EA- gegen freie Wasserfarbe aus den Aufnahmen von
-wassertextur_aufnahmen.py, mit Schieber, dazu Helligkeit je Bild.
+"""Comparison page EA against free water colour from the captures of
+wassertextur_aufnahmen.py, with slider, plus brightness per image.
 
   python tools/render/wassertextur_seite.py [--raw render-out/wassertextur/raw] [--out render-out/wassertextur/seite]
 
-Helligkeit: mittlere Luminanz (0..255, Rec. 709 auf den sRGB-Werten) des ganzen Bildes ohne Befehlsleiste und der
-Wasserflaeche. Wasserflaeche = Pixel, die sich zwischen EA und frei um mehr als 8 in einem Kanal unterscheiden, um
-6 Pixel erweitert (nur dort wirkt die Textur). Abweichung in Prozent von EA. Ergebnis: <out>/wassertextur_vergleich.html
-(Bilder eingebettet) und <out>/helligkeit.csv. Die Seite ist ein Pruefbericht aus Spielbildern mit EA-Daten und bleibt
-lokal (render-out wird nicht eingecheckt).
+Brightness: mean luminance (0..255, Rec. 709 on the sRGB values) of the whole image without command bar and of the
+water area. Water area = pixels that differ between EA and free by more than 8 in a channel, extended by
+6 pixels (only there the texture acts). Deviation in percent of EA. Result: <out>/wassertextur_vergleich.html
+(images embedded) and <out>/helligkeit.csv. The page is a check report from game images with EA data and stays
+local (render-out is not checked in).
 """
 import argparse
 import base64
@@ -28,12 +28,12 @@ from scipy.ndimage import binary_dilation
 
 WURZEL = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TITEL = {
-    "z-insel": "Meer: Tournament Island (ZH)", "z-shell": "Meer: Shell-Map (ZH)", "z-see": "See: Tournament Lake (ZH)",
-    "z-fluss": "Fluss: Winding River (ZH)", "g-fluss": "Fluss: Heartland Shield (Generals)",
-    "z-winter": "Winter: Bitter Winter (ZH)", "z-whiteout": "Winter: Whiteout (ZH)", "z-oase": "Wüste: Golden Oasis (ZH)",
-    "z-badlands": "Wüste: Barren Badlands (ZH)", "g-nacht": "Nacht: Silent River (Generals)",
+    "z-insel": "Sea: Tournament Island (ZH)", "z-shell": "Sea: shell map (ZH)", "z-see": "Lake: Tournament Lake (ZH)",
+    "z-fluss": "River: Winding River (ZH)", "g-fluss": "River: Heartland Shield (Generals)",
+    "z-winter": "Winter: Bitter Winter (ZH)", "z-whiteout": "Winter: Whiteout (ZH)", "z-oase": "Desert: Golden Oasis (ZH)",
+    "z-badlands": "Desert: Barren Badlands (ZH)", "g-nacht": "Night: Silent River (Generals)",
 }
-LEISTE = 0.76		# Anteil der Bildhoehe oberhalb der Befehlsleiste
+LEISTE = 0.76		# share of the image height above the command bar
 
 
 def lum(a):
@@ -92,13 +92,13 @@ def main():
         w = csv.DictWriter(f, fieldnames=list(zeilen[0].keys()), delimiter=";")
         w.writeheader()
         w.writerows(zeilen)
-    tab = ["<tr><th>Stufe</th><th>Szene</th><th>Bilder</th><th>ganzes Bild EA → frei</th><th>Wasser EA → frei</th></tr>"]
+    tab = ["<tr><th>Level</th><th>Scene</th><th>Images</th><th>whole image EA → free</th><th>Water EA → free</th></tr>"]
     for (stufe, szene), s in sorted(summe.items()):
         we = "%.1f → %.1f (%+.1f %%)" % (s[3] / s[5], s[4] / s[5], 100 * (s[4] / s[3] - 1)) if s[5] > 0 else "–"
         tab.append("<tr><td>%s</td><td>%s</td><td>%d</td><td>%.1f → %.1f (%+.2f %%)</td><td>%s</td></tr>" % (
-            "Hoch (2)" if stufe == "q2" else "Niedrig (0)", html.escape(TITEL[szene]), s[0], s[1] / s[0], s[2] / s[0],
+            "High (2)" if stufe == "q2" else "Low (0)", html.escape(TITEL[szene]), s[0], s[1] / s[0], s[2] / s[0],
             100 * (s[2] / s[1] - 1), we))
-        print("%s %-12s ganzes Bild %+.2f %%, Wasser %s" % (stufe, szene, 100 * (s[2] / s[1] - 1), we.replace("→", "->")))
+        print("%s %-12s whole image %+.2f %%, water %s" % (stufe, szene, 100 * (s[2] / s[1] - 1), we.replace("→", "->")))
     seite = SEITE.replace("@BILDER@", json.dumps(bilder)).replace("@LIST@", json.dumps(eintraege)) \
         .replace("@TITEL@", json.dumps(TITEL, ensure_ascii=False)).replace("@TABELLE@", "\n".join(tab))
     with open(os.path.join(a.out, "wassertextur_vergleich.html"), "w", encoding="utf-8") as f:
@@ -124,22 +124,22 @@ button[aria-pressed=true]{background:var(--accent);color:var(--ink);border-color
 input[type=range]{width:100%;accent-color:var(--accent)}
 table{border-collapse:collapse;font-size:14px}th,td{border-bottom:1px solid var(--line);padding:4px 14px 4px 0;text-align:left}
 </style></head><body><div class="w">
-<h1>Wasserfarbe: EA gegen frei</h1>
-<p>Links die gemalte EA-Kachel, rechts die freie Kachel aus CC0-Fotos (<code>-waterTexture free</code>), sonst gleiche Einstellungen (1080p, HD, Wasserstufe wie gewählt). Schieber ziehen oder Taste Leertaste: ganz EA / ganz frei.</p>
-<div class="row" id="stufen"></div><div class="row" id="szenen"></div><div class="row" id="bilder"></div>
-<div class="stage" id="st"><img id="ir" alt="frei"><img id="il" alt="EA"><span class="tag" style="left:8px">EA</span><span class="tag" style="right:8px">frei</span><div class="h" id="h"></div></div>
-<input type="range" id="reg" min="0" max="100" value="50" aria-label="Schieber">
+<h1>Water colour: EA against free</h1>
+<p>On the left the painted EA tile, on the right the free tile from CC0 photos (<code>-waterTexture free</code>), otherwise the same settings (1080p, HD, water level as chosen). Drag the slider or press the space bar: all EA / all free.</p>
+<div class="row" id="levels"></div><div class="row" id="scenes"></div><div class="row" id="images"></div>
+<div class="stage" id="st"><img id="ir" alt="free"><img id="il" alt="EA"><span class="tag" style="left:8px">EA</span><span class="tag" style="right:8px">free</span><div class="h" id="h"></div></div>
+<input type="range" id="reg" min="0" max="100" value="50" aria-label="Slider">
 <p id="wert"></p>
 <table>@TABELLE@</table>
-<p>Wasser = Fläche, auf der sich die Bilder unterscheiden (um 6 Pixel erweitert), gewichtet nach Fläche. Ganzes Bild ohne Befehlsleiste.</p>
+<p>Water = area where the images differ (extended by 6 pixels), weighted by area. Whole image without command bar.</p>
 </div><script>
 const D=@BILDER@, L=@LIST@, T=@TITEL@; const $=i=>document.getElementById(i);
 let st=L[0][1], sz=L[0][2], bi=L[0][3];
-function knoepfe(id,werte,akt,setz,name){const e=$(id);e.innerHTML="";for(const v of werte){const b=document.createElement("button");b.textContent=name(v);b.setAttribute("aria-pressed",String(v==akt));b.onclick=()=>{setz(v);z();};e.append(b);}}
+function buttons(id,values,cur,setv,name){const e=$(id);e.innerHTML="";for(const v of values){const b=document.createElement("button");b.textContent=name(v);b.setAttribute("aria-pressed",String(v==cur));b.onclick=()=>{setv(v);z();};e.append(b);}}
 function uniq(a){return [...new Set(a)];}
-function z(){const stufen=uniq(L.map(x=>x[1]));knoepfe("stufen",stufen,st,v=>st=v,v=>v=="q2"?"Wasserstufe Hoch":"Wasserstufe Niedrig");
-const szn=uniq(L.filter(x=>x[1]==st).map(x=>x[2]));if(!szn.includes(sz))sz=szn[0];knoepfe("szenen",szn,sz,v=>sz=v,v=>T[v]);
-const bl=L.filter(x=>x[1]==st&&x[2]==sz).map(x=>x[3]);if(!bl.includes(bi))bi=bl[0];knoepfe("bilder",bl,bi,v=>bi=v,v=>"Bild "+v);
+function z(){const stufen=uniq(L.map(x=>x[1]));buttons("levels",stufen,st,v=>st=v,v=>v=="q2"?"Water level High":"Water level Low");
+const szn=uniq(L.filter(x=>x[1]==st).map(x=>x[2]));if(!szn.includes(sz))sz=szn[0];buttons("scenes",szn,sz,v=>sz=v,v=>T[v]);
+const bl=L.filter(x=>x[1]==st&&x[2]==sz).map(x=>x[3]);if(!bl.includes(bi))bi=bl[0];buttons("images",bl,bi,v=>bi=v,v=>"Image "+v);
 const k=st+"_"+sz+"_"+bi;$("il").src=D[k+"_ea"];$("ir").src=D[k+"_frei"];}
 function s(){const p=$("reg").value;$("il").style.clipPath="inset(0 "+(100-p)+"% 0 0)";$("h").style.left=p+"%";}
 $("reg").oninput=s;const sg=$("st");function mv(e){const r=sg.getBoundingClientRect();$("reg").value=Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100));s();}

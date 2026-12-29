@@ -78,6 +78,25 @@ MaxHealthUpgrade::~MaxHealthUpgrade( void )
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+Bool MaxHealthUpgrade::resetUpgrade( UpgradeMaskType keyMask )
+{
+	if( !UpgradeModule::resetUpgrade( keyMask ) )
+		return FALSE;
+
+	const MaxHealthUpgradeModuleData *data = getMaxHealthUpgradeModuleData();
+	BodyModuleInterface *body = getObject()->getBodyModule();
+	if( body && body->getMaxHealth() > data->m_addMaxHealth )
+	{
+		// never subtract from the current health, that could kill; it is only capped at the new maximum
+		body->setMaxHealth( body->getMaxHealth() - data->m_addMaxHealth,
+												data->m_maxHealthChangeType == PRESERVE_RATIO ? PRESERVE_RATIO : SAME_CURRENTHEALTH );
+	}
+
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
 void MaxHealthUpgrade::upgradeImplementation( )
 {
 	const MaxHealthUpgradeModuleData *data = getMaxHealthUpgradeModuleData();

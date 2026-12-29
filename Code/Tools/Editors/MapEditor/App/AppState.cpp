@@ -8,6 +8,9 @@
 
 #include "App/AppState.h"
 
+#ifndef _WIN32
+#include <QCoreApplication>
+#endif
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
@@ -182,9 +185,33 @@ void AppState::addRecent(const QString &path)
 		recent.resize(MAX_RECENT);
 }
 
+#ifndef _WIN32
+namespace
+{
+
+// The default data folder or game program: what the build names (relative to the editor's folder), else
+// what lies beside the editor in the unpacked package (<package>/Editors, <package>/ZeroHour).
+QString besideEditor(const char *built, Game game, const QString &file)
+{
+	const QDir here(QCoreApplication::applicationDirPath());
+	const QString own = QString::fromUtf8(built);
+	if (!own.isEmpty() && QFileInfo::exists(here.absoluteFilePath(own)))
+		return QDir::cleanPath(here.absoluteFilePath(own));
+	const QString folder = game == Game::Generals ? QStringLiteral("../Generals") : QStringLiteral("../ZeroHour");
+	return QDir::cleanPath(here.absoluteFilePath(folder + file));
+}
+
+} // namespace
+#endif
+
 QString AppState::userMapFolder(Game forGame) const
 {
+#ifdef _WIN32
 	const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+#else
+	// The game keeps its user data below the XDG data folder, not in the documents.
+	const QString docs = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/GZHNeo");
+#endif
 	const QString leaf = forGame == Game::Generals ? QStringLiteral("GZH Neo/Generals")
 		: QStringLiteral("GZH Neo/Zero Hour");
 	return QDir(docs).filePath(leaf + QStringLiteral("/Maps"));
@@ -195,7 +222,12 @@ QString AppState::dataFolder(Game forGame) const
 	const QString &set = forGame == Game::Generals ? m_dataGenerals : m_dataZeroHour;
 	if (!set.isEmpty())
 		return set;
+#ifdef _WIN32
 	const QString fallback = QString::fromUtf8(forGame == Game::Generals ? MAPEDITOR_DEFAULT_DATA_GENERALS : MAPEDITOR_DEFAULT_DATA_ZERO_HOUR);
+#else
+	const QString fallback = besideEditor(forGame == Game::Generals ? MAPEDITOR_DEFAULT_DATA_GENERALS : MAPEDITOR_DEFAULT_DATA_ZERO_HOUR,
+		forGame, QString());
+#endif
 	return looksLikeGameData(fallback) ? QDir::toNativeSeparators(fallback) : QString();
 }
 
@@ -209,7 +241,12 @@ QString AppState::gameProgram(Game forGame) const
 	const QString &set = forGame == Game::Generals ? m_gameGenerals : m_gameZeroHour;
 	if (!set.isEmpty())
 		return set;
+#ifdef _WIN32
 	const QString fallback = QString::fromUtf8(forGame == Game::Generals ? MAPEDITOR_DEFAULT_GAME_GENERALS : MAPEDITOR_DEFAULT_GAME_ZERO_HOUR);
+#else
+	const QString fallback = besideEditor(forGame == Game::Generals ? MAPEDITOR_DEFAULT_GAME_GENERALS : MAPEDITOR_DEFAULT_GAME_ZERO_HOUR,
+		forGame, forGame == Game::Generals ? QStringLiteral("/GZHNeo") : QStringLiteral("/GZHNeoZH"));
+#endif
 	return QFileInfo::exists(fallback) ? QDir::toNativeSeparators(fallback) : QString();
 }
 

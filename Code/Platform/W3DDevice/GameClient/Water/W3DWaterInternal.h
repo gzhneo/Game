@@ -46,3 +46,28 @@ using MaterMeshVertexFormat = VertexFormatXYZDUV2;
 
 // Measurement helper for the standing water (defined in W3DWaterReal.cpp).
 Int water2Measurement(Bool repeat);
+
+// Wind over the water: from 30 degrees.
+#define WATER2_WIND_COS		0.8660254f
+#define WATER2_WIND_SIN		0.5f
+
+/// Foam on the beach in the light of the map, like the foam on the water (realwater.ps.hlsl).
+Vector3 water2FoamColor();
+/// Drops the shore of the map (W3DWaterShore.cpp).
+void releaseShore();
+
+// Waves of open water (W3DWaterWaves.cpp): new ones to the renderer, a note that water with them was drawn, the shader
+// constant of a band.
+void updateWaves();
+void releaseWaves();
+void waterWavesDrawn();
+Vector4 waveBand(Int band, Real slope);
+
+// Wakes and rings (W3DWaterRipples.cpp): a step further, then to the renderer; bound for a water draw, with the shader
+// constant.
+void updateRipples(const void *map);
+void releaseRipples();
+Vector4 rippleTransform();
+
+/// Light on the wave flanks for a direction to the sun (length 1).
+Vector3 waveFlankLight(const Vector3 &sun);

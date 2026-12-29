@@ -12,8 +12,13 @@
 #include "GameNetwork/Connection.h"
 #include "GameNetwork/networkutil.h"
 
+#if defined(_WIN32)
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
+#else
+#include "GameNetwork/PosixNetwork.h"
+#include "Lib/GzhSocket.h"
+#endif
 
 #include "GameNetwork/PortMapper.h"
 
@@ -32,6 +37,7 @@ void ReleaseNetworkStatics()
 {
 	Connection::releaseSharedPacket();
 	ReleasePortMapper();
+	ReleaseUsedSessionKeys();
 	delete s_netAddressBook;
 	s_netAddressBook = nullptr;
 }
@@ -59,6 +65,8 @@ Bool ResolveHostIPv6(const char *host, UnsignedInt &handle)
 	freeaddrinfo(result);
 	return handle != 0;
 }
+
+#if defined(_WIN32)
 
 // The interface the system sends internet traffic through (GetBestInterface towards a public
 // address; nothing is sent). 0 if unknown.
@@ -178,3 +186,17 @@ std::vector<::Engine::LocalNetwork> LocalIPv4Networks()
 	}
 	return ::Engine::usableLanNetworks(std::move(networks), towardsInternet);
 }
+
+#else // !_WIN32
+
+::Engine::NetAddress PublishedIPv6Address()
+{
+	return PosixNetwork::publishedIPv6Address();
+}
+
+std::vector<::Engine::LocalNetwork> LocalIPv4Networks()
+{
+	return PosixNetwork::ipv4Networks();
+}
+
+#endif // _WIN32

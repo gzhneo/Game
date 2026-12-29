@@ -755,7 +755,7 @@ void Player::newMap()
 }
 
 //=============================================================================
-void Player::setPlayerType(PlayerType t, Bool skirmish, Int aiKind, Int aiPersonality)
+void Player::setPlayerType(PlayerType t, Bool skirmish, Int aiKind, Int aiPersonality, Int aiTier)
 {
 	m_playerType = t;
 
@@ -771,6 +771,7 @@ void Player::setPlayerType(PlayerType t, Bool skirmish, Int aiKind, Int aiPerson
 			// Commander AI: the classic skirmish AI plus a command layer.
 			AICommanderPlayer *commander = newInstance(AICommanderPlayer)( this );
 			commander->setPersonality( aiPersonality );
+			commander->setTier( aiTier );
 			m_ai = commander;
 		} else if (skirmish || TheAI->getAiData()->m_forceSkirmishAI) {
 			// create AIPlayer and attach to this Player
@@ -816,6 +817,8 @@ void Player::initFromDict(const Dict* d)
 	Bool exists;
 	Bool skirmish = false;
 	Bool forceHuman = false;
+	// qualifies the script and team names below
+	m_mpStartIndex = d->getInt(TheKey_multiplayerStartIndex, &exists);
 	if (d->getBool(TheKey_playerIsSkirmish, &exists))
 	{
 
@@ -886,6 +889,7 @@ void Player::initFromDict(const Dict* d)
 		// classic AI is used.
 		Int aiKind = AI_KIND_CLASSIC;
 		Int aiPersonality = AI_PERSONALITY_STANDARD;
+		Int aiTier = AI_TIER_BRUTAL;
 		if (skirmish)
 		{
 			Int packed = d->getInt(TheKey_skirmishDifficulty, &exists);
@@ -893,11 +897,11 @@ void Player::initFromDict(const Dict* d)
 			{
 				aiKind = (packed >> 8) & 0xFF;
 				aiPersonality = (packed >> 16) & 0xFF;
+				aiTier = (packed >> 24) & 0x7F;
 			}
 		}
-		setPlayerType(PLAYER_COMPUTER, skirmish, aiKind, aiPersonality);
+		setPlayerType(PLAYER_COMPUTER, skirmish, aiKind, aiPersonality, aiTier);
 	}
-	m_mpStartIndex = d->getInt(TheKey_multiplayerStartIndex, &exists);
 	if (skirmish) {
 		// Copy and qualify scripts, and teams.
 
@@ -1197,6 +1201,11 @@ void Player::becomingLocalPlayer(Bool yes)
 Bool Player::isSkirmishAIPlayer( void )
 {
 	return m_ai ? m_ai->isSkirmishAI() : false; 
+}
+
+Bool Player::leadsSpecialPower(const SpecialPowerTemplate *power) const
+{
+	return m_ai ? m_ai->leadsSpecialPower(power) : FALSE;
 }
 
 
@@ -2203,12 +2212,6 @@ void Player::garrisonAllUnits(CommandSourceType source)
 	PartitionFilterAcceptByKindOf f1(MAKE_KINDOF_MASK(KINDOF_STRUCTURE), KINDOFMASK_NONE);
 	PartitionFilter *filters[] = { &f1, nullptr };
 
-	Coord3D pos = {50.0, 50.0, 50.0};
-/// @todo srj -- we should really use iterateAllObjects() here instead, but I have no time to
-// test such a change... make someday
-	ObjectIterator *iterBuilding = ThePartitionManager->iterateObjectsInRange(&pos, 1e9f, DistanceCalculationType::FROM_CENTER_3D, filters, IterOrderType::ITER_SORTED_NEAR_TO_FAR);
-	MemoryPoolObjectHolder hold(iterBuilding);
-
 	for (PlayerTeamList::iterator it = m_playerTeamPrototypes.begin(); 
 			 it != m_playerTeamPrototypes.end(); ++it) {
 		for (DLINK_ITERATOR<Team> iter = (*it)->iterate_TeamInstanceList(); !iter.done(); iter.advance()) {
@@ -2228,6 +2231,9 @@ void Player::garrisonAllUnits(CommandSourceType source)
 					continue;
 				}
 
+				// each unit goes to the nearest building it can enter
+				ObjectIterator *iterBuilding = ThePartitionManager->iterateObjectsInRange(obj->getPosition(), 1e9f, DistanceCalculationType::FROM_CENTER_3D, filters, IterOrderType::ITER_SORTED_NEAR_TO_FAR);
+				MemoryPoolObjectHolder hold(iterBuilding);
 				for (Object *theBuilding = iterBuilding->first(); theBuilding; theBuilding = iterBuilding->next()) 
 				{
 					ContainModuleInterface *contain = theBuilding->getContain();
@@ -2244,6 +2250,7 @@ void Player::garrisonAllUnits(CommandSourceType source)
 					}
 
 					ai->aiEnter(theBuilding, source);
+					break;
 				}
 			}
 		}
@@ -2504,7 +2511,8 @@ Bool Player::addSkillPoints(Int delta)
 	{
 		// LevelUp gets increased as a side effect of setRankLevel, and this won't infinitely loop,
 		// because when there are no more levels to be gained, m_levelUp is set to INT_MAX.
-		setRankLevel( m_rankLevel + 1 );
+		if( !setRankLevel( m_rankLevel + 1 ) )
+			break;	// no further level, whatever the rank data says
 		levelGained = TRUE;
 	}
 
@@ -2721,6 +2729,7 @@ Bool Player::setRankLevel(Int newLevel)
 	//DEBUG_LOG(("Set Rank Level %d -> %d\n",m_rankLevel,newLevel));
 
 	Int oldSPP = m_sciencePurchasePoints;
+	const Bool promoted = newLevel > m_rankLevel;
 
 	if (newLevel < m_rankLevel)
 	{
@@ -2761,7 +2770,7 @@ Bool Player::setRankLevel(Int newLevel)
 
 	if (TheControlBar != nullptr)
 	{
-		if( m_levelUp )
+		if( promoted )
 		{
 			//Play an EVA sound
 			if (isLocalPlayer())
@@ -3407,6 +3416,20 @@ UnsignedInt Player::getOrStartSpecialPowerReadyFrame( const SpecialPowerTemplate
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool Player::peekSpecialPowerReadyFrame( const SpecialPowerTemplate *temp, UnsignedInt *frame ) const
+{
+	for (const SpecialPowerReadyTimerType &timer : m_specialPowerReadyTimerList)
+	{
+		if (timer.m_templateID == temp->getID())
+		{
+			*frame = timer.m_readyFrame;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 void Player::friend_applyDifficultyBonusesForObject(Object* obj, Bool apply) const
 {
@@ -3604,11 +3627,12 @@ static void localApplyBattlePlanBonusesToObject( Object *obj, void *userData )
 				}
 			}
 
+			// Zero means that this plan is not part of the change; another center may still run it.
 			if( bonus->m_bombardment > 0 )
 			{
 				objectToModify->setWeaponBonusCondition( WEAPONBONUSCONDITION_BATTLEPLAN_BOMBARDMENT );
 			}
-			else
+			else if( bonus->m_bombardment < 0 )
 			{
 				objectToModify->clearWeaponBonusCondition( WEAPONBONUSCONDITION_BATTLEPLAN_BOMBARDMENT );
 			}
@@ -3616,7 +3640,7 @@ static void localApplyBattlePlanBonusesToObject( Object *obj, void *userData )
 			{
 				objectToModify->setWeaponBonusCondition( WEAPONBONUSCONDITION_BATTLEPLAN_HOLDTHELINE );
 			}
-			else
+			else if( bonus->m_holdTheLine < 0 )
 			{
 				objectToModify->clearWeaponBonusCondition( WEAPONBONUSCONDITION_BATTLEPLAN_HOLDTHELINE );
 			}
@@ -3624,7 +3648,7 @@ static void localApplyBattlePlanBonusesToObject( Object *obj, void *userData )
 			{
 				objectToModify->setWeaponBonusCondition( WEAPONBONUSCONDITION_BATTLEPLAN_SEARCHANDDESTROY );
 			}
-			else
+			else if( bonus->m_searchAndDestroy < 0 )
 			{
 				objectToModify->clearWeaponBonusCondition( WEAPONBONUSCONDITION_BATTLEPLAN_SEARCHANDDESTROY );
 			}
@@ -4030,6 +4054,12 @@ void Player::crc( Xfer *xfer )
 	xfer->xferInt( &m_skillPoints );
 	xfer->xferInt( &m_sciencePurchasePoints );
 
+	// These show a difference long before it reaches an object.
+	xfer->xferSnapshot( &m_money );
+	xfer->xferSnapshot( &m_energy );
+	xfer->xferUser( &m_upgradesInProgress, sizeof(m_upgradesInProgress) );
+	xfer->xferUser( &m_upgradesCompleted, sizeof(m_upgradesCompleted) );
+
 }  // end crc
 
 // ------------------------------------------------------------------------------------------------
@@ -4045,13 +4075,14 @@ void Player::crc( Xfer *xfer )
 	* 8: Save m_disabledSciences & m_hiddenSciences. jba.
 	* 9: test aids: m_testAids and the energy bonus
 	* 10: m_logicalRetaliationModeEnabled (else the client posts it again after loading)
+	* 11: m_attackedFrame
 	*/
 // ------------------------------------------------------------------------------------------------
 void Player::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 10;
+	const XferVersion currentVersion = 11;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -4393,6 +4424,8 @@ void Player::xfer( Xfer *xfer )
 	}
 	// attacked by
 	xfer->xferUser( m_attackedBy, sizeof( Bool ) * MAX_PLAYER_COUNT );
+	if( version >= 11 )
+		xfer->xferUnsignedInt( &m_attackedFrame );
 
 	// cash bounty percent
 	xfer->xferReal( &m_cashBountyPercent );

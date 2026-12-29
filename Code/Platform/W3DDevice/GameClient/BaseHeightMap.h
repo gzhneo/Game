@@ -82,6 +82,15 @@ typedef struct {
 	Real		radius;
 	Int			scorchType;
 } TScorch;
+
+/// A fresh scorch mark that still glows (client only, not saved).
+struct ScorchEmber
+{
+	Vector3 location;
+	Real		radius;
+	Int			scorchType;
+	UnsignedInt	startMs;			///< render clock
+};
 #endif
 
 #define VERTEX_FORMAT VertexFormatXYZDUV2
@@ -133,6 +142,8 @@ public:
 	virtual void heightsChanged(const IRegion2D &) { staticLightingChanged(); }
 	virtual void oversizeTerrain(Int tilesToOversize);
 	virtual void reset(void);
+	/// Changes whenever the height data changes.
+	UnsignedInt getHeightFieldVersion(void) const { return m_heightFieldVersion; }
 
   void redirectToHeightmap( WorldHeightMap *pMap ) 
   {
@@ -167,6 +178,7 @@ public:
 	/// Update the diffuse value from static light info for one vertex.
 	void doTheLight(VERTEX_FORMAT *vb, Vector3*light, Vector3*normal, RefRenderObjListIterator *pLightsIterator, UnsignedByte alpha);
 	void addScorch(Vector3 location, Real radius, Scorches type);
+	void addEmber(const Vector3 &location, Real radius, Scorches type);	///<a scorch made during the game glows for a while (m_renderEffectEmbers)
 	void addTree(DrawableID id, Coord3D location, Real scale, Real angle,
 								Real randomScaleAmount,  const W3DTreeDrawModuleData *data);
 	void removeAllTrees(void);
@@ -174,7 +186,7 @@ public:
 	Bool updateTreePosition(DrawableID id, Coord3D location, Real angle);
 	void renderTrees(CameraClass * camera); ///< renders the tree buffer.
 
-	void addProp(Int id, Coord3D location, Real angle, Real scale, const AsciiString &modelName);
+	void addProp(Int id, Coord3D location, Real angle, Real scale, const AsciiString &modelName, Bool takesSnow = FALSE);
 	void removeProp(Int id);
 	void removeAllProps(void);
 
@@ -218,6 +230,8 @@ public:
 	Real getMinHeight(void) const {return m_minHeight;}	///<return minimum height of entire terrain
 	Real getMaxHeight(void) const {return m_maxHeight;}	///<return maximum height of entire terrain
 	Real getMaxCellHeight(Real x, Real y) const;	///< returns maximum height of the 4 cell corners.
+	/// Shares of snow ground and of ground that takes flat snow at a world position; none on roads.
+	void getSnowGroundAt(Real x, Real y, Real *snow, Real *takesSnow);
 	WorldHeightMap *getMap(void) {return m_map;}	///< returns object holding the heightmap samples - need this for fast access.
 	Bool isClearLineOfSight(const Coord3D& pos, const Coord3D& posOther) const;
 
@@ -251,7 +265,9 @@ protected:
 					MAX_SCORCH_INDEX=6*8194, 
 					MAX_SCORCH_MARKS=500,
 					SCORCH_MARKS_IN_TEXTURE=9,
-					SCORCH_PER_ROW = 3};
+					SCORCH_PER_ROW = 3,
+					MAX_EMBERS = 48,
+					MAX_EMBER_VERTEX = 8192};
 	DeviceVertexBufferClass	*m_vertexScorch;	///<Scorch vertex buffer.
 	DeviceIndexBufferClass			*m_indexScorch;	///<indices defining a triangles for the scorch drawing.
 	TextureClass *m_scorchTexture;	///<Scorch mark texture
@@ -269,6 +285,9 @@ protected:
 	void allocateScorchBuffers(void);	 ///<allocate static buffers for drawing scorch marks.
 	void freeScorchBuffers(void);		 ///< frees up scorch buffers.
 	void drawScorches(void);		///< Draws the scorch mark polygons in m_vertexScorch.
+	void drawEmbers(void);			///< Draws the glow of fresh scorch marks.
+	ScorchEmber	m_embers[MAX_EMBERS];
+	Int			m_numEmbers = 0;
 #endif
 	WorldHeightMap *m_map;
 	UnsignedInt m_heightFieldVersion = 1;	///< counts every change of the height data m_map holds; the renderer uploads the height field only when it moves

@@ -106,10 +106,12 @@ void EditorWindow::fillHistory()
 void EditorWindow::goToStep(int applied)
 {
 	bool moved = false;
+	forgetSharedKeys();
 	while (static_cast<int>(m_doc.undoSteps().size()) > applied && m_doc.undo())
 		moved = true;
 	while (static_cast<int>(m_doc.undoSteps().size()) < applied && m_doc.redo())
 		moved = true;
+	forgetSharedKeys();
 	if (moved)
 		changed();
 }
@@ -120,7 +122,7 @@ void EditorWindow::goToStep(int applied)
 QString EditorWindow::autosavePath() const
 {
 	const QString folder = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/Autosave");
-	return QDir(folder).filePath(m_fileName.isEmpty() ? QStringLiteral("NewLayout.wnd") : m_fileName);
+	return QDir(folder).filePath(latin1(WndModel::safeFileName(toLatin1(m_fileName))));
 }
 
 bool EditorWindow::autosaveNow()
@@ -131,13 +133,21 @@ bool EditorWindow::autosaveNow()
 	QDir().mkpath(QFileInfo(path).absolutePath());
 	const std::string text = m_doc.text();
 	QSaveFile file(path);
-	return file.open(QIODevice::WriteOnly) && file.write(text.data(), static_cast<qint64>(text.size())) == static_cast<qint64>(text.size())
-		&& file.commit();
+	if (!file.open(QIODevice::WriteOnly) || file.write(text.data(), static_cast<qint64>(text.size())) != static_cast<qint64>(text.size())
+		|| !file.commit())
+		return false;
+	if (m_autosaveFile != path)
+		removeAutosave();	// the layout has another name since the last copy
+	m_autosaveFile = path;
+	return true;
 }
 
 void EditorWindow::removeAutosave()
 {
-	QFile::remove(autosavePath());
+	// Only the copy of this layout: one the user chose to keep at the start stays.
+	if (!m_autosaveFile.isEmpty())
+		QFile::remove(m_autosaveFile);
+	m_autosaveFile.clear();
 }
 
 void EditorWindow::offerAutosaves()
@@ -192,12 +202,19 @@ void EditorWindow::setLocked(const QString &fullName, bool locked)
 
 std::string EditorWindow::engineText() const
 {
-	if (m_editorHidden.isEmpty())
+	if (m_editorHidden.isEmpty() && WndModel::sharedKeys(m_doc.layout()).empty())
 		return m_doc.text();
 	WndModel::Layout copy = m_doc.layout();
+	// The engine answers with names: keys keep windows of one name apart.
+	WndModel::setKeysAsNames(copy);
+	std::vector<WndModel::WindowPath> hidden;
 	for (const QString &name : m_editorHidden)
-		if (const std::optional<WndModel::WindowPath> p = WndModel::findWindow(copy, toLatin1(name)))
-			WndModel::removeWindow(copy, *p);
+		if (std::optional<WndModel::WindowPath> p = WndModel::findWindow(m_doc.layout(), toLatin1(name)))
+			hidden.push_back(std::move(*p));
+	// From the back, so the paths in front stay valid.
+	std::sort(hidden.rbegin(), hidden.rend());
+	for (const WndModel::WindowPath &p : hidden)
+		WndModel::removeWindow(copy, p);
 	return WndModel::write(copy);
 }
 

@@ -1,0 +1,12 @@
+# TestWasserNacht (tools/wine/testdaten, night_water_map): fires at night and their glint on the water.
+# Sea from the standard camera; flat view over the sea; the lake; the river.
+# Map-relative, angles in degrees; each pose has two support points so that it stands still for the image.
+# frame   x      y      zoom      rotation  pitch
+30        0.42   0.60   standard  0        standard
+60        0.42   0.60   standard  0        standard
+61        0.45   0.52   0.8       -90      20
+90        0.45   0.52   0.8       -90      20
+91        0.20   0.52   standard  0        standard
+120       0.20   0.52   standard  0        standard
+121       0.25   0.62   standard  0        standard
+150       0.25   0.62   standard  0        standard

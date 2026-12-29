@@ -39,6 +39,7 @@
  * Functions:                                                                                  *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
+#include "drawpieces.h"
 #include "sortingrenderer.h"
 #include "vertexbuffer.h"
 #include "indexbuffer.h"
@@ -60,6 +61,11 @@ void SortingRendererClass::SetMinVertexBufferSize( unsigned val )
 	DEFAULT_SORTING_VERTEX_COUNT = val;
 	DEFAULT_SORTING_POLY_COUNT = val/2;	//typically have 2:1 vertex:triangle ratio.
 }
+
+// One pass writes 16 bit indices into a dynamic vertex buffer of at most 65535 vertices and an index buffer of
+// at most 65535 indices.
+static const unsigned MAX_POOL_VERTICES=65535;
+static const unsigned MAX_POOL_TRIANGLES=65535/3;
 
 struct ShortVectorIStruct
 {
@@ -155,10 +161,10 @@ public:
 	SphereClass bounding_sphere;
 
 	Vector3 transformed_center;
-	unsigned short start_index;			// First index used in the ib
-	unsigned short polygon_count;			// Polygon count to process (3 indices = one polygon)
-	unsigned short min_vertex_index;		// First index used in the vb
-	unsigned short vertex_count;			// Number of vertices used in vb
+	unsigned start_index;			// First index used in the ib
+	unsigned polygon_count;			// Polygon count to process (3 indices = one polygon)
+	unsigned min_vertex_index;		// First index used in the vb
+	unsigned vertex_count;			// Number of vertices used in vb
 
 	// Particles on the GPU (Insert_Particles): instances in _ParticlePool, one sorting element each.
 	bool particles;
@@ -215,13 +221,24 @@ static TempIndexStruct* Get_Temp_Index_Array(unsigned count)
 
 void SortingRendererClass::Insert_Triangles(
 	const SphereClass& bounding_sphere,
-	unsigned short start_index, 
-	unsigned short polygon_count,
-	unsigned short min_vertex_index,
-	unsigned short vertex_count)
+	unsigned start_index, 
+	unsigned polygon_count,
+	unsigned min_vertex_index,
+	unsigned vertex_count)
 {
 	if (!WW3D::Is_Sorting_Enabled()) {
 		RenderDevice::Draw_Triangles(start_index,polygon_count,min_vertex_index,vertex_count);
+		return;
+	}
+
+	// 16 bit indices reach no vertex beyond this range.
+	if (vertex_count>MAX_POOL_VERTICES) vertex_count=MAX_POOL_VERTICES;
+
+	// A node never holds more triangles than one pass takes: a larger call goes in pieces, one node each.
+	if (polygon_count>MAX_POOL_TRIANGLES) {
+		For_Each_Triangle_Piece(start_index,polygon_count,MAX_POOL_TRIANGLES,[&](unsigned piece_start,unsigned piece_count) {
+			Insert_Triangles(bounding_sphere,piece_start,piece_count,min_vertex_index,vertex_count);
+		});
 		return;
 	}
 
@@ -284,10 +301,10 @@ void SortingRendererClass::Insert_Triangles(
 // ----------------------------------------------------------------------------
 
 void SortingRendererClass::Insert_Triangles(
-	unsigned short start_index, 
-	unsigned short polygon_count,
-	unsigned short min_vertex_index,
-	unsigned short vertex_count)
+	unsigned start_index, 
+	unsigned polygon_count,
+	unsigned min_vertex_index,
+	unsigned vertex_count)
 {
 	SphereClass sphere(Vector3(0.0f,0.0f,0.0f),0.0f);
 	Insert_Triangles(sphere,start_index,polygon_count,min_vertex_index,vertex_count);
@@ -318,7 +335,7 @@ void SortingRendererClass::Insert_Particles(const RenderParticleInstance* partic
 		state->particle_setup=setup;
 		_ParticlePool.insert(_ParticlePool.end(),particles,particles+n);
 		state->start_index=0;
-		state->polygon_count=static_cast<unsigned short>(n);
+		state->polygon_count=n;
 		state->min_vertex_index=0;
 		state->vertex_count=0;
 
@@ -377,10 +394,6 @@ static unsigned overlapping_polygon_count;		// sorting elements: triangles and p
 static unsigned overlapping_triangle_count;		// of those the triangles, the only ones that take index buffer room
 static unsigned overlapping_vertex_count;
 static const unsigned MAX_OVERLAPPING_NODES=4096;
-// One pass writes 16 bit indices into a dynamic vertex buffer of at most 65535 vertices and an index buffer of
-// at most 65535 indices.
-static const unsigned MAX_POOL_VERTICES=65535;
-static const unsigned MAX_POOL_TRIANGLES=65535/3;
 static SortingNodeStruct* overlapping_nodes[MAX_OVERLAPPING_NODES];
 
 // ----------------------------------------------------------------------------
@@ -388,10 +401,7 @@ static SortingNodeStruct* overlapping_nodes[MAX_OVERLAPPING_NODES];
 void SortingRendererClass::Insert_To_Sorting_Pool(SortingNodeStruct* state)
 {
 	// Particles draw as instances: no vertices, no triangles in the index buffer.
-	if (!state->particles && state->polygon_count>MAX_POOL_TRIANGLES) {
-		// A single node larger than one pass: draw what fits.
-		state->polygon_count=static_cast<unsigned short>(MAX_POOL_TRIANGLES);
-	}
+	WWASSERT(state->particles || state->polygon_count<=MAX_POOL_TRIANGLES);
 	const unsigned vertices=state->particles ? 0u : state->vertex_count;
 	const unsigned triangles=state->particles ? 0u : state->polygon_count;
 
@@ -485,7 +495,7 @@ void SortingRendererClass::Flush_Sorting_Pool()
 		vertexAllocCount = overlapping_vertex_count;
 	if (vertexAllocCount > MAX_POOL_VERTICES)
 		vertexAllocCount = MAX_POOL_VERTICES;
-	DynamicVBAccessClass dyn_vb_access(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned short>(vertexAllocCount)/*overlapping_vertex_count*/);
+	DynamicVBAccessClass dyn_vb_access(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,vertexAllocCount/*overlapping_vertex_count*/);
 	{
 		DynamicVBAccessClass::WriteLockClass lock(&dyn_vb_access);
 		VertexFormatXYZNDUV2* dest_verts=static_cast<VertexFormatXYZNDUV2 *>(lock.Get_Formatted_Vertex_Array());
@@ -537,10 +547,10 @@ void SortingRendererClass::Flush_Sorting_Pool()
 
 			if (mtx[0][2] == 0.0f && mtx[1][2] == 0.0f && mtx[3][2] == 0.0f && mtx[2][2] == 1.0f) {
 				// The common case for particle systems.
-				for (int i=0;i<state->polygon_count;++i) {
-					unsigned short idx1=indices[i*3]-state->min_vertex_index;
-					unsigned short idx2=indices[i*3+1]-state->min_vertex_index;
-					unsigned short idx3=indices[i*3+2]-state->min_vertex_index;
+				for (unsigned i=0;i<state->polygon_count;++i) {
+					unsigned short idx1=static_cast<unsigned short>(indices[i*3]-state->min_vertex_index);
+					unsigned short idx2=static_cast<unsigned short>(indices[i*3+1]-state->min_vertex_index);
+					unsigned short idx3=static_cast<unsigned short>(indices[i*3+2]-state->min_vertex_index);
 					WWASSERT(idx1<state->vertex_count);
 					WWASSERT(idx2<state->vertex_count);
 					WWASSERT(idx3<state->vertex_count);
@@ -558,10 +568,10 @@ void SortingRendererClass::Flush_Sorting_Pool()
 					DEBUG_ASSERTCRASH((! _isnan(tis_ptr->z) && _finite(tis_ptr->z)), ("Triangle has invalid center"));
 				}
 			} else {
-				for (int i=0;i<state->polygon_count;++i) {
-					unsigned short idx1=indices[i*3]-state->min_vertex_index;
-					unsigned short idx2=indices[i*3+1]-state->min_vertex_index;
-					unsigned short idx3=indices[i*3+2]-state->min_vertex_index;
+				for (unsigned i=0;i<state->polygon_count;++i) {
+					unsigned short idx1=static_cast<unsigned short>(indices[i*3]-state->min_vertex_index);
+					unsigned short idx2=static_cast<unsigned short>(indices[i*3+1]-state->min_vertex_index);
+					unsigned short idx3=static_cast<unsigned short>(indices[i*3+2]-state->min_vertex_index);
 					WWASSERT(idx1<state->vertex_count);
 					WWASSERT(idx2<state->vertex_count);
 					WWASSERT(idx3<state->vertex_count);
@@ -582,7 +592,7 @@ void SortingRendererClass::Flush_Sorting_Pool()
 				}
 			}
 
-			state->min_vertex_index=static_cast<unsigned short>(vertex_array_offset);
+			state->min_vertex_index=vertex_array_offset;
 
 			polygon_array_offset+=state->polygon_count;
 			vertex_array_offset+=state->vertex_count;
@@ -599,7 +609,7 @@ void SortingRendererClass::Flush_Sorting_Pool()
 	if (polygonAllocCount > MAX_POOL_TRIANGLES)
 		polygonAllocCount = MAX_POOL_TRIANGLES;
 
-	DynamicIBAccessClass dyn_ib_access(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned short>(polygonAllocCount*3));
+	DynamicIBAccessClass dyn_ib_access(BUFFER_TYPE_DYNAMIC_DEVICE,polygonAllocCount*3);
 	{
 		DynamicIBAccessClass::WriteLockClass lock(&dyn_ib_access);
 		ShortVectorIStruct* sorted_polygon_index_array=reinterpret_cast<ShortVectorIStruct*>(lock.Get_Index_Array());
@@ -655,8 +665,8 @@ void SortingRendererClass::Flush_Sorting_Pool()
 		}
 		else {
 			RenderDevice::Draw_Triangles(
-				static_cast<unsigned short>(run_start*3),
-				static_cast<unsigned short>(run_count),
+				run_start*3,
+				run_count,
 				state->min_vertex_index,
 				state->vertex_count);
 		}
@@ -781,11 +791,11 @@ void SortingRendererClass::Deinit()
 
 void SortingRendererClass::Insert_VolumeParticle(
 	const SphereClass& bounding_sphere,
-	unsigned short start_index, 
-	unsigned short polygon_count,
-	unsigned short min_vertex_index,
-	unsigned short vertex_count,
-	unsigned short layerCount)
+	unsigned start_index, 
+	unsigned polygon_count,
+	unsigned min_vertex_index,
+	unsigned vertex_count,
+	unsigned layerCount)
 {
 	if (!WW3D::Is_Sorting_Enabled()) {
 		RenderDevice::Draw_Triangles(start_index,polygon_count,min_vertex_index,vertex_count);

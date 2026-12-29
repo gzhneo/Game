@@ -103,6 +103,8 @@ protected:
 
 	Real m_rollRate;												///< our roll rate
 
+	void startDeathLoopSound( void );
+
 	AudioEventRTS m_deathLoopSound;					///< death loop sound
 
 };

@@ -47,8 +47,8 @@ using TranslatorID = UnsignedInt;								///< Unique identifiers for message str
 
 class Drawable;
 class GameMessageList;
-enum ObjectID;
-enum DrawableID;
+enum ObjectID : int;
+enum DrawableID : int;
 
 union GameMessageArgumentType														///< Union of possible data for given message type
 {
@@ -66,7 +66,8 @@ union GameMessageArgumentType														///< Union of possible data for given
 	WideChar				wChar;
 };
 
-enum GameMessageArgumentDataType 
+// Fixed type: the value comes from the network and may be none of these (the reader skips it).
+enum GameMessageArgumentDataType : Int 
 {
 	ARGUMENTDATATYPE_INTEGER,
 	ARGUMENTDATATYPE_REAL,
@@ -112,7 +113,8 @@ public:
 	/**	@todo Create two classes of message: raw input messages, and command messages. Raw input messages
 						will be destroyed when they reach the end of the stream, whereas command messages will be
 						transferred to TheCommandList */
-	enum Type
+	// Fixed underlying type: the packet reader takes the type from the network, any value must be valid
+	enum Type : Int
 	{
 		MSG_INVALID,																///< (none) this msg should never actually occur
 

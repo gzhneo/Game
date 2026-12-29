@@ -37,7 +37,7 @@ bool GameInFocus = false;
  * HISTORY:                                                                                    *
  *   6/21/01    DEL : Created.                                                                 *
  *=============================================================================================*/
-#ifdef _DEBUG
+#if defined(_DEBUG) && defined(_WIN32)
 void __cdecl Print_Win32Error(unsigned long win32Error)
 {
 	LPVOID lpMsgBuf;

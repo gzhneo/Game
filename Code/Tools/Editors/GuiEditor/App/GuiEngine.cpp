@@ -4,7 +4,8 @@
 **	(Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
 */
 
-// GuiEngine.cpp -- loading MapEditorEngine.dll and forwarding the calls of the GUI editor.
+// GuiEngine.cpp -- loading the engine library (MapEditorEngine.dll, libMapEditorEngine.so) and forwarding
+// the calls of the GUI editor.
 
 #include "App/GuiEngine.h"
 
@@ -15,6 +16,12 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include "EditorCommon/Language.h"
+#include "EditorCommon/NativeView.h"
+#include <QFile>
+#include <QGuiApplication>
+#include <dlfcn.h>
 #endif
 
 #include <algorithm>
@@ -27,14 +34,16 @@ namespace GuiEditorApp
 namespace
 {
 
-#ifdef _WIN32
 template <class FN>
 bool resolve(void *module, const char *name, FN &fn)
 {
+#ifdef _WIN32
 	fn = reinterpret_cast<FN>(reinterpret_cast<void *>(GetProcAddress(static_cast<HMODULE>(module), name)));
+#else
+	fn = reinterpret_cast<FN>(dlsym(module, name));
+#endif
 	return fn != nullptr;
 }
-#endif
 
 QString fromBuffer(const std::array<char, 1024> &buffer)
 {
@@ -58,12 +67,7 @@ bool GuiEngine::load(QString *error)
 {
 	if (m_module)
 		return true;
-#ifndef _WIN32
-	// The engine is a Windows DLL; elsewhere the editor works on the layout model alone.
-	if (error)
-		*error = QStringLiteral("MapEditorEngine.dll exists only on Windows.");
-	return false;
-#else
+#ifdef _WIN32
 	const QString path = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("MapEditorEngine.dll"));
 	HMODULE module = LoadLibraryW(nativePath(path).c_str());
 	if (!module)
@@ -72,6 +76,20 @@ bool GuiEngine::load(QString *error)
 			*error = QStringLiteral("MapEditorEngine.dll could not be loaded (error %1).").arg(GetLastError());
 		return false;
 	}
+	const auto unload = [module] { FreeLibrary(module); };
+	const QString mismatch = QStringLiteral("MapEditorEngine.dll does not match this editor.");
+#else
+	const QString path = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("libMapEditorEngine.so"));
+	void *module = dlopen(QFile::encodeName(path).constData(), RTLD_NOW | RTLD_LOCAL);
+	if (!module)
+	{
+		if (error)
+			*error = QStringLiteral("libMapEditorEngine.so could not be loaded (%1).").arg(QString::fromLocal8Bit(dlerror()));
+		return false;
+	}
+	const auto unload = [module] { dlclose(module); };
+	const QString mismatch = QStringLiteral("libMapEditorEngine.so does not match this editor.");
+#endif
 	using VersionFn = std::int32_t (*)();
 	VersionFn version = nullptr;
 	const bool all = resolve(module, "meApiVersion", version) && version() == ME_API_VERSION
@@ -90,14 +108,13 @@ bool GuiEngine::load(QString *error)
 		&& resolve(module, "meWindowsEvents", m_events) && resolve(module, "meWindowsBackgroundImage", m_backgroundImage);
 	if (!all)
 	{
-		FreeLibrary(module);
+		unload();
 		if (error)
-			*error = QStringLiteral("MapEditorEngine.dll does not match this editor.");
+			*error = mismatch;
 		return false;
 	}
 	m_module = module;
 	return true;
-#endif
 }
 
 bool GuiEngine::start(Game game, const QString &dataFolder, const QString &logFile, QString *error)
@@ -132,6 +149,16 @@ bool GuiEngine::attach(void *window, int width, int height, QString *error)
 		return true;
 	if (!m_started)
 		return false;
+#ifndef _WIN32
+	if (!EditorCommon::embedsNativeViews())
+	{
+		if (error)
+			*error = EditorCommon::T("The preview needs X11: under Wayland it runs through XWayland, which is not available here.");
+		return false;
+	}
+	// The engine reaches the window over its own connection: the server must know it first.
+	QGuiApplication::sync();
+#endif
 	std::array<char, 1024> buffer{};
 	if (!m_attach(window, width, height, buffer.data(), static_cast<std::int32_t>(buffer.size())))
 	{
@@ -168,8 +195,9 @@ int GuiEngine::loadLayout(const QString &path, QString *error)
 	if (!m_attached)
 		return -1;
 	std::array<char, 1024> buffer{};
-	// Relative paths keep their slashes: the game looks them up in the folder Window only without a backslash.
-	const QByteArray ansi = (QDir::isAbsolutePath(path) ? QDir::toNativeSeparators(path) : path).toLocal8Bit();
+	// Relative paths keep their slashes: the game looks them up in the folder Window only without a backslash,
+	// so an absolute path gets backslashes on every system.
+	const QByteArray ansi = (QDir::isAbsolutePath(path) ? QString(path).replace(QLatin1Char('/'), QLatin1Char('\\')) : path).toLocal8Bit();
 	const int count = m_windowsLoad(ansi.constData(), buffer.data(), static_cast<std::int32_t>(buffer.size()));
 	if (count < 0 && error)
 		*error = fromBuffer(buffer);

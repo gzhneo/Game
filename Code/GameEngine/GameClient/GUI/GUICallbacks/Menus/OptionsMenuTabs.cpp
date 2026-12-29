@@ -43,6 +43,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
+#include <string>
 
 namespace OptionsMenuTabs
 {
@@ -173,6 +175,34 @@ const Choice EFFECT_SHADOW_MAP[] = { { "GZH:OptionsEffectAuto", "auto", 0 }, { "
 const Choice EFFECT_SHARE[] = { { "GZH:OptionsEffectAuto", "auto", 0 }, { "GZH:OptionsOff", "off", 0 },
 	{ "GZH:OptionsEffectHalf", "0.5", 0 }, { "GZH:OptionsEffectFull", "1", 0 } };
 
+// Ray traced sun shadows (Vulkan with a card that can trace rays): rays per pixel, "On" is the default of 2; they only work
+// together with the shadow map. No detail level turns them on, so "auto" in the file counts as off (see effectiveValue).
+const Choice EFFECT_RAYS[] = { { "GZH:OptionsOff", "off", 0 },
+	{ "GZH:OptionsEffectRay", "1", 1 }, { "GZH:OptionsEffectRtOn", "2", 2 }, { "GZH:OptionsEffectRays", "4", 4 },
+	{ "GZH:OptionsEffectRays", "8", 8 } };
+const Setting EFFECT_RAY_TRACED_SHADOWS = combo( "Effects.RayTracedShadows", "GZH:OptionsEffectRtShadows", EFFECT_RAYS );
+// Ray traced light of the rock walls: works only together with the ray traced shadows and the rock walls; no detail level
+// turns it on either.
+const Choice EFFECT_ROCK_RAYS[] = { { "GZH:OptionsOff", "off", 0 },
+	{ "GZH:OptionsEffectRay", "1", 1 }, { "GZH:OptionsEffectRtOn", "2", 2 }, { "GZH:OptionsEffectRays", "4", 4 } };
+const Setting EFFECT_RAY_TRACED_ROCK = combo( "Effects.RayTracedRock", "GZH:OptionsEffectRtRock", EFFECT_ROCK_RAYS );
+// Ray traced reflections on water: the same conditions and the water of the highest quality.
+const Choice EFFECT_OFF_ON[] = { { "GZH:OptionsOff", "off", 0 }, { "GZH:OptionsOn", "on", 0 } };
+const Setting EFFECT_RAY_TRACED_REFLECTIONS = combo( "Effects.RayTracedReflections", "GZH:OptionsEffectRtReflections", EFFECT_OFF_ON );
+
+// The page of the weapon effects. No detail level turns them on either, so "auto" in the file counts as off.
+const Choice WEAPON_STRENGTH[] = { { "GZH:OptionsOff", "off", 0 }, { "GZH:OptionsEffectWeak", "0.5", 0 },
+	{ "GZH:OptionsEffectNormal", "1", 0 }, { "GZH:OptionsEffectStrong", "2", 0 } };
+const Choice WEAPON_RAY_LIGHTS[] = { { "GZH:OptionsOff", "off", 0 }, { "GZH:OptionsWeaponRtLightCount", "4", 4 },
+	{ "GZH:OptionsWeaponRtLightCount", "8", 8 }, { "GZH:OptionsWeaponRtLightCount", "16", 16 },
+	{ "GZH:OptionsWeaponRtLightCount", "32", 32 } };
+const Setting WEAPON_EFFECTS[] = {
+	combo( "Effects.BeamGlow", "GZH:OptionsWeaponBeamGlow", WEAPON_STRENGTH ),
+	combo( "Effects.ShockWaves", "GZH:OptionsWeaponShockWaves", WEAPON_STRENGTH ),
+	combo( "Effects.Embers", "GZH:OptionsWeaponEmbers", WEAPON_STRENGTH ) };
+const Setting WEAPON_RAY_TRACED_LIGHTS = combo( "Effects.RayTracedLights", "GZH:OptionsWeaponRtLights", WEAPON_RAY_LIGHTS );
+const Setting WEAPON_RAY_TRACED_SMOKE = combo( "Effects.RayTracedSmoke", "GZH:OptionsWeaponRtSmoke", EFFECT_OFF_ON );
+
 const Setting EFFECTS_IMAGE[] = {
 	combo( "Effects.FXAA", "GZH:OptionsEffectFXAA", EFFECT_ON ),
 	combo( "Effects.TAA", "GZH:OptionsEffectTAA", EFFECT_ON ),
@@ -187,10 +217,12 @@ const Setting EFFECTS_IMAGE[] = {
 	combo( "Effects.SoftShadows", "GZH:OptionsEffectSoftShadows", EFFECT_LEVEL ),
 	combo( "Effects.ContactShadows", "GZH:OptionsEffectContactShadows", EFFECT_ON ),
 	combo( "Effects.ShadowCascades", "GZH:OptionsEffectShadowCascades", EFFECT_ON ),
-	combo( "Effects.SoftParticles", "GZH:OptionsEffectSoftParticles", EFFECT_ON ) };
+	combo( "Effects.SoftParticles", "GZH:OptionsEffectSoftParticles", EFFECT_ON ),
+	combo( "Effects.Deband", "GZH:OptionsEffectDeband", EFFECT_ON ) };
 const Setting EFFECTS_WORLD[] = {
 	combo( "Effects.TerrainDetail", "GZH:OptionsEffectTerrainDetail", EFFECT_LEVEL ),
 	combo( "Effects.TerrainRock", "GZH:OptionsEffectTerrainRock", EFFECT_ON ),
+	combo( "Effects.RockMantle", "GZH:OptionsEffectRockMantle", EFFECT_LEVEL ),
 	combo( "Effects.TerrainNormal", "GZH:OptionsEffectTerrainNormal", EFFECT_LEVEL ),
 	combo( "Effects.TerrainTess", "GZH:OptionsEffectTerrainTess", EFFECT_LEVEL ),
 	combo( "Effects.RockTess", "GZH:OptionsEffectRockTess", EFFECT_LEVEL ),
@@ -200,8 +232,7 @@ const Setting EFFECTS_WORLD[] = {
 	combo( "Effects.Haze", "GZH:OptionsEffectHaze", EFFECT_ON ),
 	combo( "Effects.MsaaDepth", "GZH:OptionsEffectMsaaDepth", EFFECT_MSAA_DEPTH ),
 	combo( "Effects.AlphaCoverage", "GZH:OptionsEffectAlphaCoverage", EFFECT_ON ),
-	combo( "Effects.WaterSSR", "GZH:OptionsEffectWaterSSR", EFFECT_ON ),
-	combo( "Effects.Deband", "GZH:OptionsEffectDeband", EFFECT_ON ) };
+	combo( "Effects.WaterSSR", "GZH:OptionsEffectWaterSSR", EFFECT_ON ) };
 
 const char *const TAB_NAMES[PAGE_TAB_COUNT] = { "OptionsMenu.wnd:ButtonTabDisplay", "OptionsMenu.wnd:ButtonTabDetails",
 	"OptionsMenu.wnd:ButtonTabSound", "OptionsMenu.wnd:ButtonTabControls", "OptionsMenu.wnd:ButtonTabGame",
@@ -233,6 +264,25 @@ GameWindow *s_aboutButton = nullptr;	///< opens the page about GZH Neo
 GameWindow *s_aboutBack = nullptr;	///< back from it to the game tab
 Bool s_built = FALSE;
 GameWindow *s_removeListButton = nullptr;	///< removes the old D3D11Effects list on "Accept"
+struct RayTracingEntry
+{
+	GameWindow *box;	///< selectable only on a Vulkan card that can trace rays
+	GameWindow *label;	///< carries the restart mark only while the entry is not greyed out for a reason
+};
+RayTracingEntry s_rayTracedShadows = {};
+RayTracingEntry s_rayTracedRock = {};
+RayTracingEntry s_rayTracedReflections = {};
+GameWindow *s_rayTracingReason[2] = {};	///< the lines below them that say why they, the rock or the reflections alone, are greyed out
+GameWindow *s_weaponsButton = nullptr;	///< opens the page of the weapon effects
+GameWindow *s_weaponsBack = nullptr;	///< back from it to the effects tab
+// A ray traced weapon effect: greyed out with the reason below it while something it needs is missing.
+struct WeaponRayEntry
+{
+	const Setting *setting;
+	GameWindow *box, *label, *reason;
+};
+WeaponRayEntry s_weaponRayLights = {};
+WeaponRayEntry s_weaponRaySmoke = {};
 Bool s_removeList = FALSE;
 Int s_page = PAGE_DISPLAY;
 
@@ -248,9 +298,11 @@ Int tabIndex( const GameWindow *window )
 	return -1;
 }
 
-// The tab drawn as current: the mods page belongs to the game tab.
+// The tab drawn as current: a page without a tab belongs to the one it is reached from.
 Int currentTab()
 {
+	if( s_page == PAGE_WEAPONS )
+		return PAGE_EFFECTS;
 	return ( s_page == PAGE_MODS || s_page == PAGE_ABOUT ) ? PAGE_GAME : s_page;
 }
 
@@ -561,11 +613,15 @@ UnicodeString choiceText( const Choice &choice )
 		return text;
 	}
 	text = TheGameText->fetch( choice.label );
-	if( wcsstr( text.str(), L"%d" ) != nullptr )
+	// Put in by hand: a translation with another conversion next to %d must not read a missing argument.
+	std::wstring filled( text.str() );
+	const std::size_t place = filled.find( L"%d" );
+	if( place != std::wstring::npos )
 	{
-		UnicodeString formatted;
-		formatted.formatUnchecked( text.str(), choice.number );
-		return formatted;
+		filled.replace( place, 2, std::to_wstring( choice.number ) );
+		for( std::size_t percent = filled.find( L"%%" ); percent != std::wstring::npos; percent = filled.find( L"%%", percent + 1 ) )
+			filled.erase( percent, 1 );
+		return UnicodeString( filled.c_str() );
 	}
 	return text;
 }
@@ -582,6 +638,18 @@ Bool sameValue( const char *a, const char *b )
 	return AsciiString( a ).compareNoCase( b ) == 0;
 }
 
+// "auto" is no choice of its own for the ray traced and the weapon effects: no detail level enables them, so it
+// acts like off.
+const char *effectiveValue( const Setting &setting, const char *value )
+{
+	if( value == nullptr || strncmp( setting.id, "Effects.", 8 ) != 0 || !sameValue( value, "auto" ) )
+		return value;
+	for( Int i = 0; i < setting.choiceCount; ++i )
+		if( setting.choices[i].value != nullptr && strcmp( setting.choices[i].value, "auto" ) == 0 )
+			return value;
+	return "off";
+}
+
 // Index of the choice the settings select now, -1 if the value is not in the list.
 Int currentChoice( const Setting &setting )
 {
@@ -594,7 +662,7 @@ Int currentChoice( const Setting &setting )
 	}
 	const AsciiString value = UserSettings::get( setting.id );
 	for( Int i = 0; i < setting.choiceCount; ++i )
-		if( setting.choices[i].value != nullptr && sameValue( value.str(), setting.choices[i].value ) )
+		if( setting.choices[i].value != nullptr && sameValue( effectiveValue( setting, value.str() ), setting.choices[i].value ) )
 			return i;
 	return -1;
 }
@@ -602,7 +670,7 @@ Int currentChoice( const Setting &setting )
 Int defaultChoice( const Setting &setting )
 {
 	const Engine::Settings::Definition *definition = Engine::Settings::findDefinition( setting.id );
-	const char *value = definition ? definition->defaultValue : nullptr;
+	const char *value = effectiveValue( setting, definition ? definition->defaultValue : nullptr );
 	for( Int i = 0; i < setting.choiceCount; ++i )
 	{
 		const char *choice = setting.choices[i].value;
@@ -667,6 +735,136 @@ void addControl( const Setting &setting, GameWindow *window )
 	// the command line decides for this run
 	if( UserSettings::isForced( setting.id ) )
 		window->winEnable( FALSE );
+}
+
+// Value of the choice now selected for a setting in the menu; nullptr: a value set by hand, or no such control.
+const char *selectedValue( const char *id )
+{
+	for( Int i = 0; i < s_controlCount; ++i )
+	{
+		const Control &control = s_controls[i];
+		if( strcmp( control.setting->id, id ) != 0 )
+			continue;
+		Int pos = -1;
+		GadgetComboBoxGetSelectedPos( control.window, &pos );
+		const Int choice = pos < 0 ? -1 : static_cast<Int>( reinterpret_cast<intptr_t>( GadgetComboBoxGetItemData( control.window, pos ) ) );
+		return choice >= 0 && choice < control.setting->choiceCount ? control.setting->choices[choice].value : nullptr;
+	}
+	return nullptr;
+}
+
+Bool chosen( const char *id, const char *value )
+{
+	const char *now = selectedValue( id );
+	return now != nullptr && strcmp( now, value ) == 0;
+}
+
+void updateRayTracingEntry( const RayTracingEntry &entry, const Setting &setting, const char *reason )
+{
+	if( entry.box )
+		entry.box->winEnable( reason == nullptr && !UserSettings::isForced( "Detail.D3D11Effects" ) && !UserSettings::isForced( setting.id ) );
+	// With a reason shown the entry cannot change, so the mark that points to the restart note would mislead.
+	if( entry.label )
+		GadgetStaticTextSetText( entry.label, labelText( setting.label, reason == nullptr && needsRestart( setting.id ) ) );
+}
+
+// Ray tracing needs Vulkan, a card with ray queries and the shadow map, the light of the rock walls also the ray traced
+// shadows and the walls, the reflections also the water of the highest quality. When one is missing the entry is greyed out
+// (the choice stays as it is) and the lines below say which; an effects list on the command line decides for the run and
+// keeps all of them greyed out as well, without a reason of its own.
+void updateRayTracingEntries()
+{
+	const Bool listForced = UserSettings::isForced( "Detail.D3D11Effects" );
+	const char *common = nullptr;
+	if( TheDisplay == nullptr || !TheDisplay->getRendererIsVulkan() )
+		common = "GZH:OptionsRtReasonNotVulkan";
+	else if( !TheDisplay->getRayTracingCapable() )
+		common = "GZH:OptionsRtReasonNoRayQueries";
+	else if( !listForced && chosen( "Effects.ShadowMap", "off" ) )
+		common = "GZH:OptionsRtReasonNoShadowMap";
+	updateRayTracingEntry( s_rayTracedShadows, EFFECT_RAY_TRACED_SHADOWS, common );
+
+	const char *rock = common;
+	if( rock == nullptr && !listForced )
+	{
+		const Bool wallsOff = chosen( "Effects.TerrainRock", "off" ) || chosen( "Effects.RockMantle", "off" )
+			|| ( chosen( "Effects.RockMantle", "auto" ) && TheGameLODManager && !TheGameLODManager->levelHasRockMantle() );
+		if( chosen( EFFECT_RAY_TRACED_SHADOWS.id, "off" ) )
+			rock = "GZH:OptionsRtReasonNoShadows";
+		else if( wallsOff )
+			rock = "GZH:OptionsRtReasonNoWalls";
+	}
+	updateRayTracingEntry( s_rayTracedRock, EFFECT_RAY_TRACED_ROCK, rock );
+
+	const char *water = common;
+	if( water == nullptr && !listForced )
+	{
+		const char *const chosenWater = selectedValue( WATER_QUALITY_SETTING.id );
+		const Int quality = chosenWater ? atoi( chosenWater ) : ( TheGameLODManager ? TheGameLODManager->getStaticLODWaterQuality() : 0 );
+		if( quality < 2 )
+			water = "GZH:OptionsRtReasonWater";
+	}
+	updateRayTracingEntry( s_rayTracedReflections, EFFECT_RAY_TRACED_REFLECTIONS, water );
+
+	const char *lines[2] = { rock ? rock : water, rock && water != common ? water : nullptr };
+	for( Int i = 0; i < 2; ++i )
+		if( s_rayTracingReason[i] )
+			GadgetStaticTextSetText( s_rayTracingReason[i], lines[i] ? TheGameText->fetch( lines[i] ) : UnicodeString::TheEmptyString );
+}
+
+// The effect is on with the choices now made in the menu; "as the detail level" asks the level.
+Bool effectChosen( const char *id )
+{
+	for( Int i = 0; i < s_controlCount; ++i )
+	{
+		const Control &control = s_controls[i];
+		if( strcmp( control.setting->id, id ) != 0 )
+			continue;
+		Int pos = -1;
+		GadgetComboBoxGetSelectedPos( control.window, &pos );
+		const Int choice = pos < 0 ? -1 : static_cast<Int>( reinterpret_cast<intptr_t>( GadgetComboBoxGetItemData( control.window, pos ) ) );
+		if( choice < 0 || choice >= control.setting->choiceCount )
+			return TRUE;
+		const char *value = control.setting->choices[choice].value;
+		if( value != nullptr && strcmp( value, "auto" ) != 0 )
+			return strcmp( value, "off" ) != 0;
+		return TheGameLODManager != nullptr && TheGameLODManager->isRenderEffectInLevel( id );
+	}
+	return TRUE;
+}
+
+void updateWeaponRayEntry( const WeaponRayEntry &entry, const char *reason )
+{
+	if( entry.setting == nullptr )
+		return;
+	if( entry.box )
+		entry.box->winEnable( reason == nullptr && !UserSettings::isForced( "Detail.D3D11Effects" )
+			&& !UserSettings::isForced( entry.setting->id ) );
+	// Without a choice the mark that points to the restart note would mislead.
+	if( entry.label )
+		GadgetStaticTextSetText( entry.label, labelText( entry.setting->label, reason == nullptr && needsRestart( entry.setting->id ) ) );
+	if( entry.reason )
+		GadgetStaticTextSetText( entry.reason, reason ? TheGameText->fetch( reason ) : UnicodeString::TheEmptyString );
+}
+
+// The ray traced weapon effects need Vulkan, a card with ray queries and the effects they add shadows to.
+void updateWeaponRayEntries()
+{
+	const char *device = nullptr;
+	if( TheDisplay == nullptr || !TheDisplay->getRendererIsVulkan() )
+		device = "GZH:OptionsRtReasonNotVulkan";
+	else if( !TheDisplay->getRayTracingCapable() )
+		device = "GZH:OptionsRtReasonNoRayQueries";
+	const char *lights = device;
+	if( lights == nullptr && !effectChosen( "Effects.Lights" ) )
+		lights = "GZH:OptionsRtReasonNoLights";
+	updateWeaponRayEntry( s_weaponRayLights, lights );
+	const char *smoke = device;
+	if( smoke == nullptr && !effectChosen( "Effects.ShadowMap" ) )
+		smoke = "GZH:OptionsRtReasonNoShadowMap";
+	if( smoke == nullptr && !effectChosen( "Effects.ParticleLight" ) )
+		smoke = "GZH:OptionsRtReasonNoParticleLight";
+	updateWeaponRayEntry( s_weaponRaySmoke, smoke );
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1128,29 +1326,107 @@ Bool build( GameWindow *menuParent )
 	// ---- effects: Direct3D 11 effects as exceptions to the detail level
 	{
 		const Int firstEffect = s_controlCount;
+		// the longest page: in low resolutions its rows move together, so that the lines below them stay clear of the note
+		Layout rows = layout;
+		{
+			const Int count = static_cast<Int>( std::size( EFFECTS_WORLD ) ) + 3;
+			Int noteWidth, noteHeight;
+			layout.noteModel->winGetSize( &noteWidth, &noteHeight );
+			const Int room = layout.bottom - noteHeight - layout.top - layout.headerHeight - layout.gap - 2 * layout.labelHeight;
+			const Int gap = room / count - layout.comboHeight;
+			rows.gap = gap < 1 ? 1 : ( gap < layout.gap ? gap : layout.gap );
+		}
 		Column image = { left, videoW, layout.top, PAGE_EFFECTS };
 		addHeader( layout, image, "GZH:OptionsHeaderEffectsImage", "OptionsMenu.wnd:HeaderEffectsImage" );
 		for( const Setting &setting : EFFECTS_IMAGE )
-			addRowCombo( layout, image, setting );
+			addRowCombo( rows, image, setting );
 		Column world = { audioX, audioW, layout.top, PAGE_EFFECTS };
 		addHeader( layout, world, "GZH:OptionsHeaderEffectsWorld", "OptionsMenu.wnd:HeaderEffectsWorld" );
 		for( const Setting &setting : EFFECTS_WORLD )
-			addRowCombo( layout, world, setting );
+			addRowCombo( rows, world, setting );
+		// ray tracing: always listed, selectable only on Vulkan with a card that can trace rays; the lines below say why not
+		const Bool offerRayTracing = TheDisplay != nullptr && TheDisplay->getRayTracingCapable();
+		{
+			const auto addEntry = [&]( const Setting &setting ) -> RayTracingEntry
+			{
+				const Int index = s_controlCount;
+				addRowCombo( rows, world, setting );
+				return { s_controlCount > index ? s_controls[index].window : nullptr,
+					findWindow( layout.frame, controlName( setting, "Label" ).str() ) };
+			};
+			s_rayTracedShadows = addEntry( EFFECT_RAY_TRACED_SHADOWS );
+			s_rayTracedRock = addEntry( EFFECT_RAY_TRACED_ROCK );
+			s_rayTracedReflections = addEntry( EFFECT_RAY_TRACED_REFLECTIONS );
+			world.y -= rows.gap;
+			for( Int line = 0; line < 2; ++line )
+			{
+				s_rayTracingReason[line] = GadgetCloneStaticText( layout.noteModel, layout.frame,
+					line == 0 ? "OptionsMenu.wnd:RayTracingReason" : "OptionsMenu.wnd:RayTracingReason2",
+					world.x + layout.labelIndent, world.y, world.width - layout.labelIndent, layout.labelHeight, nullptr );
+				addToPage( PAGE_EFFECTS, s_rayTracingReason[line], FontLevel::Hint );
+				world.y += layout.labelHeight;
+			}
+		}
+
+		const Bool oldList = UserSettings::isSetInFile( "Detail.D3D11Effects" );
+		Int buttonW, buttonH;
+		defaults->winGetSize( &buttonW, &buttonH );
+		// two buttons above the note only fit as flat as the rows
+		if( oldList && buttonH > layout.comboHeight )
+			buttonH = layout.comboHeight;
+		{
+			s_weaponsButton = GadgetClonePushButton( defaults, frame, "OptionsMenu.wnd:ButtonWeaponEffects",
+				left + layout.labelIndent, image.y, videoW - 2 * layout.labelIndent, buttonH, "GZH:OptionsWeaponsButton" );
+			addToPage( PAGE_EFFECTS, s_weaponsButton, FontLevel::Title );
+			image.y += buttonH + rows.gap;
+		}
 
 		// an old list in Settings.ini still applies under the exceptions; the button removes it
-		if( UserSettings::isSetInFile( "Detail.D3D11Effects" ) )
+		if( oldList )
 		{
-			Int buttonW, buttonH;
-			defaults->winGetSize( &buttonW, &buttonH );
 			s_removeListButton = GadgetClonePushButton( defaults, frame, "OptionsMenu.wnd:ButtonRemoveEffectList",
-																									 left + layout.labelIndent, image.y + layout.gap, videoW - 2 * layout.labelIndent,
+																									 left + layout.labelIndent, image.y, videoW - 2 * layout.labelIndent,
 																									 buttonH, "GZH:OptionsEffectsRemoveList" );
 			addToPage( PAGE_EFFECTS, s_removeListButton, FontLevel::Title );
-			image.y += buttonH + 2 * layout.gap;
+			image.y += buttonH + rows.gap;
 		}
 		checkFits( layout, image );
 		checkFits( layout, world );
-		addNote( layout, PAGE_EFFECTS, left, right - left, "OptionsMenu.wnd:NoteEffects", "GZH:OptionsNextMapNote" );
+		addNote( layout, PAGE_EFFECTS, left, right - left, "OptionsMenu.wnd:NoteEffects",
+			offerRayTracing ? "GZH:OptionsNextMapRayNote" : "GZH:OptionsNextMapNote" );
+
+		// ---- weapon effects: reached from here, the ray traced ones in a column of their own
+		{
+			Column weapons = { left, videoW, layout.top, PAGE_WEAPONS };
+			addHeader( layout, weapons, "GZH:OptionsHeaderWeapons", "OptionsMenu.wnd:HeaderWeapons" );
+			for( const Setting &setting : WEAPON_EFFECTS )
+				addRowCombo( layout, weapons, setting );
+			checkFits( layout, weapons );
+
+			Column rays = { audioX, audioW, layout.top, PAGE_WEAPONS };
+			addHeader( layout, rays, "GZH:OptionsHeaderRayTracing", "OptionsMenu.wnd:HeaderRayTracing" );
+			const auto addRayEntry = [&]( const Setting &setting, const char *reasonName ) -> WeaponRayEntry
+			{
+				const Int index = s_controlCount;
+				addRowCombo( layout, rays, setting );
+				WeaponRayEntry entry = { &setting, s_controlCount > index ? s_controls[index].window : nullptr,
+					findWindow( layout.frame, controlName( setting, "Label" ).str() ), nullptr };
+				entry.reason = GadgetCloneStaticText( layout.noteModel, layout.frame, reasonName, rays.x + layout.labelIndent,
+					rays.y - layout.gap, rays.width - layout.labelIndent, layout.labelHeight, nullptr );
+				addToPage( PAGE_WEAPONS, entry.reason, FontLevel::Hint );
+				rays.y += layout.labelHeight;
+				return entry;
+			};
+			s_weaponRayLights = addRayEntry( WEAPON_RAY_TRACED_LIGHTS, "OptionsMenu.wnd:RayTracedLightsReason" );
+			s_weaponRaySmoke = addRayEntry( WEAPON_RAY_TRACED_SMOKE, "OptionsMenu.wnd:RayTracedSmokeReason" );
+			checkFits( layout, rays );
+
+			defaults->winGetSize( &buttonW, &buttonH );
+			s_weaponsBack = GadgetClonePushButton( defaults, frame, "OptionsMenu.wnd:ButtonWeaponEffectsBack", right - buttonW,
+				layout.bottom - buttonH, buttonW, buttonH, "GZH:ModsBack" );
+			addToPage( PAGE_WEAPONS, s_weaponsBack, FontLevel::Title );
+			addNote( layout, PAGE_WEAPONS, left, right - left - buttonW, "OptionsMenu.wnd:NoteWeapons" );
+		}
 
 		// -d3d11Effects decides for this run
 		if( UserSettings::isForced( "Detail.D3D11Effects" ) )
@@ -1160,6 +1436,8 @@ Bool build( GameWindow *menuParent )
 			if( s_removeListButton )
 				s_removeListButton->winEnable( FALSE );
 		}
+		updateRayTracingEntries();
+		updateWeaponRayEntries();
 	}
 
 	// ---- mods: reached from the game tab, the whole width
@@ -1259,6 +1537,16 @@ Bool handleButton( GameWindow *control )
 		showPage( PAGE_GAME );
 		return TRUE;
 	}
+	if( control == s_weaponsButton )
+	{
+		showPage( PAGE_WEAPONS );
+		return TRUE;
+	}
+	if( control == s_weaponsBack )
+	{
+		showPage( PAGE_EFFECTS );
+		return TRUE;
+	}
 	switch( OptionsMenuMods::handleButton( control ) )
 	{
 		case OptionsMenuMods::Handled::Back:
@@ -1276,6 +1564,15 @@ Bool handleButton( GameWindow *control )
 		return TRUE;
 	}
 	return FALSE;
+}
+
+void selectionChanged()
+{
+	if( s_built )
+	{
+		updateRayTracingEntries();
+		updateWeaponRayEntries();
+	}
 }
 
 void stageChanges( StageFunc stage )
@@ -1341,6 +1638,8 @@ void setDefaults()
 				selectChoice( control.window, choice );
 		}
 	}
+	updateRayTracingEntries();
+	updateWeaponRayEntries();
 }
 
 void release()
@@ -1349,6 +1648,14 @@ void release()
 	s_page = PAGE_DISPLAY;
 	s_controlCount = 0;
 	s_removeListButton = nullptr;
+	s_rayTracedShadows = {};
+	s_rayTracedRock = {};
+	s_rayTracedReflections = {};
+	s_rayTracingReason[0] = s_rayTracingReason[1] = nullptr;
+	s_weaponsButton = nullptr;
+	s_weaponsBack = nullptr;
+	s_weaponRayLights = {};
+	s_weaponRaySmoke = {};
 	s_removeList = FALSE;
 	s_modsButton = nullptr;
 	s_modsSummary = nullptr;

@@ -106,7 +106,8 @@ void ProneUpdate::goProne( const DamageInfo *damageInfo )
 void ProneUpdate::startProneEffects()
 {
 	Object *me = getObject();
-	me->getDrawable()->setModelConditionState( MODELCONDITION_PRONE );
+	if( me->getDrawable() )
+		me->getDrawable()->setModelConditionState( MODELCONDITION_PRONE );
 	me->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_NO_ATTACK ) );
 }
 
@@ -115,7 +116,8 @@ void ProneUpdate::startProneEffects()
 void ProneUpdate::stopProneEffects()
 {
 	Object *me = getObject();
-	me->getDrawable()->clearModelConditionState( MODELCONDITION_PRONE );
+	if( me->getDrawable() )
+		me->getDrawable()->clearModelConditionState( MODELCONDITION_PRONE );
 	me->clearStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_NO_ATTACK ) );
 }
 

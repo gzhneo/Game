@@ -41,6 +41,7 @@
 //   lose                destroy all own objects, like a loss (debug only)
 //   save <file>          create a save game in the save folder
 //   load <file>              load a save game (like the load menu)
+//   load <file> fails        the same with an unreadable save: it must fail and lead back to the main menu
 //   checkpoint                     memory checkpoint: count live blocks per group (debug only, GameMemory)
 //   growth <name>           write groups (pool, tag, call stack) that grew since the checkpoint to
 //                             the log (lines "GROWTH,..."; debug only)
@@ -70,8 +71,9 @@
 //                             behaviour at a low frame rate
 //   scrollSpeed <n>        set the scroll speed like the options slider (ScrollFactor n/100) for this run
 //                             only; nothing is saved
-//   wheel <n>                   mouse wheel over the screen centre, one step per pass: n > 0 zooms in, n < 0
-//                             out; then logs zoom and height above ground
+//   wheel <n> [window]          mouse wheel over the screen centre, one step per pass: n > 0 zooms in, n < 0
+//                             out; then logs zoom and height above ground. With a window name (as for window)
+//                             the wheel turns over the centre of that window instead, through the same input path
 //   dragReal <dir> [n] [px] drag with the right button through the real input path: window messages
 //                             (WM_RBUTTONDOWN, a WM_MOUSEMOVE of px pixels from where the cursor stands every
 //                             pass for n logic frames, WM_RBUTTONUP; default 150 and 40), the real cursor put on the window centre for
@@ -150,6 +152,9 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/TerrainLogic.h"
+#if !defined(_WIN32)
+#include "GameClient/PosixWindowCalls.h"	// the window calls of the real input commands
+#endif
 
 extern HWND ApplicationHWnd;
 
@@ -859,6 +864,12 @@ Bool executeCommand( const ScriptCommand &b )
 
 	if( cmd == "save" )
 	{
+		// after the end of a match there is no world left to save; such a file does not load
+		if( !inMatch() )
+		{
+			failCommand( b, "save needs a running game" );
+			return FALSE;
+		}
 		const SaveCode code = TheGameState->saveGame( AsciiString( arg1.c_str() ), UnicodeString( L"Test script" ), SAVE_FILE_TYPE_NORMAL );
 		if( code != SaveCode::SC_OK )
 		{
@@ -879,12 +890,21 @@ Bool executeCommand( const ScriptCommand &b )
 		info.prev = nullptr;
 		if( TheShell && TheShell->isShellActive() )
 			TheGameLogic->prepareNewGame( GAME_SINGLE_PLAYER, DIFFICULTY_NORMAL, 0 );
-		if( TheGameState->loadGame( info ) != SaveCode::SC_OK )
+		const Bool expectFailure = b.words.size() > 2 && b.words[2] == "fails";
+		const Bool failed = TheGameState->loadGame( info ) != SaveCode::SC_OK;
+		if( failed != expectFailure )
 		{
-			failCommand( b, "load failed" );
+			failCommand( b, failed ? "load failed" : "load did not fail" );
 			return FALSE;
 		}
-		logLine( "OK line %d load %s", b.line, arg1.c_str() );
+		if( failed )
+		{
+			if( TheGameLogic->isInGame() )
+				TheGameLogic->clearGameData( FALSE );
+			TheGameEngine->reset();
+			TheShell->showShell( TRUE );
+		}
+		logLine( "OK line %d load %s%s", b.line, arg1.c_str(), failed ? " failed as expected" : "" );
 		return TRUE;
 	}
 
@@ -957,7 +977,22 @@ Bool executeCommand( const ScriptCommand &b )
 			return FALSE;
 		}
 		const UnsignedInt count = static_cast<UnsignedInt>( steps < 0 ? -steps : steps );
-		const ICoord2D centre = { static_cast<Int>( TheDisplay->getWidth() ) / 2, static_cast<Int>( TheDisplay->getHeight() ) / 3 };
+		ICoord2D centre = { static_cast<Int>( TheDisplay->getWidth() ) / 2, static_cast<Int>( TheDisplay->getHeight() ) / 3 };
+		if( b.words.size() > 2 )
+		{
+			GameWindow *win = findWindow( b.words[2] );
+			if( win == nullptr || win->winIsHidden() )
+			{
+				if( d >= timeout( b, 3 ) )
+					failCommand( b, "wheel window not found or hidden" );
+				return FALSE;
+			}
+			Int x, y, w, h;
+			win->winGetScreenPosition( &x, &y );
+			win->winGetSize( &w, &h );
+			centre.x = x + w / 2;
+			centre.y = y + h / 2;
+		}
 		if( d < count )
 		{
 			appendMouseWheel( centre, steps > 0 ? 1 : -1 );
@@ -965,6 +1000,11 @@ Bool executeCommand( const ScriptCommand &b )
 		}
 		if( d < count + 60 )
 			return FALSE;	// let the height settle
+		if( b.words.size() > 2 )
+		{
+			logLine( "OK line %d wheel %d over %s at %d,%d", b.line, steps, b.words[2].c_str(), centre.x, centre.y );
+			return TRUE;
+		}
 		logLine( "OK line %d wheel %d zoom %.3f height %.1f current %.1f", b.line, steps, TheTacticalView->getZoom(),
 			TheTacticalView->getHeightAboveGround(), TheTacticalView->getCurrentHeightAboveGround() );
 		return TRUE;

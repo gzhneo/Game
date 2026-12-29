@@ -172,7 +172,8 @@ protected:
 struct ParticleState
 {
 	Coord3D						pos;
-	Coord3D						vel;															///< distance per tick, for extrapolation in render frames
+	Coord3D						vel;															///< own velocity per tick, without drift and wind
+	Coord3D						move;															///< distance covered in the last tick, for extrapolation in render frames
 	Coord3D						accel;														///< force accumulated for the next update
 	Real							velDamping;
 	Real							angleZ;
@@ -565,6 +566,15 @@ public:
 	void rotateLocalTransformZ( Real z );				///< rotate local transform matrix
   void setSkipParentXfrm(Bool enable) { m_skipParentXfrm = enable; } ///<disable transforming particle system with parent matrix.
 		
+	/// The local transform is the world transform of a bone; the draw module that owns the bone reports where it is shown.
+	Bool isInWorldSpace( void ) const { return m_skipParentXfrm; }
+	/// Where the emitter is in the interpolated frame being drawn; for systems that do not follow their parent by themselves.
+	void setShownEmitter( const Vector3 &pos );
+	/// Way from the place of the newest particle's emission to the place the emitter is shown at; FALSE if unknown or not moved.
+	Bool getShownEmitterOffset( Coord3D *offset ) const;
+	/// More particles will follow. burstNextTick: the next update emits, not only a later one.
+	Bool isEmitting( Bool burstNextTick ) const;
+
 	const Coord3D *getDriftVelocity( void ) { return &m_driftVelocity; }	///< get the drift velocity of the system
 
 	void attachToDrawable( const Drawable *draw );							///< attach this particle system to a Drawable
@@ -635,6 +645,10 @@ public:
 	/// The particle states in creation order, gaps included (skip those not alive); slots gets their number.
 	const ParticleState *getParticleStates( UnsignedInt *slots ) const { *slots = static_cast<UnsignedInt>( m_particleStates.size() ); return m_particleStates.data(); }
 
+	/// The lifetime a particle was created with, by its index in the states.
+	UnsignedInt getParticleLifetime( UnsignedInt slot ) const { return m_particleKeys[ slot ].lifetime; }
+	Real getShortestLifetime( void ) const { return m_lifetime.getMinimumValue(); }
+
 	/// a new particle calls this method - ONLY FOR USE BY PARTICLE
 	void addParticle( Particle *particleToAdd, const ParticleInfo *info );
 	/// when a particle dies, it calls this method - ONLY FOR USE BY PARTICLE
@@ -669,6 +683,8 @@ protected:
 																		Bool forceCreate = FALSE );	///< factory method for particles
 
 
+	/// How far behind the emitter a particle of a burst starts: a burst is spread over the way since the last tick.
+	Vector3 getEmissionLag( Int particleNum, Int particleCount ) const;
 	const ParticleInfo *generateParticleInfo( Int particleNum, Int particleCount );	///< generate a new, random set of ParticleInfo
 	const Coord3D *computeParticlePosition( void );		///< compute a position based on emission properties
 	const Coord3D *computeParticleVelocity( const Coord3D *pos );	///< compute a velocity vector based on emission properties
@@ -729,6 +745,11 @@ protected:
 	Bool							m_isFirstPos;													///< true if this system hasn't been drawn before.
 	Bool							m_isSaveable;													///< true if this system should be saved/loaded
   Bool              m_skipParentXfrm;                     ///< true if this system is already in world space.
+	Vector3						m_lastEmission;												///< where the newest particle was emitted, without its offset in the emission volume (not saved)
+	Vector3						m_lastEmitterPos;											///< where the emitter was then, which is also where a slave system got its particle (not saved)
+	Bool							m_hasEmitted;													///< both are known (not saved)
+	Vector3						m_shownEmitter;												///< see setShownEmitter (not saved)
+	UnsignedInt				m_shownEmitterImage;									///< the interpolated frame it is for (not saved)
 
 
 	// the actual particle system data is inherited from ParticleSystemInfo

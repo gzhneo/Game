@@ -139,6 +139,8 @@ static const FieldParse TheDynamicGameLODFieldParseTable[] =
 {
 	{ "MinimumFPS",						INI::parseInt,					nullptr,	offsetof( DynamicGameLODInfo, m_minFPS)},
 	{ "ParticleSkipMask",				INI::parseInt,					nullptr,	offsetof( DynamicGameLODInfo, m_dynamicParticleSkipMask)},
+	// DebrisSkipMask and SlowDeathScale are read so the data loads, but not used: they would make the logic
+	// (debris objects, end of a death) depend on the frame rate of the computer.
 	{ "DebrisSkipMask",					INI::parseInt,					nullptr,	offsetof( DynamicGameLODInfo, m_dynamicDebrisSkipMask)},
 	{ "SlowDeathScale",					INI::parseReal,					nullptr,	offsetof( DynamicGameLODInfo, m_slowDeathScale)},
 	{ "MinParticlePriority",			INI::parseIndexList, ParticlePriorityNames,	offsetof( DynamicGameLODInfo, m_minDynamicParticlePriority)},
@@ -195,9 +197,6 @@ GameLODManager::GameLODManager(void)
 	m_currentDynamicLOD = DYNAMIC_GAME_LOD_HIGH;
 	m_numParticleGenerations=0;
 	m_dynamicParticleSkipMask=0;
-	m_numDebrisGenerations=0;
-	m_dynamicDebrisSkipMask=0;
-	m_slowDeathScale=1.0f;
 	m_idealDetailLevel = STATIC_GAME_LOD_UNKNOWN;
 	m_currentTextureReduction=0;
 	
@@ -551,7 +550,8 @@ void GameLODManager::applyStaticLODLevel(StaticGameLODLevel level)
 namespace
 {
 // Settings.ini [Effects]: one key per effect, an exception to the level's list. "auto" keeps the list, "off" removes the
-// effect, "on" or a value adds it as "name" or "name=value". shadowterrain is a value without a bit of its own.
+// effect, "on" or a value adds it as "name" or "name=value". Entries without a bit are values
+// of their own.
 struct EffectOverride
 {
 	const char *id;
@@ -586,6 +586,15 @@ const EffectOverride EFFECT_OVERRIDES[] = {
 	{ "Effects.WaterSSR", "waterssr", 1u << 24 },
 	{ "Effects.GTAO", "gtao", 1u << 25 },
 	{ "Effects.TAA", "taa", 1u << 26 },
+	{ "Effects.RayTracedShadows", "rtshadows", 0 },
+	{ "Effects.RayTracedReflections", "rtreflections", 0 },
+	{ "Effects.RayTracedLights", "rtlights", 0 },
+	{ "Effects.RayTracedSmoke", "rtsmoke", 0 },
+	{ "Effects.BeamGlow", "beamglow", 0 },
+	{ "Effects.ShockWaves", "shockwave", 0 },
+	{ "Effects.Embers", "embers", 0 },
+	{ "Effects.RockMantle", "rockmantle", 0 },
+	{ "Effects.RayTracedRock", "rtrock", 0 },
 };
 
 // The strengths a list entry without "=value" leaves as they are; taken once from the engine defaults, so that going
@@ -597,6 +606,12 @@ struct EffectValues
 	Int shadowMapSize;
 	Real shadowTerrain, terrainDetail, terrainRock, bloom, heat, haze, lights, particleLight, terrainNormal, terrainTess, rockTess,
 		shadowSoft;
+	Real flatSnow, heightFog, sunShafts, gpuSmoke;
+	Int rtShadows, rtLights, rtReflections, rtSmoke;
+	Real beamGlow, shockWave, embers;
+	Real clouds, groundMist, snowfall, skyLight, smokeShadows, snowCover, snowTracks;
+	Real rockMantle;
+	Int rtRock;
 };
 
 EffectValues defaultEffectValues()
@@ -609,7 +624,12 @@ EffectValues defaultEffectValues()
 		values = EffectValues{ g.m_renderEffectSharpen, g.m_renderEffectMsaa, g.m_renderEffectShadowMapSize, g.m_renderEffectShadowTerrain,
 			g.m_renderEffectTerrainDetail, g.m_renderEffectTerrainRock, g.m_renderEffectBloom, g.m_renderEffectHeat, g.m_renderEffectHaze,
 			g.m_renderEffectLights, g.m_renderEffectParticleLight, g.m_renderEffectTerrainNormal, g.m_renderEffectTerrainTess,
-			g.m_renderEffectRockTess, g.m_renderEffectShadowSoft };
+			g.m_renderEffectRockTess, g.m_renderEffectShadowSoft, g.m_renderEffectFlatSnow, g.m_renderEffectHeightFog,
+			g.m_renderEffectSunShafts, g.m_renderEffectGpuSmoke, g.m_renderEffectRtShadows, g.m_renderEffectRtLights,
+			g.m_renderEffectRtReflections, g.m_renderEffectRtSmoke, g.m_renderEffectBeamGlow, g.m_renderEffectShockWave,
+			g.m_renderEffectEmbers, g.m_renderEffectClouds, g.m_renderEffectGroundMist, g.m_renderEffectSnowfall,
+			g.m_renderEffectSkyLight, g.m_renderEffectSmokeShadows, g.m_renderEffectSnowCover, g.m_renderEffectSnowTracks,
+			g.m_renderEffectRockMantle, g.m_renderEffectRtRock };
 		taken = TRUE;
 	}
 	return values;
@@ -619,9 +639,80 @@ Bool parseEffects(const char *list, UnsignedInt *flags, UnsignedInt base, Effect
 {
 	return GlobalData::parseRenderEffects(list, flags, &v.sharpen, &v.msaa, base, &v.shadowMapSize, &v.shadowTerrain, &v.terrainDetail,
 		&v.terrainRock, &v.bloom, &v.heat, &v.haze, &v.lights, &v.particleLight, &v.terrainNormal, &v.terrainTess, &v.rockTess,
-		&v.shadowSoft);
+		&v.shadowSoft, &v.flatSnow, &v.heightFog, &v.sunShafts, &v.gpuSmoke, &v.rtShadows, &v.rtLights, &v.rtReflections,
+		&v.rtSmoke, &v.beamGlow, &v.shockWave, &v.embers, &v.clouds, &v.groundMist, &v.snowfall, &v.skyLight,
+		&v.smokeShadows, &v.snowCover, &v.snowTracks, &v.rockMantle, &v.rtRock);
+}
+
+// The list of the detail level with Settings.ini "D3D11Effects" applied to it.
+UnsignedInt parseLevelEffects(const AsciiString &levelList, EffectValues &v)
+{
+	UnsignedInt flags = 0;
+	parseEffects(levelList.str(), &flags, 0, v);
+	const AsciiString userList = UserSettings::getD3D11Effects();
+	if (userList.isEmpty())
+		return flags;
+	// A list that replaces the one of the level gives the same flags on any base. It also replaces the effects that are
+	// only a value, which the flags do not show.
+	EffectValues unused = v;
+	UnsignedInt onNothing = 0, onAll = 0;
+	parseEffects(userList.str(), &onNothing, 0, unused);
+	parseEffects(userList.str(), &onAll, ~0u, unused);
+	if (onNothing == onAll)
+	{
+		const EffectValues defaults = defaultEffectValues();
+		v.rtShadows = defaults.rtShadows;
+		v.rtLights = defaults.rtLights;
+		v.rtReflections = defaults.rtReflections;
+		v.rtSmoke = defaults.rtSmoke;
+		v.heightFog = defaults.heightFog;
+		v.sunShafts = defaults.sunShafts;
+		v.gpuSmoke = defaults.gpuSmoke;
+		v.clouds = defaults.clouds;
+		v.groundMist = defaults.groundMist;
+		v.snowfall = defaults.snowfall;
+		v.skyLight = defaults.skyLight;
+		v.smokeShadows = defaults.smokeShadows;
+		v.snowCover = defaults.snowCover;
+		v.snowTracks = defaults.snowTracks;
+		v.beamGlow = defaults.beamGlow;
+		v.shockWave = defaults.shockWave;
+		v.embers = defaults.embers;
+		v.rockMantle = defaults.rockMantle;
+		v.rtRock = defaults.rtRock;
+	}
+	parseEffects(userList.str(), &flags, flags, v);
+	return flags;
 }
 }	// namespace
+
+Bool GameLODManager::levelHasRockMantle() const
+{
+	const StaticGameLODLevel level = (m_currentStaticLOD == STATIC_GAME_LOD_CUSTOM) ? customBaseLevel() : m_currentStaticLOD;
+	if (TheGlobalData == nullptr || level < 0 || level >= STATIC_GAME_LOD_COUNT)
+		return FALSE;
+	EffectValues v = defaultEffectValues();
+	parseLevelEffects(m_staticGameLODInfo[level].m_d3d11Effects, v);
+	return v.rockMantle > 0.0f;
+}
+
+Bool GameLODManager::isRenderEffectInLevel(const char *settingId) const
+{
+	const StaticGameLODLevel level = m_currentStaticLOD;
+	if (TheGlobalData == nullptr || level < 0 || level >= STATIC_GAME_LOD_COUNT)
+		return FALSE;
+	const StaticGameLODInfo &effectInfo = m_staticGameLODInfo[(level == STATIC_GAME_LOD_CUSTOM) ? customBaseLevel() : level];
+	EffectValues unused = defaultEffectValues();
+	UnsignedInt flags = 0;
+	parseEffects(effectInfo.m_d3d11Effects.str(), &flags, 0, unused);
+	const AsciiString userEffects = UserSettings::getD3D11Effects();
+	if (userEffects.isNotEmpty())
+		parseEffects(userEffects.str(), &flags, flags, unused);
+	for (const EffectOverride &effect : EFFECT_OVERRIDES)
+		if (strcmp(effect.id, settingId) == 0)
+			return (flags & effect.bit) != 0;
+	return FALSE;
+}
 
 void GameLODManager::applyRenderEffects(StaticGameLODLevel level)
 {
@@ -635,11 +726,7 @@ void GameLODManager::applyRenderEffects(StaticGameLODLevel level)
 		return;
 	const StaticGameLODInfo &effectInfo = m_staticGameLODInfo[(level == STATIC_GAME_LOD_CUSTOM) ? customBaseLevel() : level];
 	EffectValues v = defaultEffectValues();
-	UnsignedInt effectFlags = 0;
-	parseEffects(effectInfo.m_d3d11Effects.str(), &effectFlags, 0, v);
-	AsciiString userEffects = UserSettings::getD3D11Effects();
-	if (userEffects.isNotEmpty())
-		parseEffects(userEffects.str(), &effectFlags, effectFlags, v);
+	UnsignedInt effectFlags = parseLevelEffects(effectInfo.m_d3d11Effects, v);
 	for (const EffectOverride &effect : EFFECT_OVERRIDES)
 	{
 		const AsciiString choice = UserSettings::get(effect.id);
@@ -685,6 +772,26 @@ void GameLODManager::applyRenderEffects(StaticGameLODLevel level)
 	TheWritableGlobalData->m_renderEffectTerrainTess = v.terrainTess;
 	TheWritableGlobalData->m_renderEffectRockTess = v.rockTess;
 	TheWritableGlobalData->m_renderEffectShadowSoft = v.shadowSoft;
+	TheWritableGlobalData->m_renderEffectFlatSnow = v.flatSnow;
+	TheWritableGlobalData->m_renderEffectHeightFog = v.heightFog;
+	TheWritableGlobalData->m_renderEffectSunShafts = v.sunShafts;
+	TheWritableGlobalData->m_renderEffectGpuSmoke = v.gpuSmoke;
+	TheWritableGlobalData->m_renderEffectClouds = v.clouds;
+	TheWritableGlobalData->m_renderEffectGroundMist = v.groundMist;
+	TheWritableGlobalData->m_renderEffectSnowfall = v.snowfall;
+	TheWritableGlobalData->m_renderEffectSkyLight = v.skyLight;
+	TheWritableGlobalData->m_renderEffectSmokeShadows = v.smokeShadows;
+	TheWritableGlobalData->m_renderEffectSnowCover = v.snowCover;
+	TheWritableGlobalData->m_renderEffectSnowTracks = v.snowTracks;
+	TheWritableGlobalData->m_renderEffectRtShadows = v.rtShadows;
+	TheWritableGlobalData->m_renderEffectRtLights = v.rtLights;
+	TheWritableGlobalData->m_renderEffectRtReflections = v.rtReflections;
+	TheWritableGlobalData->m_renderEffectRtSmoke = v.rtSmoke;
+	TheWritableGlobalData->m_renderEffectBeamGlow = v.beamGlow;
+	TheWritableGlobalData->m_renderEffectShockWave = v.shockWave;
+	TheWritableGlobalData->m_renderEffectEmbers = v.embers;
+	TheWritableGlobalData->m_renderEffectRockMantle = v.rockMantle;
+	TheWritableGlobalData->m_renderEffectRtRock = v.rtRock;
 }
 
 /**Parse a description of all the LOD settings for a given detail level*/
@@ -774,10 +881,6 @@ void GameLODManager::applyDynamicLODLevel(DynamicGameLODLevel level)
 	m_numParticleGenerations=0;
 	m_dynamicParticleSkipMask=m_dynamicGameLODInfo[level].m_dynamicParticleSkipMask;
 
-	m_numDebrisGenerations=0;
-	m_dynamicDebrisSkipMask=m_dynamicGameLODInfo[level].m_dynamicDebrisSkipMask;
-
-	m_slowDeathScale=m_dynamicGameLODInfo[level].m_slowDeathScale;
 	m_minDynamicParticlePriority=m_dynamicGameLODInfo[level].m_minDynamicParticlePriority;
 	m_minDynamicParticleSkipPriority=m_dynamicGameLODInfo[level].m_minDynamicParticleSkipPriority;
 }

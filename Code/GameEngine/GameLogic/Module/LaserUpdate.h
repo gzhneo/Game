@@ -91,6 +91,13 @@ public:
 
 	Real getWidthScale() const { return m_currentWidthScalar; }
 
+	/// The laser in an interpolated frame, alpha of the way to the next tick. start and end come in as drawn in the tick:
+	/// a laser at a drawable follows it as shown, one without a drawable moves on to where the logic has put it since.
+	void getShownPoints( Coord3D *start, Coord3D *end, Real alpha ) const;
+	Real getShownWidthScale( Real alpha ) const;
+	/// Muzzle and target flare go along with the shown laser.
+	void showFlares( const Coord3D &start, const Coord3D &end );
+
 	/// A weapon that fires a new laser faster than the old ones expire (ECM disabler stream) stacks several beams
 	/// between the same shooter and target. Only the newest of such a pair is drawn; the others report TRUE here.
 	Bool isSupersededInPair() const;

@@ -1,7 +1,7 @@
-# Weiter herauszoomen: Skirmish als Spieler (USA gegen eine KI) ueber das Menue, damit der Schleier
-# (Nebel des Krieges) gilt -- das automatische Skirmish (-skirmish) laesst den lokalen Spieler zuschauen.
-# Auswahl per Klick bei normaler und bei groesster Hoehe, Mausrad ganz hinaus, Bildlauf in unerkundetes Gebiet.
-# Mit -testScript <diese Datei> -shotEvery 60 -shotDir <Ordner> [-maxZoom 1.5]. Karte: die zuletzt gewaehlte.
+# Zooming out further: skirmish as a player (USA against an AI) through the menu, so that the shroud
+# (fog of war) applies -- the automatic skirmish (-skirmish) lets the local player spectate.
+# Selection by click at normal and at greatest height, mouse wheel all the way out, scrolling into unexplored territory.
+# With -testScript <this file> -shotEvery 60 -shotDir <folder> [-maxZoom 1.5]. Map: the one chosen last.
 mainMenu
 click MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonSkirmish

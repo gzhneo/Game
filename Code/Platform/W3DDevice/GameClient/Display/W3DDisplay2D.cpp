@@ -20,8 +20,10 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include <stdlib.h>
+#if defined(_WIN32)
 #include <windows.h>
 #include <io.h>
+#endif
 #include <time.h>
 #include "Common/ThingFactory.h"
 #include "formatinto.h"
@@ -89,7 +91,9 @@
 #include "GameLogic/ScriptEngine.h"		// For TheScriptEngine - jkmcd
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/PartitionManager.h"	// shroud status of light positions (dynamic lights)
+#if defined(_WIN32)
 #include "Win32Device/Common/Win32AppWindow.h"
+#endif
 #include "GameClient/GameClient.h"	// isRenderOnlyFrame()
 #include "Engine/ThreadRole.h"
 #include "Lib/SafeString.h"
@@ -508,7 +512,7 @@ void W3DDisplay::drawRemainingRectClock(Int startX, Int startY, Int width, Int h
 		//------
 		
 		//Handle rectangle #4 that needs partial rendering.
-		if( percent < 87 )
+		if( percent < 88 )
 		{
 			//75-87%
   		//-----
@@ -751,9 +755,6 @@ VideoBuffer*	W3DDisplay::createVideoBuffer( void )
 			return nullptr;
 		}
 	}
-	// on low mem machines, render every video in 16bit except for the EA Logo movie
-	if(!TheGlobalData->m_playIntro )
-		format = VideoBuffer::TYPE_R5G6B5;
 
 	W3DVideoBuffer *buffer = NEW W3DVideoBuffer( format );
 

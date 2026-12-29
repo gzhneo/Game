@@ -1,5 +1,5 @@
-# Skirmish ueber das Menue: USA gegen eine KI (leicht), Sieg per Strg+W, Punkteanzeige, zurueck ueber
-# das Skirmish-Menue ins Hauptmenue, beenden. Karte: die zuletzt im Skirmish-Menue gewaehlte.
+# Skirmish through the menu: USA against an AI (easy), win with Ctrl+W, score screen, back through
+# the skirmish menu to the main menu, quit. Map: the one last chosen in the skirmish menu.
 mainMenu
 click MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonSkirmish

@@ -35,6 +35,14 @@ inline int powerPlantsNeeded( int balance, int margin, int plantOutput )
 	return (margin - balance + plantOutput - 1) / plantOutput;
 }
 
+/// Balance the power plants have to reach: the usual margin, and enough for the consumer that waits (consumerEnergy
+/// negative, 0 = none). With the margin alone a consumer that uses more than the margin could wait for ever: no plant is
+/// ordered because the margin is met, and the consumer is not allowed because its own use is not.
+inline int targetBalance( int margin, int consumerEnergy )
+{
+	return (-consumerEnergy > margin) ? -consumerEnergy : margin;
+}
+
 /// May a building with this energy (negative: uses) be ordered now?
 inline bool energyAllows( int balanceWithPending, int buildingEnergy )
 {

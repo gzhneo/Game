@@ -6,21 +6,50 @@
 
 // vulkandxc.cpp -- see vulkandxc.h.
 //
-// The COM interfaces of dxcompiler.dll are declared here with only the methods used (in vtable
+// The COM interfaces of dxcompiler.dll (libdxcompiler.so elsewhere) are declared here with only the methods used (in vtable
 // order of dxcapi.h): the SDK header needs __declspec(uuid), which MinGW does not have, and the
 // interfaces have been stable since DXC 1.6.
 
 #include "vulkandxc.h"
 #include "vulkanspirv.h"
+#include "vulkanrequirements.h"
 #include "wwdebug.h"
 
+#if defined(_WIN32)
 #include <unknwn.h>
+#else
+#include "Lib/GzhTypes.h"
+#include "Lib/GzhSystem.h"
+#include "Lib/GzhFile.h"
+#include <dlfcn.h>
+#endif
 
 #include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
+
+#if !defined(_WIN32)
+// The COM base of libdxcompiler.so (its dxc/WinAdapter.h): three methods and no destructor in the
+// table, counts of 64 bit. Strings are wchar_t, there of 32 bit.
+typedef const GUID &REFIID;
+typedef const GUID &REFCLSID;
+typedef unsigned long DxcRefCount;
+struct IMalloc;
+struct IUnknown
+{
+	virtual HRESULT QueryInterface(REFIID iid, void** object) = 0;
+	virtual DxcRefCount AddRef() = 0;
+	virtual DxcRefCount Release() = 0;
+};
+#define STDMETHODCALLTYPE
+static const HRESULT E_NOINTERFACE = static_cast<HRESULT>(0x80004002u);
+static const HRESULT E_POINTER = static_cast<HRESULT>(0x80004003u);
+static bool IsEqualGUID(REFGUID a, REFGUID b) { return memcmp(&a, &b, sizeof(GUID)) == 0; }
+#else
+typedef ULONG DxcRefCount;
+#endif
 
 // The interfaces need external linkage: in an anonymous namespace the compiler may assume it sees every
 // implementation, finds none (they live in dxcompiler.dll) and treats the virtual calls as unreachable.
@@ -123,7 +152,11 @@ const GUID IID_Unknown          = { 0x00000000, 0x0000, 0x0000, { 0xc0, 0x00, 0x
 /// Raised when the arguments change, so cached SPIR-V of older arguments is not used.
 const UINT ARGUMENT_REVISION = 1;
 
+#if defined(_WIN32)
 HMODULE				Library = nullptr;
+#else
+void*				Library = nullptr;
+#endif
 IDxcCompiler3*		Compiler = nullptr;
 IDxcUtils*			Utils = nullptr;
 UINT				Version = 0;
@@ -171,8 +204,8 @@ public:
 		return E_NOINTERFACE;
 	}
 	// Lives on the stack for one compilation.
-	ULONG STDMETHODCALLTYPE AddRef() override { return 1; }
-	ULONG STDMETHODCALLTYPE Release() override { return 1; }
+	DxcRefCount STDMETHODCALLTYPE AddRef() override { return 1; }
+	DxcRefCount STDMETHODCALLTYPE Release() override { return 1; }
 
 	HRESULT STDMETHODCALLTYPE LoadSource(LPCWSTR file_name, IDxcBlob** source) override
 	{
@@ -226,15 +259,25 @@ GpuBlob* Copy_Blob(const void* data, size_t size, bool terminate)
 }
 
 /// "vs_4_0" -> L"vs_6_0"; empty for stages the device does not run.
-std::wstring Target(const char* profile)
+std::wstring Target(const char* profile, bool ray_query)
 {
 	if (!profile || strlen(profile) < 2) return std::wstring();
 	const char a = profile[0], b = profile[1];
 	if (b != 's' || (a != 'v' && a != 'p' && a != 'h' && a != 'd')) return std::wstring();
 	std::wstring target;
 	target.push_back(static_cast<wchar_t>(a));
-	target += L"s_6_0";
+	// Ray queries need shader model 6.5.
+	target += (ray_query && (a == 'p' || a == 'v')) ? L"s_6_5" : L"s_6_0";
 	return target;
+}
+
+/// A macro marks the shader as a ray query variant (see Vulkan_Is_Ray_Query_Macro).
+bool Uses_Ray_Query(const GPU_SHADER_MACRO* macros)
+{
+	for (const GPU_SHADER_MACRO* m = macros; m && m->Name; ++m) {
+		if (Vulkan_Is_Ray_Query_Macro(m->Name)) return true;
+	}
+	return false;
 }
 
 void Push(std::vector<std::wstring>& args, const wchar_t* text) { args.push_back(text); }
@@ -296,28 +339,45 @@ bool Dxc_Load(char* reason, unsigned reason_size)
 	Locked lock;
 	if (Compiler) return true;
 	// Only the copy next to the game: a dxcompiler.dll elsewhere in the search path can be any version.
+#if defined(_WIN32)
+	const char* const library_name = "dxcompiler.dll";
+#else
+	const char* const library_name = "libdxcompiler.so";
+#endif
 	char path[MAX_PATH];
 	DWORD n = GetModuleFileNameA(nullptr, path, sizeof(path));
 	while (n > 0 && path[n - 1] != '\\' && path[n - 1] != '/') --n;
-	if (n == 0 || n + 16 >= sizeof(path)) {
+	if (n == 0 || n + strlen(library_name) + 2 >= sizeof(path)) {
 		if (reason && reason_size) std::snprintf(reason, reason_size, "game directory not found");
 		return false;
 	}
-	strcpy(path + n, "dxcompiler.dll");
+	strcpy(path + n, library_name);
+#if defined(_WIN32)
 	Library = LoadLibraryExA(path, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+#else
+	Library = dlopen(GzhNativePath(path).c_str(), RTLD_NOW | RTLD_LOCAL);
+#endif
 	if (!Library) {
-		if (reason && reason_size) std::snprintf(reason, reason_size, "shader compiler dxcompiler.dll not found next to the game");
+		if (reason && reason_size) std::snprintf(reason, reason_size, "shader compiler %s not found next to the game", library_name);
 		return false;
 	}
+#if defined(_WIN32)
 	DxcCreateInstanceProc create = reinterpret_cast<DxcCreateInstanceProc>(
 		reinterpret_cast<void*>(GetProcAddress(Library, "DxcCreateInstance")));
+#else
+	DxcCreateInstanceProc create = reinterpret_cast<DxcCreateInstanceProc>(dlsym(Library, "DxcCreateInstance"));
+#endif
 	if (!create || FAILED(create(CLSID_DxcCompiler, IID_IDxcCompiler3, reinterpret_cast<LPVOID*>(&Compiler))) ||
 		FAILED(create(CLSID_DxcUtils, IID_IDxcUtils, reinterpret_cast<LPVOID*>(&Utils)))) {
 		Release(Compiler);
 		Release(Utils);
+#if defined(_WIN32)
 		FreeLibrary(Library);
+#else
+		dlclose(Library);
+#endif
 		Library = nullptr;
-		if (reason && reason_size) std::snprintf(reason, reason_size, "dxcompiler.dll has no usable DxcCreateInstance");
+		if (reason && reason_size) std::snprintf(reason, reason_size, "%s has no usable DxcCreateInstance", library_name);
 		return false;
 	}
 	UINT32 major = 0, minor = 0;
@@ -327,7 +387,7 @@ bool Dxc_Load(char* reason, unsigned reason_size)
 		info->Release();
 	}
 	Version = ((major & 0xFFu) << 24) | ((minor & 0xFFFFu) << 8) | (ARGUMENT_REVISION & 0xFFu);
-	WWDEBUG_SAY(("Vulkan: shader compiler dxcompiler.dll %u.%u\n", major, minor));
+	WWDEBUG_SAY(("Vulkan: shader compiler %s %u.%u\n", library_name, major, minor));
 	return true;
 }
 
@@ -337,7 +397,11 @@ void Dxc_Unload()
 	Locked lock;
 	Release(Compiler);
 	Release(Utils);
+#if defined(_WIN32)
 	if (Library) FreeLibrary(Library);
+#else
+	if (Library) dlclose(Library);
+#endif
 	Library = nullptr;
 }
 
@@ -350,7 +414,8 @@ HRESULT Dxc_Compile(const char* source, SIZE_T length, const char* name, const G
 	if (code) *code = nullptr;
 	if (errors) *errors = nullptr;
 	if (!Lock_Ready || !code) return E_FAIL;
-	const std::wstring target = Target(profile);
+	const bool ray_query = Uses_Ray_Query(macros);
+	const std::wstring target = Target(profile, ray_query);
 	if (target.empty()) return E_INVALIDARG;
 	Locked lock;
 	if (!Compiler) return E_FAIL;
@@ -368,6 +433,13 @@ HRESULT Dxc_Compile(const char* source, SIZE_T length, const char* name, const G
 	Push(args, L"-fvk-b-shift"); args.push_back(shift[0]); Push(args, L"all");
 	Push(args, L"-fvk-t-shift"); args.push_back(shift[1]); Push(args, L"all");
 	Push(args, L"-fvk-s-shift"); args.push_back(shift[2]); Push(args, L"all");
+	if (ray_query && (target == L"ps_6_5" || target == L"vs_6_5")) {
+		// Naming one extension restricts DXC to the named ones; -fspv-reflect needs the two Google extensions as well.
+		Push(args, L"-fspv-extension=SPV_KHR_ray_query");
+		Push(args, L"-fspv-extension=SPV_KHR_physical_storage_buffer");
+		Push(args, L"-fspv-extension=SPV_GOOGLE_hlsl_functionality1");
+		Push(args, L"-fspv-extension=SPV_GOOGLE_user_type");
+	}
 	Push(args, L"-T");
 	args.push_back(target);
 	Push(args, L"-E");

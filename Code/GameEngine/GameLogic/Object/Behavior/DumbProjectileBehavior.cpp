@@ -297,7 +297,8 @@ Bool DumbProjectileBehavior::projectileHandleCollision( Object *other )
 			return true;
 		}
 
-		if (d->m_garrisonHitKillCount > 0)
+		// Start protection: clearing a garrison bypasses the damage check, so enemies are spared here.
+		if (d->m_garrisonHitKillCount > 0 && !TheGameLogic->isGraceProtected( other, getObject(), 0 ))
 		{
 			ContainModuleInterface* contain = other->getContain();
 			if( contain && contain->getContainCount() > 0 && contain->isGarrisonable() && !contain->isImmuneToClearBuildingAttacks() )
@@ -553,7 +554,7 @@ void DumbProjectileBehavior::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -603,6 +604,29 @@ void DumbProjectileBehavior::xfer( Xfer *xfer )
 
 	// lifespan frame
 	xfer->xferUnsignedInt( &m_lifespanFrame );
+
+	// The path itself, not only its ends: without it the projectile would explode where it is.
+	if( version >= 2 )
+	{
+		Int points = static_cast<Int>( m_flightPath.size() );
+		xfer->xferInt( &points );
+		if( xfer->getXferMode() == XFER_LOAD )
+			m_flightPath.clear();
+		for( Int i = 0; i < points; ++i )	// a wrong count ends with an exception at the end of the file
+		{
+			Coord3D point;
+			if( xfer->getXferMode() != XFER_LOAD )
+				point = m_flightPath[ i ];
+			xfer->xferCoord3D( &point );
+			if( xfer->getXferMode() == XFER_LOAD )
+				m_flightPath.push_back( point );
+		}
+		xfer->xferInt( &m_currentFlightPathStep );
+		if( m_currentFlightPathStep < 0 )
+			throw SaveCode::SC_INVALID_DATA;
+		xfer->xferUnsignedInt( &m_extraBonusFlags );
+		xfer->xferBool( &m_hasDetonated );
+	}
 
 }  // end xfer
 

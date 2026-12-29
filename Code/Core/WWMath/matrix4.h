@@ -70,6 +70,7 @@
 #include "vector4.h"
 #include "matrix3d.h"
 #include "matrix3.h"
+#include "LogicMath/LogicMath.h"
 
 
 class Matrix4x4
@@ -442,8 +443,8 @@ WWINLINE void Matrix4x4::Init_Perspective(float hfov,float vfov,float znear,floa
 	assert(zfar > znear);
 
 	Make_Identity();
-	Row[0][0] = static_cast<float>(1.0 / tan(hfov*0.5));
-	Row[1][1] = static_cast<float>(1.0 / tan(vfov*0.5));
+	Row[0][0] = static_cast<float>(1.0 / LogicMath::tan(hfov*0.5));
+	Row[1][1] = static_cast<float>(1.0 / LogicMath::tan(vfov*0.5));
 	Row[2][2] = -(zfar + znear) / (zfar - znear);
 	Row[2][3] = static_cast<float>(-(2.0*zfar*znear) / (zfar - znear));
 	Row[3][2] = -1.0f;
@@ -664,7 +665,7 @@ WWINLINE Matrix4x4& Matrix4x4::operator *= (float d)
  *=============================================================================================*/
 WWINLINE Matrix4x4& Matrix4x4::operator /= (float d)
 {
-	float ood = d;
+	float ood = 1.0f / d;
 	Row[0] *= ood; Row[1] *= ood; Row[2] *= ood; Row[3] *= ood;
 	return *this; 
 }

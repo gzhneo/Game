@@ -2,27 +2,27 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Blender-Teil des Versuchs "Bodentexturen mit Blender".
+"""Blender part of the experiment "ground textures with Blender".
 
-Baut je Bodenart ein prozedurales Material aus Shader-Knoten und backt es mit Cycles auf eine Ebene:
+Builds a procedural material from shader nodes per ground kind and bakes it with Cycles onto a plane:
 
-  albedo.npy   Farbe (float32, ohne Farbraumumrechnung), die Farbrampe aus der Originaltextur
-  hoehe.npy    Hoehenfeld 0..1 fuer die Reliefschattierung (rechnet boden_versuch.py)
+  albedo.npy   colour (float32, without colour space conversion), the colour ramp from the original texture
+  hoehe.npy    height field 0..1 for the relief shading (computed by boden_versuch.py)
 
-Nahtlos kachelbar: Alle Rauschknoten laufen vierdimensional auf einem Torus -- die UV-Koordinaten (u, v)
-werden zu (Ru cos 2πu, Ru sin 2πu, Rv cos 2πv) mit W = Rv sin 2πv. Ein Umlauf in u oder v ist genau eine
-Texturbreite, also passt der rechte Rand an den linken. Ru != Rv streckt die Struktur (Grashalme).
+Seamlessly tileable: all noise nodes run four-dimensionally on a torus -- the UV coordinates (u, v)
+become (Ru cos 2πu, Ru sin 2πu, Rv cos 2πv) with W = Rv sin 2πv. One revolution in u or v is exactly one
+texture width, so the right edge matches the left. Ru != Rv stretches the structure (blades of grass).
 
-Farbverteilung: Die Rampen-Stuetzstellen (Farben nach Helligkeitsquantilen der Originaltextur) werden in
-einem Vorlauf auf 128 Pixeln an die Verteilung des prozeduralen Werts gelegt (gleiches Quantil = gleiche
-Farbe); danach Backen in voller Groesse.
+Colour distribution: the ramp support points (colours by brightness quantiles of the original texture) are laid
+in a pre-run at 128 pixels onto the distribution of the procedural value (same quantile = same
+colour); then baking at full size.
 
-Aufruf (ohne Oberflaeche, von boden_versuch.py):
+Usage (headless, from boden_versuch.py):
   blender --background --factory-startup --python boden_backen.py -- auftrag.json
 auftrag.json: {"name", "art": "gras"|"erde"|"fels", "groesse", "samples", "seed", "rampe": [[q, [r,g,b]], ...],
-               "schichten": [{"maske", "rampe", "anteil", "weich", "hoehe"}, ...], "param": {...}, "aus": Ordner}
-Eine Schicht faerbt die Flaeche, auf der ihre Maske (ein Feld des Materials, etwa Stroh, Moos, offener Boden)
-den Anteil der Vorlage deckt, mit einer eigenen Rampe (Farben dieser Pixelgruppe im Original).
+               "schichten": [{"maske", "rampe", "anteil", "weich", "hoehe"}, ...], "param": {...}, "aus": folder}
+A layer colours the area on which its mask (a field of the material, e.g. straw, moss, open ground)
+covers the share of the template, with an own ramp (colours of this pixel group in the original).
 """
 import json
 import math
@@ -36,7 +36,7 @@ TAU = 2.0 * math.pi
 
 
 class Knoten:
-    """Kleine Huelle um einen Shader-Knotenbaum: Rechenknoten mit einer Zeile anlegen."""
+    """Small shell around a shader node tree: create compute nodes with one line."""
 
     def __init__(self, tree, seed):
         self.t = tree
@@ -79,11 +79,11 @@ class Knoten:
         return self.math("MULTIPLY", a, b)
 
     def mix(self, a, b, f):
-        """a*(1-f) + b*f fuer Skalare."""
+        """a*(1-f) + b*f for scalars."""
         return self.add(a, self.mul(self.math("SUBTRACT", b, a), f))
 
     def spanne(self, x, lo, hi, glatt=True):
-        """x von [lo, hi] auf [0, 1], geklemmt, mit Smoothstep."""
+        """x from [lo, hi] to [0, 1], clamped, with smoothstep."""
         m = self.n.new("ShaderNodeMapRange")
         m.interpolation_type = "SMOOTHSTEP" if glatt else "LINEAR"
         m.clamp = True
@@ -93,7 +93,7 @@ class Knoten:
         return m.outputs["Result"]
 
     def torus(self, fu, fv):
-        """Periodische 4D-Koordinaten: fu bzw. fv Einheiten je Texturbreite, zufaellig verschoben."""
+        """Periodic 4D coordinates: fu or fv units per texture width, randomly shifted."""
         key = (fu, fv, len(self._torus))
         ru, rv = fu / TAU, fv / TAU
         au = self.math("MULTIPLY", self.u, TAU)
@@ -112,7 +112,7 @@ class Knoten:
         return comb.outputs[0], w
 
     def warp(self, coords, fu, staerke):
-        """Koordinaten mit periodischem Rauschen verbiegen (bleibt periodisch)."""
+        """Bend coordinates with periodic noise (stays periodic)."""
         vec, w = coords
         nv, nw = self.torus(fu, fu)
         no = self.noise((nv, nw), 1.0, detail=2.0)
@@ -158,17 +158,17 @@ class Knoten:
         self.link(w, vn.inputs["W"])
         vn.inputs["Scale"].default_value = scale
         vn.inputs["Randomness"].default_value = random
-        if "Color" not in vn.outputs:		# DISTANCE_TO_EDGE hat keine Zellfarbe
+        if "Color" not in vn.outputs:		# DISTANCE_TO_EDGE has no cell colour
             return vn.outputs["Distance"], None, None, None
         sep = self.n.new("ShaderNodeSeparateColor")
         self.link(vn.outputs["Color"], sep.inputs[0])
         return vn.outputs["Distance"], sep.outputs[0], sep.outputs[1], sep.outputs[2]
 
     def zellen(self, coords, scale=1.0):
-        """Voronoi-Zellen, wie sie auf der Torusflaeche liegen: Abstand zur Zellkante und zwei Zufallswerte je
-        Zelle. Der Abstand zum naechsten Merkmalspunkt (F1) taugt auf dem 4D-Torus nicht: die Punkte liegen
-        im 4D-Raum verteilt, meist neben der Flaeche, F1 wird dort selten klein (nur vereinzelte Flecken).
-        Die Zellkanten dagegen schneiden die Flaeche ueberall, die Zellen fuellen sie luecken los."""
+        """Voronoi cells as they lie on the torus surface: distance to the cell edge and two random values per
+        cell. The distance to the nearest feature point (F1) is no good on the 4D torus: the points lie
+        spread in 4D space, mostly beside the surface, F1 rarely becomes small there (only isolated blotches).
+        The cell edges, by contrast, cut the surface everywhere, the cells fill it without gaps."""
         kante = self.voronoi(coords, scale, "DISTANCE_TO_EDGE")[0]
         _, r1, r2, _ = self.voronoi(coords, scale, "F1")
         return kante, r1, r2
@@ -198,13 +198,13 @@ class Knoten:
 
 
 # -------------------------------------------------------------------------------------------------
-# Materialien. Rueckgabe: {"t": Wert fuer die Rampe, "h": Hoehe, weitere: Masken fuer Farbschichten}
-# Frequenzen in "Einheiten je Texturbreite". Eine 256er-Originaltextur ist 4x4 Kacheln = 8x8 Kartenzellen.
+# Materials. Return: {"t": value for the ramp, "h": height, others: masks for colour layers}
+# Frequencies in "units per texture width". A 256 original texture is 4x4 tiles = 8x8 map cells.
 # -------------------------------------------------------------------------------------------------
 def halmlinien(k, fu, fv, breite=0.25):
-    """Halme als gestreckte Voronoi-Zellen: jede Zelle ein Strich mit eigener Helligkeit, zur Kante hin dunkel.
-    (Nulldurchgaenge eines gestreckten Rauschens -- der erste Versuch -- ergaben wellige Linien wie
-    Wasserspiegelungen.) breite: Abstand zur Kante, ab dem der Strich volle Helligkeit hat."""
+    """Blades as stretched Voronoi cells: every cell a stroke with its own brightness, dark towards the edge.
+    (Zero crossings of a stretched noise -- the first attempt -- gave wavy lines like
+    water reflections.) breite: distance to the edge from which the stroke has full brightness."""
     kante, r1, _ = k.zellen(k.warp(k.torus(fu, fv), max(fu, fv) / 6, 0.15))
     return k.mul(k.spanne(kante, 0.0, breite), k.add(0.3, k.mul(r1, 0.7)))
 
@@ -213,7 +213,7 @@ def gras(k, p):
     hu, hv = p.get("halme_u", 150), p.get("halme_v", 14)
     gross = k.noise(k.torus(3, 3), 1.0, detail=3.0, rough=0.55)
     mittel = k.noise(k.torus(12, 12), 1.0, detail=4.0, rough=0.6)
-    # drei Lagen Halme (gestreckte Linien), dazwischen dunkle Luecken
+    # three layers of blades (stretched lines), dark gaps in between
     h1 = halmlinien(k, hu, hv)
     h2 = halmlinien(k, hu * 1.7, hv * 1.4)
     h3 = halmlinien(k, hu * 2.9, hv * 2.2)
@@ -221,9 +221,9 @@ def gras(k, p):
     fl = p.get("flecken", 0.25)
     t = k.add(k.mul(halme, 0.5), k.mul(mittel, 0.3), k.mul(gross, fl))
     h = k.add(k.mul(halme, 0.6), k.mul(mittel, 0.3))
-    # Stroh: Flecken mittlerer Groesse, darin einzelne Halmlagen
+    # straw: blotches of medium size, in them single blade layers
     stroh = k.add(k.mul(k.noise(k.torus(6, 6), 1.0, detail=4.0, rough=0.6), 0.75), k.mul(h2, 0.25))
-    # offene Stellen: unregelmaessige Flecken, wo die Halme duenn sind
+    # open places: irregular blotches where the blades are thin
     bf = p.get("boden_f", 8)
     boden = k.add(k.noise(k.torus(bf, bf), 1.0, detail=6.0, rough=0.65), k.mul(k.math("SUBTRACT", 1.0, halme), 0.08))
     return {"t": t, "h": h, "stroh": stroh, "boden": boden}
@@ -235,10 +235,10 @@ def erde(k, p):
     korn = k.noise(k.torus(330, 330), 1.0, detail=1.0)
     t = k.add(k.mul(base, p.get("flecken", 0.25)), k.mul(mitte, 0.3), k.mul(korn, 0.3))
     h = k.add(k.mul(base, 0.1), k.mul(mitte, 0.3), k.mul(korn, 0.2))
-    # Kies in Lagen: (Frequenz, Dichte, Groesse); Zufallswert je Zelle entscheidet, ob dort ein Stein liegt
+    # gravel in layers: (frequency, density, size); a random value per cell decides whether a stone lies there
     for freq, dichte, groesse in p.get("kies", [[60, 0.5, 0.45], [150, 0.5, 0.4]]):
         kante, r1, r2 = k.zellen(k.warp(k.torus(freq, freq), freq / 2, 0.6))
-        form = k.spanne(kante, groesse * 0.1, groesse * 0.4)	# gewoelbt, zur Zellkante hin flach
+        form = k.spanne(kante, groesse * 0.1, groesse * 0.4)	# domed, flat towards the cell edge
         stein = k.mul(form, k.math("LESS_THAN", r1, dichte))
         t = k.mix(t, k.add(0.4, k.mul(r2, 0.6)), stein)
         h = k.add(h, k.mul(stein, 0.5))
@@ -250,7 +250,7 @@ def fels(k, p):
     koord = k.warp(k.torus(fu, fv), 4, 0.6)
     kante, _, _, _ = k.voronoi(koord, 1.0, "DISTANCE_TO_EDGE")
     _, pr, _, _ = k.voronoi(koord, 1.0, "F1")
-    fuge = k.spanne(kante, 0.0, 0.12)				# 0 in der Fuge
+    fuge = k.spanne(kante, 0.0, 0.12)				# 0 in the joint
     klein = k.warp(k.torus(fu * 3, fv * 3), 10, 0.5)
     kante2, _, _, _ = k.voronoi(klein, 1.0, "DISTANCE_TO_EDGE")
     _, pr2, _, _ = k.voronoi(klein, 1.0, "F1")
@@ -260,7 +260,7 @@ def fels(k, p):
     t = k.add(k.mul(pr, 0.25), k.mul(pr2, 0.2), k.mul(grat, 0.4), 0.1)
     t = k.mul(t, k.add(0.4, k.mul(fuge, 0.35), k.mul(fuge2, 0.25)))
     h = k.add(k.mul(fuge, 0.35), k.mul(fuge2, 0.25), k.mul(grat, 0.3), k.mul(pr2, 0.1))
-    # Moos in waagerechten Baendern und in den Fugen
+    # moss in horizontal bands and in the joints
     moos_n = k.noise(k.torus(3, 8), 1.0, detail=5.0, rough=0.62)
     moos_f = k.add(moos_n, k.mul(k.math("SUBTRACT", 1.0, fuge), 0.2), k.mul(k.math("SUBTRACT", 1.0, fuge2), 0.1))
     return {"t": t, "h": h, "moos": moos_f}
@@ -285,7 +285,7 @@ def szene():
 
 
 def backen(sc, mat, ausgabe, groesse, samples, pfad=None):
-    """Den Shader-Ausgang `ausgabe` (Farbe oder Wert) als Emission in ein Bild backen; numpy (H, W, 4)."""
+    """Emit the shader output `ausgabe` (colour or value) as emission into an image; numpy (H, W, 4)."""
     tree = mat.node_tree
     img = bpy.data.images.new("bake", groesse, groesse, alpha=False, float_buffer=True)
     img.colorspace_settings.name = "Non-Color"
@@ -302,7 +302,7 @@ def backen(sc, mat, ausgabe, groesse, samples, pfad=None):
     sc.cycles.samples = samples
     bpy.ops.object.bake(type="EMIT")
     px = np.array(img.pixels[:], dtype=np.float32).reshape(groesse, groesse, 4)
-    px = px[::-1]		# Blender speichert von unten nach oben; hier oben zuerst wie Pillow
+    px = px[::-1]		# Blender stores bottom to top; here top first like Pillow
     if pfad:
         np.save(pfad, px[..., :3].astype(np.float32))
     tree.nodes.remove(tex)
@@ -313,7 +313,7 @@ def backen(sc, mat, ausgabe, groesse, samples, pfad=None):
 
 
 def rampe_anpassen(stops, werte):
-    """Stuetzstellen (Quantil q, Farbe) an die Quantile des prozeduralen Werts legen."""
+    """Support points (quantile q, colour) laid onto the quantiles of the procedural value."""
     q = np.quantile(werte, [s[0] for s in stops])
     q = np.maximum.accumulate(np.clip(q, 0.0, 1.0))
     out = []
@@ -338,11 +338,11 @@ def main():
     t, h = felder["t"], felder["h"]
     groesse, samples = auftrag["groesse"], auftrag.get("samples", 16)
 
-    # Vorlauf: Verteilung von t (und der Masken) auf 128 Pixeln
+    # pre-run: distribution of t (and the masks) at 128 pixels
     probe_t = backen(sc, mat, t, 128, 1)[..., 0].ravel()
     farbe = k.rampe(t, rampe_anpassen(auftrag["rampe"], probe_t)).outputs["Color"]
     info = {"t_quantile": [round(float(x), 4) for x in np.quantile(probe_t, [0.05, 0.5, 0.95])]}
-    # Farbschichten: Maske so schwellen, dass sie den Anteil des Originals deckt; eigene Rampe
+    # colour layers: threshold the mask so that it covers the share of the original; own ramp
     for schicht in auftrag.get("schichten", []):
         maske = felder[schicht["maske"]]
         probe_m = backen(sc, mat, maske, 128, 1)[..., 0].ravel()

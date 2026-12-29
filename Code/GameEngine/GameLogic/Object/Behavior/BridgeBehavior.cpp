@@ -48,6 +48,7 @@
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/BridgeBehavior.h"
 #include "GameLogic/Module/BridgeScaffoldBehavior.h"
+#include "GameLogic/Module/BridgeTowerBehavior.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/TerrainLogic.h"
@@ -55,6 +56,42 @@
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
+
+// ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+Bool BridgeBlastLimiter::limitDamage( Object *victim, DamageInfoInput *damage )
+{
+	ObjectID bridgeID = INVALID_ID;
+	if( victim->isKindOf( KINDOF_BRIDGE ) )
+		bridgeID = victim->getID();
+	else if( BridgeTowerBehaviorInterface *tower = BridgeTowerBehavior::getBridgeTowerBehaviorInterfaceFromObject( victim ) )
+		bridgeID = tower->getBridgeID();
+
+	if( bridgeID == INVALID_ID || !IsHealthDamagingDamage( damage->m_damageType ) )
+		return TRUE;
+
+	const BodyModuleInterface *body = victim->getBodyModule();
+	const Real maxHealth = body ? body->getMaxHealth() : 0.0f;
+	if( maxHealth <= 0.0f )
+		return TRUE;
+
+	const Real fraction = damage->m_amount / maxHealth;
+	for( Hit &hit : m_hits )
+	{
+		if( hit.bridgeID != bridgeID )
+			continue;
+
+		if( fraction <= hit.fraction )
+			return FALSE;
+
+		damage->m_amount = (fraction - hit.fraction) * maxHealth;
+		hit.fraction = fraction;
+		return TRUE;
+	}
+
+	m_hits.push_back( { bridgeID, fraction } );
+	return TRUE;
+}
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------

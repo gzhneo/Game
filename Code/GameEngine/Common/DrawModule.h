@@ -75,6 +75,13 @@ public:
 	
 	virtual void doDrawModule(const Matrix3D* transformMtx) = 0;
 
+	/** doDrawModule runs once per tick, before the logic. Before every interpolated frame this places the render
+		objects alpha (0..1) of the way through the tick; transformMtx is null where the transform of the tick is
+		right already. It must not advance any state. endInterpolated runs after the frame and restores what the
+		tick, the logic or picking may read. */
+	virtual void showInterpolated(const Matrix3D* transformMtx, Real alpha) { }
+	virtual void endInterpolated() { }
+
 	virtual void setShadowsEnabled(Bool enable) = 0;
 	virtual void releaseShadows(void) = 0;	///< frees all shadow resources used by this module - used by Options screen.
 	virtual void allocateShadows(void) = 0; ///< create shadow resources if not already present. Used by Options screen.

@@ -168,6 +168,28 @@ enum AIPersonality
 	AI_PERSONALITY_COUNT
 };
 
+// Tier above Brutal for the new AI (slot state Brutal only): the same decisions, made faster and earlier (plus),
+// then with the map known as the classic AI knows it and an income bonus (plusplus).
+enum AITier
+{
+	AI_TIER_BRUTAL = 0,
+	AI_TIER_PLUS,
+	AI_TIER_PLUSPLUS,
+
+	AI_TIER_COUNT
+};
+
+/// Text key of the tier suffix ("+", "++"); plain Brutal has none.
+inline const char *AITierTextKey( Int tier )
+{
+	switch (tier)
+	{
+		case AI_TIER_PLUS:				return "GZH:AITierPlus";
+		case AI_TIER_PLUSPLUS:		return "GZH:AITierPlusPlus";
+		default:									return "";
+	}
+}
+
 /// Text key of the personality name (menus, player name); standard has none.
 inline const char *AIPersonalityTextKey( Int personality )
 {
@@ -327,20 +349,22 @@ using VeterancyLevelFlags = UnsignedInt;
 const VeterancyLevelFlags VETERANCY_LEVEL_FLAGS_ALL = 0xffffffff;
 const VeterancyLevelFlags VETERANCY_LEVEL_FLAGS_NONE = 0x00000000;
 
-inline Bool getVeterancyLevelFlag(VeterancyLevelFlags flags, VeterancyLevel dt)
+// The first value (0) uses bit 31: the shift count wraps at 32 bits, whatever the size of long.
+constexpr Bool getVeterancyLevelFlag(VeterancyLevelFlags flags, VeterancyLevel dt)
 {
-	return (flags & (1UL << (dt - 1))) != 0;
+	return (flags & (1U << ((dt - 1) & 31))) != 0;
 }
 
-inline VeterancyLevelFlags setVeterancyLevelFlag(VeterancyLevelFlags flags, VeterancyLevel dt)
+constexpr VeterancyLevelFlags setVeterancyLevelFlag(VeterancyLevelFlags flags, VeterancyLevel dt)
 {
-	return (flags | (1UL << (dt - 1)));
+	return (flags | (1U << ((dt - 1) & 31)));
 }
 
-inline VeterancyLevelFlags clearVeterancyLevelFlag(VeterancyLevelFlags flags, VeterancyLevel dt)
+constexpr VeterancyLevelFlags clearVeterancyLevelFlag(VeterancyLevelFlags flags, VeterancyLevel dt)
 {
-	return (flags & ~(1UL << (dt - 1)));
+	return (flags & ~(1U << ((dt - 1) & 31)));
 }
+static_assert(getVeterancyLevelFlag(VETERANCY_LEVEL_FLAGS_ALL, LEVEL_REGULAR));
 
 // ----------------------------------------------------------------------------------------------
 #define BOGUSPTR(p) ((((size_t)(p)) & 1) != 0)	// pointer-sized

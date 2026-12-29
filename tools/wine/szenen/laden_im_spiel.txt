@@ -1,7 +1,7 @@
-# Speichern und Laden in der Partie unter Wine (Testdaten), ueber das Lade-Fenster des Spielmenues.
-# Aufruf: tools/wine/run_game.sh <Datenordner> -skirmish TestSkirmish -skirmishAI 2 -testScript laden_im_spiel.txt -crcLog x.crc
-# (die Datei liegt dazu im Datenordner). Eintrag 0 der Liste ist "Neuer Spielstand", 1 der juengste Spielstand.
-# Bleibt der Ablauf bei "klick PopupSaveLoad.wnd:ButtonLoad" stehen, ist die Liste leer (Spielstaende nicht gefunden).
+# Save and load in a game under Wine (test data), through the load window of the game menu.
+# Call: tools/wine/run_game.sh <data folder> -skirmish TestSkirmish -skirmishAI 2 -testScript laden_im_spiel.txt -crcLog x.crc
+# (the file lies in the data folder for that). Entry 0 of the list is "New save game", 1 the most recent save game.
+# If the script stops at "click PopupSaveLoad.wnd:ButtonLoad", the list is empty (save games not found).
 game
 wait 60
 save Wine_Testablauf.sav

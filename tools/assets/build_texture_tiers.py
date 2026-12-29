@@ -2,74 +2,74 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Erzeugt die Texturstufen HD und UHD aus der eigenen Installation.
+"""Creates the texture tiers HD and UHD from your own installation.
 
-Liest die Archive eines Asset-Verzeichnisses (nur lesend), bildet den wirksamen Texturbestand wie das
-Spiel (erster Treffer gewinnt, Zero Hour vor den Generals-Basisarchiven), vergroessert jede geeignete
-Textur um den Faktor der Stufe (HD 2x, UHD 4x je Achse, HD-2), komprimiert sie wieder (DXT1/DXT5 mit
-voller Mip-Kette) und packt das Ergebnis in BIG-Archive unter
+Reads the archives of an asset folder (read-only), builds the effective texture set like the
+game (first hit wins, Zero Hour before the Generals base archives), enlarges every suitable
+texture by the tier's factor (HD 2x, UHD 4x per axis), compresses it again (DXT1/DXT5 with
+a full mip chain) and packs the result into BIG archives under
 
-    <Asset-Verzeichnis>\\Texturstufen\\HD\\TexturesHD.big      bzw. ...\\UHD\\TexturesUHD*.big
+        <asset folder>\\Texturstufen\\HD\\TexturesHD.big      or ...\\UHD\\TexturesUHD*.big
 
-(HD-12). Das Spiel laedt diese Archive mit Vorrang (ArchiveFileSystem::loadTextureTiers, Phase 2);
-jede Textur, die hier fehlt, bleibt die naechstniedrigere Stufe.
+The game loads these archives with precedence (ArchiveFileSystem::loadTextureTiers);
+every texture that is missing here stays at the next lower tier.
 
-Nichts davon verlaesst den Rechner: Die Texturen sind EAs Eigentum, die erzeugten Dateien sind
-Bearbeitungen und gehoeren weder ins Repo noch in Releases.
+None of this leaves the machine: the textures are EA's property, the generated files are
+derivative works and belong neither in the repo nor in releases.
 
 Aufruf:
     python tools/assets/build_texture_tiers.py --game zh --tier hd
     python tools/assets/build_texture_tiers.py --game generals --tier uhd --jobs 8
-    python tools/assets/build_texture_tiers.py --game zh --tier hd --only-restore   # nur die 471 ZH-Halbierten
-    python tools/assets/build_texture_tiers.py --selftest                           # ohne EA-Daten (Pruefgang)
+        python tools/assets/build_texture_tiers.py --game zh --tier hd --only-restore   # only the 471 ZH half-size ones
+        python tools/assets/build_texture_tiers.py --selftest                           # without EA data (gate)
     python tools/assets/build_texture_tiers.py --game zh --tier hd --stage HD-KI2-BC7 --gelaende --bc7 alle \\
         --texconv <Werkzeuge>\\directxtex\\texconv.exe --out <Werkzeuge>\\stufen_bc7\\zh \\
         --ai-reuse <Asset-Verzeichnis>\\Texturstufen\\Arbeit\\HD-KI2\\ki --ai-license "..."
 
 Verfahren (Abschnitt 5.2 des Plans):
-  * ausgeschlossen: Gelaende (Art\\Terrain, Kachelraster fest auf 64 Pixel, Phase 5), Baumtexturen
+    * excluded: terrain (Art\\Terrain, tile grid fixed at 64 pixels), tree textures
     (W3DTreeDraw TextureName, ebenfalls 64er-Kacheln), Schattendecals (ShadowTexture: Groesse in Texeln
-    bestimmt die Weltgroesse), Teamfarben ZHC*, Wasser-Kaustik caust*, Kartenvorschauen, Texturen unter
-    16 Pixel Kantenlaenge. Wasser- und Himmelstextur aus Water.ini sind dabei: die Engine rechnet die Himmel-Kachelung jetzt in Texeln der Originalgroesse;
-  * Zero Hour: die Texturen, die Zero Hour nur in halber Aufloesung hat, kommen fuer HD unveraendert aus
-    ZH_Generals\\Textures.big (Abschnitt 2.3, HD-9), fuer UHD aus deren Vergroesserung;
-  * klassisch (Vorgabe, HD-3): leichtes Glaetten der DXT-Bloecke, Lanczos, leichtes Nachschaerfen.
-    Kachelbare Achsen (Kantenvergleich) werden mit Wiederholung aufgefuellt, sonst gespiegelt, damit
-    keine Naehte entstehen. Alpha getrennt: DXT1-Alpha bleibt 1 Bit (Schwelle), die Mip-Stufen halten
-    die Abdeckung; DXT5-Alpha weich. Farbe unter transparenten Pixeln wird vorher aufgefuellt;
-  * KI optional (--ai-cmd): externes Programm mit Platzhaltern {in} {out} {scale}; nur fuer die Arten
-    aus --ai-kinds (Vorgabe Modell), nie fuer Oberflaeche mit Text im Bild;
+        determines the world size), team colors ZHC*, water caustics caust*, map previews, textures under
+        16 pixels edge length. Water and sky texture from Water.ini are included: the engine now computes the sky tiling in texels of the original size;
+    * Zero Hour: the textures that Zero Hour only has at half resolution come unchanged from
+        ZH_Generals\\Textures.big for HD, from their enlargement for UHD;
+    * classic (default): light smoothing of the DXT blocks, Lanczos, light sharpening.
+        Tileable axes (edge comparison) are padded with repetition, otherwise mirrored, so that
+        no seams appear. Alpha separately: DXT1 alpha stays 1 bit (threshold), the mip levels keep
+        the coverage; DXT5 alpha soft. Color under transparent pixels is filled in beforehand;
+    * AI optional (--ai-cmd): external program with placeholders {in} {out} {scale}; only for the kinds
+        from --ai-kinds (default model), never for user interface with text in the image;
   * KI im Stapel (--ai-exe, erprobt 2026-09-23): realesrgan-ncnn-vulkan (github.com/xinntao/Real-ESRGAN,
-    Release v0.2.5.0, BSD-3-Clause), Modell --ai-model (Vorgabe realesrgan-x4plus, rechnet 4x; fuer HD
-    danach Lanczos auf 2x). Ein Aufruf fuer alle Texturen: Durchgang 1 legt die Eingaben ab (nur RGB,
-    Farbe unter transparenten Pixeln aufgefuellt, 8 Pixel Rand durch Wiederholung an kachelbaren Kanten,
-    sonst gespiegelt), dann laeuft das Programm einmal ueber den Ordner, Durchgang 2 schneidet den Rand
-    ab und setzt das Alpha des klassischen Wegs ein. Faellt das KI-Ergebnis im Rueckvergleich durch,
-    gilt das klassische. --stage legt eine eigene Stufe an (z. B. HD-KI), ohne HD zu ueberschreiben;
-  * Rueckvergleich: Ergebnis auf SD-Groesse verkleinert gegen das Original (PSNR); unter --min-psnr
-    bleibt die Textur SD und das Manifest vermerkt es;
-  * Formate: DXT1-Quellen und TGA ohne Alpha nach DXT1, alles mit Alpha nach DXT5. Ausnahme Oberflaeche aus
-    TGA: bleibt unkomprimiertes TGA wie das Original -- DXT verfaelscht die ein bis zwei Pixel breiten
+        release v0.2.5.0, BSD-3-Clause), model --ai-model (default realesrgan-x4plus, computes 4x; for HD
+        then Lanczos down to 2x). One call for all textures: pass 1 stores the inputs (RGB only,
+        color under transparent pixels filled in, 8 pixels of margin by repetition at tileable edges,
+        otherwise mirrored), then the program runs once over the folder, pass 2 cuts off the margin
+        and inserts the alpha of the classic path. If the AI result fails the round-trip comparison,
+        the classic one applies. --stage creates a separate tier (e.g. HD-KI) without overwriting HD;
+    * round-trip comparison: result shrunk to SD size against the original (PSNR); below --min-psnr
+        the texture stays SD and the manifest notes it;
+    * formats: DXT1 sources and TGA without alpha to DXT1, everything with alpha to DXT5. Exception user interface from
+        TGA: stays uncompressed TGA like the original -- DXT corrupts the one to two pixel wide
     Leuchtlinien der Rahmen;
-  * BC7: --bc7 alle|alpha schreibt DDS mit DX10-Kopf (DXGI_FORMAT_BC7_UNORM, wie DXT
-    ohne sRGB) statt DXT1/DXT5 -- "alpha" nur statt DXT5 (gleicher Speicher), "alle" auch statt DXT1 (doppelter
-    Speicher). Kodiert wird mit texconv aus DirectXTex (MIT, github.com/microsoft/DirectXTex, --texconv), auf
-    der Grafikkarte (DirectCompute), --bc7-cpu erzwingt die CPU (etwa 40-mal langsamer). Stapelbetrieb wie bei
-    der KI: Durchgang 1 legt je Textur die unkomprimierte Mip-Kette als DDS ab (Mips aus diesem Werkzeug, also
-    mit erhaltener Alpha-Abdeckung), ein texconv-Lauf kodiert alle, Durchgang 2 packt. Das Manifest nennt das
-    Format je Textur und fuer den Satz ("texture_format"); je Textur steht dazu das PSNR von Stufe 0 gegen die
-    unkomprimierte Vorlage, bei BC7 auch das der DXT-Fassung (psnr_vorlage, psnr_vorlage_dxt). Archive eines
-    BC7-Satzes tragen "BC7" im Namen -- unter Direct3D 9 laedt die Engine sie nicht (TextureTiers.cpp);
-  * --ai-reuse <ki-Ordner>: fertige KI-Ausgaben eines anderen Satzes (ki\\aus) nur lesen, ohne KI-Lauf -- so
-    entsteht etwa HD-KI2 als BC7 aus denselben KI-Bildern wie die DXT-Fassung;
-  * Oberflaeche je MappedImage: die Atlanten bestehen aus vielen kleinen Teilbildern (Rahmenstuecke von
-    5x5 Pixeln), die wiederholt gekachelt werden. Jedes Teilbild wird fuer sich mit Randwiederholung
-    vergroessert, sonst bluten die Nachbarn ueber die Kanten und jede Kachel bekommt eine Naht;
+    * BC7: --bc7 alle|alpha writes DDS with DX10 header (DXGI_FORMAT_BC7_UNORM, like DXT
+        without sRGB) instead of DXT1/DXT5 -- "alpha" only instead of DXT5 (same memory), "alle" also instead of DXT1 (double
+        memory). Encoding uses texconv from DirectXTex (MIT, github.com/microsoft/DirectXTex, --texconv), on
+        the graphics card (DirectCompute), --bc7-cpu forces the CPU (about 40 times slower). Batch operation as with
+        the AI: pass 1 stores the uncompressed mip chain of each texture as DDS (mips from this tool, so
+        with preserved alpha coverage), one texconv run encodes all of them, pass 2 packs. The manifest names the
+        format per texture and for the set ("texture_format"); per texture it also holds the PSNR of level 0 against the
+        uncompressed original, for BC7 also that of the DXT version (psnr_vorlage, psnr_vorlage_dxt). Archives of a
+        BC7 set carry "BC7" in the name -- the engine does not load them under Direct3D 9 (TextureTiers.cpp);
+    * --ai-reuse <ai folder>: only read finished AI outputs of another set (ki\\aus), without an AI run -- this
+        is how HD-KI2 as BC7 arises from the same AI images as the DXT version;
+    * user interface per MappedImage: the atlases consist of many small sub-images (frame pieces of
+        5x5 pixels) that are tiled repeatedly. Each sub-image is enlarged on its own with edge repetition,
+        otherwise the neighbors bleed across the edges and every tile gets a seam;
   * wiederaufnehmbar: je Textur ein Zwischenergebnis unter Texturstufen\\Arbeit\\<Stufe>; ein Neustart
-    ueberspringt, was mit denselben Quellen und Parametern schon fertig ist; parallel ueber --jobs.
+        skips what is already finished with the same sources and parameters; parallel through --jobs.
 
-Braucht numpy und Pillow (ab 11.2, DDS-Kodierung). Der Selbsttest laeuft ohne beides (dann nur die
-Teile ohne Bildverarbeitung) und ohne EA-Daten.
+Needs numpy and Pillow (from 11.2, DDS encoding). The self-test runs without both (then only the
+parts without image processing) and without EA data.
 """
 import argparse
 import hashlib
@@ -89,23 +89,23 @@ try:
     import numpy as np
     from PIL import Image
     HAVE_IMAGING = True
-except ImportError:  # Selbsttest ohne Bildverarbeitung
+except ImportError:  # self-test without image processing
     np = None
     Image = None
     HAVE_IMAGING = False
 
-TOOL_VERSION = "2"	# 2: Oberflaeche je MappedImage vergroessert und unkomprimiert (2026-09-23)
+TOOL_VERSION = "2"	# 2: user interface enlarged per MappedImage and uncompressed
 FACTORS = {"hd": 2, "uhd": 4}
 FOLDERS = {"hd": "HD", "uhd": "UHD"}
-MAX_ARCHIVE_BYTES = 1536 * 1024 * 1024	# Offsets im BIG-Format sind im Spiel vorzeichenbehaftet (Int)
+MAX_ARCHIVE_BYTES = 1536 * 1024 * 1024	# offsets in the BIG format are signed in the game (int)
 MIN_EDGE = 16
 
 
 # =================================================================================================
-# BIG schreiben
+# Write BIG
 # =================================================================================================
 def write_big(path, entries):
-    """entries: Liste (Name mit Backslash, Bytes). Sortiert ohne Gross-/Kleinschreibung, schreibt atomar."""
+    """entries: list (name with backslash, bytes). Sorted case-insensitively, written atomically."""
     entries = sorted(entries, key=lambda e: e[0].lower())
     directory = b"".join(struct.pack(">II", 0, 0) + name.encode("latin-1") + b"\0" for name, _ in entries)
     header_len = 16 + len(directory)
@@ -125,7 +125,7 @@ def write_big(path, entries):
 
 
 def split_archives(entries, limit=MAX_ARCHIVE_BYTES):
-    """Teilt nach Namen sortierte Eintraege in Gruppen unter limit Bytes."""
+    """Splits entries sorted by name into groups under limit bytes."""
     groups, current, size = [], [], 0
     for name, data in sorted(entries, key=lambda e: e[0].lower()):
         if current and size + len(data) > limit:
@@ -174,10 +174,10 @@ DXGI_R8G8B8A8_UNORM = 28
 
 
 def parse_dds(data):
-    """(FourCC, Breite, Hoehe, Mip-Stufen, Offset der Daten) eines DDS. Mit DX10-Kopf (BC7): FourCC "BC7",
-    die Daten beginnen 20 Byte spaeter."""
+    """(FourCC, width, height, mip levels, data offset) of a DDS. With DX10 header (BC7): FourCC "BC7",
+    the data begins 20 bytes later."""
     if data[:4] != b"DDS " or struct.unpack("<I", data[4:8])[0] != 124:
-        raise ValueError("kein DDS")
+        raise ValueError("not a DDS")
     height, width = struct.unpack("<II", data[12:20])
     mips = struct.unpack("<I", data[28:32])[0] or 1
     fourcc = data[84:88].decode("latin-1")
@@ -188,8 +188,8 @@ def parse_dds(data):
 
 
 def dds_rgba(levels):
-    """Unkomprimiertes DDS (Legacy-Kopf, 32 Bit RGBA = DXGI R8G8B8A8_UNORM) mit der ganzen Mip-Kette: Eingabe
-    fuer texconv. Kein sRGB-Merker, texconv rechnet also nichts um (Helligkeit wie DXT)."""
+    """Uncompressed DDS (legacy header, 32 bit RGBA = DXGI R8G8B8A8_UNORM) with the whole mip chain: input
+    for texconv. No sRGB flag, so texconv converts nothing (brightness like DXT)."""
     h, w = levels[0].shape[:2]
     flags = 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x8		# CAPS HEIGHT WIDTH PIXELFORMAT MIPMAPCOUNT PITCH
     pf = struct.pack("<II4sIIIII", 32, 0x41, b"\0\0\0\0", 32, 0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000)
@@ -199,10 +199,10 @@ def dds_rgba(levels):
 
 
 # =================================================================================================
-# Auswahl (ohne Bildverarbeitung)
+# Selection (without image processing)
 # =================================================================================================
 def ini_values(files, prefix, keys, only_in=None):
-    """Werte von Schluesseln (klein) in INIs unter prefix; only_in: nur in Bloecken mit diesem Text."""
+    """Values of keys (lowercase) in INIs under prefix; only_in: only in blocks with this text."""
     found = set()
     pattern = re.compile(r"^\s*(" + "|".join(keys) + r")\s*=\s*([^\s;]+)", re.I | re.M)
     for name, (_rel, big) in files.items():
@@ -219,16 +219,16 @@ def stem_of(name):
 
 
 def exclusion_sets(files):
-    """Texturnamen (Stamm), deren Pixelgroesse das Spiel auswertet -- bleiben SD (siehe Kopf)."""
+    """Texture names (stem) whose pixel size the game evaluates -- they stay SD (see header)."""
     return {
         TREE_REASON: ini_values(files, "data\\ini\\", ["TextureName"]),
         "Schattendecal (Texel = Weltgroesse)": ini_values(files, "data\\ini\\", ["ShadowTexture"]),
-        # Wasser/Himmel (SkyTexture, WaterTexture aus Water.ini) seit 2026-09-26 nicht mehr ausgeschlossen: W3DWater
-        # teilt SkyTexelsPerUnit durch die Breite der Originalgroesse (textureTierFactor).
+        # Water/sky (SkyTexture, WaterTexture from Water.ini) are no longer excluded: W3DWater
+        # divides SkyTexelsPerUnit by the width of the original size (textureTierFactor).
     }
 
 
-# Pfade, die ein Paketarchiv tragen darf (TextureTiers.cpp, isAllowedPackageEntry; Art\Terrain erst mit Phase 5)
+# Paths that a package archive may carry (TextureTiers.cpp, isAllowedPackageEntry)
 TEXTURE_PATH = re.compile(r"^(art\\textures\\|data\\[^\\]+\\art\\textures\\)")
 
 
@@ -237,27 +237,27 @@ TREE_REASON = "Baum (64er-Kacheln, Phase 5)"
 
 
 def exclusion_reason(record, excl, terrain=False):
-    """terrain: Gelaende- und Baumtexturen mit aufnehmen (braucht die Engine mit Kachel-Massstab, hd-ki2)."""
+    """terrain: also include terrain and tree textures (needs the engine with tile scale)."""
     name, kind = record["name"], record["kind"]
     stem = stem_of(name)
     if kind == "Gelaende":
         if not terrain:
-            return "Gelaende (Kachelraster, Phase 5)"
+            return "Gelaende (tile grid)"
         if not name.endswith(".tga") or record["format"] not in ("TGA24", "TGA32"):
-            return f"Gelaende nur als TGA ({record['format']})"
+            return f"Gelaende only as TGA ({record['format']})"
         return None
     if terrain and stem in excl.get(TREE_REASON, set()) and name.endswith(".tga"):
         return None
     if kind == "Vorschau":
         return "Kartenvorschau"
     if not TEXTURE_PATH.match(name):
-        return "Pfad ausserhalb Art\\Textures (Stufenarchive nehmen nur Texturpfade an)"
+        return "path outside Art\\Textures (tier archives only accept texture paths)"
     if stem.startswith("zhc"):
-        return "Teamfarbe ZHC* (Umfaerbung zur Laufzeit)"
+        return "team color ZHC* (recolored at runtime)"
     if stem.startswith("caust"):
-        return "Wasser-Kaustik (unkomprimiert)"
+        return "water caustics (uncompressed)"
     if max(record["width"], record["height"]) < MIN_EDGE or min(record["width"], record["height"]) < 4:
-        return "zu klein"
+        return "too small"
     if record["format"] not in ("DXT1", "DXT3", "DXT5", "TGA24", "TGA32"):
         return f"Format {record['format']}"
     for reason, stems in excl.items():
@@ -267,7 +267,7 @@ def exclusion_reason(record, excl, terrain=False):
 
 
 def target_fourcc(src_format, has_alpha, bc7=None):
-    """bc7: None/"aus" wie bisher; "alpha" BC7 statt DXT5; "alle" BC7 statt DXT1 und DXT5."""
+    """bc7: None/"aus" (off) as before; "alpha" BC7 instead of DXT5; "alle" (all) BC7 instead of DXT1 and DXT5."""
     dxt = "DXT1" if (src_format == "DXT1" or not has_alpha) else "DXT5"
     if bc7 == "alle" or (bc7 == "alpha" and dxt == "DXT5"):
         return "BC7"
@@ -275,7 +275,7 @@ def target_fourcc(src_format, has_alpha, bc7=None):
 
 
 def job_output_name(job):
-    """Oberflaeche aus TGA bleibt TGA (unkomprimiert), Gelaende- und Baumkacheln bleiben TGA, alles andere .dds."""
+    """User interface from TGA stays TGA (uncompressed), terrain and tree tiles stay TGA, everything else .dds."""
     if is_ui_tga(job) or job.get("tiles"):
         return job["name"]
     return output_name(job["name"])
@@ -286,8 +286,8 @@ def is_ui_tga(job):
 
 
 def mapped_image_rects(files):
-    """Textur (Dateiname klein) -> Liste (Left, Top, Right, Bottom, TextureWidth, TextureHeight) aus den
-    MappedImage-INIs; Right/Bottom exklusiv wie in Image::parseImageCoords."""
+    """Texture (file name lowercase) -> list (Left, Top, Right, Bottom, TextureWidth, TextureHeight) from the
+    MappedImage-INIs; Right/Bottom exclusive as in Image::parseImageCoords."""
     rects = {}
     block = re.compile(r"^\s*MappedImage\s+\S+(.*?)^\s*End\b", re.S | re.M | re.I)
     for name, (_rel, big) in files.items():
@@ -307,13 +307,13 @@ def mapped_image_rects(files):
 
 
 def output_name(name):
-    """Originalpfad, Endung .dds (der Lader versucht .dds vor .tga)."""
+    """Original path, extension .dds (the loader tries .dds before .tga)."""
     base = name.rsplit(".", 1)[0]
     return base + ".dds"
 
 
 def make_plan(root, game, tier, only_restore=False, terrain=False):
-    """Liste der Auftraege und der Ausschluesse. Ein Auftrag: dict mit name, kind, Quelle, Faktor."""
+    """List of the jobs and the exclusions. A job: dict with name, kind, source, factor."""
     records, _per_archive, halved = inv.inventory(root, game)
     files, opened = inv.effective_files(root)
     excl = exclusion_sets(files)
@@ -337,9 +337,9 @@ def make_plan(root, game, tier, only_restore=False, terrain=False):
             "tier_factor": factor,
         }
         if terrain and (r["kind"] == "Gelaende" or stem_of(r["name"]) in excl.get(TREE_REASON, set())):
-            job["tiles"] = True		# Kachel-TGA mit Massstab-Kennung, Engine liest 64*s-Kacheln
+            job["tiles"] = True		# tile TGA with scale marker, the engine reads 64*s tiles
             if stem_of(r["name"]) in excl.get(TREE_REASON, set()):
-                job["kind"] = "Baum"		# Baumtexturen liegen meist unter Art\\Terrain
+                job["kind"] = "Baum"		# tree textures mostly live under Art\\Terrain
         if r["kind"] == "Oberflaeche":
             fn = r["name"].rsplit("\\", 1)[-1]
             stem = fn.rsplit(".", 1)[0]
@@ -350,7 +350,7 @@ def make_plan(root, game, tier, only_restore=False, terrain=False):
                 px.append((int(round(left * sx)), int(round(top * sy)), int(round(right * sx)), int(round(bottom * sy))))
             job["rects"] = sorted(set(px))
         if restore:
-            # Generals-Fassung ist doppelt so gross: fuer HD unveraendert, fuer UHD um factor/2 vergroessern
+            # the Generals version is twice as large: unchanged for HD, enlarge by factor/2 for UHD
             job.update(source_archive=base_rel, restore=True, factor=factor // 2,
                        format=inv.texture_header(opened[base_rel].read_head(r["name"], 128), r["name"])[0])
         jobs.append(job)
@@ -358,7 +358,7 @@ def make_plan(root, game, tier, only_restore=False, terrain=False):
 
 
 # =================================================================================================
-# Bildverarbeitung (numpy, Pillow)
+# Image processing (numpy, Pillow)
 # =================================================================================================
 def decode(data, name):
     img = Image.open(io.BytesIO(data))
@@ -367,13 +367,13 @@ def decode(data, name):
 
 
 def resize_f(channel, width, height, resample=None):
-    """float32-Kanal mit Pillow (Modus F) skalieren."""
+    """Scale a float32 channel with Pillow (mode F)."""
     img = Image.fromarray(np.ascontiguousarray(channel, dtype=np.float32), mode="F")
     return np.array(img.resize((width, height), resample if resample is not None else Image.LANCZOS), dtype=np.float32)
 
 
 def blur_f(channel, sigma):
-    """Gauss-Weichzeichner (getrennt, Rand gespiegelt) fuer float32-Kanaele; Pillow kann das nicht in Modus F."""
+    """Gaussian blur (separable, edge mirrored) for float32 channels; Pillow cannot do that in mode F."""
     radius = max(1, int(3.0 * sigma + 0.5))
     x = np.arange(-radius, radius + 1, dtype=np.float32)
     k = np.exp(-(x * x) / (2.0 * sigma * sigma))
@@ -392,7 +392,7 @@ def blur_f(channel, sigma):
 
 
 def is_tileable(rgb, axis):
-    """Kante gegen Gegenkante: liegt der Sprung ueber den Rand im Rahmen der inneren Spruenge?"""
+    """Edge against opposite edge: is the jump across the border within the range of the inner jumps?"""
     a = rgb.astype(np.float32)
     if a.shape[axis] < 4:
         return False
@@ -406,7 +406,7 @@ def is_tileable(rgb, axis):
 
 
 def bleed_color(rgba, iterations=8):
-    """Farbe transparenter Pixel aus den Nachbarn auffuellen, damit beim Skalieren kein Schwarz einblutet."""
+    """Fill in the color of transparent pixels from the neighbors, so that no black bleeds in when scaling."""
     rgb = rgba[..., :3].astype(np.float32)
     known = (rgba[..., 3] >= 8).astype(np.float32)
     if known.all() or not known.any():
@@ -435,7 +435,7 @@ def pad_axes(arr, pad, wrap_x, wrap_y):
 
 
 def upscale_classic(rgba, factor, alpha_mode, params, deblock):
-    """Vergroessert RGBA um factor: Glaetten der DXT-Bloecke, Lanczos mit Rand, Nachschaerfen."""
+    """Enlarges RGBA by factor: smoothing of the DXT blocks, Lanczos with margin, sharpening."""
     h, w = rgba.shape[:2]
     rgb = bleed_color(rgba) if alpha_mode != "none" else rgba[..., :3].astype(np.float32)
     wrap_x, wrap_y = is_tileable(rgba[..., :3], 1), is_tileable(rgba[..., :3], 0)
@@ -463,7 +463,7 @@ def upscale_classic(rgba, factor, alpha_mode, params, deblock):
 
 
 def upscale_ai(rgba, factor, params):
-    """Externes Programm (z. B. Real-ESRGAN) mit {in} {out} {scale}; Alpha klassisch."""
+    """External program (e.g. Real-ESRGAN) with {in} {out} {scale}; alpha classic."""
     import subprocess
     with tempfile.TemporaryDirectory() as tmp:
         src, dst = os.path.join(tmp, "in.png"), os.path.join(tmp, "out.png")
@@ -477,12 +477,12 @@ def upscale_ai(rgba, factor, params):
     return rgb
 
 
-AI_PAD = 8	# Rand fuer den KI-Hochskalierer (Pixel der Quelle), gegen Naehte und Randfehler
+AI_PAD = 8	# margin for the AI upscaler (source pixels), against seams and edge errors
 
 
 def ai_prepare(rgba, alpha_mode):
-    """Eingabe fuer den KI-Hochskalierer: RGB, Farbe unter transparenten Pixeln aufgefuellt, mit Rand
-    (Wiederholung an kachelbaren Kanten, sonst gespiegelt). Liefert (uint8-Bild, Rand)."""
+    """Input for the AI upscaler: RGB, color under transparent pixels filled in, with margin
+    (repetition at tileable edges, otherwise mirrored). Returns (uint8 image, margin)."""
     rgb = bleed_color(rgba) if alpha_mode != "none" else rgba[..., :3].astype(np.float32)
     wrap_x, wrap_y = is_tileable(rgba[..., :3], 1), is_tileable(rgba[..., :3], 0)
     pad = min(AI_PAD, rgba.shape[0], rgba.shape[1])
@@ -491,10 +491,10 @@ def ai_prepare(rgba, alpha_mode):
 
 
 def seamless(big, pad, width, height, wrap):
-    """Kachelbare Achsen nahtlos machen: der Rand hinter der rechten (unteren) Kante zeigt dieselben Quellpixel wie
-    der Anfang links (oben). Links wird zum Rand hin auf diese Fortsetzung uebergeblendet, dann passt die linke Kante
-    zur rechten. Noetig, weil Diffusion an beiden Kanten verschiedene Details erfindet; GAN-Ergebnisse aendert es
-    kaum. big: gepolstertes Bild (pad in Zielpixeln)."""
+    """Make tileable axes seamless: the margin behind the right (lower) edge shows the same source pixels as
+    the start on the left (top). On the left it is blended toward the margin into this continuation, so that the left edge
+    fits the right one. Necessary because diffusion invents different details at both edges; it changes GAN results
+    hardly. big: padded image (pad in target pixels)."""
     out = big.astype(np.float32)
     if pad <= 0:
         return big
@@ -511,7 +511,7 @@ def seamless(big, pad, width, height, wrap):
 
 
 def ai_finish(big_rgb, pad, scale, width, height, factor, wrap=(False, False)):
-    """Rand abschneiden und auf die Zielgroesse bringen (4x-Modell fuer HD: Lanczos auf 2x)."""
+    """Cut off the margin and bring to the target size (4x model for HD: Lanczos to 2x)."""
     if any(wrap) and big_rgb.shape[0] >= (height + 2 * pad) * scale and big_rgb.shape[1] >= (width + 2 * pad) * scale:
         big_rgb = seamless(big_rgb, pad * scale, width * scale, height * scale, wrap)
     y0, x0 = pad * scale, pad * scale
@@ -526,12 +526,12 @@ def coverage(alpha, threshold=128):
     return float((alpha >= threshold).mean())
 
 
-ALPHA_REF = 96  # Alphatest-Schwelle der Engine (0x60, shader.cpp)
+ALPHA_REF = 96  # alpha test threshold of the engine (0x60, shader.cpp)
 
 
 def build_mips(rgba, fourcc, alpha_mode):
-    """Volle Mip-Kette bis 1x1; bei 1-Bit-Alpha mit erhaltener Abdeckung. "weich": Alpha bleibt weich (Kanten unter einem
-    Texel genau), je Stufe so verschoben, dass der Anteil ueber der Alphatest-Schwelle ALPHA_REF dem der Stufe 0 entspricht."""
+    """Full mip chain down to 1x1; with 1-bit alpha with preserved coverage. "weich": alpha stays soft (edges below one
+    texel exact), shifted per level so that the share above the alpha test threshold ALPHA_REF equals that of level 0."""
     levels = [rgba]
     target_cov = coverage(rgba[..., 3]) if alpha_mode == "binary" else None
     if alpha_mode == "weich":
@@ -545,7 +545,7 @@ def build_mips(rgba, fourcc, alpha_mode):
         lvl = np.clip(np.rint(img), 0, 255).astype(np.uint8)
         if alpha_mode == "binary":
             a = img[..., 3]
-            # Schwelle so waehlen, dass der Anteil sichtbarer Pixel dem der Stufe 0 entspricht
+            # choose the threshold so that the share of visible pixels equals that of level 0
             if 0.0 < target_cov < 1.0:
                 t = float(np.quantile(a, 1.0 - target_cov))
                 t = min(max(t, 1.0), 254.0)
@@ -561,7 +561,7 @@ def build_mips(rgba, fourcc, alpha_mode):
 
 
 def alpha_weich(a, target_cov):
-    """Weiches Alpha (0..255, float) so verschieben, dass der Anteil >= ALPHA_REF gleich target_cov ist."""
+    """Shift soft alpha (0..255, float) so that the share >= ALPHA_REF equals target_cov."""
     if 0.0 < target_cov < 1.0:
         t = float(np.quantile(a, 1.0 - target_cov))
         a = a - t + ALPHA_REF
@@ -569,9 +569,9 @@ def alpha_weich(a, target_cov):
 
 
 def encode_level(level, fourcc):
-    """Eine Stufe mit Pillow nach DXT1/DXT5 (nur die Blockdaten)."""
+    """One level with Pillow to DXT1/DXT5 (block data only)."""
     h, w = level.shape[:2]
-    # Pillow kodiert nur ganze 4x4-Bloecke sauber: kleine Stufen auf 4 auffuellen
+    # Pillow only encodes whole 4x4 blocks cleanly: pad small levels to 4
     pw, ph = max(4, w), max(4, h)
     if (pw, ph) != (w, h):
         padded = np.zeros((ph, pw, 4), dtype=np.uint8)
@@ -587,7 +587,7 @@ def encode_level(level, fourcc):
     size = dxt_level_size(pw, ph, fourcc)
     body = data[128:128 + size]
     if len(body) != size:
-        raise RuntimeError(f"DDS-Kodierung: {len(body)} statt {size} Bytes")
+        raise RuntimeError(f"DDS encoding: {len(body)} instead of {size} bytes")
     return body
 
 
@@ -610,24 +610,24 @@ RESTORE_MIN_ALPHA_PSNR = 25.0
 
 
 def restore_mismatch(base_rgba, zh_rgba):
-    """None, wenn die Generals-Fassung (doppelte Groesse) dasselbe Motiv wie die ZH-Fassung zeigt, sonst Grund."""
+    """None if the Generals version (double size) shows the same motif as the ZH version, otherwise the reason."""
     h, w = zh_rgba.shape[:2]
     b = base_rgba.astype(np.float32)
     if b.shape[0] != 2 * h or b.shape[1] != 2 * w:
-        return "Groesse passt nicht"
+        return "size does not match"
     small = np.stack([resize_f(b[..., c], w, h, Image.BOX) for c in range(4)], axis=-1)
     color = psnr(small[..., :3], zh_rgba[..., :3])
     alpha = psnr(small[..., 3], zh_rgba[..., 3])
     if color < RESTORE_MIN_COLOR_PSNR:
-        return f"Farbe {color:.1f} dB"
+        return f"colour {color:.1f} dB"
     if alpha < RESTORE_MIN_ALPHA_PSNR:
         return f"Alpha {alpha:.1f} dB"
     return None
 
 
 def upscale_rects(rgba, big, factor, alpha_mode, params, rects):
-    """Jedes Teilbild eines Oberflaechen-Atlas fuer sich vergroessern, Rand durch Wiederholung (Kanten
-    nicht mit den Nachbarn im Atlas vermischen). Pixel ausserhalb aller Teilbilder bleiben wie in big."""
+    """Enlarge each sub-image of a user interface atlas on its own, edge by repetition (do not
+    mix edges with the neighbors in the atlas). Pixels outside all sub-images stay as in big."""
     h, w = rgba.shape[:2]
     rgb_all = bleed_color(rgba) if alpha_mode != "none" else rgba[..., :3].astype(np.float32)
     src = np.concatenate([rgb_all, rgba[..., 3:4].astype(np.float32)], axis=2)
@@ -656,13 +656,13 @@ def upscale_rects(rgba, big, factor, alpha_mode, params, rects):
     return np.clip(np.rint(out), 0, 255).astype(np.uint8)
 
 
-TILE_SCALE_ID = b"ZHTS"	# Kennung im TGA-Bildkennungsfeld: Kacheln sind 64*s Pixel gross (WorldHeightMap::readTiles)
+TILE_SCALE_ID = b"ZHTS"	# marker in the TGA image ID field: tiles are 64*s pixels (WorldHeightMap::readTiles)
 
 
 def encode_tga(rgba, alpha_mode, tile_scale=0):
-    """Unkomprimiertes TGA wie die EA-Originale (Typ 2, Ursprung unten links), 32 Bit mit Alpha, sonst 24.
-    tile_scale > 0: Gelaende-/Baumkacheln, Kennung "ZHTS<s>" im Bildkennungsfeld, damit die Engine eine HD-Datei
-    (Kacheln 64*s) von einer SD-Datei mit mehr Kacheln unterscheidet."""
+    """Uncompressed TGA like the EA originals (type 2, origin bottom left), 32 bit with alpha, otherwise 24.
+    tile_scale > 0: terrain/tree tiles, marker "ZHTS<s>" in the image ID field, so that the engine can tell an HD file
+    (tiles 64*s) from an SD file with more tiles."""
     buf = io.BytesIO()
     kw = {"id_section": TILE_SCALE_ID + str(tile_scale).encode("ascii")} if tile_scale else {}
     if alpha_mode == "none":
@@ -673,7 +673,7 @@ def encode_tga(rgba, alpha_mode, tile_scale=0):
 
 
 class Bc7Pending(Exception):
-    """Durchgang 1 des BC7-Stapels: die Eingabe liegt bereit, texconv laeuft danach fuer alle."""
+    """Pass 1 of the BC7 batch: the input is ready, texconv runs afterwards for all of them."""
 
 
 def bc7_key(raw):
@@ -690,8 +690,8 @@ def texconv_cmd(params, out_dir, inputs=None, flist=None):
 
 
 def encode_bc7(levels, params):
-    """BC7-DDS (DX10-Kopf) aus der fertigen Mip-Kette: aus dem Stapel (bc7_dir\\aus), sonst einzeln mit texconv.
-    Im Vorbereitungsdurchgang wird nur die Eingabe abgelegt (Bc7Pending)."""
+    """BC7 DDS (DX10 header) from the finished mip chain: from the batch (bc7_dir\\aus), otherwise individually with texconv.
+    In the preparation pass only the input is stored (Bc7Pending)."""
     import subprocess
     raw = dds_rgba(levels)
     key = bc7_key(raw)
@@ -704,19 +704,19 @@ def encode_bc7(levels, params):
                 return data
         except ValueError:
             pass
-        os.remove(out)	# halb geschrieben oder falsch: neu kodieren
+        os.remove(out)	# half written or wrong: encode again
     if params.get("bc7_prepare"):
         ein = os.path.join(params["bc7_dir"], "ein")
         os.makedirs(ein, exist_ok=True)
         with open(os.path.join(ein, key + ".dds"), "wb") as f:
             f.write(raw)
         raise Bc7Pending(key)
-    # Einzeln (Nachzuegler, etwa ein KI-Ergebnis, das im Rueckvergleich erst mit BC7 durchfaellt)
+    # Individually (stragglers, e.g. an AI result that only fails the round-trip comparison with BC7)
     with tempfile.TemporaryDirectory() as tmp:
         src = os.path.join(tmp, key + ".dds")
         with open(src, "wb") as f:
             f.write(raw)
-        os.makedirs(os.path.join(tmp, "o"))		# texconv legt den Zielordner nicht an
+        os.makedirs(os.path.join(tmp, "o"))		# texconv does not create the target folder
         subprocess.run(texconv_cmd(params, os.path.join(tmp, "o"), [src]), check=True, capture_output=True)
         with open(os.path.join(tmp, "o", key + ".dds"), "rb") as f:
             data = f.read()
@@ -728,7 +728,7 @@ def encode_bc7(levels, params):
 
 
 def encode_output(job, big, fourcc, alpha_mode, params=None):
-    """(Daten, Format) je nach Art: Oberflaeche und Kacheln als TGA, sonst DDS mit Mips (DXT oder BC7)."""
+    """(data, format) depending on the kind: user interface and tiles as TGA, otherwise DDS with mips (DXT or BC7)."""
     if job.get("tiles"):
         return encode_tga(big, alpha_mode, job["factor"] if not job.get("restore") else job["tier_factor"]), \
             ("TGA32" if alpha_mode != "none" else "TGA24")
@@ -740,7 +740,7 @@ def encode_output(job, big, fourcc, alpha_mode, params=None):
 
 
 def psnr_to_template(data, big):
-    """PSNR (Farbe, sichtbare Pixel) der kodierten Stufe 0 gegen die unkomprimierte Vorlage."""
+    """PSNR (color, visible pixels) of the encoded level 0 against the uncompressed original."""
     dec = decode(data, "x.dds")
     mask = big[..., 3] >= 8
     if dec.shape != big.shape or not mask.any():
@@ -785,8 +785,8 @@ def write_json_private(path, obj):
 
 
 def compare_to_sd(result_dds, sd_rgba):
-    """Ergebnis dekodieren, auf SD-Groesse mitteln, Farbe gegen das Original (nur sichtbare Pixel).
-    result_dds darf auch schon ein dekodiertes Bild (numpy) sein."""
+    """Decode the result, average to SD size, color against the original (visible pixels only).
+    result_dds may also already be a decoded image (numpy)."""
     hd = (result_dds if isinstance(result_dds, np.ndarray) else decode(result_dds, "x.dds")).astype(np.float32)
     h, w = sd_rgba.shape[:2]
     small = np.stack([resize_f(hd[..., c], w, h, Image.BOX) for c in range(3)], axis=-1)
@@ -797,12 +797,12 @@ def compare_to_sd(result_dds, sd_rgba):
 
 
 # =================================================================================================
-# Ein Auftrag (laeuft in einem Arbeitsprozess)
+# One job (runs in a worker process)
 # =================================================================================================
 def params_hash(params):
     keys = ("sharpen", "deblock", "min_psnr", "ai_cmd", "ai_kinds", "ai_model", "ai_scale", "ai_min_psnr",
             "ai_refine", "terrain")
-    extra = {"bc7": params["bc7"]} if params.get("bc7") else {}	# nur mit BC7, alte Staende bleiben gueltig
+    extra = {"bc7": params["bc7"]} if params.get("bc7") else {}	# only with BC7, old states stay valid
     if params.get("ai_match_color"):
         extra["ai_match_color"] = True	# only when set: work folders of earlier runs stay valid
     blob = json.dumps({k: params.get(k) for k in keys} | {"tool": TOOL_VERSION} | extra, sort_keys=True)
@@ -810,7 +810,7 @@ def params_hash(params):
 
 
 def process_job(job, root, work, params):
-    """Liefert das Manifest-Stueck; das Ergebnis liegt in work als .dds (oder fehlt bei Rueckfall)."""
+    """Returns the manifest piece; the result is in work as .dds (or missing on fallback)."""
     out_path = os.path.join(work, job_output_name(job))
     meta_path = out_path + ".json"
     src_big = inv.BigArchive(os.path.join(root, job["source_archive"]))
@@ -828,8 +828,8 @@ def process_job(job, root, work, params):
             "source_sha1": src_sha, "params": ph, "restore": job["restore"]}
     try:
         if job["restore"]:
-            # Nur dasselbe Motiv zurueckholen: Generals-Fassung auf ZH-Groesse gemittelt gegen ZH, Farbe und
-            # Alpha. 17 der 236 DXT5-Paare haben einen ganz anderen Alphakanal (Phase 1) -- dort gilt ZH.
+            # Only restore the same motif: Generals version averaged to ZH size against ZH, color and
+            # alpha. 17 of the 236 DXT5 pairs have a completely different alpha channel -- there ZH applies.
             zh_rgba = decode(inv.BigArchive(os.path.join(root, job["archive"])).read(job["name"]), job["name"])
             reject = restore_mismatch(decode(src, job["name"]), zh_rgba)
             if reject:
@@ -838,7 +838,7 @@ def process_job(job, root, work, params):
                            format=inv.texture_header(inv.BigArchive(os.path.join(root, job["archive"])).read_head(job["name"], 128), job["name"])[0])
                 src = inv.BigArchive(os.path.join(root, job["archive"])).read(job["name"])
         if job["restore"] and job["factor"] == 1 and job["name"].endswith(".dds"):
-            data = src	# Generals-Fassung unveraendert (HD-9)
+            data = src	# Generals version unchanged
             meta["method"] = "Generals-Fassung"
             meta["psnr"] = None
         else:
@@ -857,12 +857,12 @@ def process_job(job, root, work, params):
                 big = upscale_rects(rgba, big, job["factor"], alpha_mode, params, job["rects"])
             classic_rgb = big[..., :3].copy()
             if use_ai and params.get("ai_exe"):
-                # Stapelbetrieb: Ergebnis des gemeinsamen Programmlaufs, Schluessel = Quell-SHA1
+                # Batch operation: result of the shared program run, key = source SHA1
                 key = hashlib.sha1(src).hexdigest()[:24]
                 ai_png = os.path.join(params["ai_dir"], "aus", key + ".png")
                 ai_img = None
                 if os.path.exists(ai_png):
-                    try:	# halb geschriebene Datei (Abbruch) gilt als fehlend und wird neu gerechnet
+                    try:	# half-written file (abort) counts as missing and is recomputed
                         ai_img = Image.open(ai_png)
                         ai_img.load()
                     except Exception:
@@ -890,17 +890,17 @@ def process_job(job, root, work, params):
                 meta["ai_psnr_raw"] = round(compare_to_sd(big, sd), 2)
                 big, meta["ai_color"] = match_colors(big, sd)
             try:
-                data, fourcc = encode_output(job, big, fourcc, alpha_mode, params)	# TGA: Mips erzeugt die Engine beim Laden
+                data, fourcc = encode_output(job, big, fourcc, alpha_mode, params)	# TGA: the engine creates the mips on load
             except Bc7Pending:
                 if not use_ai:
                     return {"name": job["name"], "status": "bc7-vorbereitet"}
-                data = None	# KI-Ergebnis: Rueckvergleich unkomprimiert, die klassische Fassung ggf. auch vorbereiten
-            # Rueckvergleich gegen die SD-Datei des Spiels (bei der Rueckholung also gegen ZH)
+                data = None	# AI result: round-trip comparison uncompressed, possibly also prepare the classic version
+            # Round-trip comparison against the game's SD file (for the restoration, against ZH)
             if sd is None:
                 sd = decode(inv.BigArchive(os.path.join(root, job["archive"])).read(job["name"]), job["name"])
             q = compare_to_sd(data if data is not None and data[:4] == b"DDS " else big, sd)
             if use_ai and q < params.get("ai_min_psnr", params["min_psnr"]):
-                # KI-Ergebnis faellt im Rueckvergleich durch: das klassische gilt
+                # AI result fails the round-trip comparison: the classic one applies
                 meta["ai_psnr"] = round(q, 2)
                 big[..., :3] = classic_rgb
                 try:
@@ -914,7 +914,7 @@ def process_job(job, root, work, params):
             elif data is None:
                 return {"name": job["name"], "status": "bc7-vorbereitet"}
             if data[:4] == b"DDS ":
-                # Stufe 0 gegen die unkomprimierte Vorlage; bei BC7 auch die DXT-Fassung zum Vergleich
+                # Level 0 against the uncompressed original; for BC7 also the DXT version for comparison
                 meta["psnr_vorlage"] = psnr_to_template(data, big)
                 if fourcc == "BC7" and params.get("bc7_compare", True):
                     dxt = target_fourcc(job["format"], alpha_mode != "none")
@@ -940,7 +940,7 @@ def process_job(job, root, work, params):
             w, h, mips = struct.unpack("<HH", data[12:16]) + (1,)
         meta.update(status="ok", output=job_output_name(job), width=w, height=h, mips=mips,
                     output_sha1=hashlib.sha1(data).hexdigest(), bytes=len(data))
-    except Exception as e:  # eine kaputte Quelle darf den Lauf nicht abbrechen
+    except Exception as e:  # a broken source must not abort the run
         meta.update(status="fehler", reason=f"{type(e).__name__}: {e}")
     _write_meta(meta_path, meta)
     return meta
@@ -959,9 +959,9 @@ def _worker(args):
 # =================================================================================================
 # Mauszeiger (.ani, Phase 4)
 # =================================================================================================
-# Windows laedt Zeiger nur aus Dateien; die Stufe legt sie deshalb lose unter Texturstufen\<Stufe>\Cursors
-# ab (Win32Mouse.cpp, loadTierCursor). Jedes Bild eines .ani ist eine .cur-Datei (ICONDIR + DIB mit
-# Farb- und UND-Maske); vergroessert wird wie bei den Texturen, geschrieben als 32-Bit-DIB mit Alpha.
+# Windows loads cursors only from files; the tier therefore stores them loose under Texturstufen\\<tier>\\Cursors
+# (Win32Mouse.cpp, loadTierCursor). Each image of an .ani is a .cur file (ICONDIR + DIB with
+# color and AND mask); enlarged like the textures, written as a 32-bit DIB with alpha.
 def riff_chunks(data, pos, end):
     while pos + 8 <= end:
         cid = data[pos:pos + 4]
@@ -975,7 +975,7 @@ def riff_chunk(cid, body):
 
 
 def decode_cur(cur):
-    """Erstes Bild einer .cur/.ico: (RGBA, Hotspot x, y)."""
+    """First image of a .cur/.ico: (RGBA, hotspot x, y)."""
     _res, _typ, count = struct.unpack("<HHH", cur[:6])
     w, h, _cc, _r, hx, hy, size, offset = struct.unpack("<BBBBHHII", cur[6:22])
     img = cur[offset:offset + size]
@@ -1010,7 +1010,7 @@ def decode_cur(cur):
                 a = 255
             masked = (mrow[x // 8] >> (7 - x % 8)) & 1 if mrow else 0
             rgba[y, x] = (r, g, b, a if bpp == 32 else (0 if masked else 255))
-    if bpp == 32 and not has_alpha:	# 32 Bit ohne Alpha: UND-Maske gilt
+    if bpp == 32 and not has_alpha:	# 32 bit without alpha: the AND mask applies
         for y in range(height):
             mrow = img[and_off + (height - 1 - y) * and_stride:and_off + (height - y) * and_stride]
             for x in range(width):
@@ -1019,7 +1019,7 @@ def decode_cur(cur):
 
 
 def encode_cur(rgba, hx, hy):
-    """.cur mit einem 32-Bit-Bild (BGRA, Alpha) und passender UND-Maske."""
+    """.cur with one 32-bit image (BGRA, alpha) and matching AND mask."""
     h, w = rgba.shape[:2]
     xor = rgba[::-1, :, [2, 1, 0, 3]].tobytes()
     and_stride = ((w + 31) // 32) * 4
@@ -1035,9 +1035,9 @@ def encode_cur(rgba, hx, hy):
 
 
 def upscale_ani(data, factor, params):
-    """Alle Bilder eines .ani vergroessern; alles andere (anih, rate, seq, INFO) bleibt."""
+    """Enlarge all images of an .ani; everything else (anih, rate, seq, INFO) stays."""
     if data[:4] != b"RIFF" or data[8:12] != b"ACON":
-        raise ValueError("kein .ani")
+        raise ValueError("not an .ani")
     out = []
     for cid, body in riff_chunks(data, 12, len(data)):
         if cid == b"LIST" and body[:4] == b"fram":
@@ -1071,16 +1071,16 @@ def build_cursors(root, tier_dir, factor, params):
             with open(os.path.join(dst_dir, fn), "wb") as f:
                 f.write(data)
             done += 1
-        except Exception as e:  # ein unlesbarer Zeiger bleibt SD
+        except Exception as e:  # an unreadable cursor stays SD
             failed.append(f"{fn}: {type(e).__name__}: {e}")
     return done, failed
 
 
 # =================================================================================================
-# Ablauf
+# Flow
 # =================================================================================================
 def sample_per_kind(plan, count):
-    """count Texturen je Art, gleichmaessig ueber die sortierte Liste verteilt (Prototyp, Phase 1)."""
+    """count textures per kind, spread evenly over the sorted list (prototype)."""
     from collections import defaultdict
     by_kind = defaultdict(list)
     for j in plan:
@@ -1094,9 +1094,9 @@ def sample_per_kind(plan, count):
 
 
 def run_ai_batch(params, jobs_n, kinds=None):
-    """Einmal realesrgan-ncnn-vulkan ueber alle vorbereiteten Eingaben; Ergebnisse nach ai_dir\\aus. Mit
-    --ai-refine-python danach die Verfeinerung per Diffusion (tools/assets/ki_verfeinern.py), wiederaufnehmbar:
-    GAN-Ergebnisse liegen in ai_dir\\gan, fertige in ai_dir\\aus."""
+    """Once realesrgan-ncnn-vulkan over all prepared inputs; results to ai_dir\\aus. With
+    --ai-refine-python afterwards the refinement by diffusion (tools/assets/ki_verfeinern.py), resumable:
+    GAN results are in ai_dir\\gan, finished ones in ai_dir\\aus."""
     import shutil, subprocess, time
     ein, aus = os.path.join(params["ai_dir"], "ein"), os.path.join(params["ai_dir"], "aus")
     refine = params.get("ai_refine_python")
@@ -1105,13 +1105,13 @@ def run_ai_batch(params, jobs_n, kinds=None):
         aus = os.path.join(params["ai_dir"], "gan")
     os.makedirs(aus, exist_ok=True)
     todo = [f for f in os.listdir(ein)] if os.path.isdir(ein) else []
-    # Fortsetzen: Eingaben, deren GAN-Ergebnis schon vorliegt (abgebrochener Lauf mit Verfeinerung), nicht
-    # noch einmal durch ncnn schicken -- die Verfeinerung setzt dann je Textur fort.
+    # Resume: inputs whose GAN result already exists (aborted run with refinement) are not
+    # sent through ncnn again -- the refinement then continues per texture.
     have = [f for f in todo if os.path.exists(os.path.join(aus, f))]
     for f in have:
         os.remove(os.path.join(ein, f))
     if have:
-        print(f"KI: {len(have)} GAN-Ergebnisse schon vorhanden, uebersprungen", flush=True)
+        print(f"KI: {len(have)} GAN results already present, skipped", flush=True)
     todo = [f for f in todo if f not in set(have)]
     if not todo and not refine:
         return 0, 0.0
@@ -1121,7 +1121,7 @@ def run_ai_batch(params, jobs_n, kinds=None):
     exe = params["ai_exe"]
     cmd = [exe, "-i", ein, "-o", aus, "-n", params["ai_model"], "-s", str(params["ai_scale"]), "-f", "png",
            "-m", os.path.join(os.path.dirname(exe), "models"), "-j", "4:2:4"]
-    print(f"KI: {len(todo)} Texturen mit {params['ai_model']} ({params['ai_scale']}x)", flush=True)
+    print(f"AI: {len(todo)} textures with {params['ai_model']} ({params['ai_scale']}x)", flush=True)
     t = time.time()
     r = subprocess.run(cmd, cwd=os.path.dirname(exe), capture_output=True, text=True, errors="replace")
     secs = time.time() - t
@@ -1129,14 +1129,14 @@ def run_ai_batch(params, jobs_n, kinds=None):
     print(f"KI: {done} von {len(todo)} fertig in {secs:.0f} s (Exit {r.returncode})", flush=True)
     if done < len(todo):
         print(r.stderr[-2000:], flush=True)
-    shutil.rmtree(ein, ignore_errors=True)	# Eingaben sind aus den Quellen jederzeit wieder erzeugbar
+    shutil.rmtree(ein, ignore_errors=True)	# inputs can be regenerated from the sources at any time
     if refine:
         return _refine(params, aus, final, kinds, done, secs)
     return done, secs
 
 
 def _refine(params, aus, final, kinds, done, secs):
-    """Verfeinerung per Diffusion ueber ai_dir\\gan nach ai_dir\\aus (ki_verfeinern.py ueberspringt Fertiges)."""
+    """Refinement by diffusion over ai_dir\\gan to ai_dir\\aus (ki_verfeinern.py skips finished ones)."""
     import subprocess, time
     refine = params["ai_refine_python"]
     if True:
@@ -1149,12 +1149,12 @@ def _refine(params, aus, final, kinds, done, secs):
         t = time.time()
         r = subprocess.run(cmd)
         secs += time.time() - t
-        print(f"KI-Verfeinerung: Exit {r.returncode}, {time.time() - t:.0f} s", flush=True)
+        print(f"AI refinement: exit {r.returncode}, {time.time() - t:.0f} s", flush=True)
     return done, secs
 
 
 def run_bc7_batch(params):
-    """Ein texconv-Lauf ueber alle vorbereiteten Eingaben (bc7_dir\\ein -> bc7_dir\\aus); Eingaben danach loeschen."""
+    """One texconv run over all prepared inputs (bc7_dir\\ein -> bc7_dir\\aus); delete the inputs afterwards."""
     import shutil, subprocess, time
     ein, aus = os.path.join(params["bc7_dir"], "ein"), os.path.join(params["bc7_dir"], "aus")
     todo = sorted(f for f in os.listdir(ein)) if os.path.isdir(ein) else []
@@ -1170,7 +1170,7 @@ def run_bc7_batch(params):
             head = f.read(20)
         h, w = struct.unpack("<II", head[12:20])
         mpx += w * h * 4.0 / 3.0 / 1e6
-    print(f"BC7: {len(todo)} Texturen, {mpx:.0f} Megapixel samt Mips, texconv {'CPU' if params.get('bc7_cpu') else 'GPU'}",
+    print(f"BC7: {len(todo)} textures, {mpx:.0f} megapixels with mips, texconv {'CPU' if params.get('bc7_cpu') else 'GPU'}",
           flush=True)
     t = time.time()
     r = subprocess.run(texconv_cmd(params, aus, flist=flist), capture_output=True, text=True, errors="replace")
@@ -1180,7 +1180,7 @@ def run_bc7_batch(params):
           flush=True)
     if done < len(todo):
         print(r.stdout[-2000:], r.stderr[-2000:], flush=True)
-    shutil.rmtree(ein, ignore_errors=True)	# Eingaben entstehen jederzeit neu
+    shutil.rmtree(ein, ignore_errors=True)	# the inputs can be recreated at any time
     return {"inputs": len(todo), "done": done, "seconds": round(secs, 1), "megapixel": round(mpx, 1),
             "device": "CPU" if params.get("bc7_cpu") else "GPU"}
 
@@ -1188,7 +1188,7 @@ def run_bc7_batch(params):
 def build(root, game, tier, params, jobs_n, limit=None, only_restore=False, names=None, out=None, per_kind=None,
           stage=None, terrain=False):
     if not HAVE_IMAGING:
-        raise SystemExit("numpy und Pillow fehlen (pip install numpy pillow)")
+        raise SystemExit("numpy and Pillow are missing (pip install numpy pillow)")
     import time
     t_start = time.time()
     out = out or root
@@ -1196,7 +1196,7 @@ def build(root, game, tier, params, jobs_n, limit=None, only_restore=False, name
     tier_dir = os.path.join(out, "Texturstufen", stage)
     work = os.path.join(out, "Texturstufen", "Arbeit", stage)
     if params.get("ai_reuse"):
-        params = dict(params, ai_dir=params["ai_reuse"])	# fremde KI-Ausgaben, nur lesen (kein KI-Lauf)
+        params = dict(params, ai_dir=params["ai_reuse"])	# foreign AI outputs, read only (no AI run)
     elif params.get("ai_exe"):
         params = dict(params, ai_dir=os.path.join(work, "ki"))
     if params.get("bc7"):
@@ -1210,10 +1210,10 @@ def build(root, game, tier, params, jobs_n, limit=None, only_restore=False, name
         plan = sample_per_kind([j for j in plan if not j["restore"]], per_kind)
     if limit:
         plan = plan[:limit]
-    print(f"{game} {tier}: {len(plan)} Texturen, {len(skipped)} ausgeschlossen, {jobs_n} Prozesse", flush=True)
+    print(f"{game} {tier}: {len(plan)} textures, {len(skipped)} excluded, {jobs_n} processes", flush=True)
     ai_stats = None
     if params.get("ai_exe") and not params.get("ai_reuse"):
-        # Durchgang 1: alles ohne KI fertig rechnen, KI-Eingaben ablegen; dann ein Programmlauf
+        # Pass 1: finish everything without AI, store AI inputs; then one program run
         import time
         t = time.time()
         prep = dict(params, ai_prepare=True)
@@ -1223,7 +1223,7 @@ def build(root, game, tier, params, jobs_n, limit=None, only_restore=False, name
                 if m.get("status") == "ki-vorbereitet":
                     kinds[m["ai_key"]] = m["kind"]
         n_prep = len(kinds)
-        # Verfeinerung braucht die Arten auch fuer Bilder, deren GAN-Ergebnis schon vorliegt (Wiederaufnahme)
+        # Refinement needs the kinds also for images whose GAN result already exists (resume)
         kp = os.path.join(work, "ki", "arten.json")
         if os.path.exists(kp):
             with open(kp, "r", encoding="ascii") as f:
@@ -1231,18 +1231,18 @@ def build(root, game, tier, params, jobs_n, limit=None, only_restore=False, name
             old.update(kinds)
             kinds = old
         write_json_private(kp, kinds)
-        print(f"Durchgang 1: {time.time() - t:.0f} s, {n_prep} KI-Eingaben", flush=True)
+        print(f"Pass 1: {time.time() - t:.0f} s, {n_prep} AI inputs", flush=True)
         done, secs = run_ai_batch(params, jobs_n, kinds)
         ai_stats = {"inputs": n_prep, "done": done, "seconds": round(secs, 1)}
     bc7_stats = None
     if params.get("bc7"):
-        # BC7 Durchgang 1: unkomprimierte Mip-Ketten ablegen, dann ein texconv-Lauf fuer alle
+        # BC7 pass 1: store uncompressed mip chains, then one texconv run for all
         t = time.time()
         prep = dict(params, bc7_prepare=True)
         with ProcessPoolExecutor(max_workers=jobs_n) as pool:
             n_prep = sum(1 for m in pool.map(_worker, [(j, root, work, prep) for j in plan], chunksize=4)
                          if m.get("status") == "bc7-vorbereitet")
-        print(f"BC7 Durchgang 1: {time.time() - t:.0f} s, {n_prep} Eingaben", flush=True)
+        print(f"BC7 pass 1: {time.time() - t:.0f} s, {n_prep} inputs", flush=True)
         bc7_stats = run_bc7_batch(params)
         bc7_stats["prepare_seconds"] = round(time.time() - t - bc7_stats["seconds"], 1)
     results = []
@@ -1254,15 +1254,15 @@ def build(root, game, tier, params, jobs_n, limit=None, only_restore=False, name
                 print(f"  {i + 1}/{len(args)}", flush=True)
 
     if params.get("ai_exe") or params.get("ai_cmd"):
-        # Varianten einer Grundtextur (_d, _s, _n ...) alle mit demselben Verfahren, sonst springt das Aussehen
-        # beim Zustandswechsel: faellt eine Variante von der KI zurueck, rechnet die ganze Gruppe klassisch.
+        # Variants of a base texture (_d, _s, _n ...) all with the same method, otherwise the look jumps
+        # on a state change: if one variant falls back from the AI, the whole group is computed classically.
         mixed = {variant_group(m["name"]) for m in results if m.get("ai_rejected") or m.get("ai_missing")}
         mixed &= {variant_group(m["name"]) for m in results if m.get("method") == "ki"}
         if mixed:
             redo = [dict(j, no_ai=True) for j in plan if variant_group(j["name"]) in mixed]
-            print(f"  {len(redo)} Varianten klassisch nachgerechnet ({len(mixed)} Gruppen)", flush=True)
+            print(f"  {len(redo)} variants recomputed classically ({len(mixed)} groups)", flush=True)
             if params.get("bc7"):
-                # BC7: auch die klassischen Fassungen erst gesammelt kodieren (sonst einzeln je Textur)
+                # BC7: encode the classic versions together first as well (otherwise individually per texture)
                 prep = dict(params, bc7_prepare=True)
                 with ProcessPoolExecutor(max_workers=jobs_n) as pool:
                     list(pool.map(_worker, [(j, root, work, prep) for j in redo], chunksize=4))
@@ -1273,11 +1273,11 @@ def build(root, game, tier, params, jobs_n, limit=None, only_restore=False, name
                 again = {m["name"]: m for m in pool.map(_worker, [(j, root, work, params) for j in redo], chunksize=4)}
             results = [dict(again[m["name"]], ai_group_classic=True) if m["name"] in again else m for m in results]
     apply_variant_fallback(results)
-    # alle Texturnamen des Bestands, nicht nur die Auswahl (--per-kind/--names/--limit): sonst fehlte
-    # die lokalisierte Fassung in der Pruefung (so im Prototyp aufgefallen, Phase 1)
+    # all texture names of the set, not only the selection (--per-kind/--names/--limit): otherwise the
+    # localized version would be missing in the check
     apply_localized_fallback(results, all_names)
 
-    # Packen
+    # Pack
     entries = []
     for meta in results:
         if meta.get("status") == "ok":
@@ -1286,7 +1286,7 @@ def build(root, game, tier, params, jobs_n, limit=None, only_restore=False, name
     groups = split_archives(entries)
     prefix = "Textures" + stage.replace("-", "")
     if params.get("bc7") and "BC7" not in prefix.upper():
-        prefix += "BC7"	# TextureTiers.cpp erkennt BC7-Saetze am Namen (unter Direct3D 9 nicht laden)
+        prefix += "BC7"	# TextureTiers.cpp recognizes BC7 sets by the name
     for old in os.listdir(tier_dir):
         if old.lower().startswith(prefix.lower()) and old.lower().endswith(".big"):
             os.remove(os.path.join(tier_dir, old))
@@ -1305,7 +1305,7 @@ def build(root, game, tier, params, jobs_n, limit=None, only_restore=False, name
         "params": {k: params[k] for k in sorted(params) if k not in ("ai_cmd", "ai_exe", "ai_dir", "bc7_dir")},
         "ai_cmd": params.get("ai_cmd") or None, "ai_exe": params.get("ai_exe") or None,
         "ai_license": params.get("ai_license") or None, "ai_batch": ai_stats,
-        "texture_format": ({"alle": "BC7 (auch statt DXT1)", "alpha": "BC7 statt DXT5, DXT1 bleibt"}[params["bc7"]]
+        "texture_format": ({"alle": "BC7 (also instead of DXT1)", "alpha": "BC7 instead of DXT5, DXT1 stays"}[params["bc7"]]
                            if params.get("bc7") else "DXT1/DXT5"),
         "bc7_batch": bc7_stats, "texconv": params.get("texconv"), "seconds": round(time.time() - t_start, 1),
         "archives": written,
@@ -1323,39 +1323,39 @@ VARIANT_SUFFIX = re.compile(r"_[dsne]{1,3}$")
 
 
 def variant_group(name):
-    """Grundname ohne Zustands-Endung (_d beschaedigt, _s Schnee, _n Nacht, Kombinationen)."""
+    """Base name without state suffix (_d damaged, _s snow, _n night, combinations)."""
     stem = name.rsplit(".", 1)[0]
     return VARIANT_SUFFIX.sub("", stem)
 
 
 def apply_variant_fallback(results):
-    """Faellt eine Variante auf SD zurueck, bleiben alle Varianten derselben Grundtextur SD -- sonst
-    springt das Aussehen beim Zustandswechsel (Abschnitt 5.2, Varianten)."""
+    """If a variant falls back to SD, all variants of the same base texture stay SD -- otherwise
+    the look jumps on a state change."""
     failed = {variant_group(m["name"]) for m in results if m.get("status") in ("rueckfall", "fehler")}
     for m in results:
         if m.get("status") == "ok" and variant_group(m["name"]) in failed:
             m["status"] = "rueckfall"
-            m["reason"] = "Variante derselben Grundtextur faellt zurueck"
+            m["reason"] = "variant of the same base texture falls back"
 
 
 LOCALIZED = re.compile(r"^data\\[^\\]+\\art\\textures\\")
 
 
 def apply_localized_fallback(results, all_names):
-    """GameFileClass::Set_Name sucht .dds vor .tga, und je Endung erst Data\\<Sprache>\\Art\\Textures, dann
-    Art\\Textures. Eine HD-Fassung Art\\Textures\\X.dds wuerde deshalb eine lokalisierte SD-Datei
-    Data\\<Sprache>\\Art\\Textures\\X.tga verdecken (Text im Bild in der falschen Sprache). Bleibt eine
-    lokalisierte Fassung SD, bleibt auch die allgemeine SD."""
+    """GameFileClass::Set_Name searches .dds before .tga, and per extension first Data\\<language>\\Art\\Textures, then
+    Art\\Textures. An HD version Art\\Textures\\X.dds would therefore cover a localized SD file
+    Data\\<language>\\Art\\Textures\\X.tga (text in the image in the wrong language). If a
+    localized version stays SD, the general SD stays too."""
     ok = {m["name"] for m in results if m.get("status") == "ok"}
     blocked = {stem_of(n) for n in all_names if LOCALIZED.match(n) and n not in ok}
     for m in results:
         if m.get("status") == "ok" and not LOCALIZED.match(m["name"]) and stem_of(m["name"]) in blocked:
             m["status"] = "rueckfall"
-            m["reason"] = "lokalisierte Fassung bleibt SD"
+            m["reason"] = "localized version stays SD"
 
 
 def archive_path(meta):
-    """Pfad im Archiv in der Schreibweise des Originals (Backslash)."""
+    """Path in the archive in the spelling of the original (backslash)."""
     return meta["output"].replace("/", "\\")
 
 
@@ -1368,21 +1368,21 @@ def summarize(manifest):
         print(f"  {kind:12s} {status:10s} {n}")
     reasons = Counter(s["reason"] for s in manifest["skipped"])
     for r, n in reasons.most_common():
-        print(f"  ausgeschlossen: {r}: {n}")
+        print(f"  excluded: {r}: {n}")
     fmt = Counter(m.get("format") for m in manifest["textures"] if m.get("status") == "ok")
-    print(f"  Formate: {dict(fmt)}")
+    print(f"  formats: {dict(fmt)}")
     for a in manifest["archives"]:
-        print(f"  {a['archive']}: {a['files']} Dateien, {a['bytes'] / 1048576:.0f} MB")
+        print(f"  {a['archive']}: {a['files']} files, {a['bytes'] / 1048576:.0f} MB")
     c = manifest.get("cursors", {})
     if c.get("files") or c.get("failed"):
-        print(f"  Mauszeiger: {c['files']}, fehlgeschlagen {len(c['failed'])}")
+        print(f"  cursors: {c['files']}, failed {len(c['failed'])}")
     bad = [m for m in manifest["textures"] if m.get("status") == "fehler"]
     for m in bad[:10]:
-        print(f"  FEHLER {m['name']}: {m.get('reason')}")
+        print(f"  ERROR {m['name']}: {m.get('reason')}")
 
 
 # =================================================================================================
-# Selbsttest (ohne EA-Daten)
+# Self-test (without EA data)
 # =================================================================================================
 def selftest():
     fails = []
@@ -1390,67 +1390,67 @@ def selftest():
     def check(cond, what):
         if not cond:
             fails.append(what)
-            print("  FEHLGESCHLAGEN:", what)
+            print("  FAILED:", what)
 
-    # BIG: schreiben, mit dem Leser des Bestandswerkzeugs lesen
+    # BIG: write, read with the reader of the existing tool
     with tempfile.TemporaryDirectory() as tmp:
         p = os.path.join(tmp, "t.big")
         entries = [("Art\\Textures\\b.dds", b"B" * 10), ("Art\\Textures\\A.dds", b"AA"), ("Data\\German\\Art\\Textures\\c.dds", b"")]
         write_big(p, entries)
         big = inv.BigArchive(p)
-        check(sorted(big.entries) == sorted(n.lower() for n, _ in entries), "BIG: Namen")
+        check(sorted(big.entries) == sorted(n.lower() for n, _ in entries), "BIG: names")
         check(big.read("art\\textures\\b.dds") == b"B" * 10, "BIG: Inhalt")
         check(big.read("ART/TEXTURES/A.DDS") == b"AA", "BIG: Gross-/Kleinschreibung")
-        check(big.read("data\\german\\art\\textures\\c.dds") == b"", "BIG: leere Datei")
+        check(big.read("data\\german\\art\\textures\\c.dds") == b"", "BIG: empty file")
         raw = open(p, "rb").read()
         check(struct.unpack("<I", raw[4:8])[0] == len(raw), "BIG: Gesamtgroesse")
         first = min(v[0] for v in big.entries.values())
-        check(struct.unpack(">I", raw[12:16])[0] == first, "BIG: Ende des Verzeichnisses")
+        check(struct.unpack(">I", raw[12:16])[0] == first, "BIG: end of the directory")
     groups = split_archives([("a", b"x" * 6), ("b", b"x" * 6), ("c", b"x" * 6)], limit=13)
-    check([len(g) for g in groups] == [2, 1], "BIG: Aufteilung nach Groesse")
+    check([len(g) for g in groups] == [2, 1], "BIG: split by size")
 
-    # DDS-Kopf und Stufengroessen
+    # DDS header and tier sizes
     head = dds_header(256, 64, 9, "DXT5")
     check(len(head) == 128, "DDS: Kopflaenge")
-    check(parse_dds(head) == ("DXT5", 256, 64, 9, 128), "DDS: Kopf lesen")
-    check(inv.texture_header(head, "x.dds") == ("DXT5", 256, 64, 9), "DDS: Kopf mit texture_inventory")
-    # BC7: DX10-Kopf lesen, Zielformat je Richtlinie
+    check(parse_dds(head) == ("DXT5", 256, 64, 9, 128), "DDS: read header")
+    check(inv.texture_header(head, "x.dds") == ("DXT5", 256, 64, 9), "DDS: header with texture_inventory")
+    # BC7: read DX10 header, target format per policy
     dx10 = head[:84] + b"DX10" + head[88:] + struct.pack("<IIIII", DXGI_BC7_UNORM, 3, 0, 1, 0)
-    check(parse_dds(dx10) == ("BC7", 256, 64, 9, 148), "DDS: DX10-Kopf BC7")
+    check(parse_dds(dx10) == ("BC7", 256, 64, 9, 148), "DDS: DX10 header BC7")
     check(target_fourcc("DXT1", False, "alpha") == "DXT1" and target_fourcc("DXT5", True, "alpha") == "BC7"
           and target_fourcc("DXT1", False, "alle") == "BC7" and target_fourcc("TGA32", True, None) == "DXT5",
-          "BC7: Zielformat je Richtlinie")
-    check(dxt_level_size(256, 64, "DXT1") == 64 * 16 * 8, "DDS: DXT1-Stufe")
-    check(dxt_level_size(2, 1, "DXT5") == 16, "DDS: kleinste Stufe")
-    check(mip_dims(256, 64)[-1] == (1, 1) and len(mip_dims(256, 64)) == 9, "DDS: Mip-Kette")
+          "BC7: target format per policy")
+    check(dxt_level_size(256, 64, "DXT1") == 64 * 16 * 8, "DDS: DXT1 level")
+    check(dxt_level_size(2, 1, "DXT5") == 16, "DDS: smallest level")
+    check(mip_dims(256, 64)[-1] == (1, 1) and len(mip_dims(256, 64)) == 9, "DDS: mip chain")
 
     # Auswahl
     excl = {"Baum": {"tree01"}, "Schatten": {"shadowi"}}
     rec = {"name": "art\\textures\\tree01.tga", "kind": "Modell", "width": 64, "height": 64, "format": "TGA32"}
     check(exclusion_reason(rec, excl) == "Baum", "Auswahl: Baum")
-    check(exclusion_reason(dict(rec, name="art\\textures\\zhca_tank.dds", format="DXT5"), excl).startswith("Teamfarbe"), "Auswahl: ZHC")
-    check(exclusion_reason(dict(rec, name="art\\terrain\\grass.tga", kind="Gelaende"), excl).startswith("Gelaende"), "Auswahl: Gelaende")
-    check(exclusion_reason(dict(rec, name="art\\textures\\ok.dds", format="DXT1"), excl) is None, "Auswahl: normale Textur")
-    check(exclusion_reason(dict(rec, name="data\\german\\art\\textures\\ok.tga", format="TGA32"), excl) is None, "Auswahl: lokalisiert")
-    check(exclusion_reason(dict(rec, name="data\\german\\art\\w3d\\x.tga", format="TGA32"), excl).startswith("Pfad"), "Auswahl: Pfad")
-    check(exclusion_reason(dict(rec, name="art\\textures\\tiny.dds", width=8, height=8, format="DXT1"), excl) == "zu klein", "Auswahl: zu klein")
+    check(exclusion_reason(dict(rec, name="art\\textures\\zhca_tank.dds", format="DXT5"), excl).startswith("team color"), "selection: ZHC")
+    check(exclusion_reason(dict(rec, name="art\\terrain\\grass.tga", kind="Gelaende"), excl).startswith("Gelaende"), "selection: terrain")
+    check(exclusion_reason(dict(rec, name="art\\textures\\ok.dds", format="DXT1"), excl) is None, "selection: normal texture")
+    check(exclusion_reason(dict(rec, name="data\\german\\art\\textures\\ok.tga", format="TGA32"), excl) is None, "selection: localized")
+    check(exclusion_reason(dict(rec, name="data\\german\\art\\w3d\\x.tga", format="TGA32"), excl).startswith("path"), "selection: path")
+    check(exclusion_reason(dict(rec, name="art\\textures\\tiny.dds", width=8, height=8, format="DXT1"), excl) == "too small", "selection: too small")
     check(output_name("art\\textures\\ui.tga") == "art\\textures\\ui.dds", "Auswahl: Ausgabename")
     check(target_fourcc("DXT1", True) == "DXT1" and target_fourcc("TGA32", True) == "DXT5"
           and target_fourcc("TGA24", False) == "DXT1", "Auswahl: Zielformat")
-    check(stem_of("Art/Textures/ShadowI.TGA") == "shadowi" and stem_of("TreeA") == "treea", "Auswahl: Stamm")
+    check(stem_of("Art/Textures/ShadowI.TGA") == "shadowi" and stem_of("TreeA") == "treea", "Selection: stem")
     res = [{"name": "art\\textures\\abc_d.dds", "status": "rueckfall"}, {"name": "art\\textures\\abc.dds", "status": "ok"},
            {"name": "art\\textures\\abc_ns.dds", "status": "ok"}, {"name": "art\\textures\\abx.dds", "status": "ok"}]
     apply_variant_fallback(res)
-    check([r["status"] for r in res] == ["rueckfall", "rueckfall", "rueckfall", "ok"], "Auswahl: Varianten fallen gemeinsam zurueck")
+    check([r["status"] for r in res] == ["rueckfall", "rueckfall", "rueckfall", "ok"], "selection: variants fall back together")
     res = [{"name": "art\\textures\\menu.tga", "status": "ok"}, {"name": "art\\textures\\other.dds", "status": "ok"}]
     apply_localized_fallback(res, ["art\\textures\\menu.tga", "data\\german\\art\\textures\\menu.tga", "art\\textures\\other.dds"])
-    check([r["status"] for r in res] == ["rueckfall", "ok"], "Auswahl: lokalisierte SD-Fassung schuetzt")
+    check([r["status"] for r in res] == ["rueckfall", "ok"], "Selection: localised SD version protects")
 
     if not HAVE_IMAGING:
-        print("  (numpy/Pillow fehlen: Bildverarbeitung nicht geprueft)")
+        print("  (numpy/Pillow missing: image processing not checked)")
     else:
         params = {"sharpen": 0.3, "deblock": 0.3, "min_psnr": 28.0, "ai_cmd": None, "ai_kinds": ["Modell"]}
-        # kachelbares Muster: Sinus mit ganzer Periode; nicht kachelbar: Rampe
+        # tileable pattern: sine with a whole period; not tileable: ramp
         y, x = np.mgrid[0:64, 0:64].astype(np.float32)
         tile = np.zeros((64, 64, 4), np.uint8)
         tile[..., 0] = (127 + 120 * np.sin(2 * np.pi * x / 32)).astype(np.uint8)
@@ -1459,28 +1459,28 @@ def selftest():
         tile[..., 3] = 255
         ramp = tile.copy()
         ramp[..., 0] = (x * 4).astype(np.uint8)
-        check(is_tileable(tile[..., :3], 1) and is_tileable(tile[..., :3], 0), "Bild: kachelbar erkannt")
-        check(not is_tileable(ramp[..., :3], 1), "Bild: Rampe nicht kachelbar")
+        check(is_tileable(tile[..., :3], 1) and is_tileable(tile[..., :3], 0), "Image: tileable detected")
+        check(not is_tileable(ramp[..., :3], 1), "image: ramp not tileable")
         big, wrap = upscale_classic(tile, 2, "none", params, 0.0)
-        check(big.shape == (128, 128, 4), "Bild: Groesse 2x")
-        # Naht: Sprung ueber den Rand nicht groesser als innen
-        check(is_tileable(big[..., :3], 1) and is_tileable(big[..., :3], 0), "Bild: kachelbar nach Vergroesserung")
+        check(big.shape == (128, 128, 4), "Image: size 2x")
+        # seam: jump across the border not larger than inside
+        check(is_tileable(big[..., :3], 1) and is_tileable(big[..., :3], 0), "image: tileable after enlarging")
         levels = build_mips(big, "DXT1", "none")
-        check(len(levels) == 8 and levels[-1].shape[:2] == (1, 1), "Bild: Mip-Kette 128 bis 1")
+        check(len(levels) == 8 and levels[-1].shape[:2] == (1, 1), "Image: mip chain 128 to 1")
         dds = encode_dds(levels, "DXT1")
-        check(parse_dds(dds)[:4] == ("DXT1", 128, 128, 8), "Bild: DDS-Kopf")
-        check(len(dds) == 128 + sum(dxt_level_size(w, h, "DXT1") for w, h in mip_dims(128, 128)), "Bild: DDS-Laenge")
+        check(parse_dds(dds)[:4] == ("DXT1", 128, 128, 8), "Image: DDS header")
+        check(len(dds) == 128 + sum(dxt_level_size(w, h, "DXT1") for w, h in mip_dims(128, 128)), "Image: DDS length")
         q = compare_to_sd(dds, tile)
-        check(q > 30.0, f"Bild: Rueckvergleich {q:.1f} dB")
+        check(q > 30.0, f"Image: comparison back {q:.1f} dB")
         check(encode_dds(build_mips(upscale_classic(tile, 2, "none", params, 0.0)[0], "DXT1", "none"), "DXT1") == dds,
-              "Bild: reproduzierbar")
-        # BC7-Eingabe fuer texconv: unkomprimiertes RGBA-DDS mit Mips, verlustfrei lesbar
+              "Image: reproducible")
+        # BC7 input for texconv: uncompressed RGBA DDS with mips, losslessly readable
         raw = dds_rgba(levels)
-        check(len(raw) == 128 + sum(w * h * 4 for w, h in mip_dims(128, 128)), "BC7: Laenge der RGBA-Eingabe")
+        check(len(raw) == 128 + sum(w * h * 4 for w, h in mip_dims(128, 128)), "BC7: length of the RGBA input")
         back = np.array(Image.open(io.BytesIO(raw)).convert("RGBA"))
-        check((back == levels[0]).all(), "BC7: RGBA-Eingabe verlustfrei (Kanalreihenfolge)")
-        check(bc7_key(raw) == bc7_key(dds_rgba(levels)), "BC7: Schluessel reproduzierbar")
-        # 1-Bit-Alpha: Abdeckung in allen Stufen erhalten
+        check((back == levels[0]).all(), "BC7: RGBA input lossless (channel order)")
+        check(bc7_key(raw) == bc7_key(dds_rgba(levels)), "BC7: key reproducible")
+        # 1-bit alpha: coverage kept in all levels
         cut = tile.copy()
         cut[..., 3] = np.where((x - 32) ** 2 + (y - 32) ** 2 < 20 ** 2, 255, 0).astype(np.uint8)
         cut[cut[..., 3] == 0, :3] = 0
@@ -1488,52 +1488,52 @@ def selftest():
         check(set(np.unique(big[..., 3])) <= {0, 255}, "Alpha: binaer")
         lv = build_mips(big, "DXT1", "binary")
         c0 = coverage(lv[0][..., 3])
-        check(all(abs(coverage(l[..., 3]) - c0) < 0.08 for l in lv[:5]), "Alpha: Abdeckung der Mips")
-        check(big[64, 64, 0] > 0, "Alpha: keine schwarze Farbe im sichtbaren Bereich")
+        check(all(abs(coverage(l[..., 3]) - c0) < 0.08 for l in lv[:5]), "Alpha: coverage of the mips")
+        check(big[64, 64, 0] > 0, "alpha: no black color in the visible area")
         dds = encode_dds(lv, "DXT1")
         dec = decode(dds, "x.dds")
         check(abs(coverage(dec[..., 3]) - c0) < 0.02, "Alpha: DXT1 mit Durchstanz-Alpha")
-        # weiches Alpha nach DXT5
+        # soft alpha to DXT5
         soft = tile.copy()
         soft[..., 3] = (x * 4).astype(np.uint8)
         big, _ = upscale_classic(soft, 4, "smooth", params, 0.0)
-        check(big.shape == (256, 256, 4), "Bild: Groesse 4x")
+        check(big.shape == (256, 256, 4), "Image: size 4x")
         dds = encode_dds(build_mips(big, "DXT5", "smooth"), "DXT5")
-        check(compare_to_sd(dds, soft) > 28.0, "Bild: 4x Rueckvergleich")
-        # Nahtlos: verschiedene Details an beiden Kanten werden links auf die Fortsetzung uebergeblendet
+        check(compare_to_sd(dds, soft) > 28.0, "Image: 4x comparison back")
+        # Seamless: different details at both edges are blended on the left into the continuation
         padded = np.zeros((40, 40, 3), np.uint8)
         padded[:, :] = 100
-        padded[:, 36:40] = 200		# Rand rechts (Fortsetzung) hell
+        padded[:, 36:40] = 200		# right edge (continuation) light
         fixed = seamless(padded, 4, 32, 32, (True, False))
-        check(fixed[10, 4, 0] > 180 and fixed[10, 7, 0] < 120, "KI: nahtlos (linke Kante folgt der Fortsetzung)")
+        check(fixed[10, 4, 0] > 180 and fixed[10, 7, 0] < 120, "AI: seamless (left edge follows the continuation)")
         tga = encode_tga(np.zeros((128, 128, 4), np.uint8) + 255, "none", 2)
-        check(tga[0] == 5 and tga[18:23] == b"ZHTS2" and tga[16] == 24, "Gelaende: TGA-Kennung ZHTS2")
-        check(Image.open(io.BytesIO(tga)).size == (128, 128), "Gelaende: TGA mit Kennung lesbar")
-        # Oberflaeche: Teilbilder fuer sich (kein Ausbluten der Nachbarn), TGA unkomprimiert
+        check(tga[0] == 5 and tga[18:23] == b"ZHTS2" and tga[16] == 24, "terrain: TGA marker ZHTS2")
+        check(Image.open(io.BytesIO(tga)).size == (128, 128), "terrain: TGA with marker readable")
+        # User interface: sub-images on their own (no bleeding of the neighbors), TGA uncompressed
         atlas = np.zeros((16, 16, 4), np.uint8)
         atlas[..., 3] = 255
         atlas[0:5, 0:5, :3] = (0, 255, 255)		# Teilbild 1 cyan
-        atlas[0:5, 5:10, :3] = (255, 0, 0)		# Nachbar rot
+        atlas[0:5, 5:10, :3] = (255, 0, 0)		# neighbour red
         big0, _ = upscale_classic(atlas, 2, "none", params, 0.0)
         bigr = upscale_rects(atlas, big0, 2, "none", params, [(0, 0, 5, 5), (5, 0, 10, 5)])
-        check(bigr[0:10, 8:10, 0].max() <= 2 and bigr[0:10, 0:10, 1].min() >= 250, "Oberflaeche: Teilbild ohne Ausbluten")
-        check(big0[0:10, 8:10, 0].max() > 20, "Oberflaeche: ohne Teilbilder blutet der Nachbar (Gegenprobe)")
+        check(bigr[0:10, 8:10, 0].max() <= 2 and bigr[0:10, 0:10, 1].min() >= 250, "user interface: sub-image without bleeding")
+        check(big0[0:10, 8:10, 0].max() > 20, "user interface: without sub-images the neighbor bleeds (control)")
         tga = encode_tga(bigr, "none")
-        check(tga[2] == 2 and tga[16] == 24 and (tga[17] & 0x20) == 0, "Oberflaeche: TGA Typ 2, 24 Bit, unten links")
+        check(tga[2] == 2 and tga[16] == 24 and (tga[17] & 0x20) == 0, "Surface: TGA type 2, 24 bit, bottom left")
         back = np.array(Image.open(io.BytesIO(tga)).convert("RGB"))
-        check((back == bigr[..., :3]).all(), "Oberflaeche: TGA verlustfrei")
+        check((back == bigr[..., :3]).all(), "Surface: TGA lossless")
         check(job_output_name({"name": "art\\textures\\ui.tga", "kind": "Oberflaeche"}) == "art\\textures\\ui.tga"
               and job_output_name({"name": "art\\textures\\m.tga", "kind": "Modell"}) == "art\\textures\\m.dds",
               "Oberflaeche: Ausgabename")
-        # KI-Weg ohne Programm: Rand anlegen, "4x" per naechstem Nachbarn simulieren, Rand abschneiden, auf 2x
+        # AI path without a program: add margin, simulate "4x" by nearest neighbor, cut off the margin, to 2x
         inp, pad = ai_prepare(tile, "none")
-        check(inp.shape == (64 + 2 * pad, 64 + 2 * pad, 3) and pad == AI_PAD, "KI: Rand")
-        check((inp[pad:-pad, pad:-pad] == tile[..., :3]).all(), "KI: Mitte unveraendert")
-        check((inp[:pad, pad:-pad] == tile[-pad:, :, :3]).all(), "KI: Wiederholung an kachelbarer Kante")
+        check(inp.shape == (64 + 2 * pad, 64 + 2 * pad, 3) and pad == AI_PAD, "AI: margin")
+        check((inp[pad:-pad, pad:-pad] == tile[..., :3]).all(), "AI: center unchanged")
+        check((inp[:pad, pad:-pad] == tile[-pad:, :, :3]).all(), "AI: repetition at tileable edge")
         fake = np.repeat(np.repeat(inp, 4, axis=0), 4, axis=1)
         fin = ai_finish(fake, pad, 4, 64, 64, 2)
-        check(fin.shape == (128, 128, 3), "KI: Zuschnitt und Lanczos auf 2x")
-        check(abs(fin.astype(float).mean() - tile[..., :3].astype(float).mean()) < 2.0, "KI: Helligkeit erhalten")
+        check(fin.shape == (128, 128, 3), "AI: crop and Lanczos to 2x")
+        check(abs(fin.astype(float).mean() - tile[..., :3].astype(float).mean()) < 2.0, "AI: brightness kept")
         # Colour matching after the refinement: mean and spread of the SD texture, alpha untouched, no clipping
         rng = np.random.default_rng(7)
         sd = np.zeros((32, 32, 4), np.uint8)
@@ -1553,27 +1553,27 @@ def selftest():
         ok_std = all(abs(small[..., c][vis].std() - sd[..., c][vis].std()) < 1.0 for c in range(3))
         before = np.stack([resize_f(grey[..., c].astype(np.float32), 32, 32, Image.BOX) for c in range(3)], -1)
         check(ok_mean and ok_std and coeffs and all(g > 1.0 for g, _ in coeffs),
-              "Farbe: Mittel und Streuung wie SD nach der Angleichung "
-              f"(vorher Rot {before[..., 0][vis].mean():.1f}/{before[..., 0][vis].std():.1f}, "
-              f"nachher {small[..., 0][vis].mean():.1f}/{small[..., 0][vis].std():.1f}, "
+              "color: mean and spread like SD after matching "
+              f"(before red {before[..., 0][vis].mean():.1f}/{before[..., 0][vis].std():.1f}, "
+              f"after {small[..., 0][vis].mean():.1f}/{small[..., 0][vis].std():.1f}, "
               f"SD {sd[..., 0][vis].mean():.1f}/{sd[..., 0][vis].std():.1f})")
-        check((fixed[..., 3] == grey[..., 3]).all(), "Farbe: Alpha unberuehrt")
+        check((fixed[..., 3] == grey[..., 3]).all(), "Colour: alpha untouched")
         vis_up = np.repeat(np.repeat(vis, 2, axis=0), 2, axis=1)
         clipped = float(((fixed[..., :3] == 0) | (fixed[..., :3] == 255))[vis_up].mean())
         clipped_sd = float(((sd[..., :3] == 0) | (sd[..., :3] == 255))[vis].mean())
-        check(clipped <= clipped_sd + 0.005, f"Farbe: kein Abschneiden ({clipped:.4f} gegen SD {clipped_sd:.4f})")
+        check(clipped <= clipped_sd + 0.005, f"color: no clipping ({clipped:.4f} against SD {clipped_sd:.4f})")
         flat = up.copy()
         flat[..., :3] = 90
         same, coeffs = match_colors(flat, sd)
         check(coeffs and all(g == 1.0 for g, _ in coeffs) and (same[..., :3] == same[0, 0, :3]).all(),
-              "Farbe: einfarbiges Ergebnis wird nicht zu Rauschen aufgeblasen")
+              "color: a single-color result is not blown up into noise")
         weak = up.copy()
         weak[..., :3] = (up[..., :3].astype(np.int32) // 16 + 120).astype(np.uint8)
         _, coeffs = match_colors(weak, sd)
-        check(coeffs and all(g == MATCH_MAX_GAIN for g, _ in coeffs), "Farbe: Kontrast hoechstens verdoppelt")
+        check(coeffs and all(g == MATCH_MAX_GAIN for g, _ in coeffs), "Colour: contrast at most doubled")
         hidden = sd.copy()
         hidden[..., 3] = 0
-        check(match_colors(up, hidden)[1] is None, "Farbe: ohne sichtbare Pixel unveraendert")
+        check(match_colors(up, hidden)[1] is None, "color: unchanged without visible pixels")
         # arten.json in a work folder may be hard-linked to another set: writing must not change the other one
         with tempfile.TemporaryDirectory() as tmp:
             a_p, b_p = os.path.join(tmp, "a.json"), os.path.join(tmp, "b.json")
@@ -1587,11 +1587,11 @@ def selftest():
             if linked:
                 write_json_private(b_p, {"y": "Baum"})
                 check(open(a_p).read() == '{"x": "Modell"}' and json.load(open(b_p)) == {"y": "Baum"},
-                      "Arbeitsordner: Hardlink-Partner bleibt beim Schreiben unveraendert")
+                      "work folder: hard-link partner stays unchanged when writing")
         check(params_hash({"bc7": None}) != params_hash({"bc7": None, "ai_match_color": True})
               and params_hash({}) == params_hash({"ai_match_color": False}),
-              "Farbe: Zwischenstaende nur mit Angleichung neu")
-        # Mauszeiger: .ani mit einem 32x32-Bild (4 Bit Palette, UND-Maske) -> 64x64, Hotspot verdoppelt
+              "color: intermediate results only recomputed with matching")
+        # Cursors: .ani with one 32x32 image (4 bit palette, AND mask) -> 64x64, hotspot doubled
         pal = b"".join(struct.pack("<BBBB", 16 * i, 255 - 16 * i, 128, 0) for i in range(16))
         xor = bytes(((x // 2) % 16) << 4 | ((x // 2) % 16) for x in range(16)) * 32
         andm = (b"\xff\xff\x00\x00") * 16 + (b"\x00\x00\x00\x00") * 16
@@ -1601,18 +1601,18 @@ def selftest():
         payload = b"ACON" + riff_chunk(b"anih", anih) + riff_chunk(b"LIST", b"fram" + riff_chunk(b"icon", cur))
         ani = b"RIFF" + struct.pack("<I", len(payload)) + payload
         rgba, hx, hy = decode_cur(cur)
-        check(rgba.shape == (32, 32, 4) and (hx, hy) == (5, 7), "Zeiger: Bild lesen")
-        check((rgba[0:16, :, 3] == 255).all() and (rgba[16:, :16, 3] == 0).all(), "Zeiger: UND-Maske")
+        check(rgba.shape == (32, 32, 4) and (hx, hy) == (5, 7), "Cursor: read image")
+        check((rgba[0:16, :, 3] == 255).all() and (rgba[16:, :16, 3] == 0).all(), "Cursor: AND mask")
         big_ani = upscale_ani(ani, 2, params)
         frames = [b for cid, body in riff_chunks(big_ani, 12, len(big_ani)) if cid == b"LIST"
                   for fid, b in riff_chunks(body, 4, len(body)) if fid == b"icon"]
-        check(len(frames) == 1, "Zeiger: ein Bild")
+        check(len(frames) == 1, "Cursor: one image")
         rgba2, hx2, hy2 = decode_cur(frames[0])
-        check(rgba2.shape == (64, 64, 4) and (hx2, hy2) == (10, 14), "Zeiger: 2x mit Hotspot")
-        check(abs(coverage(rgba2[..., 3]) - coverage(rgba[..., 3])) < 0.02, "Zeiger: Abdeckung")
-        check(struct.unpack("<I", big_ani[4:8])[0] == len(big_ani) - 8, "Zeiger: RIFF-Laenge")
+        check(rgba2.shape == (64, 64, 4) and (hx2, hy2) == (10, 14), "Cursor: 2x with hotspot")
+        check(abs(coverage(rgba2[..., 3]) - coverage(rgba[..., 3])) < 0.02, "Cursor: coverage")
+        check(struct.unpack("<I", big_ani[4:8])[0] == len(big_ani) - 8, "Cursor: RIFF length")
 
-    print(f"Selbsttest: {'bestanden' if not fails else str(len(fails)) + ' Fehler'}")
+    print(f"Self-test: {'passed' if not fails else str(len(fails)) + ' errors'}")
     return 0 if not fails else 1
 
 
@@ -1620,53 +1620,53 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--game", choices=("generals", "zh"), default="generals")
     ap.add_argument("--tier", choices=("hd", "uhd"), default="hd")
-    ap.add_argument("--dir", help="Asset-Verzeichnis (Standard je Spiel)")
-    ap.add_argument("--out", help="Ziel statt des Asset-Verzeichnisses (darunter Texturstufen\\<Stufe>), fuer Tests")
+    ap.add_argument("--dir", help="asset folder (default per game)")
+    ap.add_argument("--out", help="target instead of the asset folder (underneath Texturstufen\\<tier>), for tests")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--sharpen", type=float, default=0.3, help="Nachschaerfen (0 = aus)")
-    ap.add_argument("--deblock", type=float, default=0.15, help="DXT-Bloecke vor dem Vergroessern glaetten (0 = aus)")
-    ap.add_argument("--min-psnr", type=float, default=25.0, help="Rueckvergleich: darunter bleibt die Textur SD")
-    ap.add_argument("--ai-cmd", help="KI-Hochskalierer, Platzhalter {in} {out} {scale} (HD-3: optional)")
-    ap.add_argument("--ai-license", help="Lizenz des KI-Modells (fuer das Manifest)")
-    ap.add_argument("--ai-kinds", default="Modell", help="Arten fuer die KI, kommagetrennt (nie Oberflaeche)")
-    ap.add_argument("--ai-exe", help="realesrgan-ncnn-vulkan.exe (Stapelbetrieb, ein Aufruf fuer alle Texturen)")
-    ap.add_argument("--ai-model", default="realesrgan-x4plus", help="Modell fuer --ai-exe")
-    ap.add_argument("--ai-scale", type=int, default=4, help="Faktor des Modells (danach Lanczos auf die Stufe)")
+    ap.add_argument("--deblock", type=float, default=0.15, help="smooth DXT blocks before enlarging (0 = off)")
+    ap.add_argument("--min-psnr", type=float, default=25.0, help="round-trip comparison: below it the texture stays SD")
+    ap.add_argument("--ai-cmd", help="AI upscaler, placeholders {in} {out} {scale} (HD-3: optional)")
+    ap.add_argument("--ai-license", help="license of the AI model (for the manifest)")
+    ap.add_argument("--ai-kinds", default="Modell", help="kinds for the AI, comma separated (never user interface)")
+    ap.add_argument("--ai-exe", help="realesrgan-ncnn-vulkan.exe (batch operation, one call for all textures)")
+    ap.add_argument("--ai-model", default="realesrgan-x4plus", help="model for --ai-exe")
+    ap.add_argument("--ai-scale", type=int, default=4, help="factor of the model (afterwards Lanczos to the tier)")
     ap.add_argument("--ai-min-psnr", type=float, default=20.0,
-                    help="Rueckvergleich fuer KI-Ergebnisse (KI entfernt Rauschen und Bloecke, PSNR faellt dadurch "
-                         "niedriger aus); darunter gilt das klassische Ergebnis")
+                    help="round-trip comparison for AI results (AI removes noise and blocks, so PSNR comes out "
+                         "lower); below it the classic result applies")
     ap.add_argument("--ai-match-color", action="store_true",
-                    help="KI-Ergebnis (nach der Verfeinerung) je Kanal an Mittel und Streuung der SD-Textur angleichen; "
-                         "der Rueckvergleich rechnet danach")
+                    help="match the AI result (after refinement) per channel to mean and spread of the SD texture; "
+                         "the round-trip comparison then computes")
     ap.add_argument("--gelaende", action="store_true",
-                    help="Gelaende- und Baumkacheln aufnehmen (TGA mit Kennung ZHTS<s>; braucht die Engine aus hd-ki2)")
-    ap.add_argument("--ai-refine-python", help="Python mit PyTorch/diffusers fuer tools/assets/ki_verfeinern.py")
+                    help="include terrain and tree tiles (TGA with marker ZHTS<s>; needs the engine from hd-ki2)")
+    ap.add_argument("--ai-refine-python", help="Python with PyTorch/diffusers for tools/assets/ki_verfeinern.py")
     ap.add_argument("--ai-refine", default="Modell=0.3,Gelaende=0.4,Baum=0.3",
-                    help="Staerke der Diffusions-Verfeinerung je Art (0 = keine)")
-    ap.add_argument("--stage", help="eigener Stufenordner unter Texturstufen (z. B. HD-KI), Vorgabe HD bzw. UHD")
+                    help="strength of the diffusion refinement per kind (0 = none)")
+    ap.add_argument("--stage", help="own tier folder under Texturstufen (e.g. HD-KI), default HD or UHD")
     ap.add_argument("--bc7", choices=("aus", "alpha", "alle"), default="aus",
-                    help="BC7: alpha = statt DXT5, alle = auch statt DXT1 (doppelter Speicher)")
-    ap.add_argument("--texconv", help="texconv.exe aus DirectXTex (MIT) fuer --bc7")
-    ap.add_argument("--bc7-cpu", action="store_true", help="BC7 auf der CPU statt der Grafikkarte (etwa 40-mal langsamer)")
-    ap.add_argument("--ai-reuse", help="fertige KI-Ausgaben (Ordner mit aus\\) eines anderen Satzes nur lesen, ohne KI-Lauf")
-    ap.add_argument("--only-restore", action="store_true", help="nur die ZH-Halbierten aus ZH_Generals (Abschnitt 2.3)")
-    ap.add_argument("--limit", type=int, help="nur die ersten N Texturen (Test)")
-    ap.add_argument("--per-kind", type=int, help="nur N Texturen je Art, ohne Rueckholung (Prototyp)")
-    ap.add_argument("--names", help="nur Texturen, deren Pfad einen dieser Teile enthaelt (kommagetrennt)")
-    ap.add_argument("--selftest", action="store_true", help="Selbsttest ohne EA-Daten")
+                    help="BC7: alpha = instead of DXT5, alle = also instead of DXT1 (double memory)")
+    ap.add_argument("--texconv", help="texconv.exe from DirectXTex (MIT) for --bc7")
+    ap.add_argument("--bc7-cpu", action="store_true", help="BC7 on the CPU instead of the graphics card (about 40 times slower)")
+    ap.add_argument("--ai-reuse", help="only read finished AI outputs (folder with aus\\) of another set, without an AI run")
+    ap.add_argument("--only-restore", action="store_true", help="only the ZH half-size ones from ZH_Generals")
+    ap.add_argument("--limit", type=int, help="only the first N textures (test)")
+    ap.add_argument("--per-kind", type=int, help="only N textures per kind, without restoration (prototype)")
+    ap.add_argument("--names", help="only textures whose path contains one of these parts (comma separated)")
+    ap.add_argument("--selftest", action="store_true", help="self-test without EA data")
     a = ap.parse_args()
     if a.selftest:
         return selftest()
     root = a.dir or inv.default_dir(a.game)
     if not os.path.isdir(root):
-        raise SystemExit(f"Asset-Verzeichnis fehlt: {root}")
+        raise SystemExit(f"asset folder is missing: {root}")
     if (a.ai_cmd or a.ai_exe) and not a.ai_license:
-        raise SystemExit("--ai-cmd/--ai-exe braucht --ai-license (HD-3: die Lizenz des Modells steht im Manifest)")
+        raise SystemExit("--ai-cmd/--ai-exe needs --ai-license (the model's license is in the manifest)")
     params = {"sharpen": a.sharpen, "deblock": a.deblock, "min_psnr": a.min_psnr, "ai_cmd": a.ai_cmd,
               "ai_license": a.ai_license, "ai_kinds": [k for k in a.ai_kinds.split(",") if k and k != "Oberflaeche"]}
     if a.ai_exe:
         if a.ai_scale < FACTORS[a.tier]:
-            raise SystemExit("--ai-scale kleiner als der Faktor der Stufe")
+            raise SystemExit("--ai-scale smaller than the tier's factor")
         params.update(ai_exe=os.path.abspath(a.ai_exe), ai_model=a.ai_model, ai_scale=a.ai_scale,
                       ai_min_psnr=a.ai_min_psnr)
         if a.ai_refine_python:
@@ -1674,18 +1674,18 @@ def main():
                           ai_refine={k: float(v) for k, v in (p.split("=") for p in a.ai_refine.split(",") if p)})
     if a.bc7 != "aus":
         if not a.texconv or not os.path.isfile(a.texconv):
-            raise SystemExit("--bc7 braucht --texconv <texconv.exe> (DirectXTex, MIT)")
+            raise SystemExit("--bc7 needs --texconv <texconv.exe> (DirectXTex, MIT)")
         params.update(bc7=a.bc7, texconv=os.path.abspath(a.texconv), bc7_cpu=a.bc7_cpu)
     if a.ai_reuse:
         if not os.path.isdir(os.path.join(a.ai_reuse, "aus")):
-            raise SystemExit(f"--ai-reuse: {a.ai_reuse}\\aus fehlt")
+            raise SystemExit(f"--ai-reuse: {a.ai_reuse}\\aus is missing")
         if not a.ai_license:
-            raise SystemExit("--ai-reuse braucht --ai-license (Lizenz der wiederverwendeten KI-Ausgaben)")
+            raise SystemExit("--ai-reuse needs --ai-license (license of the reused AI outputs)")
         params.update(ai_reuse=os.path.abspath(a.ai_reuse), ai_exe="(wiederverwendet)", ai_model=a.ai_model,
                       ai_scale=a.ai_scale, ai_min_psnr=a.ai_min_psnr)
     if a.ai_match_color:
         if not (a.ai_exe or a.ai_cmd or a.ai_reuse):
-            raise SystemExit("--ai-match-color braucht --ai-exe, --ai-cmd oder --ai-reuse")
+            raise SystemExit("--ai-match-color needs --ai-exe, --ai-cmd or --ai-reuse")
         params["ai_match_color"] = True
     if a.gelaende:
         params["terrain"] = True

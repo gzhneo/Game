@@ -45,7 +45,7 @@
 class Object;
 class PartitionData;
 enum GeometryType : int;	// must match the underlying type of the definition
-enum ObjectID;
+enum ObjectID : int;
 
 class GhostObject : public Snapshot
 {

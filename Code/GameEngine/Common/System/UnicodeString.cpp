@@ -289,8 +289,14 @@ void UnicodeString::format(UnicodeString format, ...)
 {
 	validate();
 	va_list args;
-#pragma warning(suppress : 4840)
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4840)
+#endif
   va_start(args, format);
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 	format_va(format, args);
   va_end(args);
 	validate();
@@ -368,7 +374,7 @@ Bool UnicodeString::nextToken(UnicodeString* tok, UnicodeString delimiters)
 	{
 		Int len = static_cast<Int>(end - start);
 		WideChar* tmp = tok->getBufferForRead(len + 1);
-		memcpy(tmp, start, len*2);
+		memcpy(tmp, start, static_cast<size_t>(len)*sizeof(WideChar));
 		tmp[len] = 0;
 
 		this->set(end);

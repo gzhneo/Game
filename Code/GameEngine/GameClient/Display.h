@@ -107,6 +107,10 @@ public:
 	virtual Int getGraphicsCardCount( void ) { return 0; }	///< graphics cards the renderer sees (options menu)
 	/// The stored choice ("VVVV:DDDD name") and the name of a graphics card
 	virtual Bool getGraphicsCard( Int index, AsciiString *choice, AsciiString *name ) { return FALSE; }
+	/// The renderer runs on Vulkan (options menu: ray traced shadows)
+	virtual Bool getRendererIsVulkan( void ) { return FALSE; }
+	/// The renderer runs on Vulkan and the card can trace rays (options menu: ray traced shadows)
+	virtual Bool getRayTracingCapable( void ) { return FALSE; }
  	virtual void setGamma(Real gamma, Real bright, Real contrast, Bool calibrate) {};
 	virtual Bool testMinSpecRequirements(Bool *videoPassed, Bool *cpuPassed, Bool *memPassed,StaticGameLODLevel *idealVideoLevel=nullptr, Real *cpuTime=nullptr) {*videoPassed=*cpuPassed=*memPassed=true; return true;}
 	virtual void doSmartAssetPurgeAndPreload(const char* usageFileName) = 0;

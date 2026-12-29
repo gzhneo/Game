@@ -44,11 +44,13 @@
 #define WWMATH_H
 
 #include "always.h"
+#include "Lib/GzhCompat.h"
 #include <math.h>
 #include <float.h>
 #include <emmintrin.h>	// SSE conversion for Float_To_Long
 #include <assert.h>
 #include <float.h>
+#include "LogicMath/LogicMath.h"
 
 /*
 ** Some global constants.
@@ -141,8 +143,8 @@ static WWINLINE float Fast_Asin(float val);
 static WWINLINE float Asin(float val);
 
 
-static float		Atan(float x) { return static_cast<float>(atan(x)); }
-static float		Atan2(float y,float x) { return static_cast<float>(atan2(y,x)); }
+static float		Atan(float x) { return static_cast<float>(LogicMath::atanf(x)); }
+static float		Atan2(float y,float x) { return static_cast<float>(LogicMath::atan2f(y,x)); }
 static float		Sign(float val);
 static float		Ceil(float val) { return ceilf(val); }
 static float		Floor(float val) { return floorf(val); }
@@ -275,8 +277,8 @@ WWINLINE double WWMath::Lerp(double a, double b, float lerp )
 
 WWINLINE bool WWMath::Is_Valid_Float(float x)
 {
-	unsigned long * plong = (unsigned long *)(&x);
-	unsigned long exponent = ((*plong) & 0x7F800000) >> (32-9);
+	GzhULong32 * plong = (GzhULong32 *)(&x);
+	GzhULong32 exponent = ((*plong) & 0x7F800000) >> (32-9);
 
 	// if exponent is 0xFF, this is a NAN 
 	if (exponent == 0xFF) {
@@ -287,8 +289,8 @@ WWINLINE bool WWMath::Is_Valid_Float(float x)
 
 WWINLINE bool WWMath::Is_Valid_Double(double x)
 {
-	unsigned long * plong = (unsigned long *)(&x) + 1;
-	unsigned long exponent = ((*plong) & 0x7FF00000) >> (32-12);
+	GzhULong32 * plong = (GzhULong32 *)(&x) + 1;
+	GzhULong32 exponent = ((*plong) & 0x7FF00000) >> (32-12);
 
 	// if exponent is 0x7FF, this is a NAN 
 	if (exponent == 0x7FF) {
@@ -318,7 +320,7 @@ WWINLINE long WWMath::Float_To_Long(double f)
 
 WWINLINE float WWMath::Cos(float val)
 {
-	return cosf(val);
+	return LogicMath::cosf(val);
 }
 
 // ----------------------------------------------------------------------------
@@ -327,7 +329,7 @@ WWINLINE float WWMath::Cos(float val)
 
 WWINLINE float WWMath::Sin(float val)
 {
-	return sinf(val);
+	return LogicMath::sinf(val);
 }
 
 // ----------------------------------------------------------------------------
@@ -420,7 +422,7 @@ WWINLINE float WWMath::Fast_Acos(float val)
 
 WWINLINE float WWMath::Acos(float val)
 {
-	return (float)acos(val);
+	return (float)LogicMath::acosf(val);
 }
 
 // ----------------------------------------------------------------------------
@@ -457,7 +459,7 @@ WWINLINE float WWMath::Fast_Asin(float val)
 
 WWINLINE float WWMath::Asin(float val)
 {
-	return (float)asin(val);
+	return (float)LogicMath::asinf(val);
 }
 
 // ----------------------------------------------------------------------------
@@ -475,7 +477,7 @@ WWINLINE int WWMath::Float_To_Int_Chop(const float& f)
     int sign	= (a>>31);												// sign = 0xFFFFFFFF if original value is negative, 0 if positive
     int mantissa	= (a&((1<<23)-1))|(1<<23);						// extract mantissa and add the hidden bit
     int exponent	= ((a&0x7fffffff)>>23)-127;					// extract the exponent
-    int r	= ((unsigned int)(mantissa)<<8)>>(31-exponent);	// ((1<<exponent)*mantissa)>>24 -- (we know that mantissa > (1<<24))
+    int r	= ((unsigned int)(mantissa)<<8)>>((31-exponent)&31);	// ((1<<exponent)*mantissa)>>24 -- (we know that mantissa > (1<<24))
     return ((r ^ (sign)) - sign ) &~ (exponent>>31);			// add original sign. If exponent was negative, make return value 0.
 }
 
@@ -487,9 +489,11 @@ WWINLINE int WWMath::Float_To_Int_Floor (const float& f)
 
 	int exponent	= (a>>23)-127;										// extract the exponent
 	int expsign	= ~(exponent>>31);									// 0xFFFFFFFF if exponent is positive, 0 otherwise
-	int imask		= ( (1<<(31-(exponent))))-1;					// mask for true integer values
+	// Shift counts modulo 32 like the x86 instructions: below 1.0 the plain count is 32 or more.
+	int shift		= (31-exponent) & 31;
+	int imask		= static_cast<int>((1u<<shift)-1u);			// mask for true integer values
 	int mantissa	= (a&((1<<23)-1));								// extract mantissa (without the hidden bit)
-	int r			= ((unsigned int)(mantissa|(1<<23))<<8)>>(31-exponent);	// ((1<<exponent)*(mantissa|hidden bit))>>24 -- (we know that mantissa > (1<<24))
+	int r			= ((unsigned int)(mantissa|(1<<23))<<8)>>shift;	// ((1<<exponent)*(mantissa|hidden bit))>>24 -- (we know that mantissa > (1<<24))
 
 	r = ((r & expsign) ^ (sign)) + (((!((mantissa<<8)&imask))&(expsign^((a-1)>>31)))&sign);	// if (fabs(value)<1.0) value = 0; copy sign; if (value < 0 && value==(int)(value)) value++;
 	return r;

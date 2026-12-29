@@ -1,5 +1,5 @@
 # Strassen frei, Nahpruefung generals alpine assault
-# frame   x      y      zoom       drehung   neigung
+# frame   x      y      zoom       rotation   pitch
 # kreuzung4 twolane
 0         0.509  0.463  0.45       0         standard
 120       0.509  0.463  0.45       0         standard

@@ -12,6 +12,7 @@
 
 #include "Engine/TextFiles.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace Engine
@@ -201,7 +202,7 @@ CsfError readCsf(const unsigned char *data, std::size_t size, int &version, int 
 	// a label takes at least 12 bytes
 	if (numLabels > 0x7FFFFFFF || numLabels > r.left() / 12)
 		return CsfError::BadLabelCount;
-	entries.reserve(numLabels);
+	entries.reserve(std::min<std::uint32_t>(numLabels, 65536));	// the count is only a claim of the file
 
 	std::uint32_t block;
 	while (r.get32(block))

@@ -52,8 +52,8 @@ bool isAreaKind(MapEditorCore::MapDifference::Kind kind)
 QString MainWindow::differenceText(const MapEditorCore::MapDifference &d) const
 {
 	using Kind = MapEditorCore::MapDifference::Kind;
-	const QString s = utf8(d.subject);
-	const QString detail = utf8(d.detail);
+	const QString s = latin(d.subject);
+	const QString detail = latin(d.detail);
 	switch (d.kind)
 	{
 	case Kind::Size: return T("Different size: %1").arg(detail.isEmpty() ? s : detail);

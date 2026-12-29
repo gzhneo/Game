@@ -1,16 +1,17 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Saatdateien fuer W3DFuzz (tools/fuzz/engine/W3DFuzz.cpp): W3D-Modelle und DDS-Texturen, ganz aus eigener Vorschrift
-# erzeugt, nichts aus EA-Daten.
+# Seed files for W3DFuzz (tools/fuzz/engine/W3DFuzz.cpp): W3D models and DDS textures, made entirely from our own recipe,
+# nothing from EA data.
 #
 #   python3 w3dseeds.py <Zielordner>
 #
-# W3D: ein Requisit (Netz ohne Hierarchie), ein Baum (Hierarchie, Netz, HLOD; tools/assets/blender/w3d_geruest.py), eine
-# klassische Animation (Vektor-, Quaternion- und Sichtbarkeitskanal), zwei komprimierte Animationen (Zeitcode und
-# adaptive Delta), eine Morph-Animation (Kanal auf die klassische Animation als Posen), ein Netz mit Skin (Einfluesse je
-# Ecke) und AABB-Baum, ein Kollisionskasten und ein Null-Objekt.
-# DDS: DXT1 und DXT5 mit voller Mip-Kette, BC7 mit DX10-Kopf, unkomprimiert A8R8G8B8 und ein Wuerfel-Textur-Kopf.
+# W3D: a prop (mesh without hierarchy), a tree (hierarchy, mesh, HLOD; tools/assets/blender/w3d_geruest.py), a
+# classic animation (vector, quaternion and visibility channel), two compressed animations (timecoded and
+# adaptive delta), a morph animation (channel taking the classic animation as poses), a mesh with skin (influences per
+# vertex) and AABB tree, a collision box and a null object, a hierarchy model (HMODEL) and a particle emitter with every
+# keyframe chunk.
+# DDS: DXT1 and DXT5 with a full mip chain, BC7 with DX10 header, uncompressed A8R8G8B8 and a cube texture header.
 import os
 import struct
 import sys
@@ -26,6 +27,11 @@ MORPH_ANIMATION, MORPHANIM_HEADER, MORPHANIM_CHANNEL, MORPHANIM_POSENAME, MORPHA
 VERTEX_INFLUENCES = 0x000E
 AABBTREE, AABBTREE_HEADER, AABBTREE_POLYINDICES, AABBTREE_NODES = 0x0090, 0x0091, 0x0092, 0x0093
 BOX, NULL_OBJECT = 0x0740, 0x0750
+HMODEL, HMODEL_HEADER, NODE, COLLISION_NODE, SKIN_NODE = 0x0300, 0x0301, 0x0302, 0x0303, 0x0304
+EMITTER, EMITTER_HEADER, EMITTER_USER_DATA, EMITTER_INFO, EMITTER_INFOV2, EMITTER_PROPS = \
+    0x0500, 0x0501, 0x0502, 0x0503, 0x0504, 0x0505
+EMITTER_LINE_PROPERTIES, EMITTER_ROTATION_KEYFRAMES, EMITTER_FRAME_KEYFRAMES, EMITTER_BLUR_TIME_KEYFRAMES, \
+    EMITTER_EXTRA_INFO = 0x0509, 0x050A, 0x050B, 0x050C, 0x050D
 # compressed channels use the same types as the classic ones (hcanim.cpp add_channel)
 ANIM_CHANNEL_X, ANIM_CHANNEL_Q = 0, 6
 
@@ -79,7 +85,7 @@ def zeitcode_animation(modell, frames=10):
 
 def delta_animation(modell, frames=33):
     kopf = struct.pack('<I', g.version(0, 1)) + g.name16('DELTA') + g.name16(modell) + struct.pack('<IHH', frames, 15, 1)
-    # Startwert(e), dann je 16 Frames und Komponente ein Block aus Filterindex und 8 Byte Deltas (4 Bit je Frame)
+    # start value(s), then per 16 frames and component a block of filter index and 8 bytes of deltas (4 bits per frame)
     bloecke = (frames + 15) // 16
     x = struct.pack('<IHBBf', frames, 1, 1, ANIM_CHANNEL_X, 0.5) + struct.pack('<f', 0.0) + \
         b''.join(bytes([i % 16]) + bytes(range(8)) for i in range(bloecke))
@@ -91,7 +97,7 @@ def delta_animation(modell, frames=33):
 
 
 def morph_animation(modell, posen, knochenzahl, frames=12):
-    """Ein Kanal, der die Frames der Animation <posen> (voller Name, etwa FUZZTREE.ANIM) als Posen nimmt."""
+    """A channel that takes the frames of the animation <posen> (full name, e.g. FUZZTREE.ANIM) as poses."""
     kopf = struct.pack('<I', g.version(0, 1)) + g.name16('MORPH') + g.name16(modell) + struct.pack('<IfI', frames, 15.0, 1)
     schluessel = b''.join(struct.pack('<II', m, p) for m, p in ((0, 0), (4, 3), (8, 7)))
     kanal = g.abschnitt(MORPHANIM_CHANNEL, [g.abschnitt(MORPHANIM_POSENAME, posen.encode('ascii') + b'\0'),
@@ -101,10 +107,10 @@ def morph_animation(modell, posen, knochenzahl, frames=12):
 
 
 def skin_netz(modell):
-    """Netz mit Geometrietyp SKIN (Ecken haengen einzeln an Knochen) und AABB-Baum ueber die Dreiecke."""
+    """Mesh with geometry type SKIN (vertices each attached to bones) and an AABB tree over the triangles."""
     geo = g._geo(wuerfel(), 'fuzzskin.tga')
     teil = g.netz('SKIN', modell, geo, beidseitig=False, alphatest=False)
-    # Kopf patchen: Attribute = W3D_MESH_FLAG_GEOMETRY_TYPE_SKIN (0x00020000)
+    # patch the header: attributes = W3D_MESH_FLAG_GEOMETRY_TYPE_SKIN (0x00020000)
     inhalt = bytearray(teil[8:])
     kopf_daten = 8
     inhalt[kopf_daten + 4:kopf_daten + 8] = struct.pack('<I', 0x00020000)
@@ -114,7 +120,7 @@ def skin_netz(modell):
     knoten = struct.pack('<3f3fII', -5, -5, -5, 5, 5, 5, 0x80000000 | 1, 1) + \
         struct.pack('<3f3fII', -5, -5, -5, 5, 5, 5, 0x80000000, m // 2) + \
         struct.pack('<3f3fII', -5, -5, -5, 5, 5, 5, 0x80000000 | (m // 2), m - m // 2)
-    # erster Knoten ist innerer Knoten mit Kindern 1 und 2
+    # the first node is an inner node with children 1 and 2
     knoten = struct.pack('<3f3fII', -5, -5, -5, 5, 5, 5, 1, 2) + knoten[32:]
     baum = g.abschnitt(AABBTREE, [
         g.abschnitt(AABBTREE_HEADER, struct.pack('<II6I', 3, m, 0, 0, 0, 0, 0, 0)),
@@ -136,6 +142,44 @@ def null_objekt(name):
     return g.abschnitt(NULL_OBJECT, struct.pack('<IIII', g.version(1, 0), 0, 0, 0) + voll + b'\0' * (32 - len(voll)))
 
 
+def hmodel(modell, hierarchie_name):
+    def node(chunk, name, pivot):
+        return g.abschnitt(chunk, g.name16(name) + struct.pack('<HH', pivot, 0))
+    kopf = struct.pack('<I', g.version(4, 2)) + g.name16(modell) + g.name16(hierarchie_name) + struct.pack('<HH', 3, 0)
+    return g.abschnitt(HMODEL, [g.abschnitt(HMODEL_HEADER, kopf), node(NODE, 'BAUM', 1),
+                                node(COLLISION_NODE, 'BOX', 1), node(SKIN_NODE, 'SKIN', 0)])
+
+
+def emitter(name):
+    def keyframes(*values):
+        return b''.join(struct.pack('<ff', t, v) for t, v in values)
+    user = b'user text\0'
+    texture = b'fuzzpart.tga'
+    info = texture + b'\0' * (260 - len(texture)) + \
+        struct.pack('<10f', 1.0, 2.0, 1.5, 10.0, 20.0, 0.1, 0.2, 0.5, 0.0, 0.0) + \
+        struct.pack('<6f', 0, 0, 1, 0, 0, -1) + bytes([255, 255, 255, 255, 0, 0, 0, 255])
+    volume = struct.pack('<I3f4I', 0, 1.0, 1.0, 1.0, 0, 0, 0, 0)
+    shader = bytes([3, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0])
+    infov2 = struct.pack('<I', 1) + volume + volume + struct.pack('<ff', 0.5, 0.0) + shader + struct.pack('<8I', 0, 0, *[0] * 6)
+    colors = b''.join(struct.pack('<f4B', t, c, c, c, 255) for t, c in ((0.0, 255), (0.5, 128), (1.0, 0)))
+    props = struct.pack('<3I4B2f4I', 3, 2, 2, 8, 8, 8, 0, 0.1, 0.1, 0, 0, 0, 0) + colors + \
+        keyframes((0.0, 1.0), (1.0, 0.0)) + keyframes((0.0, 1.0), (1.0, 2.0))
+    line = struct.pack('<2I5f9I', 1, 0, 0.0, 1.5, 1.0, 0.0, 0.0, *[0] * 9)
+    return g.abschnitt(EMITTER, [
+        g.abschnitt(EMITTER_HEADER, struct.pack('<I', g.version(2, 0)) + g.name16(name)),
+        g.abschnitt(EMITTER_USER_DATA, struct.pack('<III', 0, len(user), 0) + user),
+        g.abschnitt(EMITTER_INFO, info),
+        g.abschnitt(EMITTER_INFOV2, infov2),
+        g.abschnitt(EMITTER_PROPS, props),
+        g.abschnitt(EMITTER_LINE_PROPERTIES, line),
+        g.abschnitt(EMITTER_ROTATION_KEYFRAMES, struct.pack('<IffI', 2, 0.1, 0.2, 0) +
+                    keyframes((0.0, 0.0), (0.5, 1.0), (1.0, 0.5))),
+        g.abschnitt(EMITTER_FRAME_KEYFRAMES, struct.pack('<IfII', 1, 0.0, 0, 0) + keyframes((0.0, 0.0), (1.0, 3.0))),
+        g.abschnitt(EMITTER_BLUR_TIME_KEYFRAMES, struct.pack('<IfI', 1, 0.0, 0) + keyframes((0.0, 0.1), (1.0, 0.2))),
+        g.abschnitt(EMITTER_EXTRA_INFO, struct.pack('<f9I', 0.0, *[0] * 9)),
+    ])
+
+
 def w3d_dateien():
     knochen = [(g.WURZEL, -1, (0.0, 0.0, 0.0)), ('BAUM', 0, (0.0, 0.0, 0.0)), (g.FEUER_KNOCHEN, 0, (0.0, 0.0, 9.0))]
     baum = g.baum('FUZZTREE', wuerfel(), 'fuzztree.tga')
@@ -148,6 +192,8 @@ def w3d_dateien():
         'morph.w3d': baum + klassische_animation('FUZZTREE') + morph_animation('FUZZTREE', 'FUZZTREE.ANIM', len(knochen)),
         'skin.w3d': hierarchie('FUZZSKIN', knochen) + skin_netz('FUZZSKIN'),
         'box.w3d': kasten('FUZZBOX.BOX') + null_objekt('FUZZNULL'),
+        'hmodel.w3d': hierarchie('FUZZTREE', knochen) + kasten('FUZZHM.BOX') + hmodel('FUZZHM', 'FUZZTREE'),
+        'emitter.w3d': emitter('FUZZEMIT'),
     }
 
 
@@ -208,7 +254,7 @@ def dds_dateien():
 
 def main():
     if len(sys.argv) != 2:
-        print('Aufruf: w3dseeds.py <Zielordner>')
+        print('Usage: w3dseeds.py <target folder>')
         return 2
     os.makedirs(sys.argv[1], exist_ok=True)
     for name, daten in list(w3d_dateien().items()) + list(dds_dateien().items()):

@@ -101,6 +101,12 @@ class Overridable : public MemoryPoolObject
 			m_isOverride = true;
 		}
 
+		// TRUE for an entry a map INI created; it goes away with the map
+		Bool isOverride( void ) const
+		{
+			return m_isOverride;
+		}
+
 		// used in factory reset() calls at the end of a game to clean up overrides.  Can return NULL
 		// if the first Overridable is itself an override
 		Overridable *deleteOverrides( void )

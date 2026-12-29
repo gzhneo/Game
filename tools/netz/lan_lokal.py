@@ -2,28 +2,28 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""LAN-Partie mehrerer Instanzen auf einem Rechner (nur Windows).
+"""LAN game of several instances on one machine (Windows only).
 
-Startet N Instanzen (2 bis 8) im Fenster mit -multiInstance und -netLocal <i>: Instanz i bindet die
-Loopback-Adresse 127.0.0.i (Lobby 8086, Spiel 8088), Rundrufe der Lobby gehen als Einzelsendungen an
-127.0.0.1 bis 127.0.0.8, der Spielername bekommt die Instanznummer angehaengt, und die Einstellungen
-(Options.ini, Network.ini) werden nicht geschrieben. Wahlweise mit Netzwerkemulator (Latenz, Schwankung,
-Verlust, Doppelung, Umordnung) auf allen oder einzelnen Instanzen.
+Starts N instances (2 to 8) in a window with -multiInstance and -netLocal <i>: instance i binds the
+loopback address 127.0.0.i (lobby 8086, game 8088), broadcasts of the lobby go as single sends to
+127.0.0.1 to 127.0.0.8, the player name gets the instance number appended, and the settings
+(Options.ini, Network.ini) are not written. Optionally with a network emulator (latency, jitter,
+loss, duplication, reordering) on all or single instances.
 
-Bedienung danach von Hand: in Instanz 1 Mehrspieler -> Netzwerk -> Spiel erstellen, in den anderen
-beitreten. Das Skript wartet, bis alle Instanzen beendet sind (es beendet keine selbst), und wertet dann
-die Debug-Protokolle aus (m<PID>_DebugLogFileD.txt im Exe-Ordner, nur Debug-Build): Emulatorzahlen,
-verworfene Befehle fremder Absender, Assertions.
+Operation afterwards by hand: in instance 1 Multiplayer -> Network -> create game, in the others
+join. The script waits until all instances have ended (it ends none itself) and then evaluates
+the debug logs (m<PID>_DebugLogFileD.txt in the exe folder, debug build only): emulator figures,
+discarded commands of foreign senders, assertions.
 
-Mit --relais startet das Werkzeug einen lokalen Treffpunkt-Server (gzh-rendezvous auf 127.0.0.1:18090) und die Instanzen mit
--rendezvous und -netRelayOnly: der Gastgeber meldet seinen Raum an, und jeder Weg zwischen den Spiel-Sockets geht ueber das Relais
-des Servers, kein direkter Weg. Die Auswertung nennt die Wege je Instanz (GameLinks-Zeilen) und die Statistik des Servers.
+With --relais the tool starts a local rendezvous server (gzh-rendezvous on 127.0.0.1:18090) and the instances with
+-rendezvous and -netRelayOnly: the host registers its room, and every path between the game sockets goes through the relay
+of the server, no direct path. The evaluation names the paths per instance (GameLinks lines) and the statistics of the server.
 
-Beispiele:
+Examples:
   python tools/netz/lan_lokal.py --exe ... --anzahl 3 --auto --karte "(4)" --relais
   python tools/netz/lan_lokal.py --exe build-x64/GeneralsMD/Code/Main/Debug/GZHNeoZH.exe --anzahl 2
   python tools/netz/lan_lokal.py --exe ... --anzahl 3 --latenz 120 --schwankung 40 --verlust 5
-  python tools/netz/lan_lokal.py --exe ... --anzahl 2 --latenz 300 --nur 2      (nur Instanz 2 leidet)
+  python tools/netz/lan_lokal.py --exe ... --anzahl 2 --latenz 300 --nur 2      (only instance 2 suffers)
 """
 import argparse, ctypes, glob, os, subprocess, sys, tempfile, threading, time
 
@@ -35,10 +35,10 @@ MERKMALE = ("GameLinks - the way", "relay", "network emulator", "dropped a comma
 
 
 def skript(a, i):
-    """Testablauf fuer Instanz i (--auto): 1 gastgebt, die anderen treten nacheinander bei."""
+    """Test sequence for instance i (--auto): 1 hosts, the others join one after another."""
     name = "lan_host.txt" if i == 1 else "lan_beitritt.txt"
     text = open(os.path.join(HERE, "szenen", name), encoding="utf-8").read()
-    # Beitretende warten, bis der Gastgeber angekuendigt hat; der Gastgeber, bis alle beigetreten sind
+    # joiners wait until the host has announced; the host until all have joined
     warte = 2400 + 300 * (a.anzahl - 1) if i == 1 else 600 + 300 * (i - 2)
     pfad = os.path.join(a.skriptdir, f"lan_{i}.txt")
     with open(pfad, "w", encoding="utf-8") as f:
@@ -54,8 +54,8 @@ def skript(a, i):
 
 
 def maus_anstossen(pid, sekunden=45):
-    """Das Hauptmenue erscheint erst nach der ersten Mausbewegung; ohne Eingabe (Testablauf) bliebe es unsichtbar.
-    Schickt dem Fenster Mausbewegungen als Nachricht, der echte Mauszeiger bleibt unberuehrt."""
+    """The main menu appears only after the first mouse movement; without input (test sequence) it would stay invisible.
+    Sends mouse movements to the window as messages, the real mouse pointer stays untouched."""
     from tastatur_test import fenster_von
     try:
         hwnd = fenster_von(pid)
@@ -124,31 +124,31 @@ def auswerten(exe_dir, pids, start):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--exe", required=True, help="GZHNeo.exe oder GZHNeoZH.exe (mit verlinkten Assets im selben Ordner)")
-    p.add_argument("--anzahl", type=int, default=2, help="Instanzen, 2 bis 8")
+    p.add_argument("--exe", required=True, help="GZHNeo.exe or GZHNeoZH.exe (with linked assets in the same folder)")
+    p.add_argument("--anzahl", type=int, default=2, help="instances, 2 to 8")
     p.add_argument("--xres", type=int, default=1024)
     p.add_argument("--yres", type=int, default=768)
-    p.add_argument("--latenz", type=int, default=0, help="ms Verzoegerung empfangener Pakete")
-    p.add_argument("--schwankung", type=int, default=0, help="ms zusaetzliche zufaellige Verzoegerung")
-    p.add_argument("--verlust", type=int, default=0, help="Prozent verlorener Pakete")
-    p.add_argument("--doppelt", type=int, default=0, help="Prozent doppelt zugestellter Pakete")
-    p.add_argument("--umordnung", type=int, default=0, help="Prozent zurueckgehaltener Pakete")
-    p.add_argument("--saat", type=int, default=0, help="Saat des Emulators (je Instanz + Nummer); 0 = aus der PID")
-    p.add_argument("--nur", type=int, nargs="+", help="Emulator nur auf diesen Instanzen")
-    p.add_argument("--karte", help="--auto: Text im Kartennamen, etwa \"(4)\" fuer die erste Karte mit vier Plaetzen (Standard: die voreingestellte Karte, zwei Plaetze)")
-    p.add_argument("--auto", action="store_true", help="Menues per Testablauf bedienen: Instanz 1 hostet, die anderen treten bei, alle spielen 900 Logik-Frames und beenden")
-    p.add_argument("--relais", action="store_true", help="lokalen Treffpunkt-Server starten, jeder Weg zwischen den Spielern geht ueber sein Relais (-netRelayOnly)")
-    p.add_argument("--server", help="--relais: gzh-rendezvous.exe (Standard: aus build-x64 oder build-x64-tools)")
-    p.add_argument("--mod-alle", nargs="+", help="-mod <Ordner oder Archiv> fuer alle Instanzen")
-    p.add_argument("--mod-host", nargs="+", help="-mod <Ordner oder Archiv> nur fuer Instanz 1 (den Gastgeber)")
-    p.add_argument("--rendezvous", help="--relais: ein laufender Treffpunkt-Server host[:port] statt des lokalen (es wird keiner gestartet)")
-    p.add_argument("extra", nargs="*", help="weitere Startschalter (nach --)")
+    p.add_argument("--latenz", type=int, default=0, help="ms delay of received packets")
+    p.add_argument("--schwankung", type=int, default=0, help="ms additional random delay")
+    p.add_argument("--verlust", type=int, default=0, help="percent of lost packets")
+    p.add_argument("--doppelt", type=int, default=0, help="percent of packets delivered twice")
+    p.add_argument("--umordnung", type=int, default=0, help="percent of packets held back")
+    p.add_argument("--saat", type=int, default=0, help="seed of the emulator (per instance + number); 0 = from the PID")
+    p.add_argument("--nur", type=int, nargs="+", help="emulator only on these instances")
+    p.add_argument("--karte", help="--auto: text in the map name, for example \"(4)\" for the first map with four slots (default: the preset map, two slots)")
+    p.add_argument("--auto", action="store_true", help="operate the menus by test sequence: instance 1 hosts, the others join, all play 900 logic frames and quit")
+    p.add_argument("--relais", action="store_true", help="start a local rendezvous server, every path between the players goes through its relay (-netRelayOnly)")
+    p.add_argument("--server", help="--relais: gzh-rendezvous.exe (default: from build-x64 or build-x64-tools)")
+    p.add_argument("--mod-alle", nargs="+", help="-mod <folder or archive> for all instances")
+    p.add_argument("--mod-host", nargs="+", help="-mod <folder or archive> only for instance 1 (the host)")
+    p.add_argument("--rendezvous", help="--relais: a running rendezvous server host[:port] instead of the local one (none is started)")
+    p.add_argument("extra", nargs="*", help="further start switches (after --)")
     a = p.parse_args()
     if not 2 <= a.anzahl <= 8:
-        p.error("--anzahl muss zwischen 2 und 8 liegen")
+        p.error("--anzahl must be between 2 and 8")
     exe = os.path.abspath(a.exe)
     if not os.path.isfile(exe):
-        p.error(f"{exe} fehlt")
+        p.error(f"{exe} missing")
     a.exe = exe
     a.skriptdir = tempfile.mkdtemp(prefix="lan_lokal_")
 
@@ -158,11 +158,11 @@ def main():
     server = None
     server_log = os.path.join(a.skriptdir, "server.txt")
     if a.relais and a.rendezvous:
-        print(f"Treffpunkt-Server {a.rendezvous} (extern, wird nicht gestartet)")
+        print(f"Rendezvous server {a.rendezvous} (external, not started)")
     elif a.relais:
         exe_server = finde_server(a)
         if exe_server is None:
-            p.error("--relais: gzh-rendezvous.exe nicht gefunden (--server angeben)")
+            p.error("--relais: gzh-rendezvous.exe not found (give --server)")
         server = subprocess.Popen([exe_server, "--port", str(SERVER_PORT), "--bind", "127.0.0.1", "--stats", "5"],
                                   stdout=open(server_log, "w"), stderr=subprocess.STDOUT)
         print(f"Treffpunkt-Server {exe_server} (PID {server.pid}) auf 127.0.0.1:{SERVER_PORT}")
@@ -172,26 +172,26 @@ def main():
     procs = []
     for i in range(1, a.anzahl + 1):
         cmd = befehl(a, i)
-        print(f"Instanz {i}:", " ".join(cmd))
+        print(f"Instance {i}:", " ".join(cmd))
         procs.append(subprocess.Popen(cmd, cwd=os.path.dirname(exe)))
         if a.auto:
             threading.Thread(target=maus_anstossen, args=(procs[-1].pid,), daemon=True).start()
-        time.sleep(2)	# Fenster nacheinander, Protokolle mit eigener PID
-    print("Warte auf das Ende aller Instanzen." if a.auto else "Warte auf das Ende aller Instanzen (von Hand beenden).")
+        time.sleep(2)	# windows one after another, logs with their own PID
+    print("Waiting for the end of all instances." if a.auto else "Waiting for the end of all instances (end them by hand).")
     codes = [pr.wait() for pr in procs]
     if server is not None:
         time.sleep(6)	# one more statistics line
         server.terminate()
         server.wait()
-        print("== Statistik des Treffpunkt-Servers (letzte Zeilen)")
+        print("== Statistics of the rendezvous server (last lines)")
         with open(server_log, encoding="latin-1", errors="replace") as f:
             for zeile in f.read().splitlines()[-4:]:
                 print("  " + zeile)
     for i, (pr, code) in enumerate(zip(procs, codes), 1):
-        print(f"Instanz {i} (PID {pr.pid}): Exit-Code {code}")
+        print(f"Instance {i} (PID {pr.pid}): exit code {code}")
     fehler = auswerten(os.path.dirname(exe), [pr.pid for pr in procs], start)
     schlecht = sum(1 for c in codes if c != 0)
-    print(f"{schlecht} Instanzen mit Exit-Code ungleich 0, {fehler} Fehlerzeilen in den Protokollen")
+    print(f"{schlecht} instances with exit code other than 0, {fehler} error lines in the logs")
     return 1 if schlecht or fehler else 0
 
 

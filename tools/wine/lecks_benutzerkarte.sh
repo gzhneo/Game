@@ -11,32 +11,33 @@
 #
 #   tools/wine/lecks_benutzerkarte.sh <output folder>
 #
-# CNC_WINE_DIR selects the debug build (default ${TMPDIR:-/tmp}/cnc-wine-dbg). Exit code 0 if neither run leaks, 1 on
+# CNC_WINE_DIR selects the debug build (default ${TMPDIR:-/tmp}/cnc-wine-dbg), GZH_NATIVE a native debug build. Exit code 0 if neither run leaks, 1 on
 # a leak or a missing leak report, 2 if the runs could not be made.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/game_env.sh"
 [ $# -ge 1 ] || { sed -n 6,15p "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 OUT=$1
 export CNC_WINE_DIR="${CNC_WINE_DIR:-${TMPDIR:-/tmp}/cnc-wine-dbg}"
-[ -f "$CNC_WINE_DIR/game/GZHNeoZH.exe" ] || { echo "kein Debug-Bau in $CNC_WINE_DIR (tools/wine/build_game.sh --debug)"; exit 2; }
+gzh_require_debug_build "$CNC_WINE_DIR"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
-rm -rf "$OUT/daten" && python3 "$HERE/testdaten/generate.py" "$OUT/daten" > /dev/null || { echo "Generator fehlgeschlagen"; exit 2; }
-export WINEPREFIX_CNC="$CNC_WINE_DIR/wineprefix-lecks"
-U="$WINEPREFIX_CNC/drive_c/users/${WINEUSER_CNC:-$(id -un)}/Documents/GZH Neo/Zero Hour"
+rm -rf "$OUT/daten" && python3 "$HERE/testdaten/generate.py" "$OUT/daten" > /dev/null || { echo "Generator failed"; exit 2; }
+export WINEPREFIX_CNC="$CNC_WINE_DIR/wineprefix-leaks"
 
 fehler=0
 for lauf in ohne mit mit-str; do
 	D="$OUT/$lauf"
 	rm -rf "$D" && cp -r "$OUT/daten" "$D"
+	U="$(gzh_user_folder "$D" "$WINEPREFIX_CNC")"
 	rm -rf "$U/Maps" && mkdir -p "$U"
 	if [ "$lauf" != ohne ]; then
-		mkdir -p "$U/Maps/MeineKarte"
-		cp "$D/Maps/TestVersus/TestVersus.map" "$U/Maps/MeineKarte/MeineKarte.map"
+		mkdir -p "$U/Maps/MyMap"
+		cp "$D/Maps/TestVersus/TestVersus.map" "$U/Maps/MyMap/MyMap.map"
 	fi
 	if [ "$lauf" = mit-str ]; then
 		# the map's name tag (WorldInfo mapName) is MAP:TestVersus
-		printf 'MAP:TestVersus\r\n"Meine Karte"\r\nEND\r\n' > "$U/Maps/MeineKarte/map.str"
+		printf 'MAP:TestVersus\r\n"My map"\r\nEND\r\n' > "$U/Maps/MyMap/map.str"
 	fi
 	printf 'mainMenu\r\nwait 120\r\nquit\r\n' > "$D/ablauf.txt"
 	"$HERE/run_game.sh" --menue --zeit 900 "$D" -settingsReadOnly -multiInstance -crcLog run.log -testScript ablauf.txt \
@@ -44,19 +45,19 @@ for lauf in ohne mit mit-str; do
 	rc=$?
 	L=$(ls "$D"/*DebugLogFile*.txt 2>/dev/null | head -1)
 	if [ -z "$L" ]; then
-		echo "$lauf: kein Debug-Protokoll (Exit $rc)"
+		echo "$lauf: no debug log (exit $rc)"
 		fehler=$((fehler + 1))
 		continue
 	fi
 	if [ "$lauf" != ohne ] && ! grep -aq "MapCache::addMap(): caching" "$L"; then
-		echo "$lauf: die Benutzerkarte wurde nicht eingelesen"
+		echo "$lauf: the user map was not read"
 		fehler=$((fehler + 1))
 	fi
 	n=$(grep -ac "Leaked a block" "$L")
-	echo "$lauf Benutzerkarte: Exit $rc, $n Lecks"
+	echo "$lauf user map: exit $rc, $n leaks"
 	grep -a "Leaked a block" "$L" | head -10 | sed 's/^/  /'
 	[ "$n" -eq 0 ] && [ "$rc" -eq 0 ] || fehler=$((fehler + 1))
 done
-[ $fehler -eq 0 ] && { echo "Lecksuche Benutzerkarte bestanden"; exit 0; }
-echo "Lecksuche Benutzerkarte: $fehler Fehler"
+[ $fehler -eq 0 ] && { echo "Leak search user map passed"; exit 0; }
+echo "Leak search user map: $fehler errors"
 exit 1

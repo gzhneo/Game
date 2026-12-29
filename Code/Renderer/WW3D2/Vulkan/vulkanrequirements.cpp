@@ -35,6 +35,15 @@ const char* const MISSING_NAMES[VULKAN_MISSING_COUNT] = {
 	"depth/stencil format D24S8 or D32S8",
 };
 
+const char* const RT_MISSING_NAMES[VULKAN_RT_MISSING_COUNT] = {
+	"VK_KHR_acceleration_structure",
+	"VK_KHR_ray_query",
+	"VK_KHR_deferred_host_operations",
+	"bufferDeviceAddress",
+	"accelerationStructure",
+	"rayQuery",
+};
+
 // Higher is preferred.
 int Type_Rank(int type)
 {
@@ -82,6 +91,48 @@ void Vulkan_Describe_Missing(unsigned missing, char* text, unsigned size)
 		}
 		used += static_cast<size_t>(n);
 	}
+}
+
+unsigned Vulkan_Missing_Ray_Tracing(const VulkanDeviceInfo& d)
+{
+	unsigned missing = 0;
+	if (!d.rt_acceleration_structure_ext)	missing |= VULKAN_RT_MISSING_ACCELERATION_STRUCTURE_EXT;
+	if (!d.rt_ray_query_ext)				missing |= VULKAN_RT_MISSING_RAY_QUERY_EXT;
+	if (!d.rt_deferred_host_ext)			missing |= VULKAN_RT_MISSING_DEFERRED_HOST_EXT;
+	if (!d.rt_buffer_device_address)		missing |= VULKAN_RT_MISSING_BUFFER_DEVICE_ADDRESS;
+	if (!d.rt_acceleration_structure)		missing |= VULKAN_RT_MISSING_ACCELERATION_STRUCTURE;
+	if (!d.rt_ray_query)					missing |= VULKAN_RT_MISSING_RAY_QUERY;
+	return missing;
+}
+
+void Vulkan_Describe_Ray_Tracing(unsigned missing, char* text, unsigned size)
+{
+	if (!text || size == 0) return;
+	text[0] = 0;
+	if (!missing) return;
+	size_t used = static_cast<size_t>(std::snprintf(text, size, "ray tracing: missing "));
+	if (used >= size) { text[size - 1] = 0; return; }
+	bool first = true;
+	for (unsigned bit = 0; bit < VULKAN_RT_MISSING_COUNT; ++bit) {
+		if (!(missing & (1u << bit))) continue;
+		const int n = std::snprintf(text + used, size - used, "%s%s", first ? "" : ", ", RT_MISSING_NAMES[bit]);
+		if (n < 0 || used + static_cast<size_t>(n) >= size) {
+			text[size - 1] = 0;
+			return;
+		}
+		used += static_cast<size_t>(n);
+		first = false;
+	}
+}
+
+bool Vulkan_Is_Ray_Query_Macro(const char* name)
+{
+	if (!name) return false;
+	const size_t length = std::strlen(name);
+	static const char PREFIX[] = "RAYQUERY";
+	static const char SUFFIX[] = "_RAYQUERY";
+	if (length >= sizeof(PREFIX) - 1 && std::strncmp(name, PREFIX, sizeof(PREFIX) - 1) == 0) return true;
+	return length >= sizeof(SUFFIX) - 1 && std::strcmp(name + length - (sizeof(SUFFIX) - 1), SUFFIX) == 0;
 }
 
 int Vulkan_Choose_Device(const VulkanDeviceInfo* devices, unsigned count)

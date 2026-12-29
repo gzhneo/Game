@@ -49,7 +49,7 @@ QString moldTitle(const std::string &name)
 		return T("Ridge");
 	if (name == "Trench")
 		return T("Trench");
-	return QString::fromStdString(name);
+	return latin(name);
 }
 
 } // namespace
@@ -101,7 +101,7 @@ void MainWindow::addShapePanel(QVBoxLayout *col)
 		list->setObjectName(QStringLiteral("MoldList"));
 		for (std::size_t i = 0; i < m_molds.size(); ++i)
 		{
-			const QString name = QString::fromStdString(m_molds[i].name);
+			const QString name = latin(m_molds[i].name);
 			auto *item = new QListWidgetItem(static_cast<int>(i) < m_builtInMolds ? moldTitle(m_molds[i].name) : name, list);
 			item->setToolTip(static_cast<int>(i) < m_builtInMolds ? T("Built-in shape") : T("Mold file %1").arg(name));
 		}
@@ -168,7 +168,7 @@ void MainWindow::refreshMolds()
 		if (found == m_moldFiles.end())
 		{
 			MapEditorCore::Mold mold;
-			mold.name = name.toStdString();
+			mold.name = ascii(name);
 			if (!engine.moldSample(name, mold.x0, mold.y0, mold.step, mold.cols, mold.rows, mold.z))
 				continue;
 			found = m_moldFiles.emplace(name, std::move(mold)).first;

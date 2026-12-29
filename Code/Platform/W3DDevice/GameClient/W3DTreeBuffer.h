@@ -96,6 +96,7 @@ typedef struct {
 	Real		cos;							///< Cosine of the rotation angle at location.
 	Int			treeType;					///< Type of tree.  
 	Bool		visible;					///< Visible flag, updated each frame.
+	Bool		inView;						///< The camera sees it; visible trees outside the view are only for reflections.
 	SphereClass bounds;				///< Bounding sphere for culling to set the visible flag.
 	Real		sortKey;					///< Sort key, essentially the distance along the look at vector.
 	DrawableID		drawableID;	///< Drawable this tree corresponds to.
@@ -275,6 +276,7 @@ private:
 	Real		m_curSwayFactor[MAX_SWAY_TYPES];
 	UnsignedInt	m_lastSwayTimeMs;	///< render clock at the last sway update
 	Bool		m_swayTimeValid;	///< m_lastSwayTimeMs is set
+	Bool		m_reflectedTrees;	///< the last cull kept trees outside the view
 	Real		m_toppleStepCarry;	///< fraction of a 1/30 s step not yet applied to falling and pushed trees
 
 	W3DProjectedShadow *m_shadow;
@@ -290,7 +292,7 @@ protected:
 	void updateSway(const BreezeInfo& info);
 	void loadTreesInVertexAndIndexBuffers(RefRenderObjListIterator *pDynamicLightsIterator); ///< Fills the index and vertex buffers for drawing.
 	void updateVertexBuffer(void); ///< Fills the index and vertex buffers for drawing.
-	void cull(const CameraClass * camera);						 ///< Culls the trees.
+	void cull(const CameraClass * camera, Bool reflected);	 ///< Culls the trees. reflected: also keeps those just outside the view.
 	UnsignedInt  doLighting(const Vector3 *normal,  
 		const GlobalData::TerrainLighting	*objectLighting, 
 		const Vector3 *emissive, UnsignedInt vertexDiffuse, Real scale) const;

@@ -38,6 +38,11 @@ Bool ConnectionManager::isPlayerConnected( Int playerID )
 	return ( static_cast<UnsignedInt>(playerID) == m_localSlot || (m_connections[playerID] && !m_connections[playerID]->isQuitting()) );
 }
 
+Bool ConnectionManager::isFrameComplete( Int slot, UnsignedInt frame ) const
+{
+	return slot < 0 || slot >= MAX_SLOTS || m_frameData[slot] == nullptr || m_frameData[slot]->isFrameComplete(frame);
+}
+
 /**
  * A player has just left our game. Delete their connection and frame data manager.
  * return codes are:
@@ -342,5 +347,5 @@ UnsignedInt ConnectionManager::getNextPacketRouterSlot(UnsignedInt playerID) {
 		++index;
 	}
 	++index;
-	return m_packetRouterFallback[index];
+	return index < MAX_SLOTS ? m_packetRouterFallback[index] : static_cast<UnsignedInt>(-1);
 }

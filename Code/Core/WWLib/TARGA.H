@@ -246,6 +246,11 @@ typedef struct _TGA2Extension
 
 #pragma pack(pop)
 
+// The structures are read and written as they are; these are the sizes of the file layout.
+static_assert(sizeof(TGAHeader) == 18, "TGA file header is 18 bytes");
+static_assert(sizeof(TGA2Footer) == 26, "TGA 2.0 footer is 26 bytes");
+static_assert(sizeof(TGA2Extension) == 495, "TGA 2.0 extension area is 495 bytes");
+
 /*
 ** This define changes this code from code that works with standard IO calls,
 ** to code that uses FileClass and FileFactoryClass.

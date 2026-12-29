@@ -3,16 +3,16 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Aliase fuer Systemheader, die der Quelltext anders schreibt als MinGW sie ablegt.
+"""Aliases for system headers that the source spells differently from how MinGW stores them.
 
-Windows-Includes sind case-insensitiv, Linux nicht: der Bestand bindet <EXCPT.H> und
-<TCHAR.H> gross ein, MinGW legt excpt.h und tchar.h ab. Das Gegenstueck fuer die
-projekteigenen Header macht tools/syntaxcheck/mkalias.py.
+Windows includes are case-insensitive, Linux is not: the code base includes <EXCPT.H> and
+<TCHAR.H> in upper case, MinGW stores excpt.h and tchar.h. The counterpart for the
+project's own headers is tools/syntaxcheck/mkalias.py.
 
-Aufruf:  python tools/linuxtests/sysalias.py <Quellbaum> [<Quellbaum> ...] <Zielordner>
+Usage:  python tools/linuxtests/sysalias.py <source tree> [<source tree> ...] <target folder>
 
-Seit Phase 7 der Angleichung liegt ein Teil der Quellen unter Code/ statt im Baum; run.sh gibt
-deshalb beide Quellen an (Code/ und <Baum>/Code).
+Part of the sources lives under Code/ instead of in the tree; run.sh therefore passes
+both sources (Code/ and <tree>/Code).
 """
 import os, re, sys
 
@@ -48,7 +48,7 @@ def main():
             if not os.path.lexists(link):
                 os.symlink(real, link)
                 made += 1
-    print("Systemheader-Aliase: %d" % made, file=sys.stderr)
+    print("System header aliases: %d" % made, file=sys.stderr)
     return 0
 
 

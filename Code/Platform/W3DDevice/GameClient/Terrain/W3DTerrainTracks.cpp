@@ -62,6 +62,7 @@
 #include "GameClient/Drawable.h"
 
 #define BRIDGE_OFFSET_FACTOR	0.25f	//amount to raise tracks above bridges.
+static const Real SNOW_MARGIN = 0.12f;	//ruts in snow are drawn this share of their width wider on each side (MARGIN in snowtracks.ps.hlsl)
 //=============================================================================
 // TerrainTracksRenderObjClass::~TerrainTracksRenderObjClass
 //=============================================================================
@@ -169,6 +170,25 @@ void TerrainTracksRenderObjClass::init( Real width, Real length, const Char *tex
 	//out over time.
 	Set_Force_Visible(TRUE);
 	m_stageZeroTexture=WW3DAssetManager::Get_Instance()->Get_Texture(texturename);
+}
+
+//=============================================================================
+// TerrainTracksRenderObjClass::findSnow
+//=============================================================================
+/** Snow below the ends of a new edge, for the ruts of -effects snowtracks. */
+//=============================================================================
+void TerrainTracksRenderObjClass::findSnow(edgeInfo &edge, const Vector3 &normal) const
+{
+	// Flat snow of the terrain: full up to 11 degrees, none from 20 (TR_SNOW_FLAT_* of the render core).
+	const Real flat = WWMath::Clamp((normal.Z - 0.94f) / 0.04f, 0.0f, 1.0f);
+	const Bool ground = m_ownerDrawable == nullptr || m_ownerDrawable->getObject() == nullptr || m_ownerDrawable->getObject()->getLayer() == LAYER_GROUND;
+	for (Int i = 0; i < 2; ++i)
+	{
+		edge.snow[i] = edge.takesSnow[i] = 0.0f;
+		if (ground && TheGlobalData->m_renderEffectSnowTracks > 0.0f && TheTerrainRenderObject)
+			TheTerrainRenderObject->getSnowGroundAt(edge.endPointPos[i].X, edge.endPointPos[i].Y, &edge.snow[i], &edge.takesSnow[i]);
+		edge.takesSnow[i] *= flat;
+	}
 }
 
 //=============================================================================
@@ -284,6 +304,7 @@ void TerrainTracksRenderObjClass::addCapEdgeToTrack(Real x, Real y)
 		topEdge.endPointUV[1].Y=1.0f;
 	}
 
+	findSnow(topEdge, vZ);
 	topEdge.timeAdded=WW3D::Get_Sync_Time();
 	topEdge.alpha=0.0f;	//fully transparent at cap.	
 	m_lastAnchor=vPos;
@@ -401,6 +422,7 @@ void TerrainTracksRenderObjClass::addEdgeToTrack(Real x, Real y)
 		topEdge.endPointUV[1].Y=1.0f;
 	}
 
+	findSnow(topEdge, vZ);
 	topEdge.timeAdded=WW3D::Get_Sync_Time();
 	topEdge.alpha=1.0f;	//fully opaque at start.	
 	if (m_airborne || m_activeEdgeCount <= 1) {
@@ -557,6 +579,7 @@ TerrainTracksRenderObjClassSystem::TerrainTracksRenderObjClassSystem()
 	m_indexBuffer = nullptr;
 	m_vertexMaterialClass = nullptr;
 	m_vertexBuffer = nullptr;
+	m_snowVertexBuffer = nullptr;
 
 	m_maxTankTrackEdges=TheGlobalData->m_maxTankTrackEdges;
 	m_maxTankTrackOpaqueEdges=TheGlobalData->m_maxTankTrackOpaqueEdges;
@@ -592,6 +615,7 @@ void TerrainTracksRenderObjClassSystem::ReAcquireResources(void)
 	// just for paranoia's sake.
 	REF_PTR_RELEASE(m_indexBuffer);
 	REF_PTR_RELEASE(m_vertexBuffer);
+	REF_PTR_RELEASE(m_snowVertexBuffer);
 
 	// Each track's ring buffer (m_edges) has a fixed size of MAX_TRACK_EDGE_COUNT; clamp larger values
 	// from GameLOD/INI so they cannot overrun it. Both init() and setDetail() pass through here.
@@ -603,7 +627,7 @@ void TerrainTracksRenderObjClassSystem::ReAcquireResources(void)
 		m_maxTankTrackOpaqueEdges = m_maxTankTrackEdges;
 
 	//Create static index buffers.  These will index the vertex buffers holding the track segments
-	m_indexBuffer=NEW_REF(DeviceIndexBufferClass,(static_cast<unsigned short>((m_maxTankTrackEdges-1)*6)));
+	m_indexBuffer=NEW_REF(DeviceIndexBufferClass,(static_cast<unsigned>((m_maxTankTrackEdges-1)*6)));
 
 	// Fill up the IB
 	{
@@ -622,7 +646,7 @@ void TerrainTracksRenderObjClassSystem::ReAcquireResources(void)
 
 	DEBUG_ASSERTCRASH(numModules*m_maxTankTrackEdges*2 < 65535, ("Too many terrain track edges"));
 
-	m_vertexBuffer=NEW_REF(DeviceVertexBufferClass,(RENDER_FVF_XYZDUV1,static_cast<unsigned short>(numModules*m_maxTankTrackEdges*2),DeviceVertexBufferClass::USAGE_DYNAMIC));
+	m_vertexBuffer=NEW_REF(DeviceVertexBufferClass,(RENDER_FVF_XYZDUV1,static_cast<unsigned>(numModules*m_maxTankTrackEdges*2),DeviceVertexBufferClass::USAGE_DYNAMIC));
 }
 
 //=============================================================================
@@ -634,6 +658,7 @@ void TerrainTracksRenderObjClassSystem::ReleaseResources(void)
 {
 	REF_PTR_RELEASE(m_indexBuffer);
 	REF_PTR_RELEASE(m_vertexBuffer);
+	REF_PTR_RELEASE(m_snowVertexBuffer);
 	// Note - it is ok to not release the material, as it is a w3d object that
 	// has no device resources. jba.
 }
@@ -733,6 +758,7 @@ void TerrainTracksRenderObjClassSystem::shutdown( void )
 	REF_PTR_RELEASE(m_indexBuffer);
 	REF_PTR_RELEASE(m_vertexMaterialClass);
 	REF_PTR_RELEASE(m_vertexBuffer);
+	REF_PTR_RELEASE(m_snowVertexBuffer);
 
 }  // end shutdown
 
@@ -783,13 +809,112 @@ void TerrainTracksRenderObjClassSystem::update()
 				if (mod->m_bottomIndex >= m_maxTankTrackEdges)
 					mod->m_bottomIndex=0;	//roll buffer back to start
 			}
-			if (mod->m_activeEdgeCount == 0 && !mod->m_bound)
-				releaseTrack(mod);
 		}
+		// After the loop: a module without any edges has to go back as well.
+		if (mod->m_activeEdgeCount == 0 && !mod->m_bound)
+			releaseTrack(mod);
 		mod = nextMod;
 	}  // end while
 }
 
+
+//=============================================================================
+// TerrainTracksRenderObjClassSystem::edgeAlpha
+//=============================================================================
+Real TerrainTracksRenderObjClassSystem::edgeAlpha(const TerrainTracksRenderObjClass *mod, Int fromBottom, Int index) const
+{
+	const Int fromTop = mod->m_activeEdgeCount - fromBottom;
+	Real fade = 1.0f;
+	if (fromTop - 1 >= m_maxTankTrackOpaqueEdges && m_maxTankTrackEdges > m_maxTankTrackOpaqueEdges)
+		fade = 1.0f - static_cast<Real>(fromTop - m_maxTankTrackOpaqueEdges) / static_cast<Real>(m_maxTankTrackEdges - m_maxTankTrackOpaqueEdges);
+	return WWMath::Clamp(fade * mod->m_edges[index].alpha, 0.0f, 1.0f);
+}
+
+//=============================================================================
+// TerrainTracksRenderObjClassSystem::flushSnow
+//=============================================================================
+/** Draws all track marks with the shader for ruts in snow. Where there is no snow it gives the plain mark. */
+//=============================================================================
+Bool TerrainTracksRenderObjClassSystem::flushSnow(UnsignedInt diffuseLight)
+{
+	if (!(TheGlobalData->m_renderEffectSnowTracks > 0.0f) || !RenderDevice::Set_Snow_Tracks(true))
+		return false;
+	RenderDevice::Set_Snow_Tracks(false);
+	if (m_snowVertexBuffer == nullptr)
+	{
+		m_snowVertexBuffer=NEW_REF(DeviceVertexBufferClass,(RENDER_FVF_XYZDUV2,static_cast<unsigned>(TheGlobalData->m_maxTerrainTracks*m_maxTankTrackEdges*2),DeviceVertexBufferClass::USAGE_DYNAMIC));
+	}
+
+	const Real flatSnow = RenderDevice::Flat_Snow_Share();
+	{
+		DeviceVertexBufferClass::WriteLockClass lockVtxBuffer(m_snowVertexBuffer, WW3D_LOCK_DISCARD);
+		VertexFormatXYZDUV2 *verts = static_cast<VertexFormatXYZDUV2*>(lockVtxBuffer.Get_Vertex_Array());
+		for (TerrainTracksRenderObjClass *mod = m_usedModules; mod; mod = mod->m_nextSystem)
+		{
+			if (mod->m_activeEdgeCount < 2 || !mod->Is_Really_Visible())
+				continue;
+			for (Int i = 0, index = mod->m_bottomIndex; i < mod->m_activeEdgeCount; ++i, ++index)
+			{
+				if (index >= m_maxTankTrackEdges)
+					index = 0;
+				const TerrainTracksRenderObjClass::edgeInfo &edge = mod->m_edges[index];
+				const UnsignedInt diffuse = diffuseLight | (static_cast<UnsignedInt>(REAL_TO_INT(edgeAlpha(mod, i, index)*255.0f)) << 24);
+				const Vector3 margin = (edge.endPointPos[1] - edge.endPointPos[0]) * SNOW_MARGIN;
+				for (Int k = 0; k < 2; ++k, ++verts)
+				{
+					const Real side = (k == 0) ? -1.0f : 1.0f;
+					const Vector3 pos = edge.endPointPos[k] + margin * side;
+					verts->x = pos.X;
+					verts->y = pos.Y;
+					verts->z = pos.Z;
+					verts->diffuse = diffuse;
+					verts->u1 = edge.endPointUV[k].X + SNOW_MARGIN * side;
+					verts->v1 = edge.endPointUV[k].Y;
+					verts->u2 = WWMath::Clamp(edge.snow[k] + flatSnow * edge.takesSnow[k], 0.0f, 1.0f);
+					verts->v2 = 0.0f;
+				}
+			}
+		}
+	}
+
+	ShaderClass shader = m_shaderClass;
+	shader.Set_Src_Blend_Func(ShaderClass::SRCBLEND_ONE);
+	shader.Set_Dst_Blend_Func(ShaderClass::DSTBLEND_SRC_ALPHA);
+	ShaderClass::Invalidate();
+	RenderDevice::Set_Material(m_vertexMaterialClass);
+	RenderDevice::Set_Shader(shader);
+	RenderDevice::Set_Index_Buffer(m_indexBuffer,0);
+	RenderDevice::Set_Vertex_Buffer(m_snowVertexBuffer);
+	Matrix3D tm(m_usedModules->Transform);
+	RenderDevice::Set_Transform(WW3D_TS_WORLD,tm);
+
+	Int start = 0;
+	Bool first = true;
+	for (TerrainTracksRenderObjClass *mod = m_usedModules; mod; mod = mod->m_nextSystem)
+	{
+		if (mod->m_activeEdgeCount < 2 || !mod->Is_Really_Visible())
+			continue;
+		RenderDevice::Set_Texture(0,mod->m_stageZeroTexture);
+		RenderDevice::Set_Index_Buffer_Index_Offset(start);
+		if (first)
+		{
+			// After the states of material and shader: the second coordinates carry the snow, and the alpha of the
+			// scene stays (here alpha is only the factor for the ground).
+			RenderDevice::Apply_Render_State_Changes();
+			RenderDevice::Set_Texture_Stage_State(1, WW3D_TSS_TEXCOORDINDEX, 1);
+			RenderDevice::Set_Texture_Stage_State(1, WW3D_TSS_TEXTURETRANSFORMFLAGS, WW3D_TTFF_DISABLE);
+			RenderDevice::Set_Render_State(WW3D_RS_COLORWRITEENABLE, WW3D_COLORWRITEENABLE_BLUE|WW3D_COLORWRITEENABLE_GREEN|WW3D_COLORWRITEENABLE_RED);
+			RenderDevice::Set_Snow_Tracks(true);
+			first = false;
+		}
+		RenderDevice::Draw_Triangles(0, static_cast<unsigned>((mod->m_activeEdgeCount-1)*2), 0, static_cast<unsigned>(mod->m_activeEdgeCount*2));
+		start += mod->m_activeEdgeCount*2;
+	}
+	RenderDevice::Set_Snow_Tracks(false);
+	RenderDevice::Set_Render_State(WW3D_RS_COLORWRITEENABLE, WW3D_COLORWRITEENABLE_BLUE|WW3D_COLORWRITEENABLE_GREEN|WW3D_COLORWRITEENABLE_RED|WW3D_COLORWRITEENABLE_ALPHA);
+	ShaderClass::Invalidate();
+	return true;
+}
 
 //=============================================================================
 // TerrainTracksRenderObjClassSystem::flush
@@ -827,12 +952,18 @@ Try improving the fit to vertical surfaces like cliffs.
 	shadeB*=255.0f;
 
 	diffuseLight = REAL_TO_INT(shadeB) | (REAL_TO_INT(shadeG) << 8) | (REAL_TO_INT(shadeR) << 16);
+	if (m_edgesToFlush >= 2 && flushSnow(static_cast<UnsignedInt>(diffuseLight)))
+	{
+		m_edgesToFlush=0;
+		return;
+	}
+
 	Real numFadedEdges=static_cast<Real>(m_maxTankTrackEdges-m_maxTankTrackOpaqueEdges);
 
 	//check if there is anything to draw and fill vertex buffer
 	if (m_edgesToFlush >= 2)
 	{
-		DeviceVertexBufferClass::WriteLockClass lockVtxBuffer(m_vertexBuffer);
+		DeviceVertexBufferClass::WriteLockClass lockVtxBuffer(m_vertexBuffer, WW3D_LOCK_DISCARD);	// refilled every frame
 		VertexFormatXYZDUV1 *verts = static_cast<VertexFormatXYZDUV1*>(lockVtxBuffer.Get_Vertex_Array());
 		trackStartIndex=0;
 
@@ -912,7 +1043,7 @@ Try improving the fit to vertical surfaces like cliffs.
 			{
 				RenderDevice::Set_Texture(0,mod->m_stageZeroTexture);
 				RenderDevice::Set_Index_Buffer_Index_Offset(trackStartIndex);
-				RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>((mod->m_activeEdgeCount-1)*2), 0, static_cast<unsigned short>(mod->m_activeEdgeCount*2));
+				RenderDevice::Draw_Triangles(	0,static_cast<unsigned>((mod->m_activeEdgeCount-1)*2), 0, static_cast<unsigned>(mod->m_activeEdgeCount*2));
 
 				trackStartIndex += mod->m_activeEdgeCount*2;
 			}

@@ -2,15 +2,15 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Fuzzing unter Linux: baut die Ziele aus tools/fuzz nativ mit clang, libFuzzer, AddressSanitizer und
-# UBSan und laesst jedes eine Weile laufen. Ein Fund (Absturz, Speicherfehler, undefiniertes
-# Verhalten, Zeitlimit) laesst das Skript fehlschlagen; die Eingabe liegt dann unter <Arbeitsordner>/funde.
+# Fuzzing on Linux: builds the targets from tools/fuzz natively with clang, libFuzzer, AddressSanitizer and
+# UBSan and lets each run for a while. A finding (crash, memory error, undefined
+# behaviour, timeout) makes the script fail; the input is then under <work folder>/funde.
 #
-# Aufruf: tools/fuzz/linux/run.sh [Sekunden je Ziel, Vorgabe 60]
-#   FUZZ_PARALLEL=<n>   n Ziele gleichzeitig (Vorgabe 1)
-#   FUZZ_ZIELE="a b"    nur diese Ziele laufen lassen (Namen wie fuzz_compression; gebaut werden alle)
-# Voraussetzungen: clang, libclang-rt-18-dev (Sanitizer-Laufzeit), zlib; der Syntaxpruef-Spiegel
-# (tools/syntaxcheck/setup.sh) liefert die Schreibweisen-Aliase der Includes.
+# Usage: tools/fuzz/linux/run.sh [seconds per target, default 60]
+#   FUZZ_PARALLEL=<n>   n targets at the same time (default 1)
+#   FUZZ_ZIELE="a b"    run only these targets (names like fuzz_compression; all are built)
+# Prerequisites: clang, libclang-rt-18-dev (sanitizer runtime), zlib; the syntax check mirror
+# (tools/syntaxcheck/setup.sh) supplies the include spelling aliases.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
@@ -19,16 +19,16 @@ WORK="${FUZZ_DIR:-${TMPDIR:-/tmp}/cnc-fuzz-gate}"
 mkdir -p "$WORK"
 export SYNTAXCHECK_DIR="$WORK/sc"
 export SYNTAXCHECK_SHARED="$ROOT/Code"
-"$ROOT/tools/syntaxcheck/setup.sh" > /dev/null 2>&1 || { echo "Spiegel nicht gebaut"; exit 2; }
+"$ROOT/tools/syntaxcheck/setup.sh" > /dev/null 2>&1 || { echo "mirror not built"; exit 2; }
 T="$SYNTAXCHECK_DIR/tree"
 FLAGS=(-std=c++20 -g -O1 -DNDEBUG -DFUZZ_LIBFUZZER_MAIN -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined
        -w -include "$HERE/native_compat.h" -I "$HERE/shim" -I "$SYNTAXCHECK_DIR/shim")
 
-# Ziel, Quellen, Include-Pfade, Saatordner
+# target, sources, include paths, seed folder
 bau() {
 	local name=$1; shift
 	clang++ "${FLAGS[@]}" "$@" -o "$WORK/$name" 2> "$WORK/$name.bau.log" \
-		|| { echo "FEHLER $name baut nicht -- $WORK/$name.bau.log"; return 1; }
+		|| { echo "ERROR $name does not build -- $WORK/$name.bau.log"; return 1; }
 }
 bau fuzz_compression "$ROOT/tools/fuzz/FuzzCompression.cpp" "$T/Core/Compression/CompressionManager.cpp" \
 	"$T"/Core/Compression/EAC/*.cpp -I "$T/Core/Compression" -I "$T/Core" \
@@ -50,7 +50,7 @@ bau fuzz_zip "$ROOT/tools/fuzz/FuzzZipArchive.cpp" "$T/Core/EngineCore/Engine/Zi
 	-I "$T/GameEngine" -I "$T/Core/EngineCore" -lz || exit 1
 E="$T/Core/EngineCore/Engine"
 bau fuzz_session "$ROOT/tools/fuzz/FuzzSession.cpp" "$E/Wire.cpp" "$E/SessionMessage.cpp" "$E/Rendezvous.cpp" \
-	"$E/RendezvousServer.cpp" "$E/InviteCode.cpp" "$E/NetAddress.cpp" "$E/RateLimiter.cpp" "$E/Monocypher.cpp" \
+	"$E/RendezvousServer.cpp" "$E/InviteCode.cpp" "$E/NetAddress.cpp" "$E/AddressBudget.cpp" "$E/PacketSeal.cpp" "$E/Monocypher.cpp" \
 	-I "$T/GameEngine" -I "$T/Core/EngineCore" -I "$T/Core" || exit 1
 bau fuzz_tga "$ROOT/tools/fuzz/FuzzTarga.cpp" "$T/Core/WWLib/TARGA.CPP" \
 	-include "$HERE/shim/targa_native.h" -I "$T/Core/WWLib" -I "$T/Core" -I "$T/Renderer" \
@@ -67,17 +67,17 @@ lauf() {
 			"$korpus" > "$WORK/$name.log" 2>&1; then
 		echo "   OK   $name: $(grep -o 'Done [0-9]* runs' "$WORK/$name.log") in $SEK s" > "$WORK/$name.ergebnis"
 	else
-		{ echo "   FEHLER $name: Fund in $funde -- $WORK/$name.log"
+		{ echo "   ERROR $name: Fund in $funde -- $WORK/$name.log"
 		  grep -m2 -E "ERROR|runtime error|SUMMARY" "$WORK/$name.log"; } > "$WORK/$name.ergebnis"
 	fi
 }
-namen=()
+names=()
 starte() {
 	local name=$1
 	if [ -n "$ZIELE" ] && ! printf ' %s ' $ZIELE | grep -q " $name "; then
 		return
 	fi
-	namen+=("$name")
+	names+=("$name")
 	rm -f "$WORK/$name.ergebnis"
 	lauf "$@" &
 	while [ "$(jobs -rp | wc -l)" -ge "$PARALLEL" ]; do
@@ -96,8 +96,8 @@ starte fuzz_tga "$ROOT/tools/fuzz/seeds/tga"
 starte fuzz_session "$ROOT/tools/fuzz/seeds/session"
 wait
 fehler=0
-for name in "${namen[@]}"; do
-	cat "$WORK/$name.ergebnis" 2>/dev/null || echo "   FEHLER $name: kein Ergebnis"
+for name in "${names[@]}"; do
+	cat "$WORK/$name.ergebnis" 2>/dev/null || echo "   ERROR $name: no result"
 	grep -q '^   OK' "$WORK/$name.ergebnis" 2>/dev/null || fehler=$((fehler + 1))
 done
 exit $fehler

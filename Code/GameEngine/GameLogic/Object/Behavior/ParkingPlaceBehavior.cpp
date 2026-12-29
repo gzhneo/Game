@@ -382,10 +382,15 @@ void ParkingPlaceBehavior::calcPPInfo( ObjectID id, PPInfo *info )
 		//Utter failure.
 		return;
 	}
-	const RunwayInfo& rr = m_runways[ ppi->m_runway ];
 
 	if( info )
 	{
+		// Without runways (HasRunways = No) takeoff and landing happen at the parking place.
+		RunwayInfo rr;
+		if( ppi->m_runway >= 0 && ppi->m_runway < static_cast<Int>(m_runways.size()) )
+			rr = m_runways[ ppi->m_runway ];
+		else
+			rr.m_start = rr.m_end = ppi->m_location;
 		const ParkingPlaceBehaviorModuleData* d = getParkingPlaceBehaviorModuleData();
 		info->parkingSpace = d->m_parkInHangars ? ppi->m_hangarStart : ppi->m_location;
 		info->runwayPrep = ppi->m_prep;
@@ -449,6 +454,8 @@ ObjectID ParkingPlaceBehavior::getRunwayReservation( Int runway, RunwayReservati
 	//Note: We don't care about type because these runways share the runway for taking off and landing.
 	buildInfo();
 	purgeDead();
+	if( runway < 0 || runway >= static_cast<Int>(m_runways.size()) )
+		return INVALID_ID;	// no runways, nobody waits
 	return m_runways[runway].m_inUseBy;
 }
 
@@ -489,6 +496,9 @@ Bool ParkingPlaceBehavior::reserveRunway(ObjectID id, Bool forLanding)
 		DEBUG_CRASH(("only planes with reserved spaces can reserve runways"));
 		return false;
 	}
+
+	if (runway >= static_cast<Int>(m_runways.size()))
+		return true;	// no runways, nothing to reserve
 
 	RunwayInfo& info = m_runways[runway];
 	if (info.m_inUseBy == id)

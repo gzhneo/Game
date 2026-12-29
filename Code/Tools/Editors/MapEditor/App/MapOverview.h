@@ -57,6 +57,8 @@ public:
 	// Tool mode (areas): the left button reports press, drag, release and double-click on the ground
 	// instead of selecting; Enter and Backspace go to onToolKey.
 	void setToolMode(bool on);
+	// Ends a tool drag that is still running as if the button were released at its last place.
+	void finishTool();
 	std::function<void(const ToolEvent &)> onTool;
 	std::function<void(int key)> onToolKey;
 	// Areas drawn over the map: the selected one with its points (point: the selected point), and
@@ -156,6 +158,7 @@ private:
 	bool m_placePress = false;
 	bool m_toolMode = false;
 	bool m_toolDown = false;
+	QPointF m_toolPos;	// last place a tool event reported
 	int m_markArea = -1;
 	int m_markPoint = -1;
 	const MapModel::PolygonArea *m_draft = nullptr;

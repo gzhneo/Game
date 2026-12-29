@@ -174,7 +174,7 @@ void StructureToppleUpdate::beginStructureTopple(const DamageInfo *damageInfo)
 		m_delayBurstLocation.z = TheTerrainLogic->getGroundHeight(m_delayBurstLocation.x, m_delayBurstLocation.y);
 
 		doToppleStartFX(building, damageInfo);
-		m_nextBurstFrame = now + GameClientRandomValue(d->m_minToppleBurstDelay, d->m_maxToppleBurstDelay);
+		m_nextBurstFrame = now + GameLogicRandomValue(d->m_minToppleBurstDelay, d->m_maxToppleBurstDelay);
 
 		m_toppleState = TOPPLESTATE_WAITINGFORTOPPLESTART;
 
@@ -223,8 +223,8 @@ UpdateSleepTime StructureToppleUpdate::update( void )
 		UnsignedInt now = TheGameLogic->getFrame();
 		if (now >= static_cast<UnsignedInt>(m_nextBurstFrame)) {
 			doToppleDelayBurstFX();
-			// This uses a game client random value because the delay bursts are purely visual and aural effects.
-			m_nextBurstFrame = now + GameClientRandomValue(d->m_minToppleBurstDelay, d->m_maxToppleBurstDelay);
+			// Logic random value: the burst can run object creation lists and weapons (STPHASE_DELAY).
+			m_nextBurstFrame = now + GameLogicRandomValue(d->m_minToppleBurstDelay, d->m_maxToppleBurstDelay);
 		}
 		if (now >= m_toppleFrame) {
 			m_toppleState = TOPPLESTATE_TOPPLING;
@@ -271,8 +271,8 @@ UpdateSleepTime StructureToppleUpdate::update( void )
 
 		if (now >= static_cast<UnsignedInt>(m_nextBurstFrame)) {
 			doToppleDelayBurstFX();
-			// This uses a game client random value because the delay bursts are purely visual and aural effects.
-			m_nextBurstFrame = now + GameClientRandomValue(d->m_minToppleBurstDelay, d->m_maxToppleBurstDelay);
+			// Logic random value: the burst can run object creation lists and weapons (STPHASE_DELAY).
+			m_nextBurstFrame = now + GameLogicRandomValue(d->m_minToppleBurstDelay, d->m_maxToppleBurstDelay);
 		}
 
 		Object *building = getObject();
@@ -424,11 +424,12 @@ void StructureToppleUpdate::doDamageLine(Object *building, const WeaponTemplate*
 
 	const StructureToppleUpdateModuleData *d = getStructureToppleUpdateModuleData();
 
+	// The line runs across the direction of the fall.
 	Coord3D target;
 
 	for (Real i = -facingWidth; i < facingWidth; i += WEAPON_SPACING_PARALLEL) 
 	{
-		target.x = building->getPosition()->x + jcos + (i * Sin(toppleAngle));
+		target.x = building->getPosition()->x + jcos - (i * Sin(toppleAngle));
 		target.y = building->getPosition()->y + jsin + (i * Cos(toppleAngle));
 		target.z = TheTerrainLogic->getGroundHeight(target.x, target.y);
 
@@ -440,7 +441,7 @@ void StructureToppleUpdate::doDamageLine(Object *building, const WeaponTemplate*
 	}
 
 	// Make sure there are weapons fired and FX done on the edge of the building.
-	target.x = building->getPosition()->x + jcos + (facingWidth * Sin(toppleAngle));
+	target.x = building->getPosition()->x + jcos - (facingWidth * Sin(toppleAngle));
 	target.y = building->getPosition()->y + jsin + (facingWidth * Cos(toppleAngle));
 	target.z = TheTerrainLogic->getGroundHeight(target.x, target.y);
 

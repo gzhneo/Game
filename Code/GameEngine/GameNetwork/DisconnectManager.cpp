@@ -83,6 +83,7 @@ void DisconnectManager::init() {
 	for (i = 0; i < MAX_SLOTS; ++i) {
 		m_disconnectFrames[i] = 0;
 		m_disconnectFramesReceived[i] = FALSE;
+		m_dropNotices[i] = 0;
 	}
 	
 	m_pingFrame = 0;
@@ -109,6 +110,8 @@ void DisconnectManager::update(ConnectionManager *conMgr) {
 	} else {
 		nextFrame(TheGameLogic->getFrame(), conMgr);
 	}
+
+	applyDropNotices(conMgr);
 
 	if (m_disconnectState != DISCONNECTSTATETYPE_SCREENOFF) {
 		updateDisconnectStatus(conMgr);
@@ -229,8 +232,96 @@ void DisconnectManager::processDisconnectKeepAlive(NetCommandMsg *msg, Connectio
 void DisconnectManager::processDisconnectPlayer(NetCommandMsg *msg, ConnectionManager *conMgr) {
 	NetDisconnectPlayerCommandMsg *cmdMsg = static_cast<NetDisconnectPlayerCommandMsg *>(msg);
 	DEBUG_LOG(("DisconnectManager::processDisconnectPlayer - Got disconnect player command from player %d.  Disconnecting player %d on frame %d\n", msg->getPlayerID(), cmdMsg->getDisconnectSlot(), cmdMsg->getDisconnectFrame()));
-	DEBUG_ASSERTCRASH(TheGameLogic->getFrame() == cmdMsg->getDisconnectFrame(), ("disconnecting player on the wrong frame!!!"));
-	disconnectPlayer(cmdMsg->getDisconnectSlot(), conMgr);
+	const Int slot = cmdMsg->getDisconnectSlot();
+	const Int sender = static_cast<Int>(msg->getPlayerID());
+	if (slot >= MAX_SLOTS || sender < 0 || sender >= MAX_SLOTS || slot == static_cast<Int>(conMgr->getLocalPlayerID())
+		|| !conMgr->isPlayerConnected(slot)) {
+		return;
+	}
+	m_dropNotices[slot] |= static_cast<UnsignedByte>(1 << sender);
+	applyDropNotices(conMgr);
+}
+
+// The packet router (or its successor) tells the others whom it dropped. Any player can send such a
+// notice, so it only counts once this machine sees the reason itself: the player is missing here too,
+// or everybody voted. Clocks and packet order differ between machines; the notice is therefore kept
+// until then instead of being refused, and the game waits meanwhile, as it does for the missing player.
+void DisconnectManager::applyDropNotices(ConnectionManager *conMgr) {
+	for (Int slot = 0; slot < MAX_SLOTS; ++slot) {
+		if (m_dropNotices[slot] == 0) {
+			continue;
+		}
+		if (!conMgr->isPlayerConnected(slot)) {
+			m_dropNotices[slot] = 0;
+			continue;
+		}
+		for (Int sender = 0; sender < MAX_SLOTS; ++sender) {
+			if ((m_dropNotices[slot] & (1 << sender)) != 0 && isDropJustified(slot, sender, conMgr)) {
+				m_dropNotices[slot] = 0;
+				disconnectPlayer(slot, conMgr);
+				break;
+			}
+		}
+	}
+}
+
+Bool DisconnectManager::isDropJustified(Int slot, Int sender, ConnectionManager *conMgr) {
+	if (sender == slot) {
+		// It quits by itself, from the waiting screen or while loading. In a running game it must first be
+		// missed: the others may still have commands of it that did not arrive here.
+		return m_disconnectState != DISCONNECTSTATETYPE_SCREENOFF || TheGameLogic->getFrame() <= 1 || conMgr->isObserver(slot);
+	}
+	if (!conMgr->isPlayerConnected(sender)) {
+		return FALSE;
+	}
+	// Only the packet router drops players, or the first in the fallback plan if all before it are gone.
+	Int router = static_cast<Int>(conMgr->getPacketRouterSlot());
+	for (Int i = 0; i < MAX_SLOTS && router != sender; ++i) {
+		if (router < 0 || router >= MAX_SLOTS || router == static_cast<Int>(conMgr->getLocalPlayerID())) {
+			return FALSE;
+		}
+		if (router != slot && conMgr->isPlayerConnected(router) && !isMissingHere(router, conMgr)
+			&& !hasEverybodyVotedOut(router, m_dropNotices[router], conMgr)) {
+			return FALSE;
+		}
+		router = static_cast<Int>(conMgr->getNextPacketRouterSlot(router));
+	}
+	if (router != sender) {
+		return FALSE;
+	}
+	// The sender drops only whom it voted out itself or lost by timeout, so its vote is certain.
+	return isMissingHere(slot, conMgr) || hasEverybodyVotedOut(slot, static_cast<UnsignedByte>(1 << sender), conMgr);
+}
+
+// Two thirds of the timeout are enough: the sender has waited for the whole of it, by its own clock.
+Bool DisconnectManager::isMissingHere(Int slot, ConnectionManager *conMgr) {
+	const Int transSlot = translatedSlotPosition(slot, conMgr->getLocalPlayerID());
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	if (transSlot == -1 || m_lastFrameTime == -1 || frame != m_lastFrame) {
+		return FALSE;
+	}
+	const time_t now = timeGetTime();
+	const time_t needed = TheGlobalData->m_networkPlayerTimeoutTime / 3 * 2;
+	if (now - m_lastFrameTime < needed) {
+		return FALSE;
+	}
+	// Silent, or heard here but its commands do not arrive: the packet router does not reach it then.
+	return now - m_playerTimeouts[transSlot] >= needed || !conMgr->isFrameComplete(slot, frame);
+}
+
+Bool DisconnectManager::hasEverybodyVotedOut(Int slot, UnsignedByte alsoVoting, ConnectionManager *conMgr) {
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	Int votes = 0;
+	for (Int i = 0; i < MAX_SLOTS; ++i) {
+		if (i == slot || !conMgr->isPlayerConnected(i)) {
+			continue;
+		}
+		// The frame alone tells: a voter that went on after the drop has taken its vote back already.
+		if ((alsoVoting & (1 << i)) != 0 || (frame != 0 && m_playerVotes[slot][i].frame == frame)) {
+			++votes;
+		}
+	}
+	return votes >= conMgr->getNumPlayers() - 1;
 }
 
 void DisconnectManager::processPacketRouterQuery(NetCommandMsg *msg, ConnectionManager *conMgr) {
@@ -566,8 +657,12 @@ void DisconnectManager::playerReturned(Int slot, ConnectionManager *conMgr) {
 	}
 	for (Int i = 0; i < MAX_SLOTS; ++i) {
 		m_playerVotes[slot][i].vote = FALSE;
+		m_playerVotes[slot][i].frame = 0;
 		m_playerVotes[i][slot].vote = FALSE;
+		m_playerVotes[i][slot].frame = 0;
+		m_dropNotices[i] &= static_cast<UnsignedByte>(~(1 << slot));
 	}
+	m_dropNotices[slot] = 0;
 	m_disconnectFrames[slot] = TheGameLogic->getFrame();
 	m_disconnectFramesReceived[slot] = FALSE;
 	Int transSlot = translatedSlotPosition(slot, conMgr->getLocalPlayerID());

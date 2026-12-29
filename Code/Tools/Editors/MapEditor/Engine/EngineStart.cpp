@@ -69,27 +69,39 @@
 #include "W3DDevice/GameClient/W3DFileSystem.h"
 #include "W3DDevice/GameClient/W3DParticleSys.h"
 #include "Win32Device/Common/Win32BIGFileSystem.h"
+#if defined(_WIN32)
 #include "Win32Device/Common/Win32LocalFileSystem.h"
+#else
+#include "PosixDevice/Common/PosixLocalFileSystem.h"
+#endif
 
 #include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <exception>
+#if !defined(_WIN32)
+#include <filesystem>
+#endif
 #include <string>
 #include <vector>
 
-// Globals that the game's WinMain.cpp defines and the engine libraries use.
+// Globals that the game's program entry defines and the engine libraries use. Outside Windows the window
+// package of the engine defines ApplicationHWnd.
+#if defined(_WIN32)
 HWND ApplicationHWnd = nullptr;
+#endif
 HINSTANCE ApplicationHInstance = nullptr;
 const char *gAppPrefix = "me_";
 const Char *g_strFile = "data\\Generals.str";
 const Char *g_csfFile = "data\\%s\\Generals.csf";
 
+#if defined(_WIN32)
 // The crash log of StackDump.cpp prints the address of WinMain; this DLL has no program entry.
 int APIENTRY WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
 {
 	return 0;
 }
+#endif
 
 namespace
 {
@@ -109,33 +121,43 @@ std::string narrow(const wchar_t *text)
 {
 	if (!text)
 		return std::string();
+#if !defined(_WIN32)
+	return GzhUtf8FromWide(text);
+#else
 	const int n = WideCharToMultiByte(CP_UTF8, 0, text, -1, nullptr, 0, nullptr, nullptr);
 	std::string out(n > 0 ? static_cast<size_t>(n - 1) : 0u, '\0');
 	if (n > 1)
 		WideCharToMultiByte(CP_UTF8, 0, text, -1, out.data(), n, nullptr, nullptr);
 	return out;
+#endif
 }
+
+#if defined(_WIN32)
+using EditorLocalFileSystemBase = Win32LocalFileSystem;
+#else
+using EditorLocalFileSystemBase = PosixLocalFileSystem;
+#endif
 
 // The shaders are not game data: paths below shaders\ go to the Shaders folder next to the editor,
 // everything else to the data folder (the working directory). Both the renderer (through the W3D
 // file factory) and the shader manager (directly) read them through this file system.
-class EditorLocalFileSystem : public Win32LocalFileSystem
+class EditorLocalFileSystem : public EditorLocalFileSystemBase
 {
 public:
 	virtual File *openFile(const Char *filename, Int access = 0) override
 	{
 		std::string buffer;
-		return Win32LocalFileSystem::openFile(redirect(filename, buffer), access);
+		return EditorLocalFileSystemBase::openFile(redirect(filename, buffer), access);
 	}
 	virtual Bool doesFileExist(const Char *filename) const override
 	{
 		std::string buffer;
-		return Win32LocalFileSystem::doesFileExist(redirect(filename, buffer));
+		return EditorLocalFileSystemBase::doesFileExist(redirect(filename, buffer));
 	}
 	virtual Bool getFileInfo(const AsciiString &filename, FileInfo *fileInfo) const override
 	{
 		std::string buffer;
-		return Win32LocalFileSystem::getFileInfo(AsciiString(redirect(filename.str(), buffer)), fileInfo);
+		return EditorLocalFileSystemBase::getFileInfo(AsciiString(redirect(filename.str(), buffer)), fileInfo);
 	}
 
 private:
@@ -233,6 +255,8 @@ void startSubsystems(bool windowsOnly)
 		StepTimer t("science, scripts");
 		initSubsystem(::Engine::context().scienceStore, new ScienceStore(), "Data\\INI\\Default\\Science.ini", "Data\\INI\\Science.ini");
 		initSubsystem(::Engine::context().multiplayerSettings, new MultiplayerSettings(), "Data\\INI\\Default\\Multiplayer.ini", "Data\\INI\\Multiplayer.ini");
+		// before the script engine: its destructor still reaches into the sides list
+		initSubsystem(::Engine::context().sidesList, new SidesList());
 		initSubsystem(::Engine::context().scriptEngine, static_cast<ScriptEngine *>(new ScriptEngine()));
 		TheScriptEngine->turnBreezeOff();
 		// Only the Zero Hour data has the script names file.
@@ -251,7 +275,6 @@ void startSubsystems(bool windowsOnly)
 	{
 		StepTimer t("object catalog");
 		initSubsystem(::Engine::context().moduleFactory, static_cast<ModuleFactory *>(new W3DModuleFactory()));
-		initSubsystem(::Engine::context().sidesList, new SidesList());
 		initSubsystem(::Engine::context().caveSystem, new CaveSystem());
 		initSubsystem(::Engine::context().rankInfoStore, new RankInfoStore(), nullptr, "Data\\INI\\Rank.ini");
 		initSubsystem(::Engine::context().playerTemplateStore, new PlayerTemplateStore(), "Data\\INI\\Default\\PlayerTemplate.ini", "Data\\INI\\PlayerTemplate.ini");
@@ -355,6 +378,17 @@ void restoreDefaultLighting()
 	}
 }
 
+std::string narrowPath(const wchar_t *path)
+{
+#if defined(_WIN32)
+	char ansi[MAX_PATH * 2] = {};
+	WideCharToMultiByte(CP_ACP, 0, path, -1, ansi, sizeof(ansi), nullptr, nullptr);
+	return ansi;
+#else
+	return GzhUtf8FromWide(path);
+#endif
+}
+
 void setError(char *error, int32_t size, const std::string &text)
 {
 	report("error: " + text);
@@ -394,9 +428,7 @@ MEAPI int32_t meEngineStart(const MeEngineSettings *settings, char *error, int32
 	s_shaderFolder = settings->shaderFolder ? settings->shaderFolder : L"";
 	if (!s_shaderFolder.empty())
 	{
-		char ansi[MAX_PATH * 2] = {};
-		WideCharToMultiByte(CP_ACP, 0, s_shaderFolder.c_str(), -1, ansi, sizeof(ansi), nullptr, nullptr);
-		s_shaderFolderAnsi = ansi;
+		s_shaderFolderAnsi = MapEditorEngine::narrowPath(s_shaderFolder.c_str());
 		if (!s_shaderFolderAnsi.empty() && s_shaderFolderAnsi.back() != '\\' && s_shaderFolderAnsi.back() != '/')
 			s_shaderFolderAnsi += '\\';
 	}
@@ -404,7 +436,14 @@ MEAPI int32_t meEngineStart(const MeEngineSettings *settings, char *error, int32
 	MapEditorEngine::report("data: " + narrow(settings->dataFolder));
 	MapEditorEngine::report("shaders: " + narrow(s_shaderFolder.c_str()));
 
-	if (!SetCurrentDirectoryW(settings->dataFolder))
+#if defined(_WIN32)
+	const bool dataFolderSet = SetCurrentDirectoryW(settings->dataFolder) != 0;
+#else
+	std::error_code cwdError;
+	std::filesystem::current_path(narrow(settings->dataFolder), cwdError);
+	const bool dataFolderSet = !cwdError;
+#endif
+	if (!dataFolderSet)
 	{
 		setError(error, errorSize, "data folder not found: " + narrow(settings->dataFolder));
 		return 0;

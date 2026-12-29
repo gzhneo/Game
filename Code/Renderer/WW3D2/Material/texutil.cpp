@@ -15,7 +15,9 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#if defined(_WIN32)
 #include <windows.h>
+#endif
 #include "ww3dtypes.h"
 #include <DirectXTex.h>
 
@@ -153,6 +155,42 @@ namespace
 		return img;
 	}
 
+	bool Is_Luminance_Format(WW3DDeviceFormat format)
+	{
+		return format == WW3D_FMT_L8 || format == WW3D_FMT_A8L8;
+	}
+
+	// L8 and A8L8 have no DXGI format of their own; as R8/R8G8 a conversion would take red for the luminance and
+	// green for alpha. These two go through B8G8R8A8.
+	HRESULT Expand_Luminance(const DirectX::Image& src, bool has_alpha, DirectX::ScratchImage& out)
+	{
+		const HRESULT hr = out.Initialize2D(DXGI_FORMAT_B8G8R8A8_UNORM, src.width, src.height, 1, 1);
+		if (FAILED(hr)) return hr;
+		const DirectX::Image* img = out.GetImage(0, 0, 0);
+		for (size_t y = 0; y < src.height; ++y) {
+			const uint8_t* s = src.pixels + y * src.rowPitch;
+			uint8_t* d = img->pixels + y * img->rowPitch;
+			for (size_t x = 0; x < src.width; ++x, d += 4) {
+				d[0] = d[1] = d[2] = *s++;
+				d[3] = has_alpha ? *s++ : 255;
+			}
+		}
+		return S_OK;
+	}
+
+	void Store_Luminance(const DirectX::Image& bgra, bool has_alpha, uint8_t* bits, int pitch, int left, int top)
+	{
+		const size_t unit = has_alpha ? 2 : 1;
+		for (size_t y = 0; y < bgra.height; ++y) {
+			const uint8_t* s = bgra.pixels + y * bgra.rowPitch;
+			uint8_t* d = bits + (static_cast<size_t>(top) + y) * pitch + left * unit;
+			for (size_t x = 0; x < bgra.width; ++x, s += 4) {
+				*d++ = static_cast<uint8_t>((s[2] * 54u + s[1] * 183u + s[0] * 19u + 128u) >> 8);
+				if (has_alpha) *d++ = s[3];
+			}
+		}
+	}
+
 	// Converts an image to the target size and format; the result lives in one of the scratch buffers.
 	HRESULT Convert_Image(const DirectX::Image& src, unsigned dst_width, unsigned dst_height, DXGI_FORMAT dst_format,
 	                      DirectX::TEX_FILTER_FLAGS filter, DirectX::ScratchImage scratch[3], const DirectX::Image** out)
@@ -231,7 +269,8 @@ HRESULT TexUtil::Copy_Surface(WW3DSurfaceHandle dst, const RECT* dst_rect_in, WW
 
 	// scaling and/or format conversion via DirectXTex
 	const DXGI_FORMAT sfmt = To_DXGI(sd.Format);
-	const DXGI_FORMAT dfmt = To_DXGI(dd.Format);
+	const bool luminance_out = Is_Luminance_Format(dd.Format);
+	const DXGI_FORMAT dfmt = luminance_out ? DXGI_FORMAT_B8G8R8A8_UNORM : To_DXGI(dd.Format);
 	if (sfmt == DXGI_FORMAT_UNKNOWN || dfmt == DXGI_FORMAT_UNKNOWN) {
 		WWDEBUG_SAY(("TexUtil::Copy_Surface: Format %d -> %d not supported\n", (int)sd.Format, (int)dd.Format));
 		RenderDevice::Unlock_Surface(src);
@@ -240,8 +279,13 @@ HRESULT TexUtil::Copy_Surface(WW3DSurfaceHandle dst, const RECT* dst_rect_in, WW
 
 	DirectX::ScratchImage scratch[3];
 	const DirectX::Image* result = nullptr;
-	const DirectX::Image srcimg = Make_Image(sd.Format, sfmt, sl.pBits, sl.Pitch, sr.left, sr.top, sw, sh);
-	hr = Convert_Image(srcimg, dw, dh, dfmt, To_Filter_Flags(filter), scratch, &result);
+	DirectX::Image srcimg = Make_Image(sd.Format, sfmt, sl.pBits, sl.Pitch, sr.left, sr.top, sw, sh);
+	DirectX::ScratchImage expanded;
+	if (Is_Luminance_Format(sd.Format)) {
+		hr = Expand_Luminance(srcimg, sd.Format == WW3D_FMT_A8L8, expanded);
+		if (SUCCEEDED(hr)) srcimg = *expanded.GetImage(0, 0, 0);
+	}
+	if (SUCCEEDED(hr)) hr = Convert_Image(srcimg, dw, dh, dfmt, To_Filter_Flags(filter), scratch, &result);
 	RenderDevice::Unlock_Surface(src);
 	if (FAILED(hr)) {
 		WWDEBUG_SAY(("TexUtil::Copy_Surface: DirectXTex error 0x%08X\n", (unsigned)hr));
@@ -254,7 +298,8 @@ HRESULT TexUtil::Copy_Surface(WW3DSurfaceHandle dst, const RECT* dst_rect_in, WW
 		WWDEBUG_SAY(("TexUtil::Copy_Surface: cannot lock destination (Pool %d)\n", (int)dd.Pool));
 		return hr;
 	}
-	Copy_Rows(dd.Format, result->pixels, (int)result->rowPitch, 0, 0, dl.pBits, dl.Pitch, dr.left, dr.top, dw, dh);
+	if (luminance_out) Store_Luminance(*result, dd.Format == WW3D_FMT_A8L8, static_cast<uint8_t*>(dl.pBits), dl.Pitch, dr.left, dr.top);
+	else Copy_Rows(dd.Format, result->pixels, (int)result->rowPitch, 0, 0, dl.pBits, dl.Pitch, dr.left, dr.top, dw, dh);
 	RenderDevice::Unlock_Surface(dst);
 	return S_OK;
 }

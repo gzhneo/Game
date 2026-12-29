@@ -1,6 +1,6 @@
 # Many equal buildings per base (power plants, barracks, supply centers) in the Tournament Lake replay, camera close
 # enough to see building shadows; compared with and without mesh instancing.
-# frame   x      y      zoom   drehung   neigung
+# frame   x      y      zoom   rotation   pitch
 3000      0.134  0.874  0.40   0         standard
 3600      0.134  0.874  0.40   0         standard
 3700      0.860  0.868  0.40   0         standard

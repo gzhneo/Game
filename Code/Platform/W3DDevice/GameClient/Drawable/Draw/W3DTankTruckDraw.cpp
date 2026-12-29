@@ -98,8 +98,11 @@ void W3DTankTruckDrawModuleData::buildFieldParse(MultiIniFieldParse& p)
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 W3DTankTruckDraw::W3DTankTruckDraw( Thing *thing, const ModuleData* moduleData ) : W3DModelDraw( thing, moduleData ),
-m_dirtEffect(nullptr), m_dustEffect(nullptr), m_powerslideEffect(nullptr), m_effectsInitialized(false),
+m_dirtEffect(nullptr), m_dustEffect(nullptr), m_powerslideEffect(nullptr),
+m_dustEffectID(INVALID_PARTICLE_SYSTEM_ID), m_dirtEffectID(INVALID_PARTICLE_SYSTEM_ID), m_powerslideEffectID(INVALID_PARTICLE_SYSTEM_ID),
+m_effectsInitialized(false),
 m_wasAirborne(false), m_isPowersliding(false), m_frontWheelRotation(0), m_rearWheelRotation(0),
+m_midFrontWheelRotation(0), m_midRearWheelRotation(0),
 m_frontRightTireBone(0), m_frontLeftTireBone(0), m_rearLeftTireBone(0),m_rearRightTireBone(0),
 m_prevRenderObj(nullptr)
 {	 
@@ -115,6 +118,7 @@ m_prevRenderObj(nullptr)
 		m_treads[i].m_robj = nullptr;
 
 	m_treadCount=0;
+	m_treadSerial=0;
 
 #ifdef SHOW_TANK_DEBRIS
 	if (getW3DTankTruckDrawModuleData())
@@ -186,8 +190,21 @@ void W3DTankTruckDraw::stopMoveDebris( void )
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+void W3DTankTruckDraw::forgetExpiredEmitters( void )
+{
+	if (m_dustEffect && TheParticleSystemManager->findParticleSystem(m_dustEffectID) != m_dustEffect)
+		m_dustEffect = nullptr;
+	if (m_dirtEffect && TheParticleSystemManager->findParticleSystem(m_dirtEffectID) != m_dirtEffect)
+		m_dirtEffect = nullptr;
+	if (m_powerslideEffect && TheParticleSystemManager->findParticleSystem(m_powerslideEffectID) != m_powerslideEffect)
+		m_powerslideEffect = nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
 void W3DTankTruckDraw::tossEmitters()
 {
+	forgetExpiredEmitters();
 	if (m_dustEffect)
 	{
 		m_dustEffect->attachToObject(nullptr);
@@ -229,6 +246,7 @@ void W3DTankTruckDraw::setFullyObscuredByShroud(Bool fullyObscured)
  */
 void W3DTankTruckDraw::createEmitters( void )
 {
+	forgetExpiredEmitters();
 	if (getDrawable()->isDrawableEffectivelyHidden())
 		return;
 	if (getW3DTankTruckDrawModuleData())
@@ -241,6 +259,7 @@ void W3DTankTruckDraw::createEmitters( void )
 			if (sysTemplate)
 			{
 				m_dustEffect = TheParticleSystemManager->createParticleSystem( sysTemplate );
+				m_dustEffectID = m_dustEffect->getSystemID();
 				m_dustEffect->attachToObject(getDrawable()->getObject());
 				// important: mark it as do-not-save, since we'll just re-create it when we reload.
 				m_dustEffect->setSaveable(FALSE);
@@ -257,6 +276,7 @@ void W3DTankTruckDraw::createEmitters( void )
 			if (sysTemplate)
 			{
 				m_dirtEffect = TheParticleSystemManager->createParticleSystem( sysTemplate );
+				m_dirtEffectID = m_dirtEffect->getSystemID();
 				m_dirtEffect->attachToObject(getDrawable()->getObject());
 				// important: mark it as do-not-save, since we'll just re-create it when we reload.
 				m_dirtEffect->setSaveable(FALSE);
@@ -272,6 +292,7 @@ void W3DTankTruckDraw::createEmitters( void )
 			if (sysTemplate)
 			{
 				m_powerslideEffect = TheParticleSystemManager->createParticleSystem( sysTemplate );
+				m_powerslideEffectID = m_powerslideEffect->getSystemID();
 				m_powerslideEffect->attachToObject(getDrawable()->getObject());
 				// important: mark it as do-not-save, since we'll just re-create it when we reload.
 				m_powerslideEffect->setSaveable(FALSE);
@@ -459,6 +480,7 @@ void W3DTankTruckDraw::updateTreadObjects(void)
 							m_treads[m_treadCount].m_type = TreadType::TREAD_MIDDLE;	//default type
 							subObj->Set_User_Data(&m_treads[m_treadCount].m_materialSettings);	//tell W3D about custom material settings
 							m_treads[m_treadCount].m_materialSettings.customUVOffset=Vector2(0,0);
+							m_treads[m_treadCount].m_scroll = TreadScroll();
 							//Commented out since on vehicles with wheels, it makes no sense to turn with treads.
 /*							switch (meshName[6])	//check next character after 'TREADS'
 							{
@@ -532,6 +554,9 @@ void W3DTankTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 		updateBones();
 		updateTreadObjects();
 	}
+	m_treadSerial = TheGameClient->getTickSerial();
+	for (Int i=0; i<m_treadCount; i++)
+		m_treads[i].m_scroll.beginTick(m_treads[i].m_materialSettings);
 	// get object physics state
 	PhysicsBehavior *physics = obj->getPhysics();
 	if (physics == nullptr)
@@ -558,64 +583,59 @@ void W3DTankTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 			if (!renderOnly)
 				m_rearWheelRotation += rotationFactor*speed;
 		}
+		m_midFrontWheelRotation = m_frontWheelRotation;
+		m_midRearWheelRotation = m_rearWheelRotation;
 		Matrix3D wheelXfrm(1);
 		if (m_frontLeftTireBone) 
 		{
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_frontLeftHeightOffset);		 
 			wheelXfrm.Rotate_Z(wheelInfo->m_wheelAngle);
 			wheelXfrm.Rotate_Y(m_frontWheelRotation);
-			getRenderObject()->Capture_Bone( m_frontLeftTireBone );
-			getRenderObject()->Control_Bone( m_frontLeftTireBone, wheelXfrm );
+			controlBone( m_frontLeftTireBone, wheelXfrm );
 
 			wheelXfrm.Make_Identity();
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_frontRightHeightOffset);
 			wheelXfrm.Rotate_Z(wheelInfo->m_wheelAngle);
 			wheelXfrm.Rotate_Y(m_frontWheelRotation);
-			getRenderObject()->Capture_Bone( m_frontRightTireBone );
-			getRenderObject()->Control_Bone( m_frontRightTireBone, wheelXfrm );	
+			controlBone( m_frontRightTireBone, wheelXfrm );
 		}
 		if (m_rearLeftTireBone) 
 		{
 			wheelXfrm.Make_Identity();
 			wheelXfrm.Rotate_Y(m_rearWheelRotation);
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_rearLeftHeightOffset);
-			getRenderObject()->Capture_Bone( m_rearLeftTireBone );
-			getRenderObject()->Control_Bone( m_rearLeftTireBone, wheelXfrm );	
+			controlBone( m_rearLeftTireBone, wheelXfrm );
 
 			wheelXfrm.Make_Identity();
 			wheelXfrm.Rotate_Y(m_rearWheelRotation);
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_rearRightHeightOffset);
-			getRenderObject()->Capture_Bone( m_rearRightTireBone );
-			getRenderObject()->Control_Bone( m_rearRightTireBone, wheelXfrm );	
+			controlBone( m_rearRightTireBone, wheelXfrm );
 		}
 		if (m_midFrontLeftTireBone) 
 		{
+			wheelXfrm.Make_Identity();
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_frontLeftHeightOffset);		 
 			wheelXfrm.Rotate_Z(wheelInfo->m_wheelAngle);
 			wheelXfrm.Rotate_Y(m_midFrontWheelRotation);
-			getRenderObject()->Capture_Bone( m_midFrontLeftTireBone );
-			getRenderObject()->Control_Bone( m_midFrontLeftTireBone, wheelXfrm );
+			controlBone( m_midFrontLeftTireBone, wheelXfrm );
 
 			wheelXfrm.Make_Identity();
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_frontRightHeightOffset);
 			wheelXfrm.Rotate_Z(wheelInfo->m_wheelAngle);
 			wheelXfrm.Rotate_Y(m_midFrontWheelRotation);
-			getRenderObject()->Capture_Bone( m_midFrontRightTireBone );
-			getRenderObject()->Control_Bone( m_midFrontRightTireBone, wheelXfrm );	
+			controlBone( m_midFrontRightTireBone, wheelXfrm );
 		}
 		if (m_midRearLeftTireBone) 
 		{
 			wheelXfrm.Make_Identity();
 			wheelXfrm.Rotate_Y(m_midRearWheelRotation);
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_rearLeftHeightOffset);
-			getRenderObject()->Capture_Bone( m_midRearLeftTireBone );
-			getRenderObject()->Control_Bone( m_midRearLeftTireBone, wheelXfrm );	
+			controlBone( m_midRearLeftTireBone, wheelXfrm );
 
 			wheelXfrm.Make_Identity();
 			wheelXfrm.Rotate_Y(m_midRearWheelRotation);
 			wheelXfrm.Adjust_Z_Translation(wheelInfo->m_rearRightHeightOffset);
-			getRenderObject()->Capture_Bone( m_midRearRightTireBone );
-			getRenderObject()->Control_Bone( m_midRearRightTireBone, wheelXfrm );	
+			controlBone( m_midRearRightTireBone, wheelXfrm );
 		}
 	}
 
@@ -644,8 +664,10 @@ void W3DTankTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 			if (wheelInfo && wheelInfo->m_framesAirborne>3) {
 				Real factor = static_cast<Real>(1 + wheelInfo->m_framesAirborne/16);
 				if (factor>2.0) factor = 2.0;
-				m_dustEffect->setSizeMultiplier(factor*SIZE_CAP);
-				m_dustEffect->trigger();
+				if (m_dustEffect) {
+					m_dustEffect->setSizeMultiplier(factor*SIZE_CAP);
+					m_dustEffect->trigger();
+				}
 				m_landingSound.setPosition(obj->getPosition());
 				TheAudio->addAudioEvent(&m_landingSound);
 			} else {
@@ -714,7 +736,7 @@ void W3DTankTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 	m_treadDebrisRight->setBurstCountMultiplier( velMult.z );
 #endif
 	//Update movement of treads
-	if (m_treadCount && !renderOnly)	// tread UV only in the tick
+	if (m_treadCount && obj->getAIUpdateInterface() && !renderOnly)	// tread UV only in the tick
 	{
 		Real offset_u;
 		Real treadScrollSpeed=getW3DTankTruckDrawModuleData()->m_treadAnimationRate;
@@ -747,6 +769,24 @@ void W3DTankTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 			}
 		}
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DTankTruckDraw::showInterpolated(const Matrix3D* transformMtx, Real alpha)
+{
+	W3DModelDraw::showInterpolated(transformMtx, alpha);
+	if (m_treadSerial == TheGameClient->getTickSerial())
+		for (Int i=0; i<m_treadCount; i++)
+			m_treads[i].m_scroll.showInterpolated(m_treads[i].m_materialSettings, alpha);
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DTankTruckDraw::endInterpolated()
+{
+	if (m_treadSerial == TheGameClient->getTickSerial())
+		for (Int i=0; i<m_treadCount; i++)
+			m_treads[i].m_scroll.endInterpolated(m_treads[i].m_materialSettings);
+	W3DModelDraw::endInterpolated();
 }
 
 // ------------------------------------------------------------------------------------------------

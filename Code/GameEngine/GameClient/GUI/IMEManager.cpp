@@ -48,6 +48,10 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+// Input method composition exists on Windows only; elsewhere the window package supplies the manager
+// that passes typed characters on (CreateIMEManagerInterface).
+#if defined(_WIN32)
+
 #include "Windows.h"
 #include "mbstring.h"
 
@@ -1567,3 +1571,5 @@ void IMEManager::updateStatusWindow( void )
 
 }
 
+
+#endif // _WIN32

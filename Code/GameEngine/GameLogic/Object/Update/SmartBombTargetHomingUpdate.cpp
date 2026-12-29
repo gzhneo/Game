@@ -131,13 +131,18 @@ void SmartBombTargetHomingUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
 	// extend base class
 	UpdateModule::xfer( xfer );
 
+	if( version >= 2 )
+	{
+		xfer->xferBool( &m_targetReceived );
+		xfer->xferCoord3D( &m_target );
+	}
 
 }  // end xfer
 

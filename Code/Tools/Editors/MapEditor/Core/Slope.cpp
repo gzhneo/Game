@@ -26,8 +26,9 @@ constexpr float DEGREES = 57.29577951f;
 
 float heightAt(const MapModel::HeightMap &hm, int x, int y)
 {
-	if (x < 0 || y < 0 || x >= hm.width || y >= hm.height)
-		return 0.0f;
+	// The map ends there: the last row and column have no slope towards the outside.
+	x = std::clamp(x, 0, hm.width - 1);
+	y = std::clamp(y, 0, hm.height - 1);
 	return static_cast<float>(hm.heights[static_cast<std::size_t>(y) * static_cast<std::size_t>(hm.width) + static_cast<std::size_t>(x)]) * HEIGHT_STEP;
 }
 

@@ -49,8 +49,10 @@ void MainWindow::openDialog()
 		openMapFile(path);
 }
 
-bool MainWindow::openMapFile(const QString &path, QString *error)
+bool MainWindow::openMapFile(const QString &file, QString *error)
 {
+	// The engine changes the current folder: a relative path would later save into the game data.
+	const QString path = QFileInfo(file).absoluteFilePath();
 	if (!confirmUnsavedChanges())
 		return false;
 	auto open = std::make_unique<OpenMap>();
@@ -95,7 +97,7 @@ void MainWindow::showMapModel(MapModel::Map map, const QString &name)
 
 void MainWindow::save(bool saveAs)
 {
-	if (!m_state.map)
+	if (!m_state.map || dragInProgress())
 		return;
 	// What the view shows is what is saved: a mold being placed goes in as a step.
 	finishMold(true);

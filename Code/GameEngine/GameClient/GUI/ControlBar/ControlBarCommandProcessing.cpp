@@ -531,7 +531,7 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 			// send the message
 			GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_QUEUE_UPGRADE );
 			msg->appendObjectIDArgument( obj->getID() );
-			msg->appendIntegerArgument( upgradeT->getUpgradeNameKey() );
+			msg->appendIntegerArgument( TheUpgradeCenter->getCommandID( upgradeT ) );
 
 			break;
 
@@ -576,7 +576,7 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 			// send the message
 			GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_QUEUE_UPGRADE );
 			msg->appendObjectIDArgument( objID );
-			msg->appendIntegerArgument( upgradeT->getUpgradeNameKey() );
+			msg->appendIntegerArgument( TheUpgradeCenter->getCommandID( upgradeT ) );
 
 			break;
 
@@ -617,7 +617,7 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 
 			// send the message
 			GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_CANCEL_UPGRADE );
-			msg->appendIntegerArgument( upgradeT->getUpgradeNameKey() );
+			msg->appendIntegerArgument( TheUpgradeCenter->getCommandID( upgradeT ) );
 
 			break;
 
@@ -683,8 +683,13 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 			// for the matching control button
 			//
 			for( i = 0; i < MAX_COMMANDS_PER_SET; i++ )
+			{
 				if( m_containData[ i ].control == control )
+				{
 					objID = m_containData[ i ].objectID;
+					break;
+				}
+			}
 
 			// get the actual object
 			Object *objWantingExit = TheGameLogic->findObjectByID( objID );
@@ -696,10 +701,14 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 				//
 				// remove from inventory data to avoid future matches ... the inventory update
 				// cycle of the UI will repopulate any buttons as the contents of objects
-				// change so this is only an edge case that will be visually corrected next frame
+				// change so this is only an edge case that will be visually corrected next frame.
+				// An empty transport slot is clickable too and has no entry at all.
 				//
-				m_containData[ i ].control = nullptr;
-				m_containData[ i ].objectID = INVALID_ID;
+				if( i < MAX_COMMANDS_PER_SET )
+				{
+					m_containData[ i ].control = nullptr;
+					m_containData[ i ].objectID = INVALID_ID;
+				}
 				break;  // exit case
 
 			}  // end if
@@ -870,7 +879,7 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 			
 		
 			GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_PURCHASE_SCIENCE );
-			msg->appendIntegerArgument( st );
+			msg->appendIntegerArgument( TheScienceStore->getCommandID( st ) );
 			
 			markUIDirty();
 

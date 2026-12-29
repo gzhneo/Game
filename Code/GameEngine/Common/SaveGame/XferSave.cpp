@@ -35,6 +35,7 @@
 #include "Common/Snapshot.h"
 #include "Common/GameMemory.h"
 #include "Engine/UserDataFiles.h"
+#include "Engine/Utf16.h"
 
 // PRIVATE TYPES //////////////////////////////////////////////////////////////////////////////////
 class XferBlockData : public MemoryPoolObject
@@ -330,8 +331,11 @@ void XferSave::xferAsciiString( AsciiString *asciiStringData )
 void XferSave::xferUnicodeString( UnicodeString *unicodeStringData )
 {
 	
+	// the file holds UTF-16 code units, and the length counts them
+	const Engine::Utf16::WideText text( unicodeStringData->str(), static_cast<size_t>( unicodeStringData->getLength() ) );
+
 	// sanity
-	if( unicodeStringData->getLength() > 255 )
+	if( text.size() > 255 )
 	{
 
 		DEBUG_CRASH(( "XferSave cannot save this unicode string because it's too long.  Change the size of the length header (but be sure to preserve save file compatability\n" ));
@@ -340,12 +344,12 @@ void XferSave::xferUnicodeString( UnicodeString *unicodeStringData )
 	}  // end if
 
 	// save length of string to follow
-	UnsignedByte len = static_cast<UnsignedByte>(unicodeStringData->getLength());
+	UnsignedByte len = static_cast<UnsignedByte>(text.size());
 	xferUnsignedByte( &len );
 
 	// save string data
 	if( len > 0 )
-		xferUser( (void *)unicodeStringData->str(), sizeof( WideChar ) * len );
+		xferUser( const_cast<void *>( text.bytes() ), static_cast<Int>( sizeof( UnsignedShort ) ) * len );
 
 }  // end xferUnicodeString
 

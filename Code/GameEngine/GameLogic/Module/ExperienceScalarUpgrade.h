@@ -67,6 +67,8 @@ public:
 	ExperienceScalarUpgrade( Thing *thing, const ModuleData* moduleData );
 	// virtual destructor prototype defined by MemoryPoolObject
 
+	virtual Bool resetUpgrade( UpgradeMaskType keyMask ) override;	///< also takes the bonus back, so running again does not add it twice
+
 protected:
 
 	virtual void upgradeImplementation( ) override; ///< Here's the actual work of Upgrading

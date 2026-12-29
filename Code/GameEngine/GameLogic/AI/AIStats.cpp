@@ -21,6 +21,7 @@
 #include "GameLogic/AIPlayer.h"
 #include "GameLogic/AIStats.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/Locomotor.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/VictoryConditions.h"
@@ -92,6 +93,125 @@ namespace
 		Bool higherPriority;
 	};
 	BlockerNote s_blockerNote[STUCK_TRACK_MAX];
+
+	// Unit frames of AIStats_sampleTraffic.
+	struct TrafficSums
+	{
+		Int64 moving, waiting, blocked, standing, passing;
+		// standing units by reason
+		Int64 standingWaiting, standingRestingBlocker, standingMutual, standingBehindStanding, standingBehindMoving, standingFree;
+	};
+	TrafficSums s_traffic;
+
+	struct TrafficTrack
+	{
+		Real x, y;				///< position in the last frame
+		Bool standing;			///< stood in the last frame although it wanted to move
+		UnsignedInt lastMoving;	///< last frame in which the unit wanted to move
+		Real goalX, goalY;		///< target of the scene order
+		Bool hasGoal;
+		UnsignedInt lastSeen;	///< last frame in which the unit was alive
+	};
+	TrafficTrack s_trafficTrack[STUCK_TRACK_MAX];
+	UnsignedInt s_trafficFrame;	///< last sampled frame
+}
+
+void AIStats_noteTrafficGoal( const Object *obj, const Coord3D &goal )
+{
+	const UnsignedInt id = static_cast<UnsignedInt>( obj->getID() );
+	if (id >= STUCK_TRACK_MAX)
+		return;
+	s_trafficTrack[id].goalX = goal.x;
+	s_trafficTrack[id].goalY = goal.y;
+	s_trafficTrack[id].hasGoal = TRUE;
+}
+
+void AIStats_sampleTraffic( UnsignedInt frame )
+{
+	s_trafficFrame = frame;
+	for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+	{
+		const UnsignedInt id = static_cast<UnsignedInt>( obj->getID() );
+		AIUpdateInterface *ai = obj->getAIUpdateInterface();
+		if (ai == nullptr || id >= STUCK_TRACK_MAX || obj->isEffectivelyDead() || !ai->isDoingGroundMovement())
+			continue;
+		TrafficTrack &track = s_trafficTrack[id];
+		const Coord3D *pos = obj->getPosition();
+		const Real dx = pos->x - track.x, dy = pos->y - track.y;
+		track.x = pos->x;
+		track.y = pos->y;
+		track.lastSeen = frame;
+		track.standing = FALSE;
+		if (!ai->isMoving())
+			continue;
+		track.lastMoving = frame;
+		++s_traffic.moving;
+		if (ai->isWaitingForPath())
+			++s_traffic.waiting;
+		else if (ai->getNumFramesBlocked() > 0)
+			++s_traffic.blocked;
+		const Locomotor *locomotor = ai->getCurLocomotor();
+		const Real slow = locomotor ? 0.1f * locomotor->getMaxSpeedForCondition( obj->getBodyModule()->getDamageState() ) : 0.0f;
+		if (dx * dx + dy * dy < slow * slow)
+		{
+			track.standing = TRUE;
+			++s_traffic.standing;
+			const BlockerNote &note = s_blockerNote[id];
+			if (ai->isWaitingForPath())
+				++s_traffic.standingWaiting;
+			else if (note.frame == 0 || frame - note.frame > 1)
+				++s_traffic.standingFree;
+			else if (!note.blockerMoving)
+				++s_traffic.standingRestingBlocker;
+			else if (note.mutual)
+				++s_traffic.standingMutual;
+			else if (note.blockerId < STUCK_TRACK_MAX && s_trafficTrack[note.blockerId].standing)
+				++s_traffic.standingBehindStanding;
+			else
+				++s_traffic.standingBehindMoving;
+		}
+		if (ai->isIgnoringCollisions())
+			++s_traffic.passing;
+	}
+}
+
+void AIStats_logTraffic( void )
+{
+	if (TheGlobalData->m_aiStatsInterval <= 0)
+		return;
+	const Real moving = static_cast<Real>( MAX( s_traffic.moving, static_cast<Int64>( 1 ) ) );
+	char line[256];
+	WWFormat::Into(line, "TRAFFIC moving_unit_frames {:d} waiting {:.4f} blocked {:.4f} standing {:.4f} passing {:.4f}", s_traffic.moving,
+		static_cast<Real>( s_traffic.waiting ) / moving, static_cast<Real>( s_traffic.blocked ) / moving,
+		static_cast<Real>( s_traffic.standing ) / moving, static_cast<Real>( s_traffic.passing ) / moving);
+	GameEngine_RunnerLog( line );
+
+	WWFormat::Into(line, "TRAFFIC_STANDING waiting {:.4f} blocker_at_rest {:.4f} mutual {:.4f} behind_standing {:.4f} behind_moving {:.4f} no_blocker {:.4f}",
+		static_cast<Real>( s_traffic.standingWaiting ) / moving, static_cast<Real>( s_traffic.standingRestingBlocker ) / moving,
+		static_cast<Real>( s_traffic.standingMutual ) / moving, static_cast<Real>( s_traffic.standingBehindStanding ) / moving,
+		static_cast<Real>( s_traffic.standingBehindMoving ) / moving, static_cast<Real>( s_traffic.standingFree ) / moving);
+	GameEngine_RunnerLog( line );
+
+	std::vector<UnsignedInt> rest;
+	Real distance = 0.0f;
+	Int underway = 0;
+	// The objects are gone by the time the run ends.
+	for (const TrafficTrack &track : s_trafficTrack)
+	{
+		if (!track.hasGoal || track.lastSeen != s_trafficFrame)
+			continue;
+		const Real dx = track.x - track.goalX, dy = track.y - track.goalY;
+		distance += sqrtf( dx * dx + dy * dy );
+		rest.push_back( track.lastMoving );
+		if (track.lastMoving == s_trafficFrame)
+			++underway;
+	}
+	if (rest.empty())
+		return;
+	std::sort( rest.begin(), rest.end() );
+	WWFormat::Into(line, "TRAFFIC_ORDER units {:d} at_rest_p50 {:d} p90 {:d} last {:d} underway {:d} mean_distance {:.1f}", rest.size(),
+		rest[rest.size() / 2], rest[rest.size() * 9 / 10], rest.back(), underway, distance / static_cast<Real>( rest.size() ));
+	GameEngine_RunnerLog( line );
 }
 
 void AIStats_noteBlocker( const Object *obj, const Object *blocker, Bool blockerMoving, Bool mutual, Bool higherPriority )
@@ -158,8 +278,9 @@ void AIStats_logKill( const Object *killer, const Object *victim )
 	const AICommanderPlayer *commander = AICommanderPlayer::commanderOf( const_cast<Player *>( vp ) );
 	const Bool inMission = commander != nullptr && commander->isInMission( victim->getID() );
 	const Bool inScriptTeam = !victim->isKindOf( KINDOF_STRUCTURE ) && vp->getDefaultTeam() != nullptr && victim->getTeam() != vp->getDefaultTeam();
-	char line[288];
-	WWFormat::Into(line, "AILOSS {:d} player {:d} template {} value {:d} buildings {:d} from_player {:d} from_template {} from_building {:d} pos {} in_mission {:d} script_team {:d}", TheGameLogic->getFrame(), vp->getPlayerIndex(), victim->getTemplate()->getName().str(), victim->getTemplate()->friend_getBuildCost(), victim->isKindOf( KINDOF_STRUCTURE ) ? 1 : 0, kp->getPlayerIndex(), killer->getTemplate()->getName().str(), killer->isKindOf( KINDOF_STRUCTURE ) ? 1 : 0, zone, inMission ? 1 : 0, inScriptTeam ? 1 : 0);
+	char line[320];
+	WWFormat::Into(line, "AILOSS {:d} player {:d} template {} value {:d} buildings {:d} from_player {:d} from_template {} from_building {:d} pos {} in_mission {:d} script_team {:d} aircraft {:d} by_aircraft {:d}", TheGameLogic->getFrame(), vp->getPlayerIndex(), victim->getTemplate()->getName().str(), victim->getTemplate()->friend_getBuildCost(), victim->isKindOf( KINDOF_STRUCTURE ) ? 1 : 0, kp->getPlayerIndex(), killer->getTemplate()->getName().str(), killer->isKindOf( KINDOF_STRUCTURE ) ? 1 : 0, zone, inMission ? 1 : 0, inScriptTeam ? 1 : 0,
+		victim->isKindOf( KINDOF_AIRCRAFT ) ? 1 : 0, killer->isKindOf( KINDOF_AIRCRAFT ) ? 1 : 0);
 	GameEngine_RunnerLog( line );
 }
 

@@ -28,7 +28,11 @@
 
 #include "GameNetwork/networkutil.h"
 
+#if defined(_WIN32)
 #include <ws2tcpip.h>
+#else
+#include "Lib/GzhSocket.h"
+#endif
 
 Int MAX_FRAMES_AHEAD = 128;
 Int MIN_RUNAHEAD = 6;	// 200 ms at 30 frames per second; more only where the latency needs it

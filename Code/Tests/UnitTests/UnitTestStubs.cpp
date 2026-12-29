@@ -52,7 +52,7 @@ DEBUG_EXTERN_C void DebugLog(const char *format, ...)
 	va_end(args);
 }
 
-DEBUG_EXTERN_C char* TheCurrentIgnoreCrashPtr = nullptr;
+DEBUG_EXTERN_C thread_local char* TheCurrentIgnoreCrashPtr = nullptr;
 
 DEBUG_EXTERN_C void DebugCrash(const char *format, ...)
 {

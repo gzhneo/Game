@@ -81,6 +81,7 @@
 #include "WW3D2/Mesh/mesh.h"
 #include "WW3D2/Mesh/meshmdl.h"
 #include "WW3D2/Effects/segline.h"
+#include "LogicMath/LogicMath.h"
 
 
 constexpr auto MAX_DISPLAY_NODES = 512;
@@ -400,8 +401,8 @@ void W3DWaypointBuffer::drawWaypoints(RenderInfoClass &rinfo)
 								{
 
 									Real angle = obj->getOrientation();
-									Real c = static_cast<Real>(cos(angle));
-									Real s = static_cast<Real>(sin(angle)); 
+									Real c = static_cast<Real>(LogicMath::cosf(angle));
+									Real s = static_cast<Real>(LogicMath::sinf(angle)); 
 
 									Coord3D NRPToCtrDelta;
 									NRPToCtrDelta.x = naturalRallyPoint.x - ctr->x;

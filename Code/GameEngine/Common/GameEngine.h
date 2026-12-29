@@ -90,6 +90,9 @@ public:
 	virtual Int  getFramesPerSecondLimit( void );			///< Get maxFPS.  Not inline since it is called from another lib.
 	virtual void setQuitting( Bool quitting );				///< set quitting status
 	virtual Bool getQuitting(void);						///< is app getting ready to quit.
+	/// Closing the window in a network game: leaves like the quit menu, so the others learn of it and
+	/// our units go to allies, and quits once the game is over (at the latest after a few seconds).
+	void quitAfterLeavingGame( void );
 	void setRenderFpsLimit( Int fps ) { m_renderFpsLimit = fps; }	///< cap for render-only frames, 0 = none (tests)
 
 	virtual Bool isMultiplayerSession( void );
@@ -119,6 +122,8 @@ protected:
 	Int m_maxFPS;																									///< Maximum frames per second allowed
 	Int m_renderFpsLimit;																			///< Cap for render-only frames (Options.ini RenderFPSLimit, 0 = none)
   Bool m_quitting;  ///< true when we need to quit the game
+	Bool m_leavingToQuit = FALSE;						///< quitAfterLeavingGame() is under way
+	UnsignedInt m_leaveDeadline = 0;
 	Bool m_isActive;	///< app has OS focus.
 
 private:

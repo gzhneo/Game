@@ -60,6 +60,7 @@
 #include "W3DDevice/GameClient/W3DCustomScene.h"
 #include "formatinto.h"
 #include "W3DWaterInternal.h"
+#include "LogicMath/LogicMath.h"
 
 // Sky plane, sky body and the mirror reflection
 
@@ -147,6 +148,10 @@ void WaterRenderObjClass::renderMirror(CameraClass *cam)
 	Matrix3D reflectedTransform(rRight,rUp,rN,rPos);
 
 
+	// The mirror scene sets the lights of its last object; the main scene must not inherit them.
+	RenderDevice::LightingState lighting;
+	RenderDevice::Save_Lighting(lighting);
+
 	RenderDevice::Begin_Target_Pass(RENDER_GPU_PASS_MIRROR, static_cast<TextureClass*>(m_pReflectionTexture));
 
 	// Clear the backbuffer
@@ -181,6 +186,8 @@ void WaterRenderObjClass::renderMirror(CameraClass *cam)
 	ShaderClass::Invert_Backface_Culling(false);
 
 	WW3D::End_Render(false);
+
+	RenderDevice::Restore_Lighting(lighting);
 
 	// Change the rendertarget back to the main backbuffer
 	RenderDevice::End_Target_Pass(RENDER_GPU_PASS_MIRROR);
@@ -297,7 +304,7 @@ void WaterRenderObjClass::renderSkyBody(Matrix3D *mat)
 
 	Real angle=Vector3::Dot_Product(WorldUp,pView);
 
-	angle = acos(angle);
+	angle = LogicMath::acosf(angle);
 
 
 	Matrix3D tm(1);

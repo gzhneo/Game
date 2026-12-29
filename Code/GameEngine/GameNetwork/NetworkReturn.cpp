@@ -23,6 +23,8 @@
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/networkutil.h"
 
+#include <climits>
+
 namespace
 {
 	/// Frames between the command and the return frame beyond the run ahead: time for the returning
@@ -110,6 +112,12 @@ Bool Network::getReturnState(Int slot, ::Engine::SessionReturnState &out)
 void Network::processPlayerReturn(NetPlayerReturnCommandMsg *msg)
 {
 	const Int slot = msg->getSlot();
+	// Only the host, always slot 0, lets a player back in. Checked here and not on receipt: the command
+	// counts for its frame, and all machines must skip it alike.
+	if (msg->getPlayerID() != 0) {
+		DEBUG_LOG(("Network::processPlayerReturn - return of slot %d announced by player %d, not the host, ignored\n", slot, msg->getPlayerID()));
+		return;
+	}
 	if (!m_conMgr->admitReturningPlayer(msg, static_cast<UnsignedInt>(m_lastFrameCompleted))) {
 		return;
 	}
@@ -153,6 +161,11 @@ void Network::beginReturn(ReturnFeed *feed)
 void Network::setReturnFrame(UnsignedInt frame, UnsignedInt prefill, UnsignedInt packetRouter)
 {
 	if (m_localStatus != NETLOCALSTATUS_RETURNING || m_returnFrame != 0 || frame == 0) {
+		return;
+	}
+	// both numbers come from the host's message; no host counts further ahead than this
+	if (prefill > static_cast<UnsignedInt>(MAX_PREFILL) || frame > static_cast<UnsignedInt>(INT_MAX - MAX_PREFILL - 1)) {
+		DEBUG_LOG(("Network::setReturnFrame - frame %u with %u frames ahead refused\n", frame, prefill));
 		return;
 	}
 	m_returnFrame = frame;

@@ -1,5 +1,5 @@
-# Kampagne USA (leicht), erste Mission gewinnen und in der Punkteanzeige das Fenster schliessen (WM_CLOSE,
-# wie Alt+F4) -- das Programm endet zwischen zwei Missionen.
+# Campaign USA (easy), win the first mission and close the window on the score screen (WM_CLOSE,
+# like Alt+F4) -- the program ends between two missions.
 mainMenu
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonUSA
@@ -11,5 +11,5 @@ window ScoreScreen.wnd:ButtonContinue 900
 wait 60
 close
 wait 600
-log WM_CLOSE ohne Wirkung
+log WM_CLOSE without effect
 quit

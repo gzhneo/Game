@@ -241,6 +241,14 @@ GZH:InternetOnlyHost
 "Only the host of a game decides whether it is listed publicly."
 END
 
+GZH:InternetHostPrivate
+"Your game is private: others find it only with the invitation code. Tick 'List publicly' (or type /public) to show it in the game list."
+END
+
+GZH:InternetHostPrivateChat
+"Your game is private: others find it only with the invitation code. Type /public to show it in the game list."
+END
+
 GZH:InternetListed
 "Your game is listed publicly: players in the internet lobby see it and can join."
 END
@@ -347,6 +355,14 @@ END
 
 GZH:AIBeaconComing
 "Help on the way"
+END
+
+GZH:AITierPlus
+"+"
+END
+
+GZH:AITierPlusPlus
+"++"
 END
 
 GZH:AIPersonalityAggressive
@@ -689,6 +705,10 @@ GZH:OptionsEffectTerrainRock
 "Rock slopes"
 END
 
+GZH:OptionsEffectRockMantle
+"Rock walls"
+END
+
 GZH:OptionsEffectTerrainNormal
 "Terrain relief"
 END
@@ -773,6 +793,58 @@ GZH:OptionsNextMapNote
 "* takes effect from the next map"
 END
 
+GZH:OptionsNextMapRayNote
+"* takes effect from the next map, ray tracing after a restart"
+END
+
+GZH:OptionsEffectRtShadows
+"Ray traced shadows"
+END
+
+GZH:OptionsEffectRtRock
+"Ray traced rock"
+END
+
+GZH:OptionsEffectRay
+"1 ray"
+END
+
+GZH:OptionsEffectRays
+"%d rays"
+END
+
+GZH:OptionsEffectRtReflections
+"Ray traced reflections"
+END
+
+GZH:OptionsRtReasonWater
+"Reflections need water on High"
+END
+
+GZH:OptionsRtReasonNotVulkan
+"Needs the Vulkan renderer"
+END
+
+GZH:OptionsRtReasonNoRayQueries
+"This card has no ray queries"
+END
+
+GZH:OptionsRtReasonNoShadowMap
+"Needs the shadow map"
+END
+
+GZH:OptionsRtReasonNoShadows
+"Rock: needs ray traced shadows"
+END
+
+GZH:OptionsRtReasonNoWalls
+"Rock: needs the rock walls"
+END
+
+GZH:OptionsEffectRtOn
+"On (2 rays)"
+END
+
 GZH:ModProblemsTitle
 "Mods"
 END
@@ -819,6 +891,50 @@ END
 
 GZH:HardwareHintCpu
 "This computer has %d cores and %d threads."
+END
+
+GZH:OptionsWeaponsButton
+"Weapon effects ..."
+END
+
+GZH:OptionsHeaderWeapons
+"Weapons"
+END
+
+GZH:OptionsHeaderRayTracing
+"Ray tracing"
+END
+
+GZH:OptionsWeaponBeamGlow
+"Laser glow"
+END
+
+GZH:OptionsWeaponShockWaves
+"Shock waves"
+END
+
+GZH:OptionsWeaponEmbers
+"Glowing craters"
+END
+
+GZH:OptionsWeaponRtLights
+"Light shadows"
+END
+
+GZH:OptionsWeaponRtLightCount
+"%d lights"
+END
+
+GZH:OptionsWeaponRtSmoke
+"Smoke in shadow"
+END
+
+GZH:OptionsRtReasonNoLights
+"Needs the dynamic lights"
+END
+
+GZH:OptionsRtReasonNoParticleLight
+"Needs particle lighting"
 END
 
 GZH:OptionsHeaderMods
@@ -973,3 +1089,19 @@ GZH:OptionsRestartLater
 "Some changes take effect the next time the game starts."
 END
 
+
+GZH:ShortcutBarCollapse
+"Collapse shortcut bar"
+END
+
+GZH:ShortcutBarExpand
+"Expand shortcut bar"
+END
+
+GZH:ShortcutBarScrollUp
+"Scroll shortcut bar up"
+END
+
+GZH:ShortcutBarScrollDown
+"Scroll shortcut bar down"
+END

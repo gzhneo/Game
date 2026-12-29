@@ -258,7 +258,8 @@ public:
 	static void					Enable_Munge_Sort_On_Load(bool onoff)	{ MungeSortOnLoad=onoff; }
 	static bool					Is_Munge_Sort_On_Load_Enabled(void)		{ return MungeSortOnLoad; }
 	static void					Add_To_Static_Sort_List(RenderObjClass *robj, unsigned int sort_level);
-	static void					Render_And_Clear_Static_Sort_Lists(RenderInfoClass & rinfo);
+	static void					Render_And_Clear_Static_Sort_Lists(RenderInfoClass & rinfo);		///< all levels
+	static void					Render_And_Clear_Static_Sort_Lists(RenderInfoClass & rinfo, unsigned int highest, unsigned int lowest);
 	static void					Override_Current_Static_Sort_Lists(StaticSortListClass * sort_list);
 	static void					Reset_Current_Static_Sort_Lists_To_Default(void);
 

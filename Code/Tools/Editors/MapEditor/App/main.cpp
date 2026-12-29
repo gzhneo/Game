@@ -19,6 +19,7 @@
 #include "App/EngineClient.h"
 #include "App/Language.h"
 #include "App/MainWindow.h"
+#include "EditorCommon/NativeView.h"
 
 #include <QApplication>
 #include <QDir>
@@ -234,6 +235,9 @@ int selfTest(QApplication &app, const QString &folder, const QString &mapFile, c
 
 int main(int argc, char **argv)
 {
+#ifndef _WIN32
+	EditorCommon::preferX11();
+#endif
 	QApplication app(argc, argv);
 	setTranslationFile(QStringLiteral(":/mapeditor/de.lang"));
 	QApplication::setApplicationName(QStringLiteral("MapEditor"));

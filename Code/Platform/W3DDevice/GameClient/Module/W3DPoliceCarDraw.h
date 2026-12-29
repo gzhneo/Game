@@ -54,13 +54,17 @@ public:
 	// virtual destructor prototype provided by memory pool declaration
 
 	virtual void doDrawModule(const Matrix3D* transformMtx) override;
+	virtual void showInterpolated(const Matrix3D* transformMtx, Real alpha) override;
+	virtual void endInterpolated() override;
 
 protected:
 
 	/// create the dynamic light for the search light
 	W3DDynamicLight *createDynamicLight( void );
+	void placeLight( const Vector3& pos );	///< above the car standing at pos
 
 	W3DDynamicLight *m_light;  ///< light for the POLICECAR
+	Vector3				m_tickLightPos;	///< its position in the tick, while an interpolated frame is drawn
 	Real					m_curFrame;
 
 };

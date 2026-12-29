@@ -1,7 +1,7 @@
-# Bäume frei: ForgottenForestZH, Skirmish. Hartriegel und Herbsteichen (TreeDogwood3/6,
-# TreeOakFall1/4/5/6) in Gruppen; Orte aus tools/render/map_objekte.py --cluster. Je Halt ein Bild (alle 60 Frames):
-# Standardzoom, näher, ganz nah, gedreht, flacher.
-# frame   x      y      zoom       drehung   neigung
+# Trees free: ForgottenForestZH, skirmish. Dogwood and autumn oaks (TreeDogwood3/6,
+# TreeOakFall1/4/5/6) in groups; places from tools/render/map_objekte.py --cluster. One image per stop (every 60 frames):
+# default zoom, closer, very close, rotated, flatter.
+# frame   x      y      zoom       rotation   pitch
 60        0.168  0.631  standard   0         standard
 119       0.168  0.631  standard   0         standard
 120       0.168  0.631  0.40       0         standard

@@ -50,9 +50,11 @@ bool isNumber(const std::u16string &s)
 
 } // namespace
 
-bool readGameFile(std::span<const std::uint8_t> data, std::vector<StrOutLabel> &labels, std::string &error)
+bool readGameFile(std::span<const std::uint8_t> data, std::vector<StrOutLabel> &labels, std::string &error, Lang *fileLanguage)
 {
 	labels.clear();
+	if (fileLanguage)
+		*fileLanguage = Lang::Unknown;
 	if (data.size() >= 4 && data[0] == ' ' && data[1] == 'F' && data[2] == 'S' && data[3] == 'C')
 	{
 		int version = 0;
@@ -64,6 +66,9 @@ bool readGameFile(std::span<const std::uint8_t> data, std::vector<StrOutLabel> &
 			error = std::string("not a readable .csf file: ") + Engine::csfErrorText(e);
 			return false;
 		}
+		// The language came into the header with version 2.
+		if (fileLanguage && version >= 2 && langInfo(static_cast<Lang>(language)))
+			*fileLanguage = static_cast<Lang>(language);
 		for (const Engine::CsfEntry &entry : entries)
 		{
 			StrOutLabel label;
@@ -79,6 +84,9 @@ bool readGameFile(std::span<const std::uint8_t> data, std::vector<StrOutLabel> &
 	if (!complete)
 	{
 		error = "the .str file ends inside a label";
+		for (const StrProblem &p : problems)
+			if (p.error)
+				error = p.message;
 		return false;
 	}
 	for (const Label &l : str.labels)
@@ -103,10 +111,14 @@ GameImportResult importGameFile(Database &db, Lang lang, const std::vector<StrOu
 	std::unordered_map<std::u16string, Label *> byName;
 	for (Label &label : db.labels)
 		byName.emplace(label.name, &label);
+	for (Label &label : db.labels)
+		byName.emplace(foldCase(label.name), &label);	// for names that differ only in case
 	for (const StrOutLabel &in : labels)
 	{
 		++r.labels;
-		const auto it = byName.find(in.name);
+		auto it = byName.find(in.name);
+		if (it == byName.end())
+			it = byName.find(foldCase(in.name));
 		if (it == byName.end())
 		{
 			++r.unknown;

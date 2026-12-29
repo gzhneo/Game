@@ -11,6 +11,7 @@
 #include "Engine/FormatInto.h"
 
 #include <cstring>
+#include <bit>
 #include <thread>
 #include <vector>
 
@@ -171,6 +172,21 @@ const CpuTopology &CpuTopology::get()
 {
 	static const CpuTopology topo = queryTopology();
 	return topo;
+}
+
+int CpuTopology::usableProcessors() const
+{
+#if defined(_WIN32)
+	DWORD_PTR processMask = 0, systemMask = 0;
+	// Both masks are 0 for a process with threads in several processor groups; then nothing is restricted.
+	if (::GetProcessAffinityMask(::GetCurrentProcess(), &processMask, &systemMask) != FALSE
+		&& processMask != 0 && processMask != systemMask)
+	{
+		const int allowed = std::popcount(static_cast<std::uint64_t>(processMask));
+		return (allowed < logicalProcessors) ? allowed : logicalProcessors;
+	}
+#endif
+	return logicalProcessors;
 }
 
 void CpuTopology::describe(char *buffer, unsigned bufferSize) const

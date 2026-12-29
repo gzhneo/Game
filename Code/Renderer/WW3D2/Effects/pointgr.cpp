@@ -107,7 +107,7 @@ static std::vector<RenderParticleInstance> _GPUInstances;
 VectorClass<Vector3>		PointGroupClass::compressed_loc;		// point locations 'compressed' by APT
 VectorClass<Vector4>		PointGroupClass::compressed_diffuse;	// point colors 'compressed' by APT
 VectorClass<float>			PointGroupClass::compressed_size;		// point sizes 'compressed' by APT
-VectorClass<unsigned char>	PointGroupClass::compressed_orient;	// point orientations 'compressed' by APT
+VectorClass<unsigned short>	PointGroupClass::compressed_orient;	// point orientations 'compressed' by APT
 VectorClass<unsigned char>	PointGroupClass::compressed_frame;		// point frames 'compressed' by APT
 VectorClass<Vector3>		PointGroupClass::transformed_loc;		// transformed point locations
 
@@ -122,9 +122,28 @@ Vector3 PointGroupClass::_ScreenspaceVertexLocationSizeTable[2][3] =
 	Vector3(-0.7f, 2.0f, -1.0f)
 };
 
-// useful for particles that aren't aligned with the screen.
-static Vector3 GroundMultiplierX(1.0f, 0.0f, 0.0f);
-static Vector3 GroundMultiplierY(0.0f, 1.0f, 0.0f);
+// World space X and Y axis turned by each of the 256 orientations (X.x, X.y, Y.x, Y.y), for particles
+// that aren't aligned with the screen.
+static float _GroundAxesOrientationTable[256][4];
+
+// Orientations have 65536 units per turn: the high byte selects a table entry, the low byte interpolates
+// to the next one (off the exact circle by less than 0.01 percent). particles.vs.hlsl does the same.
+template <int N>
+static inline Vector3 Oriented_Corner(const Vector3 (&table)[256][N], unsigned short orientation, int corner)
+{
+	const Vector3 &a = table[orientation >> 8][corner];
+	const Vector3 &b = table[((orientation >> 8) + 1) & 255][corner];
+	return a + (b - a) * (static_cast<float>(orientation & 255) / 256.0f);
+}
+
+static inline void Oriented_Ground_Axes(unsigned short orientation, Vector2 &axis_x, Vector2 &axis_y)
+{
+	const float *a = _GroundAxesOrientationTable[orientation >> 8];
+	const float *b = _GroundAxesOrientationTable[((orientation >> 8) + 1) & 255];
+	const float f = static_cast<float>(orientation & 255) / 256.0f;
+	axis_x.Set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f);
+	axis_y.Set(a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f);
+}
 
 // Some internal variables
 VectorClass<Vector3>			VertexLoc;		// camera-space vertex locations
@@ -271,7 +290,7 @@ void PointGroupClass::Set_Arrays(
 	ShareBufferClass<Vector4> *diffuse,		
 	ShareBufferClass<unsigned int> *apt,
 	ShareBufferClass<float> *sizes,
-	ShareBufferClass<unsigned char> *orientations,
+	ShareBufferClass<unsigned short> *orientations,
 	ShareBufferClass<unsigned char> *frames, 
 	int active_point_count,
 	float vpxmin, 
@@ -429,7 +448,7 @@ float PointGroupClass::Get_Point_Alpha(void)
  * HISTORY:                                                               * 
  *   06/28/2000 NH  : Created.                                            * 
  *========================================================================*/
-void PointGroupClass::Set_Point_Orientation(unsigned char orientation)
+void PointGroupClass::Set_Point_Orientation(unsigned short orientation)
 {
 	DefaultPointOrientation = orientation;
 }
@@ -447,7 +466,7 @@ void PointGroupClass::Set_Point_Orientation(unsigned char orientation)
  * HISTORY:                                                               * 
  *   06/28/2000 NH  : Created.                                            * 
  *========================================================================*/
-unsigned char PointGroupClass::Get_Point_Orientation(void)
+unsigned short PointGroupClass::Get_Point_Orientation(void)
 {
 	return DefaultPointOrientation;
 }
@@ -796,7 +815,7 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 	Vector3 *current_loc = nullptr;
 	Vector4 *current_diffuse = nullptr;	
 	float *current_size = nullptr;
-	unsigned char *current_orient = nullptr;
+	unsigned short *current_orient = nullptr;
 	unsigned char *current_frame = nullptr;
 
 	// If there is a color or alpha array enable gradient in shader - otherwise disable.
@@ -959,7 +978,7 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 	while (current<vnum)
 	{
 		delta=MIN(vnum-current,MAX_VB_SIZE);
-		DynamicVBAccessClass PointVerts (sort ? BUFFER_TYPE_DYNAMIC_SORTING : BUFFER_TYPE_DYNAMIC_DEVICE, dynamic_fvf_type, static_cast<unsigned short>(delta));
+		DynamicVBAccessClass PointVerts (sort ? BUFFER_TYPE_DYNAMIC_SORTING : BUFFER_TYPE_DYNAMIC_DEVICE, dynamic_fvf_type, static_cast<unsigned>(delta));
 
 		// Copy in the data to the VB
 		{
@@ -992,11 +1011,11 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 		
 		if ( sort ) 
 		{
-				SortingRendererClass::Insert_Triangles (0, static_cast<unsigned short>(delta / verticesperprimitive), 0, static_cast<unsigned short>(delta));
+				SortingRendererClass::Insert_Triangles (0, static_cast<unsigned>(delta / verticesperprimitive), 0, static_cast<unsigned>(delta));
 		}
 		else
 		{
-			RenderDevice::Draw_Triangles (0, static_cast<unsigned short>(delta / verticesperprimitive), 0, static_cast<unsigned short>(delta));
+			RenderDevice::Draw_Triangles (0, static_cast<unsigned>(delta / verticesperprimitive), 0, static_cast<unsigned>(delta));
 		}
 		
 		current+=delta;
@@ -1026,23 +1045,13 @@ bool PointGroupClass::Prepare_GPU_Instances(void)
 	if (!RenderDevice::Supports_Particle_Instancing()) {
 		// The backend keeps the tables; they are (re)sent until it accepts them.
 		static float corners[256 * 4 * 2];
-		static float ground[256 * 4];
 		for (int o = 0; o < 256; ++o) {
 			for (int k = 0; k < 4; ++k) {
 				corners[(o * 4 + k) * 2 + 0] = _QuadVertexLocationOrientationTable[o][k].X;
 				corners[(o * 4 + k) * 2 + 1] = _QuadVertexLocationOrientationTable[o][k].Y;
 			}
-			// As the ground aligned loop in Update_Arrays computes it per point.
-			Matrix4x4 rotMat;
-			WWD3D::MatrixRotationZ(&reinterpret_cast<WWD3DMatrix&>(rotMat), (static_cast<float>(o) / 255.0f * 2 * WWMATH_PI));
-			Vector4 orientedVecX = rotMat * GroundMultiplierX;
-			Vector4 orientedVecY = rotMat * GroundMultiplierY;
-			ground[o * 4 + 0] = orientedVecX.X;
-			ground[o * 4 + 1] = orientedVecX.Y;
-			ground[o * 4 + 2] = orientedVecY.X;
-			ground[o * 4 + 3] = orientedVecY.Y;
 		}
-		RenderDevice::Set_Particle_Tables(corners, ground);
+		RenderDevice::Set_Particle_Tables(corners, &_GroundAxesOrientationTable[0][0]);
 		if (!RenderDevice::Supports_Particle_Instancing()) return false;
 	}
 	return true;
@@ -1058,7 +1067,7 @@ void PointGroupClass::Render_Instances(const RenderParticleInstance *instances, 
 	Submit_Instances(instances, count);
 }
 
-bool PointGroupClass::Render_On_GPU(Vector3 *loc, Vector4 *diffuse, float *size, unsigned char *orient,
+bool PointGroupClass::Render_On_GPU(Vector3 *loc, Vector4 *diffuse, float *size, unsigned short *orient,
 	unsigned char *frame)
 {
 	if (!_GPUParticles || PointMode != QUADS || !Get_Flag(TRANSFORM) || frame) return false;
@@ -1077,7 +1086,7 @@ bool PointGroupClass::Render_On_GPU(Vector3 *loc, Vector4 *diffuse, float *size,
 		p.size = size ? size[i] : DefaultPointSize;
 		p.color = diffuse ? RenderDevice::Convert_Color_Clamp(diffuse[i]) : default_color;
 		p.orientation = orient ? orient[i] : DefaultPointOrientation;
-		p.pad[0] = p.pad[1] = p.pad[2] = 0;
+		p.seed[0] = p.seed[1] = 0;
 	}
 	Submit_Instances(instances.data(), PointCount);
 	return true;
@@ -1132,7 +1141,7 @@ void PointGroupClass::Update_Arrays(
 	Vector3 *point_loc, 
 	Vector4 *point_diffuse,	
 	float *point_size, 
-	unsigned char *point_orientation, 
+	unsigned short *point_orientation, 
 	unsigned char *point_frame,
 	int active_points, 
 	int total_points, 
@@ -1201,9 +1210,9 @@ void PointGroupClass::Update_Arrays(
 			{
 				// Setup constant vertex offsets (since size and orientation are invariants)
 				Vector3 scaled_offset[3];
-				scaled_offset[0] = _TriVertexLocationOrientationTable[DefaultPointOrientation][0] * DefaultPointSize;
-				scaled_offset[1] = _TriVertexLocationOrientationTable[DefaultPointOrientation][1] * DefaultPointSize;
-				scaled_offset[2] = _TriVertexLocationOrientationTable[DefaultPointOrientation][2] * DefaultPointSize;
+				scaled_offset[0] = Oriented_Corner(_TriVertexLocationOrientationTable, DefaultPointOrientation, 0) * DefaultPointSize;
+				scaled_offset[1] = Oriented_Corner(_TriVertexLocationOrientationTable, DefaultPointOrientation, 1) * DefaultPointSize;
+				scaled_offset[2] = Oriented_Corner(_TriVertexLocationOrientationTable, DefaultPointOrientation, 2) * DefaultPointSize;
 
 				// Add vertex offsets to point locations to get vertex locations
 				for (i = 0; i < active_points; i++) {
@@ -1220,11 +1229,11 @@ void PointGroupClass::Update_Arrays(
 				// Scale vertex offsets and add them to point locations to get vertex locations
 				for (i = 0; i < active_points; i++) {
 					vertex_loc[vert + 0] = point_loc[i] +
-						_TriVertexLocationOrientationTable[DefaultPointOrientation][0] * point_size[i];
+						Oriented_Corner(_TriVertexLocationOrientationTable, DefaultPointOrientation, 0) * point_size[i];
 					vertex_loc[vert + 1] = point_loc[i] +
-						_TriVertexLocationOrientationTable[DefaultPointOrientation][1] * point_size[i];
+						Oriented_Corner(_TriVertexLocationOrientationTable, DefaultPointOrientation, 1) * point_size[i];
 					vertex_loc[vert + 2] = point_loc[i] +
-						_TriVertexLocationOrientationTable[DefaultPointOrientation][2] * point_size[i];
+						Oriented_Corner(_TriVertexLocationOrientationTable, DefaultPointOrientation, 2) * point_size[i];
 					vert += 3;
 				}
 			}
@@ -1235,11 +1244,11 @@ void PointGroupClass::Update_Arrays(
 				// Scale vertex offsets and add them to point locations to get vertex locations
 				for (i = 0; i < active_points; i++) {
 					vertex_loc[vert + 0] = point_loc[i] +
-						_TriVertexLocationOrientationTable[point_orientation[i]][0] * DefaultPointSize;
+						Oriented_Corner(_TriVertexLocationOrientationTable, point_orientation[i], 0) * DefaultPointSize;
 					vertex_loc[vert + 1] = point_loc[i] +
-						_TriVertexLocationOrientationTable[point_orientation[i]][1] * DefaultPointSize;
+						Oriented_Corner(_TriVertexLocationOrientationTable, point_orientation[i], 1) * DefaultPointSize;
 					vertex_loc[vert + 2] = point_loc[i] +
-						_TriVertexLocationOrientationTable[point_orientation[i]][2] * DefaultPointSize;
+						Oriented_Corner(_TriVertexLocationOrientationTable, point_orientation[i], 2) * DefaultPointSize;
 					vert += 3;
 				}
 			}
@@ -1250,11 +1259,11 @@ void PointGroupClass::Update_Arrays(
 				// Scale vertex offsets and add them to point locations to get vertex locations
 				for (i = 0; i < active_points; i++) {
 					vertex_loc[vert + 0] = point_loc[i] +
-						_TriVertexLocationOrientationTable[point_orientation[i]][0] * point_size[i];
+						Oriented_Corner(_TriVertexLocationOrientationTable, point_orientation[i], 0) * point_size[i];
 					vertex_loc[vert + 1] = point_loc[i] +
-						_TriVertexLocationOrientationTable[point_orientation[i]][1] * point_size[i];
+						Oriented_Corner(_TriVertexLocationOrientationTable, point_orientation[i], 1) * point_size[i];
 					vertex_loc[vert + 2] = point_loc[i] +
-						_TriVertexLocationOrientationTable[point_orientation[i]][2] * point_size[i];
+						Oriented_Corner(_TriVertexLocationOrientationTable, point_orientation[i], 2) * point_size[i];
 					vert += 3;
 				}
 			}
@@ -1264,10 +1273,10 @@ void PointGroupClass::Update_Arrays(
 			{
 				// Setup constant vertex offsets (since size and orientation are invariants)
 				Vector3 scaled_offset[4];
-				scaled_offset[0] = _QuadVertexLocationOrientationTable[DefaultPointOrientation][0] * DefaultPointSize;
-				scaled_offset[1] = _QuadVertexLocationOrientationTable[DefaultPointOrientation][1] * DefaultPointSize;
-				scaled_offset[2] = _QuadVertexLocationOrientationTable[DefaultPointOrientation][2] * DefaultPointSize;
-				scaled_offset[3] = _QuadVertexLocationOrientationTable[DefaultPointOrientation][3] * DefaultPointSize;
+				scaled_offset[0] = Oriented_Corner(_QuadVertexLocationOrientationTable, DefaultPointOrientation, 0) * DefaultPointSize;
+				scaled_offset[1] = Oriented_Corner(_QuadVertexLocationOrientationTable, DefaultPointOrientation, 1) * DefaultPointSize;
+				scaled_offset[2] = Oriented_Corner(_QuadVertexLocationOrientationTable, DefaultPointOrientation, 2) * DefaultPointSize;
+				scaled_offset[3] = Oriented_Corner(_QuadVertexLocationOrientationTable, DefaultPointOrientation, 3) * DefaultPointSize;
 
 				// Add vertex offsets to point locations to get vertex locations
 				for (i = 0; i < active_points; i++) {
@@ -1285,13 +1294,13 @@ void PointGroupClass::Update_Arrays(
 				// Scale vertex offsets and add them to point locations to get vertex locations
 				for (i = 0; i < active_points; i++) {
 					vertex_loc[vert + 0] = point_loc[i] +
-						_QuadVertexLocationOrientationTable[DefaultPointOrientation][0] * point_size[i];
+						Oriented_Corner(_QuadVertexLocationOrientationTable, DefaultPointOrientation, 0) * point_size[i];
 					vertex_loc[vert + 1] = point_loc[i] +
-						_QuadVertexLocationOrientationTable[DefaultPointOrientation][1] * point_size[i];
+						Oriented_Corner(_QuadVertexLocationOrientationTable, DefaultPointOrientation, 1) * point_size[i];
 					vertex_loc[vert + 2] = point_loc[i] +
-						_QuadVertexLocationOrientationTable[DefaultPointOrientation][2] * point_size[i];
+						Oriented_Corner(_QuadVertexLocationOrientationTable, DefaultPointOrientation, 2) * point_size[i];
 					vertex_loc[vert + 3] = point_loc[i] +
-						_QuadVertexLocationOrientationTable[DefaultPointOrientation][3] * point_size[i];
+						Oriented_Corner(_QuadVertexLocationOrientationTable, DefaultPointOrientation, 3) * point_size[i];
 					vert += 4;
 				}
 			}
@@ -1302,13 +1311,13 @@ void PointGroupClass::Update_Arrays(
 				// Scale vertex offsets and add them to point locations to get vertex locations
 				for (i = 0; i < active_points; i++) {
 					vertex_loc[vert + 0] = point_loc[i] +
-						_QuadVertexLocationOrientationTable[point_orientation[i]][0] * DefaultPointSize;
+						Oriented_Corner(_QuadVertexLocationOrientationTable, point_orientation[i], 0) * DefaultPointSize;
 					vertex_loc[vert + 1] = point_loc[i] +
-						_QuadVertexLocationOrientationTable[point_orientation[i]][1] * DefaultPointSize;
+						Oriented_Corner(_QuadVertexLocationOrientationTable, point_orientation[i], 1) * DefaultPointSize;
 					vertex_loc[vert + 2] = point_loc[i] +
-						_QuadVertexLocationOrientationTable[point_orientation[i]][2] * DefaultPointSize;
+						Oriented_Corner(_QuadVertexLocationOrientationTable, point_orientation[i], 2) * DefaultPointSize;
 					vertex_loc[vert + 3] = point_loc[i] +
-						_QuadVertexLocationOrientationTable[point_orientation[i]][3] * DefaultPointSize;
+						Oriented_Corner(_QuadVertexLocationOrientationTable, point_orientation[i], 3) * DefaultPointSize;
 					vert += 4;
 				}
 			}
@@ -1326,11 +1335,9 @@ void PointGroupClass::Update_Arrays(
 				for (i = 0; i < active_points; i++) {
 					if (!Billboard) {
 						// If we're not billboarding, then the coordinate we have is in screen space.
-						Matrix4x4 rotMat;
-						WWD3D::MatrixRotationZ(&reinterpret_cast<WWD3DMatrix&>(rotMat), (static_cast<float>(point_orientation[i]) / 255.0f * 2 * WWMATH_PI));
-						
-						Vector4 orientedVecX = rotMat * GroundMultiplierX;
-						Vector4 orientedVecY = rotMat * GroundMultiplierY;
+						Vector2 orientedVecX;
+						Vector2 orientedVecY;
+						Oriented_Ground_Axes(point_orientation[i], orientedVecX, orientedVecY);
 
 						vertex_loc[vert + 0].X = point_loc[i].X +	(orientedVecX.X + orientedVecY.X) * point_size[i];
 						vertex_loc[vert + 0].Y = point_loc[i].Y +	(orientedVecX.Y + orientedVecY.Y) * point_size[i];
@@ -1372,13 +1379,13 @@ void PointGroupClass::Update_Arrays(
 					} else {
 
 						vertex_loc[vert + 0] = point_loc[i] +
-							_QuadVertexLocationOrientationTable[point_orientation[i]][0] * point_size[i];
+							Oriented_Corner(_QuadVertexLocationOrientationTable, point_orientation[i], 0) * point_size[i];
 						vertex_loc[vert + 1] = point_loc[i] +
-							_QuadVertexLocationOrientationTable[point_orientation[i]][1] * point_size[i];
+							Oriented_Corner(_QuadVertexLocationOrientationTable, point_orientation[i], 1) * point_size[i];
 						vertex_loc[vert + 2] = point_loc[i] +
-							_QuadVertexLocationOrientationTable[point_orientation[i]][2] * point_size[i];
+							Oriented_Corner(_QuadVertexLocationOrientationTable, point_orientation[i], 2) * point_size[i];
 						vertex_loc[vert + 3] = point_loc[i] +
-							_QuadVertexLocationOrientationTable[point_orientation[i]][3] * point_size[i];
+							Oriented_Corner(_QuadVertexLocationOrientationTable, point_orientation[i], 3) * point_size[i];
 					}
 					vert += 4;
 				}
@@ -1589,6 +1596,14 @@ void PointGroupClass::_Init(void)
 			_QuadVertexLocationOrientationTable[i][j].Y = quad_locs[j].X * s + quad_locs[j].Y * c;
 			_QuadVertexLocationOrientationTable[i][j].Z = quad_locs[j].Z;
 		}
+		Matrix4x4 rot;
+		WWD3D::MatrixRotationZ(&reinterpret_cast<WWD3DMatrix&>(rot), angle);
+		const Vector4 axis_x = rot * Vector3(1.0f, 0.0f, 0.0f);
+		const Vector4 axis_y = rot * Vector3(0.0f, 1.0f, 0.0f);
+		_GroundAxesOrientationTable[i][0] = axis_x.X;
+		_GroundAxesOrientationTable[i][1] = axis_x.Y;
+		_GroundAxesOrientationTable[i][2] = axis_y.X;
+		_GroundAxesOrientationTable[i][3] = axis_y.Y;
 		angle += angle_step;
 	}
 
@@ -1787,7 +1802,7 @@ void PointGroupClass::RenderVolumeParticle(RenderInfoClass &rinfo, unsigned int 
 	Vector3 *current_loc = nullptr;
 	Vector4 *current_diffuse = nullptr;	
 	float *current_size = nullptr;
-	unsigned char *current_orient = nullptr;
+	unsigned short *current_orient = nullptr;
 	unsigned char *current_frame = nullptr;
 
 	// If there is a color or alpha array enable gradient in shader - otherwise disable.
@@ -1983,7 +1998,7 @@ void PointGroupClass::RenderVolumeParticle(RenderInfoClass &rinfo, unsigned int 
 		while (current<vnum)
 		{
 			delta=MIN(vnum-current,MAX_VB_SIZE);
-			DynamicVBAccessClass PointVerts (sort ? BUFFER_TYPE_DYNAMIC_SORTING : BUFFER_TYPE_DYNAMIC_DEVICE, dynamic_fvf_type, static_cast<unsigned short>(delta));
+			DynamicVBAccessClass PointVerts (sort ? BUFFER_TYPE_DYNAMIC_SORTING : BUFFER_TYPE_DYNAMIC_DEVICE, dynamic_fvf_type, static_cast<unsigned>(delta));
 
 			// Copy in the data to the VB
 			{
@@ -2020,9 +2035,9 @@ void PointGroupClass::RenderVolumeParticle(RenderInfoClass &rinfo, unsigned int 
 
 
 			if ( sort ) 
-					SortingRendererClass::Insert_Triangles (0, static_cast<unsigned short>(delta / verticesperprimitive), 0, static_cast<unsigned short>(delta));
+					SortingRendererClass::Insert_Triangles (0, static_cast<unsigned>(delta / verticesperprimitive), 0, static_cast<unsigned>(delta));
 			else
-				RenderDevice::Draw_Triangles (0, static_cast<unsigned short>(delta / verticesperprimitive), 0, static_cast<unsigned short>(delta));
+				RenderDevice::Draw_Triangles (0, static_cast<unsigned>(delta / verticesperprimitive), 0, static_cast<unsigned>(delta));
 			
 
 			current+=delta;

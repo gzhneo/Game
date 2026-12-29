@@ -34,6 +34,7 @@
 #define _GAME_LOGIC_H_
 
 #include "Common/GameCommon.h"	// ensure we get DUMP_PERF_STATS, or not
+#include <atomic>
 #include <memory>
 #include <unordered_set>
 #include "Common/GameType.h"
@@ -270,7 +271,7 @@ public:
 #ifdef DUMP_PERF_STATS
 	void getAIMetricsStatistics( UnsignedInt *numAI, UnsignedInt *numMoving, UnsignedInt *numAttacking, UnsignedInt *numWaitingForPath, UnsignedInt *overallFailedPathfinds );
 	void resetOverallFailedPathfinds() { m_overallFailedPathfinds = 0; }
-	void incrementOverallFailedPathfinds() { m_overallFailedPathfinds++; }
+	void incrementOverallFailedPathfinds() { m_overallFailedPathfinds.fetch_add(1, std::memory_order_relaxed); }	///< from any thread
 	UnsignedInt getOverallFailedPathfinds() const { return m_overallFailedPathfinds; }
 #endif
 	
@@ -403,7 +404,7 @@ private:
 	Bool m_forceGameStartByTimeOut;													///< If we timeout someone we're waiting to load, set this flag to start the game
 
 #ifdef DUMP_PERF_STATS
-	UnsignedInt m_overallFailedPathfinds;
+	std::atomic<UnsignedInt> m_overallFailedPathfinds;
 #endif
 
 	UnsignedInt m_frameObjectsChangedTriggerAreas;					///< Last frame objects moved into/outof trigger areas, or were created/destroyed. jba.

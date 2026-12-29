@@ -59,7 +59,11 @@ void parseModManifest(std::string_view text, ModInfo &info);
 /// named Texturstufen is not a mod. mod.txt is read from the root of the folder or archive.
 std::vector<ModInfo> scanModFolder(std::string_view narrowFolder);
 
-/// The active list: names separated by ';', trimmed, empty entries and repeats (without case) dropped.
+/// One mod by its path (a trailing slash is fine). False if there is none.
+bool readModInfo(std::string_view narrowPath, ModInfo &info);
+
+/// The active list: names separated by ';', trimmed, empty entries and repeats (without case) dropped. A ';' in a
+/// name and a blank at its edge are written as %3B and %20.
 std::vector<std::string> splitModList(std::string_view list);
 std::string joinModList(const std::vector<std::string> &names);
 
@@ -97,7 +101,8 @@ struct ModTagEntry
 /// The mod list of the game options ("MD=" key) and save games: entries highest priority first, separated
 /// by ',', each "name" or "name@version"; every character outside letters, digits, '.', '-', '_', '(' and
 /// ')' is written as %XX, so the text never holds the separators of the game options. Entries that
-/// would make it longer than maxLength are left out; a last entry "+N" counts them.
+/// would make it longer than maxLength are left out; a last entry "+N.hash" counts them and
+/// tells lists apart that differ only there (without the hash if even that does not fit).
 std::string encodeModTag(const std::vector<ModTagEntry> &mods, std::size_t maxLength);
 
 /// Reads encodeModTag back; the "+N" entry becomes *omitted (0 without one). Broken escapes are kept as

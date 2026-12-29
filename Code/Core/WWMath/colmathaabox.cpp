@@ -477,7 +477,9 @@ bool CollisionMath::Collide(const AABoxClass & box,const Vector3 & move,const AA
 
 		result->Fraction = context.MaxFrac;
 		result->Normal.Set(0,0,0);
-		result->Normal[context.AxisId] = static_cast<float>(-context.Side);
+		if (context.AxisId >= 0) {	// stays -1 when no axis separates the boxes at the start
+			result->Normal[context.AxisId] = static_cast<float>(-context.Side);
+		}
 
 		if (result->ComputeContactPoint) {
 			//WWASSERT(0); // TODO

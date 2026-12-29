@@ -1,6 +1,6 @@
-# LAN-Partie ohne Mitspieler: LAN-Lobby, eigenes Spiel eroeffnen, Platz 2 mit leichter KI belegen, starten --
-# eine Netzwerkpartie (TheNetwork, Verbindungsverwaltung) mit dem Rechner als einzigem Menschen. Nach einer
-# Weile (900 Logik-Frames; Netzwerkpartien laufen in Echtzeit) ueber das Spielmenue verlassen (Mehrspieler: QuitNoSave), Punkteanzeige, zurueck ins Hauptmenue.
+# LAN game without another player: LAN lobby, open own game, fill slot 2 with an easy AI, start --
+# a network game (TheNetwork, connection management) with the machine as the only human. After a
+# while (900 logic frames; network games run in real time) leave through the game menu (multiplayer: QuitNoSave), score screen, back to the main menu.
 mainMenu
 clickIf MainMenu.wnd:ButtonMultiplayer
 click MainMenu.wnd:ButtonNetwork

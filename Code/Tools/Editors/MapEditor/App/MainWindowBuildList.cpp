@@ -260,7 +260,7 @@ void MainWindow::addBuildListEditors(QVBoxLayout *box)
 	auto *players = new QComboBox;
 	players->setObjectName(QStringLiteral("BuildListPlayer"));
 	for (const MapModel::Side &s : sides.sides)
-		players->addItem(MapEditorCore::playerName(s).empty() ? T("(neutral)") : utf8(MapEditorCore::playerName(s)));
+		players->addItem(MapEditorCore::playerName(s).empty() ? T("(neutral)") : latin(MapEditorCore::playerName(s)));
 	players->setCurrentIndex(side);
 	connect(players, &QComboBox::activated, this, [this](int i) {
 		m_buildSide = i;
@@ -276,7 +276,7 @@ void MainWindow::addBuildListEditors(QVBoxLayout *box)
 	QStringList structures;
 	for (const MeTemplateInfo &info : EngineClient::instance().catalog())
 		if (info.sorting == 1)
-			structures << QString::fromLatin1(info.name);
+			structures << latin(info.name);
 	structures.sort(Qt::CaseInsensitive);
 	structure->addItems(structures);
 	structure->completer()->setFilterMode(Qt::MatchContains);
@@ -296,9 +296,9 @@ void MainWindow::addBuildListEditors(QVBoxLayout *box)
 	for (std::size_t i = 0; i < player.buildList.size(); ++i)
 	{
 		const MapModel::BuildListEntry &e = player.buildList[i];
-		QString text = QStringLiteral("%1. %2").arg(i + 1).arg(utf8(e.templateName));
+		QString text = QStringLiteral("%1. %2").arg(i + 1).arg(latin(e.templateName));
 		if (!e.buildingName.empty())
-			text += QStringLiteral(" (") + utf8(e.buildingName) + QStringLiteral(")");
+			text += QStringLiteral(" (") + latin(e.buildingName) + QStringLiteral(")");
 		if (e.initiallyBuilt)
 			text += QStringLiteral(" *");
 		list->addItem(text);
@@ -347,7 +347,7 @@ void MainWindow::addBuildListEditors(QVBoxLayout *box)
 	})->setEnabled(entry >= 0);
 	button(T("Export..."), "BuildListExport", [this, side] {
 		const QString start = QDir(m_state.map->path.isEmpty() ? m_state.userMapFolder(m_state.game) : QFileInfo(m_state.map->path).dir().path())
-			.filePath(utf8(MapEditorCore::playerName(m_state.map->map().sides->sides[static_cast<std::size_t>(side)])) + QStringLiteral("_BuildList.ini"));
+			.filePath(latin(MapEditorCore::playerName(m_state.map->map().sides->sides[static_cast<std::size_t>(side)])) + QStringLiteral("_BuildList.ini"));
 		const QString path = QFileDialog::getSaveFileName(this, T("Export build list"), start, T("INI files (*.ini)"));
 		if (path.isEmpty())
 			return;
@@ -384,7 +384,7 @@ void MainWindow::addBuildListEditors(QVBoxLayout *box)
 			return true;
 		}, mergeable, !mergeable);
 	};
-	auto *name = new QLineEdit(utf8(e->buildingName));
+	auto *name = new QLineEdit(latin(e->buildingName));
 	name->setObjectName(QStringLiteral("BuildListName"));
 	connect(name, &QLineEdit::editingFinished, this, [name, entryChange] {
 		const std::string text = ascii(name->text().trimmed());
@@ -395,12 +395,12 @@ void MainWindow::addBuildListEditors(QVBoxLayout *box)
 	script->setObjectName(QStringLiteral("BuildListScript"));
 	script->addItem(T("(none)"));
 	for (const std::string &s : MapEditorCore::scriptNames(sides, true))
-		script->addItem(utf8(s));
+		script->addItem(latin(s));
 	if (!e->script.empty())
 	{
-		if (script->findText(utf8(e->script)) < 0)
-			script->addItem(utf8(e->script));
-		script->setCurrentText(utf8(e->script));
+		if (script->findText(latin(e->script)) < 0)
+			script->addItem(latin(e->script));
+		script->setCurrentText(latin(e->script));
 	}
 	connect(script, &QComboBox::activated, this, [script, entryChange](int chosen) {
 		const std::string text = chosen == 0 ? std::string() : ascii(script->itemText(chosen));

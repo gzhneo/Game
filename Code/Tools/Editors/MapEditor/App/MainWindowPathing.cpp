@@ -170,7 +170,10 @@ void MainWindow::pathingToolEvent(const ToolEvent &e)
 		auto command = MapEditorCore::cliffStroke(map, m_cliffsBefore, m_stroke.rect, m_markImpassable ? "Mark impassable" : "Mark passable");
 		m_cliffsBefore.clear();
 		if (command)
+		{
 			m_state.map->history.record(std::move(command));
+			changeRecorded();
+		}
 		updateTitle();
 		return;
 	}

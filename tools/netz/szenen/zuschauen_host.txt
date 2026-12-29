@@ -1,5 +1,5 @@
-# Zuschauen-Test, Gastgeber: Spiel eroeffnen, auf den Mitspieler warten, starten, {LOGIK} Logik-Frames spielen
-# (lange genug, dass ein Zuschauer zweimal beitritt), ueber das Spielmenue verlassen.
+# Spectating test, host: open a game, wait for the other player, start, play {LOGIK} logic frames
+# (long enough for a spectator to join twice), leave through the game menu.
 mainMenu
 click MainMenu.wnd:ButtonMultiplayer
 click MainMenu.wnd:ButtonNetwork

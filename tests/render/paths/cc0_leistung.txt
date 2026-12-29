@@ -1,7 +1,7 @@
-# Bildzeit und Grafikspeicher SD gegen HD in einer Waldszene (Tournament Lake,
-# Replay e0zh-tournament-lake-3ai-seed2): Standardzoom über dem Kiefernwald bei 0,449/0,369, 900 Frames ruhig,
-# dann nah. Mit -noFPSLimit -logTextureStats 300 laufen lassen; BENCH/FRAMES und TEXSTATS aus run.log.
-# frame   x      y      zoom       drehung   neigung
+# Frame time and graphics memory SD against HD in a forest scene (Tournament Lake,
+# replay e0zh-tournament-lake-3ai-seed2): default zoom over the pine forest at 0.449/0.369, 900 frames still,
+# then close. Run with -noFPSLimit -logTextureStats 300; BENCH/FRAMES and TEXSTATS from run.log.
+# frame   x      y      zoom       rotation   pitch
 60        0.449  0.369  standard   0         standard
 960       0.449  0.369  standard   0         standard
 961       0.462  0.395  0.22       0         standard

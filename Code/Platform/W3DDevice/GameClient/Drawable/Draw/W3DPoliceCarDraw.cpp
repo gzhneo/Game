@@ -77,6 +77,7 @@ W3DDynamicLight *W3DPoliceCarDraw::createDynamicLight( void )
 W3DPoliceCarDraw::W3DPoliceCarDraw( Thing *thing, const ModuleData* moduleData ) : W3DTruckDraw( thing, moduleData )
 {
 	m_light = nullptr;
+	m_tickLightPos.Set( 0.0f, 0.0f, 0.0f );
 	m_curFrame = GameClientRandomValueReal(0, 10 );
 
 } 
@@ -102,7 +103,6 @@ W3DPoliceCarDraw::~W3DPoliceCarDraw( void )
 //-------------------------------------------------------------------------------------------------
 void W3DPoliceCarDraw::doDrawModule(const Matrix3D* transformMtx)
 {
-	const Real floatAmt = 8.0f;
 	const Real animAmt = 0.25;
 
 	// get pointers to our render objects that we'll need
@@ -149,14 +149,44 @@ void W3DPoliceCarDraw::doDrawModule(const Matrix3D* transformMtx)
 	// if we have a search light, position it
 	if( m_light )
 	{
-		Coord3D pos = *getDrawable()->getPosition();
 		m_light->Set_Diffuse( Vector3( red, green, blue) );
 		m_light->Set_Ambient( Vector3( red/2, green/2, blue/2) );
 		m_light->Set_Far_Attenuation_Range( 3, 20 );
-		m_light->Set_Position( Vector3( pos.x,pos.y,pos.z+floatAmt ) );
+		placeLight( getDrawable()->getTransformMatrix()->Get_Translation() );
+		m_tickLightPos = m_light->Get_Position();
 	}
 	W3DTruckDraw::doDrawModule(transformMtx);
 } 
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void W3DPoliceCarDraw::placeLight( const Vector3& pos )
+{
+	const Real floatAmt = 8.0f;
+	m_light->Set_Position( Vector3( pos.X, pos.Y, pos.Z + floatAmt ) );
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void W3DPoliceCarDraw::showInterpolated(const Matrix3D* transformMtx, Real alpha)
+{
+	W3DTruckDraw::showInterpolated( transformMtx, alpha );
+	if( m_light )
+	{
+		Matrix3D shown;
+		getDrawable()->getShownTransform( &shown );
+		placeLight( shown.Get_Translation() );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void W3DPoliceCarDraw::endInterpolated()
+{
+	W3DTruckDraw::endInterpolated();
+	if( m_light )
+		m_light->Set_Position( m_tickLightPos );
+}
 
 
 // ------------------------------------------------------------------------------------------------

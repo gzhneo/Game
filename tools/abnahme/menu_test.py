@@ -10,9 +10,9 @@ zuschauen_test.py, campaign and skirmish scripts) the main menu has to appear wi
 test scripts and -noRealInput ignore it.
 
 Runs (per exe):
-  LAN       hauptmenue, klick ButtonMultiplayer, klick ButtonNetwork, fenster LanLobbyMenu.wnd:ButtonHost
+    LAN       mainMenu, click ButtonMultiplayer, click ButtonNetwork, window LanLobbyMenu.wnd:ButtonHost
   LAN_no_real_input   the same with -noRealInput
-  Skirmish  hauptmenue, klick ButtonSinglePlayer, klick ButtonSkirmish, fenster SkirmishGameOptionsMenu.wnd:ButtonStart
+    Skirmish  mainMenu, click ButtonSinglePlayer, click ButtonSkirmish, window SkirmishGameOptionsMenu.wnd:ButtonStart
 
 A run is OK when the exit code is 0, every command has a line "TESTSCRIPT OK line ..." and no line
 "TESTSCRIPT ERROR" occurs. Table OK/ERROR in <out>/result.txt and on the console.

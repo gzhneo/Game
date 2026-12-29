@@ -75,21 +75,24 @@ void MainWindow::startAutosaveTimer()
 
 bool MainWindow::autosaveNow()
 {
-	if (!m_state.map || !m_state.map->history.isModified() || m_editSerial == m_autosavedSerial)
+	if (!m_state.map || !m_state.map->history.isModified() || m_editSerial == m_autosavedSerial || dragInProgress())
 		return false;
 	const QString folder = autosaveFolder();
 	QDir().mkpath(folder);
-	// The oldest goes, the others move one place back.
-	QFile::remove(autosaveFile(folder, AUTOSAVE_FILES));
-	for (int n = AUTOSAVE_FILES - 1; n >= 1; --n)
-		QFile::rename(autosaveFile(folder, n), autosaveFile(folder, n + 1));
+	// Written first: when that fails, the earlier files stay where they are looked for.
+	const QString fresh = QDir(folder).filePath(QStringLiteral("AutosaveNew.map"));
 	std::string error;
-	if (!MapModel::saveMap(toFsPath(autosaveFile(folder, 1)), m_state.map->map(), error))
+	if (!MapModel::saveMap(toFsPath(fresh), m_state.map->map(), error))
 	{
 		if (m_statusLeft)
 			m_statusLeft->setText(T("Autosave failed: %1").arg(QString::fromStdString(error)));
 		return false;
 	}
+	// The oldest goes, the others move one place back.
+	QFile::remove(autosaveFile(folder, AUTOSAVE_FILES));
+	for (int n = AUTOSAVE_FILES - 1; n >= 1; --n)
+		QFile::rename(autosaveFile(folder, n), autosaveFile(folder, n + 1));
+	QFile::rename(fresh, autosaveFile(folder, 1));
 	QSettings note(QDir(folder).filePath(QStringLiteral("Autosave.ini")), QSettings::IniFormat);
 	note.setValue(QStringLiteral("pending"), true);
 	note.setValue(QStringLiteral("map"), m_state.map->path);
@@ -205,7 +208,7 @@ QString MainWindow::writeTestCopy(const QString &folder, QString *error)
 			if (!text.isEmpty() && !text.endsWith('\n'))
 				text += "\r\n";
 			text += QStringLiteral("\r\n; Particle systems changed in the editor\r\n").toLatin1();
-			text += QString(particles).replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(QLatin1Char('\n'), QStringLiteral("\r\n")).toLatin1();
+			text += QByteArray::fromStdString(ascii(QString(particles).replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(QLatin1Char('\n'), QStringLiteral("\r\n"))));
 		}
 		const QString target = QDir(folder).filePath(name);
 		QFile::remove(target);

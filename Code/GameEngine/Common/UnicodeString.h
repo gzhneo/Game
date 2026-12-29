@@ -95,7 +95,7 @@ private:
 		const WideChar* m_debugptr;	// just makes it easier to read in the debugger
 #endif
 		// As in AsciiString, a 32-bit field counted with Interlocked functions.
-		long			m_refCount;						// reference count (32 Bit, atomar)
+		GzhLong32		m_refCount;						// reference count (32 Bit, atomar)
 		unsigned short	m_numCharsAllocated;  // length of data allocated
 		// WideChar m_stringdata[];
 

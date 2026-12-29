@@ -225,6 +225,7 @@ static void logRenderTime( char kind, Real alpha, Real tickLenMs );
 #include "GameLogic/Armor.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/PartitionManager.h"
 #include "GameLogic/CaveSystem.h"
 #include "GameLogic/CrateSystem.h"
 #include "GameLogic/Damage.h"
@@ -429,6 +430,32 @@ void GameEngine::setFramesPerSecondLimit( Int fps )
 {
 	DEBUG_LOG(("GameEngine::setFramesPerSecondLimit() - setting max fps to %d (TheGlobalData->m_useFpsLimit == %d)\n", fps, TheGlobalData->m_useFpsLimit));
 	m_maxFPS = fps;
+}
+
+// -affinity N: measure "4 cores/8 threads" on larger machines.
+static void applyAffinity()
+{
+	if (TheGlobalData->m_affinityLogicalProcessors > 0)
+	{
+		DWORD_PTR processMask = 0, systemMask = 0;
+		if (::GetProcessAffinityMask(::GetCurrentProcess(), &processMask, &systemMask))
+		{
+			DWORD_PTR mask = 0;
+			Int taken = 0;
+			for (Int bit = 0; bit < static_cast<Int>(sizeof(DWORD_PTR) * 8) && taken < TheGlobalData->m_affinityLogicalProcessors; ++bit)
+			{
+				DWORD_PTR b = static_cast<DWORD_PTR>(1) << bit;
+				if (systemMask & b)
+				{
+					mask |= b;
+					++taken;
+				}
+			}
+			char line[96];
+			WWFormat::Into(line, "AFFINITY {:d} logical processors mask {:X} {}", taken, static_cast<unsigned long long>(mask), (mask != 0 && ::SetProcessAffinityMask(::GetCurrentProcess(), mask)) ? "ok" : "FAILED");
+			GameEngine_RunnerLog(line);
+		}
+	}
 }
 
 /** -----------------------------------------------------------------------------------------------
@@ -656,6 +683,9 @@ void GameEngine::init( int argc, char *argv[] )
 			DEBUG_LOG(("HD_ASSETS: Grafikspeicher %s\n", text));
 		}
 
+		// Before the job system, whose worker count follows the affinity.
+		applyAffinity();
+
 		// Start the job system. The worker count comes from -workers, else from Options.ini "WorkerThreads",
 		// else from the CPU topology (logical processors - 2, i.e. 6 on the 4C/8T target hardware). 0 is the
 		// serial reference mode, in which ParallelFor computes everything in the caller.
@@ -679,7 +709,7 @@ void GameEngine::init( int argc, char *argv[] )
 			GameEngine_RunnerLog("SIMTHREAD on");
 		}
 
-		// Watchdog. Main and sim thread report on every pass; if a report is missing for more than 10 s, a
+		// Watchdog. The main thread reports on every pass (the simulation runs on it or it waits for it); if a report is missing for more than 10 s, a
 		// full crash report with the stacks of all threads is written, so a deadlock can be analyzed instead
 		// of just "the game hangs".
 		{
@@ -692,6 +722,8 @@ void GameEngine::init( int argc, char *argv[] )
 				WWFormat::Into(reason, "Watchdog: {} hung for {:d} ms", ::Engine::Watchdog::subjectName( subject ), stalledMs);
 				WriteCrashReport( reason, nullptr );
 			} );
+			// The first frames after loading a map are very slow on weak hardware; they get a longer limit.
+			watchdog.setResumeGrace( 30000, 60000 );
 			watchdog.start();
 		}
 
@@ -949,7 +981,13 @@ void GameEngine::init( int argc, char *argv[] )
 			AsciiString fname2 = TheGlobalData->m_initialFile;
 			fname2.toLower();
 
-			if (fname2.endsWithNoCase(".map"))
+			if (fname2.endsWithNoCase(".map") && !TheFileSystem->doesFileExist(TheGlobalData->m_initialFile.str()))
+			{
+				// without the map the game would start empty: go to the main menu instead
+				DEBUG_LOG(("Start map not found: %s\n", TheGlobalData->m_initialFile.str()));
+				TheWritableGlobalData->m_initialFile.clear();
+			}
+			else if (fname2.endsWithNoCase(".map"))
 			{
 				TheWritableGlobalData->m_shellMapOn = FALSE;
 				TheWritableGlobalData->m_playIntro = FALSE;
@@ -1000,7 +1038,7 @@ void GameEngine::init( int argc, char *argv[] )
 			RELEASE_CRASHLOCALIZED("ERROR:D3DFailurePrompt", "ERROR:D3DFailureMessage");
 		}
 	}
-	catch (INIException e)
+	catch (const INIException &e)
 	{
 		if (e.mFailureMessage)
 			RELEASE_CRASH((e.mFailureMessage));
@@ -1149,6 +1187,9 @@ void GameEngine::update( void )
 		// Test sequence (-testScript) after client, message stream and logic
 		if (TheGlobalData->m_testScriptFile.isNotEmpty())
 			TestScript_Update();
+
+		if (m_leavingToQuit && (!TheGameLogic->isInGame() || static_cast<Int>(timeGetTime() - m_leaveDeadline) >= 0))
+			m_quitting = TRUE;
 
 		// Start the auto skirmish in the first tick of the main loop (see init()). The message is propagated
 		// in the next tick and processed by the logic, like a start from the menu.
@@ -1341,28 +1382,6 @@ void GameEngine::execute( void )
 	UnsignedInt tickFrames = 0, renderOnlyFrames = 0;	// statistics for the debug log
 	DWORD statsTime = prevTime;
 #endif
-	// -affinity N: measure "4 cores/8 threads" on larger machines.
-	if (TheGlobalData->m_affinityLogicalProcessors > 0)
-	{
-		DWORD_PTR processMask = 0, systemMask = 0;
-		if (::GetProcessAffinityMask(::GetCurrentProcess(), &processMask, &systemMask))
-		{
-			DWORD_PTR mask = 0;
-			Int taken = 0;
-			for (Int bit = 0; bit < static_cast<Int>(sizeof(DWORD_PTR) * 8) && taken < TheGlobalData->m_affinityLogicalProcessors; ++bit)
-			{
-				DWORD_PTR b = static_cast<DWORD_PTR>(1) << bit;
-				if (systemMask & b)
-				{
-					mask |= b;
-					++taken;
-				}
-			}
-			char line[96];
-			WWFormat::Into(line, "AFFINITY {:d} logical processors mask {:X} {}", taken, static_cast<unsigned long long>(mask), (mask != 0 && ::SetProcessAffinityMask(::GetCurrentProcess(), mask)) ? "ok" : "FAILED");
-			GameEngine_RunnerLog(line);
-		}
-	}
 
 	{	// cap for render-only frames from Options.ini (0 = none; VSync limits anyway)
 		m_renderFpsLimit = UserSettings::getRenderFpsLimit();
@@ -1605,9 +1624,16 @@ void GameEngine::execute( void )
 	// the same evaluation for all main loop passes (render baseline, FRAMES line).
 	writeTimingStats("BENCH", "ticks", "tick", timingVector(s_tickMs), ".ticks.csv");
 	writeTimingStats("FRAMES", "frames", "frame", timingVector(s_frameMs), ".frames.csv");
+	const ::Engine::JobSystem &jobSystem = ::Engine::JobSystem::get();
+	if (jobSystem.isVerifyParallel())
+	{
+		char line[96];
+		snprintf(line, sizeof(line), "VERIFYPARALLEL differing %llu", jobSystem.verifyMismatchCount());
+		GameEngine_RunnerLog(line);
+	}
 	if (TheAI && TheAI->pathfinder())
 	{
-		char line[256];
+		char line[768];
 		TheAI->pathfinder()->formatStatistics(line, sizeof(line));
 		if (line[0])
 		{
@@ -1619,6 +1645,7 @@ void GameEngine::execute( void )
 	}
 	if (TheGameLogic)
 	{
+		AIStats_logTraffic();
 		AsciiString phases, modules, spikes;
 		if (TheGameLogic->formatPhaseStatistics(phases, modules, spikes))
 		{
@@ -1627,6 +1654,13 @@ void GameEngine::execute( void )
 			GameEngine_RunnerLog(spikes.str());
 		}
 		TheGameLogic->releasePhaseStatistics();
+	}
+	if (ThePartitionManager)
+	{
+		char line[512];
+		ThePartitionManager->formatCollisionStatistics(line, sizeof(line));
+		if (line[0])
+			GameEngine_RunnerLog(line);
 	}
 	if (TheDisplay)
 		TheDisplay->writeRenderStatistics();	// GPUEFFECTS line, only with a selected effect
@@ -1770,7 +1804,8 @@ extern const Bool TheSystemIsUnicode = ((reinterpret_cast<void*>(::MessageBox)) 
 // Entry n of the -skirmishAI list ("N1,N1,K2,K2"): letter K = classic AI (Brutal), N = new AI (Brutal),
 // E = new AI Easy, M = new AI Medium; digit = team 1 to 4 (missing or 0: no team); then optionally the
 // difficulty for either AI: e = easy, m = medium, b = brutal ("K2e", "N1m"); and for the new AI a personality:
-// a = aggressive, t = technician, i = turtle ("N1a", "N2mi"). A leading H<digit> is the local player as a
+// a = aggressive, t = technician, i = turtle ("N1a", "N2mi"); and for Brutal of the new AI a tier above it: + or ++
+// ("N1+", "N2a++"). A leading H<digit> is the local player as a
 // human partner in that team instead of the observer ("H1,N1,K2"); the AI entries follow it.
 static Bool autoSkirmishHuman( Int *team )
 {
@@ -1786,7 +1821,7 @@ static Bool autoSkirmishHuman( Int *team )
 	return TRUE;
 }
 
-static Bool autoSkirmishSlotSpec( Int n, Int *aiKind, SlotState *state, Int *team, Int *personality )
+static Bool autoSkirmishSlotSpec( Int n, Int *aiKind, SlotState *state, Int *team, Int *personality, Int *tier )
 {
 	const char *p = TheGlobalData->m_autoSkirmishSpec.str();
 	if (p == nullptr || *p == 0)
@@ -1812,6 +1847,7 @@ static Bool autoSkirmishSlotSpec( Int n, Int *aiKind, SlotState *state, Int *tea
 	while (*p >= '0' && *p <= '9')
 		++p;
 	*personality = AI_PERSONALITY_STANDARD;
+	*tier = AI_TIER_BRUTAL;
 	for (; *p != 0 && *p != ','; ++p)
 	{
 		if (*p == 'e')
@@ -1826,6 +1862,8 @@ static Bool autoSkirmishSlotSpec( Int n, Int *aiKind, SlotState *state, Int *tea
 			*personality = AI_PERSONALITY_TECHNICIAN;
 		else if (*p == 'i')
 			*personality = AI_PERSONALITY_TURTLE;
+		else if (*p == '+' && *tier < AI_TIER_PLUSPLUS)
+			++*tier;
 	}
 	return TRUE;
 }
@@ -1858,6 +1896,18 @@ static void startAutoSkirmish( void )
 	if (human && numAI > MAX_SLOTS - 1)
 		numAI = MAX_SLOTS - 1;
 	const Int firstAISlot = (numAI >= MAX_SLOTS) ? 0 : 1;
+	Int fixedSide = -1;
+	if (TheGlobalData->m_autoSkirmishSide.isNotEmpty())
+	{
+		fixedSide = ThePlayerTemplateStore ? ThePlayerTemplateStore->getTemplateNumByName( TheGlobalData->m_autoSkirmishSide ) : -1;
+		if (fixedSide < 0)
+		{
+			GameEngine_RunnerLog("ERROR -skirmishSide names no player template");
+			TheGameExitCode = GAME_EXIT_BAD_SETUP;
+			TheGameEngine->setQuitting(TRUE);
+			return;
+		}
+	}
 	if (human)
 	{
 		GameSlot partner;
@@ -1881,19 +1931,24 @@ static void startAutoSkirmish( void )
 		GameSlot ai;
 		ai.setState(SLOT_BRUTAL_AI);
 		ai.setPlayerTemplate(PLAYERTEMPLATE_RANDOM);
+		if (fixedSide >= 0)
+			ai.setPlayerTemplate(fixedSide);
 		ai.setColor(-1);
 		ai.setStartPos(-1);
 		ai.setTeamNumber(-1);
 		// -skirmishAI as a per-slot list ("N1,N1,K2,K2")
-		Int aiKind = AI_KIND_CLASSIC, team = -1, personality = AI_PERSONALITY_STANDARD;
+		Int aiKind = AI_KIND_CLASSIC, team = -1, personality = AI_PERSONALITY_STANDARD, tier = AI_TIER_BRUTAL;
 		SlotState aiState = SLOT_BRUTAL_AI;
-		if (autoSkirmishSlotSpec(i - firstAISlot, &aiKind, &aiState, &team, &personality))
+		if (autoSkirmishSlotSpec(i - firstAISlot, &aiKind, &aiState, &team, &personality, &tier))
 		{
 			ai.setState(aiState);
 			ai.setTeamNumber(team);
 			ai.setAIKind(aiKind);
 			if (aiKind == AI_KIND_COMMANDER)
+			{
 				ai.setAIPersonality(personality);
+				ai.setAITier(tier);
+			}
 		}
 		TheSkirmishGameInfo->setSlot(i, ai);
 	}
@@ -1981,18 +2036,30 @@ static void saveReplayAfterException()
 	}
 }
 
+void GameEngine::quitAfterLeavingGame( void )
+{
+	if (m_leavingToQuit)
+	{
+		m_quitting = TRUE;	// asked a second time
+		return;
+	}
+	m_leavingToQuit = TRUE;
+	m_leaveDeadline = timeGetTime() + 5000;
+	GameMessage *msg = TheMessageStream->appendMessage(GameMessage::MSG_SELF_DESTRUCT);
+	msg->appendBooleanArgument(TRUE);
+	TheMessageStream->appendMessage(GameMessage::MSG_CLEAR_GAME_DATA);
+}
+
 void GameEngine::runTick( void )
 {
 	PROF_ZONE("GameEngine::runTick");
-	// Simulation heartbeat; the simulation currently runs on the main thread.
-	::Engine::Watchdog::get().heartbeat( ::Engine::WATCHDOG_SIM );
 	TickTimer tickTimer;
 	try
 	{
 		// compute a frame
 		update();
 	}
-	catch (INIException e)
+	catch (const INIException &e)
 	{
 		// Release CRASH doesn't return, so don't worry about executing additional code.
 		if (e.mFailureMessage)

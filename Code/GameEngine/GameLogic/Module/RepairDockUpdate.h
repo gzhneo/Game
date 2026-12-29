@@ -69,6 +69,8 @@ public:
 
 	virtual Bool action( Object *docker, Object *drone = nullptr ) override;	///< for me this means do some repair
 
+	virtual void cancelDock( Object* docker ) override;	///< the next docker needs a new healing rate
+
 	virtual Bool isRallyPointAfterDockType() override {return TRUE;} ///< A minority of docks want to give you a final command to their rally point
 
 protected:

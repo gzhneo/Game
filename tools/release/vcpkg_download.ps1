@@ -2,14 +2,14 @@
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
 #
-# Download-Skript fuer vcpkg (X_VCPKG_ASSET_SOURCES=x-script,...) im Release-Workflow. Auf den Build-Rechnern von
-# GitHub Actions antwortet github.com zeitweise mit 504, waehrend die API erreichbar ist. Das Skript laedt die Datei
-# zuerst ueber die angegebene Adresse (mit Wiederholungen) und weicht bei github.com aus:
-#   .../releases/download/<tag>/<datei>  -> Asset ueber api.github.com (mit GH_TOKEN, falls gesetzt)
-#   .../archive/<ref>.tar.gz bzw. .zip   -> codeload.github.com (dorthin leitet github.com ohnehin weiter)
-# Die SHA-512 wird geprueft; Rueckgabewert 0 nur bei passender Datei.
+# Download script for vcpkg (X_VCPKG_ASSET_SOURCES=x-script,...) in the release workflow. On the build machines of
+# GitHub Actions github.com sometimes answers with 504 while the API is reachable. The script downloads the file
+# first through the given address (with retries) and falls back for github.com:
+#   .../releases/download/<tag>/<file>  -> asset through api.github.com (with GH_TOKEN, if set)
+#   .../archive/<ref>.tar.gz or .zip   -> codeload.github.com (github.com redirects there anyway)
+# The SHA-512 is checked; return value 0 only for a matching file.
 #
-# Aufruf: tools\release\vcpkg_download.ps1 <url> <sha512> <ziel>
+# Call: tools\release\vcpkg_download.ps1 <url> <sha512> <target>
 
 param(
 	[Parameter(Mandatory = $true)][string]$Url,
@@ -37,10 +37,10 @@ function Laden([string]$adresse, [bool]$api)
 			Invoke-WebRequest -Uri $adresse -Headers (Kopfzeilen $api) -OutFile $Ziel -MaximumRedirection 10 -UseBasicParsing
 			$ist = (Get-FileHash -Algorithm SHA512 $Ziel).Hash.ToLower()
 			if ($ist -eq $Sha512.ToLower()) { return $true }
-			Write-Host "vcpkg_download: falsche SHA-512 von $adresse ($ist)"
+			Write-Host "vcpkg_download: wrong SHA-512 of $adresse ($ist)"
 			return $false
 		} catch {
-			Write-Host "vcpkg_download: Versuch $versuch fuer $adresse gescheitert: $($_.Exception.Message)"
+			Write-Host "vcpkg_download: attempt $versuch for $adresse failed: $($_.Exception.Message)"
 			Start-Sleep -Seconds (5 * $versuch)
 		}
 	}
@@ -58,7 +58,7 @@ if ($Url -match '^https://github\.com/([^/]+)/([^/]+)/releases/download/([^/]+)/
 		$asset = $release.assets | Where-Object name -eq $datei | Select-Object -First 1
 		if ($asset -and (Laden $asset.url $true)) { exit 0 }
 	} catch {
-		Write-Host "vcpkg_download: API fuer $besitzer/$repo $tag gescheitert: $($_.Exception.Message)"
+		Write-Host "vcpkg_download: API for $besitzer/$repo $tag failed: $($_.Exception.Message)"
 	}
 } elseif ($Url -match '^https://github\.com/([^/]+)/([^/]+)/archive/(.+)\.(tar\.gz|zip)$') {
 	$art = if ($Matches[4] -eq "zip") { "zip" } else { "tar.gz" }

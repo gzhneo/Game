@@ -36,8 +36,13 @@
 #include "Common/XferDeepCRC.h"
 #include "Common/crc.h"
 #include "Common/Snapshot.h"
+#if defined(_WIN32)
 #include "winsock2.h" // for htonl
+#else
+#include <arpa/inet.h> // for htonl
+#endif
 #include "Engine/UserDataFiles.h"
+#include "Engine/Utf16.h"
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
@@ -367,8 +372,11 @@ void XferDeepCRC::xferAsciiString( AsciiString *asciiStringData )
 void XferDeepCRC::xferUnicodeString( UnicodeString *unicodeStringData )
 {
 	
+	// UTF-16 code units, whatever the width of WideChar; the length counts them
+	const Engine::Utf16::WideText text( unicodeStringData->str(), static_cast<size_t>( unicodeStringData->getLength() ) );
+
 	// sanity
-	if( unicodeStringData->getLength() > 255 )
+	if( text.size() > 255 )
 	{
 
 		DEBUG_CRASH(( "XferSave cannot save this unicode string because it's too long.  Change the size of the length header (but be sure to preserve save file compatability\n" ));
@@ -377,11 +385,11 @@ void XferDeepCRC::xferUnicodeString( UnicodeString *unicodeStringData )
 	}  // end if
 
 	// save length of string to follow
-	Byte len = static_cast<Byte>(unicodeStringData->getLength());
+	Byte len = static_cast<Byte>(text.size());
 	xferByte( &len );
 
 	// save string data
 	if( len > 0 )
-		xferUser( (void *)unicodeStringData->str(), sizeof( WideChar ) * len );
+		xferUser( const_cast<void *>( text.bytes() ), static_cast<Int>( sizeof( UnsignedShort ) ) * len );
 
 }  // end xferUnicodeString

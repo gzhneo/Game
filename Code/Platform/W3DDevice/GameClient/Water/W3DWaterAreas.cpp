@@ -60,6 +60,7 @@
 #include "W3DDevice/GameClient/W3DCustomScene.h"
 #include "formatinto.h"
 #include "W3DWaterInternal.h"
+#include "LogicMath/LogicMath.h"
 
 // Rivers and standing water areas (polygon triggers) and their shaders
 
@@ -166,7 +167,7 @@ void WaterRenderObjClass::drawRiverWater(PolygonTrigger *pTrig)
 	m_drawingRiver = true;
 
 	//allocate 2 triangles per side with 3 indices per triangle
-	DynamicIBAccessClass ib_access(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned short>((rectangleCount+1)*2*3));
+	DynamicIBAccessClass ib_access(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned>((rectangleCount+1)*2*3));
 	{
 		DynamicIBAccessClass::WriteLockClass lockib(&ib_access);
  		UnsignedShort *curIb = lockib.Get_Index_Array();
@@ -267,7 +268,7 @@ void WaterRenderObjClass::drawRiverWater(PolygonTrigger *pTrig)
 #define HEIGHT_TO_USE (0.5f)
 	if (innerNdx >= pTrig->getNumPoints()-1) return;
 	//allocate 2 vertices per side
-	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned short>((rectangleCount+1)*2));
+	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned>((rectangleCount+1)*2));
 	{
 		DynamicVBAccessClass::WriteLockClass lock(&vb_access);
 		VertexFormatXYZNDUV2* vb=lock.Get_Formatted_Vertex_Array();
@@ -363,7 +364,7 @@ void WaterRenderObjClass::drawRiverWater(PolygonTrigger *pTrig)
 	if (wireframeForDebug) {
 		RenderDevice::Set_Render_State(WW3D_RS_FILLMODE,WW3D_FILL_WIREFRAME);
 	}
-	RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>(rectangleCount*2), 0,	static_cast<unsigned short>((rectangleCount+1)*2));
+	RenderDevice::Draw_Triangles(	0,static_cast<unsigned>(rectangleCount*2), 0,	static_cast<unsigned>((rectangleCount+1)*2));
 	if (wireframeForDebug) {
 		RenderDevice::Set_Render_State(WW3D_RS_FILLMODE,WW3D_FILL_SOLID);
 	}
@@ -385,7 +386,7 @@ void WaterRenderObjClass::drawRiverWater(PolygonTrigger *pTrig)
 		//Shroud shader uses z-compare of EQUAL which wouldn't work on water because it doesn't
 		//write to the zbuffer.  Change to LESSEQUAL.
 		RenderDevice::Set_Render_State(WW3D_RS_ZFUNC, WW3D_CMP_LESSEQUAL);
-		RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>(rectangleCount*2), 0,	static_cast<unsigned short>((rectangleCount+1)*2));
+		RenderDevice::Draw_Triangles(	0,static_cast<unsigned>(rectangleCount*2), 0,	static_cast<unsigned>((rectangleCount+1)*2));
 		RenderDevice::Set_Render_State(WW3D_RS_ZFUNC, WW3D_CMP_EQUAL);
 		W3DShaderManager::resetShader(W3DShaderManager::ST_SHROUD_TEXTURE);
 	}
@@ -520,7 +521,7 @@ void WaterRenderObjClass::drawTrapezoidWater(Vector3 points[4])
 
 	Int i, j;
 	//allocate 2 triangles per side with 3 indices per triangle
-	DynamicIBAccessClass ib_access(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned short>((rectangleCount+1)*2*3));
+	DynamicIBAccessClass ib_access(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned>((rectangleCount+1)*2*3));
 	{
 		DynamicIBAccessClass::WriteLockClass lockib(&ib_access);
  		UnsignedShort *curIb = lockib.Get_Index_Array();
@@ -597,7 +598,7 @@ void WaterRenderObjClass::drawTrapezoidWater(Vector3 points[4])
 	//Keep diffuse from lighting calculations but substitute custom alpha
 	diffuse |= m_settings[m_tod].waterDiffuse & 0xff000000;	//copy alpha/opacity from ini setting
 
-	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned short>((rectangleCount+1)*2));
+	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned>((rectangleCount+1)*2));
 
 //#define WAVY_WATER
 //#define FEATHER_LAYER_COUNT (3) //LORENZEN
@@ -649,12 +650,12 @@ void WaterRenderObjClass::drawTrapezoidWater(Vector3 points[4])
 
 				// common to all the waving effects
 				phase = 25 * m_riverVOrigin + vertex.X * mapCoeff;
-				wave = (sin(phase) - 1.0f) * amplitude;
+				wave = (LogicMath::sinf(phase) - 1.0f) * amplitude;
 
 				vb->z = (vertex.Z + wave);
 				vb->diffuse = customDiffuse;
-				vb->u1 = static_cast<float>((vertex.X/waterFactor) + 0.02*cos(11*m_riverVOrigin)*wave);
-				vb->v1 = static_cast<float>((vertex.Y/waterFactor) + 0.02*cos(5*m_riverVOrigin)*wave);
+				vb->u1 = static_cast<float>((vertex.X/waterFactor) + 0.02*LogicMath::cosf(11*m_riverVOrigin)*wave);
+				vb->v1 = static_cast<float>((vertex.Y/waterFactor) + 0.02*LogicMath::cosf(5*m_riverVOrigin)*wave);
 				vb->u2 = vertex.X/BUMP_SIZE;
 				vb->v2 = vertex.Y/BUMP_SIZE + 0.3f*vertex.X/BUMP_SIZE;
 				vb->nx = 0;
@@ -672,8 +673,8 @@ void WaterRenderObjClass::drawTrapezoidWater(Vector3 points[4])
 		VertexFormatXYZNDUV2* vb=lock.Get_Formatted_Vertex_Array();
 
 		//Pulling some constants out of the inner loops to improve performance -MW
-		Real constA=static_cast<Real>(0.02*cos(11*m_riverVOrigin));
-		Real constB=static_cast<Real>(0.02*cos(5*m_riverVOrigin));
+		Real constA=static_cast<Real>(0.02*LogicMath::cosf(11*m_riverVOrigin));
+		Real constB=static_cast<Real>(0.02*LogicMath::cosf(5*m_riverVOrigin));
 		Real constC=25*m_riverVOrigin;
 		Real ooWaterFactor = 1.0f/waterFactor;
 		const Real constD=PI/(4*MAP_XY_FACTOR);
@@ -769,10 +770,10 @@ void WaterRenderObjClass::drawTrapezoidWater(Vector3 points[4])
 //		}
 //#endif // FEATHER_WATER
 //#endif //WAVY_WATER
-		RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>(rectangleCount*2), 0,	static_cast<unsigned short>((rectangleCount+1)*2));//lorenzen thinks this is where to itereate the soft shoreline effect
+		RenderDevice::Draw_Triangles(	0,static_cast<unsigned>(rectangleCount*2), 0,	static_cast<unsigned>((rectangleCount+1)*2));//lorenzen thinks this is where to itereate the soft shoreline effect
 		// measurement helper CNC_WASSER_MESSUNG, no effect otherwise
 		for (Int extra = realWater ? water2Measurement(TRUE) : 1; extra > 1; extra--)
-			RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>(rectangleCount*2), 0,	static_cast<unsigned short>((rectangleCount+1)*2));
+			RenderDevice::Draw_Triangles(	0,static_cast<unsigned>(rectangleCount*2), 0,	static_cast<unsigned>((rectangleCount+1)*2));
 	}
 
 	if (realWater)
@@ -784,7 +785,7 @@ void WaterRenderObjClass::drawTrapezoidWater(Vector3 points[4])
 	if (false) {
 		RenderDevice::Set_Render_State(WW3D_RS_FILLMODE,WW3D_FILL_WIREFRAME);
 		RenderDevice::Set_Render_State(WW3D_RS_ALPHABLENDENABLE , false);
-		RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>(rectangleCount*2), 0,	static_cast<unsigned short>((rectangleCount+1)*2));
+		RenderDevice::Draw_Triangles(	0,static_cast<unsigned>(rectangleCount*2), 0,	static_cast<unsigned>((rectangleCount+1)*2));
 		RenderDevice::Set_Render_State(WW3D_RS_ALPHABLENDENABLE , true);
 		RenderDevice::Set_Render_State(WW3D_RS_FILLMODE,WW3D_FILL_SOLID);
 	}
@@ -817,7 +818,7 @@ void WaterRenderObjClass::drawTrapezoidWater(Vector3 points[4])
 			//Shroud shader uses z-compare of EQUAL which wouldn't work on water because it doesn't
 			//write to the zbuffer.  Change to LESSEQUAL.
 			RenderDevice::Set_Render_State(WW3D_RS_ZFUNC, WW3D_CMP_LESSEQUAL);
-			RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>(rectangleCount*2), 0,	static_cast<unsigned short>((rectangleCount+1)*2));
+			RenderDevice::Draw_Triangles(	0,static_cast<unsigned>(rectangleCount*2), 0,	static_cast<unsigned>((rectangleCount+1)*2));
 			RenderDevice::Set_Render_State(WW3D_RS_ZFUNC, WW3D_CMP_EQUAL);
 			W3DShaderManager::resetShader(W3DShaderManager::ST_SHROUD_TEXTURE);
 		}

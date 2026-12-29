@@ -437,6 +437,9 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatus statusBit
 	m_interpChangeSerial = 0;
 	m_interpIntervalTicks = 1;
 	m_interpPrevTransform.Make_Identity();
+	m_drawnLocal.Make_Identity();
+	m_drawnLocalPrev.Make_Identity();
+	m_drawnSerial = 0;
 	m_hiddenByStealth = false;
 	m_secondMaterialPassOpacity = 0.0f;
 	m_drawableFullyObscuredByShroud = false;
@@ -824,7 +827,10 @@ Int Drawable::getCurrentClientBonePositions(const char* boneNamePrefix, Int star
 //-------------------------------------------------------------------------------------------------
 Bool Drawable::getCurrentWorldspaceClientBonePositions(const char* boneName, Matrix3D& transform) const
 {
-	for (const DrawModule** dm = getDrawModules(); *dm; ++dm)
+	// An interpolated frame shows the models as drawn in the tick; a change of state waits for the next one.
+	const DrawModule** dm = TheGameClient != nullptr && TheGameClient->getInterpolatedImage() != 0
+		? const_cast<const DrawModule**>(const_cast<Drawable*>(this)->getDrawModulesNonDirty()) : getDrawModules();
+	for (; *dm; ++dm)
 	{
 		const ObjectDrawInterface* di = (*dm)->getObjectDrawInterface();
 		if (di && di->getCurrentWorldspaceClientBonePositions(boneName, transform))
@@ -1532,9 +1538,30 @@ Bool Drawable::getRenderInterpolation( Real& t ) const
 	if (t < 0.0f)
 		t = 0.0f;
 	// jump (teleport, new object, recycling): do not interpolate
-	const Real INTERP_SNAP_DIST_SQR = 100.0f * 100.0f;
 	Vector3 delta = getTransformMatrix()->Get_Translation() - m_interpPrevTransform.Get_Translation();
-	return delta.Length2() < INTERP_SNAP_DIST_SQR;
+	return delta.Length2() < RENDER_INTERPOLATION_SNAP_DIST * RENDER_INTERPOLATION_SNAP_DIST;
+}
+
+// ------------------------------------------------------------------------------------------------
+Bool Drawable::getShownTransform( Matrix3D *mtx ) const
+{
+	Real t;
+	if (!getRenderInterpolation(t))
+	{
+		*mtx = *getTransformMatrix();
+		return FALSE;
+	}
+	Matrix3D::Lerp(m_interpPrevTransform, *getTransformMatrix(), t, *mtx);
+	return TRUE;
+}
+
+// ------------------------------------------------------------------------------------------------
+Bool Drawable::isLaser() const
+{
+	for (DrawModule** dm = const_cast<Drawable*>(this)->getDrawModulesNonDirty(); *dm; ++dm)
+		if ((*dm)->isLaser())
+			return TRUE;
+	return FALSE;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1586,28 +1613,83 @@ void Drawable::draw( View *view )
 
 	// call the database defined draw action method
 	Matrix3D transformMtx = *getTransformMatrix();
-	// In render-only frames interpolate between the state after the previous and the current tick. The
-	// tick state (getPosition() etc.) is unchanged; this is presentation only.
-	{
-		Real t;
-		if (getRenderInterpolation(t))
-		{
-			Matrix3D lerped;
-			Matrix3D::Lerp(m_interpPrevTransform, transformMtx, t, lerped);
-			transformMtx = lerped;
-		}
-	}
 	if (!isInstanceIdentity())
 	{
 		transformMtx.postMul(*getInstanceMatrix());
 	}
 
-	applyPhysicsXform(&transformMtx);
+	PhysicsXformInfo physics;
+	Bool frozen;
+	if (advancePhysicsXform(physics, frozen))
+		applyPhysicsXform(&transformMtx, physics);
+	rememberDrawnLocal(physics, frozen);
 
 	for (DrawModule** dm = getDrawModules(); *dm; ++dm)
 	{
 		(*dm)->doDrawModule(&transformMtx);
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Keeps what draw() put on top of the transform, for the interpolated frames of this tick. The logic runs
+	* after draw() and sets the bare transform of everything it moves (reactToTransformChange). */
+//-------------------------------------------------------------------------------------------------
+void Drawable::rememberDrawnLocal(const PhysicsXformInfo& physics, Bool frozen)
+{
+	if (TheGameClient == nullptr)
+		return;
+	const UnsignedInt serial = TheGameClient->getTickSerial();
+	const Bool first = (serial != m_drawnSerial && serial != m_drawnSerial + 1);	// was out of view or hidden
+	if (serial != m_drawnSerial)	// riders are drawn twice per tick
+		m_drawnLocalPrev = m_drawnLocal;
+	m_drawnSerial = serial;
+	if (!frozen || first)	// while time stands still the suspension keeps its position
+	{
+		m_drawnLocal = m_instance;
+		applyPhysicsXform(&m_drawnLocal, physics);
+	}
+	if (frozen || first)
+		m_drawnLocalPrev = m_drawnLocal;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+Bool Drawable::wasDrawnInTick() const
+{
+	return m_drawnSerial == TheGameClient->getTickSerial();
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void Drawable::showInterpolated()
+{
+	const Real alpha = GameClient_RenderInterpolation();
+	Matrix3D transformMtx;
+	// the render objects carry the state of draw(), unless the logic moved the drawable since
+	Bool changed = getShownTransform(&transformMtx) || (m_interpChangeSerial == TheGameClient->getTickSerial());
+	if (m_drawnLocalPrev == m_drawnLocal)
+	{
+		if (changed)
+			transformMtx.postMul(m_drawnLocal);
+	}
+	else
+	{
+		Matrix3D local;
+		Matrix3D::Lerp(m_drawnLocalPrev, m_drawnLocal, alpha, local);
+		transformMtx.postMul(local);
+		changed = TRUE;
+	}
+
+	for (DrawModule** dm = getDrawModulesNonDirty(); *dm; ++dm)
+		(*dm)->showInterpolated(changed ? &transformMtx : nullptr, alpha);
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void Drawable::endInterpolated()
+{
+	for (DrawModule** dm = getDrawModulesNonDirty(); *dm; ++dm)
+		(*dm)->endInterpolated();
 }
 
 

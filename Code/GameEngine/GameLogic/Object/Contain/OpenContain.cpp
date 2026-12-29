@@ -33,6 +33,8 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
+
+#include <algorithm>
 #include "Common/LogicToClient.h"
 #include "Common/LogicAudio.h"
 
@@ -452,6 +454,8 @@ void OpenContain::killAllContained( void )
 	    rider->onRemovedFrom( getObject() );
       rider->kill();
 
+			// The dying rider can blow up the container, which empties this list again.
+			it = m_containList.begin();
     }
     else
       ++it;
@@ -560,6 +564,11 @@ void OpenContain::iterateContained( ContainIterateFunc func, void *userData, Boo
 			// the iterator becomes invalid)
 			++it;
 			
+			if( !TheGameLogic->isObjectPointerLive( rider ) )
+			{
+				DEBUG_CRASH(("OpenContain::iterateContained - '%s' holds a destroyed occupant\n", getObject()->getTemplate()->getName().str()));
+				continue;
+			}
 			// call it
 			(*func)( rider, userData );
 		}
@@ -577,6 +586,11 @@ void OpenContain::iterateContained( ContainIterateFunc func, void *userData, Boo
 			// the iterator becomes invalid)
 			++it;
 			
+			if( !TheGameLogic->isObjectPointerLive( rider ) )
+			{
+				DEBUG_CRASH(("OpenContain::iterateContained - '%s' holds a destroyed occupant\n", getObject()->getTemplate()->getName().str()));
+				continue;
+			}
 			// call it
 			(*func)( rider, userData );
 		}
@@ -725,7 +739,10 @@ void OpenContain::scatterToNearbyPosition(Object* rider)
 		// set position of the object at center of building and move them toward pos
 		rider->setPosition( theContainer->getPosition() );
 		ai->ignoreObstacle(theContainer);
-		ai->aiMoveToPosition( &pos, CMD_FROM_AI );
+		// Riders without a locomotor (bombs of a shot down plane) have nothing to move and would only trigger the
+		// immobile-path assertion in the pathfinder request.
+		if( ai->getLocomotorSet().getValidSurfaces() != 0 )
+			ai->aiMoveToPosition( &pos, CMD_FROM_AI );
 
 	}  // end if
 	else
@@ -845,10 +862,19 @@ void OpenContain::onCollide( Object *other, const Coord3D *loc, const Coord3D *n
 void OpenContain::onDelete( void )	///< Last possible moment cleanup
 {
 	// This uses my literal list, and not the gettor, because we don't want to get redirected some place fancy.
-	for(ContainedItemsList::iterator it = m_containList.begin(); it != m_containList.end(); )
+	// Work on a copy: destroying a rider can remove further entries from the live list.
+	const ContainedItemsList snapshot( m_containList );
+	for( ContainedItemsList::const_iterator it = snapshot.begin(); it != snapshot.end(); ++it )
 	{
 		Object* rider = *it;
-		++it;
+		if( !TheGameLogic->isObjectPointerLive( rider ) )
+		{
+			DEBUG_CRASH(("OpenContain::onDelete - '%s' holds a destroyed occupant\n", getObject()->getTemplate()->getName().str()));
+			continue;
+		}
+		// An earlier occupant can take this one out of the container; the copy still lists it.
+		if( std::find( m_containList.begin(), m_containList.end(), rider ) == m_containList.end() )
+			continue;
 		TheGameLogic->destroyObject( rider );
 	}
 }
@@ -1166,6 +1192,13 @@ Bool OpenContain::isPassengerAllowedToFire( ObjectID id ) const
 }
 
 //-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+ModelConditionFlags OpenContain::getLogicalConditionFlags( const Drawable *draw ) const
+{
+	return draw->getModelConditionFlags();
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Check to see if our internal knowledge of the artwork matches the current state of
 	* the model being displayed.  When changes occur (from changing the time of day or going
 	* to a new damage state, we will want to redeploy all our occupants to be at new fire
@@ -1179,7 +1212,7 @@ void OpenContain::monitorConditionChanges( void )
 
 	if( draw )
 	{
-		currCondition = draw->getModelConditionFlags();
+		currCondition = getLogicalConditionFlags( draw );
 		if(currCondition != m_conditionState )
 			stateChanged = TRUE;
 	}
@@ -1390,7 +1423,8 @@ void OpenContain::onSelling()
 //-------------------------------------------------------------------------------------------------
 void OpenContain::orderAllPassengersToExit( CommandSourceType commandSource, Bool instantly )
 {
-	for( ContainedItemsList::const_iterator it = getContainedItemsList()->begin(); it != getContainedItemsList()->end(); )
+	const ContainedItemsList snapshot( *getContainedItemsList() );
+	for( ContainedItemsList::const_iterator it = snapshot.begin(); it != snapshot.end(); )
 	{
 		// save the rider...
 		Object* rider = *it;
@@ -1398,6 +1432,15 @@ void OpenContain::orderAllPassengersToExit( CommandSourceType commandSource, Boo
 		// incr the iterator BEFORE calling the func (if the func removes the rider,
 		// the iterator becomes invalid)
 		++it;
+
+		if( !TheGameLogic->isObjectPointerLive( rider ) )
+		{
+			DEBUG_CRASH(("OpenContain::orderAllPassengersToExit - '%s' holds a destroyed occupant\n", getObject()->getTemplate()->getName().str()));
+			continue;
+		}
+		// An earlier occupant can take this one out of the container; the copy still lists it.
+		if( std::find( (*getContainedItemsList()).begin(), (*getContainedItemsList()).end(), rider ) == (*getContainedItemsList()).end() )
+			continue;
 		
 		// call it
 		if( rider->getAI() )
@@ -1418,10 +1461,20 @@ void OpenContain::orderAllPassengersToExit( CommandSourceType commandSource, Boo
 //-------------------------------------------------------------------------------------------------
 void OpenContain::orderAllPassengersToIdle( CommandSourceType commandSource )
 {
-	for( ContainedItemsList::const_iterator it = getContainedItemsList()->begin(); it != getContainedItemsList()->end(); )
+	const ContainedItemsList snapshot( *getContainedItemsList() );
+	for( ContainedItemsList::const_iterator it = snapshot.begin(); it != snapshot.end(); )
 	{
 		Object* rider = *it;
 		++it;
+
+		if( !TheGameLogic->isObjectPointerLive( rider ) )
+		{
+			DEBUG_CRASH(("OpenContain::orderAllPassengersToIdle - '%s' holds a destroyed occupant\n", getObject()->getTemplate()->getName().str()));
+			continue;
+		}
+		// An earlier occupant can take this one out of the container; the copy still lists it.
+		if( std::find( (*getContainedItemsList()).begin(), (*getContainedItemsList()).end(), rider ) == (*getContainedItemsList()).end() )
+			continue;
 		
 		if( rider->getAI() )
 		{
@@ -1433,10 +1486,20 @@ void OpenContain::orderAllPassengersToIdle( CommandSourceType commandSource )
 //-------------------------------------------------------------------------------------------------
 void OpenContain::orderAllPassengersToHackInternet( CommandSourceType commandSource )
 {
-	for( ContainedItemsList::const_iterator it = getContainedItemsList()->begin(); it != getContainedItemsList()->end(); )
+	const ContainedItemsList snapshot( *getContainedItemsList() );
+	for( ContainedItemsList::const_iterator it = snapshot.begin(); it != snapshot.end(); )
 	{
 		Object* rider = *it;
 		++it;
+
+		if( !TheGameLogic->isObjectPointerLive( rider ) )
+		{
+			DEBUG_CRASH(("OpenContain::orderAllPassengersToHackInternet - '%s' holds a destroyed occupant\n", getObject()->getTemplate()->getName().str()));
+			continue;
+		}
+		// An earlier occupant can take this one out of the container; the copy still lists it.
+		if( std::find( (*getContainedItemsList()).begin(), (*getContainedItemsList()).end(), rider ) == (*getContainedItemsList()).end() )
+			continue;
 
 		if( rider->isKindOf( KINDOF_MONEY_HACKER ) )
 		{
@@ -1459,17 +1522,19 @@ void OpenContain::processDamageToContained(Real percentDamage)
 	const ContainedItemsList* items = getContainedItemsList();
 	if( items )
 	{
-		ContainedItemsList::const_iterator it;
-		it = items->begin();
-
-		while( it != items->end() )
+		// Work on a copy: the damage can kill a unit and change the live list.
+		const ContainedItemsList snapshot( *items );
+		for( ContainedItemsList::const_iterator it = snapshot.begin(); it != snapshot.end(); ++it )
 		{
 			Object *object = *it;
-
-			//Advance to the next iterator before we apply the damage.
-			//It's possible that the damage will kill the unit and foobar
-			//the iterator list.
-			++it;
+			if( !TheGameLogic->isObjectPointerLive( object ) )
+			{
+				DEBUG_CRASH(("OpenContain::processDamageToContained - '%s' holds a destroyed occupant\n", getObject()->getTemplate()->getName().str()));
+				continue;
+			}
+			// An earlier occupant can take this one out of the container; the copy still lists it.
+			if( std::find( (*items).begin(), (*items).end(), object ) == (*items).end() )
+				continue;
 
 			//Calculate the damage to be inflicted on each unit.
 			Real damage = object->getBodyModule()->getMaxHealth() * percentDamage;
@@ -1823,7 +1888,19 @@ void OpenContain::loadPostProcess( void )
 
 		// remove this object from the world if we need to
 		if( isEnclosingContainerFor( obj ) )
+		{
+			// This also clears the path cells the rider remembers, which belong to the saved state.
+			AIUpdateInterface *ai = obj->getAIUpdateInterface();
+			const ICoord2D noCell = { -1, -1 };
+			const ICoord2D goalCell = ai ? *ai->getPathfindGoalCell() : noCell;
+			const ICoord2D curCell = ai ? *ai->getCurPathfindCell() : noCell;
 			addOrRemoveObjFromWorld( obj, FALSE );
+			if( ai )
+			{
+				ai->setPathfindGoalCell( goalCell );
+				ai->setCurPathfindCell( curCell );
+			}
+		}
 
 		// record in the object who we are contained by
 		obj->friend_setContainedBy( us );

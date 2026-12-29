@@ -56,7 +56,8 @@ public:
 
 	/// Forgets every value; the next write() empties the file.
 	void clear();
-	/// Writes what this instance changed since it loaded or last wrote, on top of the file.
+	/// Writes what this instance changed since it loaded or last wrote, on top of the file. False if it
+	/// cannot be written, or could not be read when this instance was created.
 	Bool write();
 
 	void setWins(Int val);
@@ -117,9 +118,9 @@ private:
 
 	AsciiString m_filename;
 	Engine::PreferenceValues m_values;
+	Bool m_unreadable = FALSE;			///< the file is there but could not be read: nothing is written then
 	Engine::PreferenceValues m_loaded;	///< file contents at load or the last write
 };
 
-// Empty ResetBattleHonorInsertion/InsertBattleHonor/BattleHonorTooltip are in SkirmishGameOptionsMenu.cpp.
 
 #endif // __SKIRMISHBATTLEHONORS_H__

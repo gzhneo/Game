@@ -152,9 +152,13 @@ void TurretStateMachine::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void TurretStateMachine::xfer( Xfer *xfer )
 {
-	XferVersion cv = 1;	
+	XferVersion cv = 2;	
 	XferVersion v = cv; 
 	xfer->xferVersion( &v, cv );
+
+	// Without state, target and sleep time a loaded turret starts over from idle and fires at other frames.
+	if (v >= 2)
+		StateMachine::xfer(xfer);
 
 }  // end xfer
 
@@ -334,7 +338,7 @@ void TurretAI::crc( Xfer *xfer )
 void TurretAI::xfer( Xfer *xfer )
 {
   // version
-  const XferVersion currentVersion = 2;
+  const XferVersion currentVersion = 3;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -361,6 +365,8 @@ void TurretAI::xfer( Xfer *xfer )
 	UNPACK_AND_XFER(m_enabled);
 	UNPACK_AND_XFER(m_firesWhileTurning);
 	UNPACK_AND_XFER(m_targetWasSetByIdleMood);
+	if (version >= 3)
+		UNPACK_AND_XFER(m_isForceAttacking);
 #undef UNPACK_AND_XFER
 
 	if (version >= 2)

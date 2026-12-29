@@ -2,16 +2,16 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Baut das Fensterprogramm des GUI-Editors (Code/Tools/Editors/GuiEditor/App, Qt 6) nativ unter Linux mit dem Qt
-# des Systems (qt6-base-dev, qt6-svg-dev) und führt seinen Selbsttest ohne Engine und ohne Bildschirm aus
-# (--no-engine, QT_QPA_PLATFORM=offscreen): die Testlayouts in Modell und Baum, Eigenschaften, Sprache und
-# Thema, Bearbeiten, Zwischenablage, Speichern, Vergleichen, Schemata. Die Zeichnung durch das Fenstersystem
-# des Spiels braucht die MapEditorEngine.dll und bleibt Windows (bzw. Wine) vorbehalten. Modell, Kern und
-# Testlayouts kommen aus tools/guieditor/linux_build.sh.
+# Builds the window program of the GUI editor (Code/Tools/Editors/GuiEditor/App, Qt 6) natively on Linux with the system
+# Qt (qt6-base-dev, qt6-svg-dev) and runs its self-test without engine and without a display
+# (--no-engine, QT_QPA_PLATFORM=offscreen): the test layouts in model and tree, properties, language and
+# theme, editing, clipboard, saving, comparing, schemes. Drawing through the window system
+# of the game needs the engine library: tools/linuxnativ/editor_test.sh. Model, core and
+# test layouts come from tools/guieditor/linux_build.sh.
 #
-#   tools/guieditor/gui_linux.sh [Arbeitsordner]
+#   tools/guieditor/gui_linux.sh [work folder]
 #
-# Bilder und selftest.log unter <Arbeitsordner>/selftest. Rückgabewert 0 bei Erfolg, 2 ohne Qt 6 oder CMake.
+# Images and selftest.log under <work folder>/selftest. Exit code 0 on success, 2 without Qt 6 or CMake.
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -19,7 +19,7 @@ WORK="${1:-${TMPDIR:-/tmp}/cnc-guieditor-gui}"
 mkdir -p "$WORK"
 
 if ! pkg-config --exists Qt6Widgets Qt6Svg 2> /dev/null || ! command -v cmake > /dev/null; then
-	echo "Qt 6 (Widgets, Svg) oder CMake nicht installiert: apt-get install qt6-base-dev qt6-svg-dev cmake"
+	echo "Qt 6 (Widgets, Svg) or CMake not installed: apt-get install qt6-base-dev qt6-svg-dev cmake"
 	exit 2
 fi
 
@@ -36,7 +36,7 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets Svg)
 set(GE "$ROOT/Code/Tools/Editors/GuiEditor")
 file(GLOB APP \${GE}/App/*.cpp \${GE}/App/*.h)
 file(GLOB COMMON "$ROOT/Code/Tools/Editors/EditorCommon/*.cpp")
-# Modell, Kern und die Leseregeln des Spiels; Tests und WndTool haben ein eigenes main.
+# Model, core and the game's reading rules; tests and WndTool have their own main.
 file(GLOB KERN "$WORK/kern/obj/model_*.o" "$WORK/kern/obj/core_*.o" "$WORK/kern/obj/engine_*.o")
 add_executable(GuiEditor \${APP} \${COMMON} \${GE}/App/Resources/GuiEditor.qrc \${KERN})
 target_include_directories(GuiEditor PRIVATE \${GE} "$ROOT/Code/Tools/Editors/MapEditor" "$ROOT/Code/Tools/Editors")

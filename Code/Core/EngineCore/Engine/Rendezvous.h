@@ -15,6 +15,15 @@
 // Requests a server answers without knowing the sender are at least as large as the answer: the
 // client pads them, so a forged sender cannot use a server to multiply traffic.
 //
+// A new room costs the server memory, so a host first shows that it receives at the address it sends
+// from: the server answers REGISTER with a CHALLENGE and keeps nothing; the host sends the cookie back
+// in REGISTER_PROVEN. Clients that know this say so in `protocol` (TREFF_ANSWERS_CHALLENGE), which
+// servers without challenges ignore; a server never challenges the others.
+//
+// The same for the relay, which sends to the address a member binds: RELAY_BIND from a new address is
+// answered with a CHALLENGE, and only RELAY_BIND_PROVEN with its cookie binds. The members of a relay run
+// the version of its host, so the host says for all of them that they can (TREFF_MEMBERS_PROVE).
+//
 // No engine header: tested by EngineTests.
 
 #pragma once
@@ -51,6 +60,9 @@ enum class TreffType : std::uint8_t
 	RELAY_BIND,
 	RELAY_BOUND,
 	REFUSED,
+	CHALLENGE,			///< REGISTER of a new room, RELAY_BIND from a new address: the cookie to send back
+	REGISTER_PROVEN,	///< REGISTER with the cookie
+	RELAY_BIND_PROVEN,	///< RELAY_BIND with the cookie
 };
 
 enum class TreffRefusal : std::uint8_t
@@ -71,6 +83,12 @@ constexpr int TREFF_MAX_SERVERS = 16;
 constexpr int TREFF_MAX_RELAY_MEMBERS = 8;
 constexpr std::size_t TREFF_MAX_SERVER_TEXT = 96;
 constexpr std::size_t TREFF_MAX_PADDING = 1100;
+/// Bit of `protocol` in REGISTER: the client understands CHALLENGE.
+constexpr std::uint32_t TREFF_ANSWERS_CHALLENGE = 0x80000000u;
+/// Bit of `protocol` in REGISTER: joiners of this host name its fingerprint (treffLookupProof).
+constexpr std::uint32_t TREFF_JOINERS_PROVE = 0x40000000u;
+/// Bit of `protocol` in REGISTER: members of this host's relay understand CHALLENGE after RELAY_BIND.
+constexpr std::uint32_t TREFF_MEMBERS_PROVE = 0x20000000u;
 
 /// Smallest request sizes (the client pads): each is at least as large as the answer.
 constexpr std::size_t TREFF_OBSERVE_SIZE = 64;
@@ -102,7 +120,8 @@ struct TreffMessage
 {
 	TreffType type = TreffType::OBSERVE;
 	std::uint32_t tag = 0;				///< chosen by the client, echoed in the answer
-	std::uint32_t protocol = 0;			///< REGISTER, LOOKUP
+	std::uint32_t protocol = 0;			///< REGISTER: version and TREFF_ bits; LOOKUP: treffLookupProof
+	std::uint8_t cookie[16] = {};		///< CHALLENGE, REGISTER_PROVEN, RELAY_BIND_PROVEN
 
 	std::string room;
 	std::uint8_t owner[16] = {};		///< REGISTER, UNREGISTER, RELAY_OPEN: the host's secret for its room
@@ -132,6 +151,14 @@ bool looksLikeTreff(const std::uint8_t *data, std::size_t size);
 
 /// Sets `padding` so that the encoded request reaches at least minSize.
 void padTreffRequest(TreffMessage &message, std::size_t minSize);
+
+/// LOOKUP: shows that the joiner has the whole invite code, not only a guessed room. A hash of the
+/// host's fingerprint, never 0. The server asks for it for rooms that are not public.
+std::uint32_t treffLookupProof(const std::string &fingerprint);
+
+/// Whether a reported endpoint can belong to a player: no broadcast, multicast or unspecified
+/// address, no port 0. Loopback only if the one it comes from is on this machine as well.
+bool isReachableEndpoint(const WireEndpoint &endpoint, bool allowLoopback);
 
 /// Hash of a relay token as the host announces it to the server.
 void relayTokenHash(const std::uint8_t token[16], std::uint8_t out[16]);

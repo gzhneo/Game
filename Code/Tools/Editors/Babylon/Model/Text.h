@@ -25,6 +25,11 @@ std::string toUtf8(std::u16string_view text);
 // Invalid sequences become U+FFFD; *ok (if given) turns false then.
 std::u16string fromUtf8(std::string_view text, bool *ok = nullptr);
 std::u16string fromLatin1(std::string_view text);
+// Code page 1252, the encoding of .str files; differs from Latin-1 only in 0x80 to 0x9F (quotes, dashes, euro).
+std::u16string fromCodePage1252(std::string_view text);
+std::string toCodePage1252(std::u16string_view text, int *lost = nullptr);
+// The same text for labels that differ only in the case of A-Z (the game looks labels up without case).
+std::u16string foldCase(std::u16string_view text);
 // Characters beyond U+00FF become '?'; *lost counts them.
 std::string toLatin1(std::u16string_view text, int *lost = nullptr);
 // ASCII text (labels, names) as UTF-16.

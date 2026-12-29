@@ -88,7 +88,7 @@ JUMP_RATIO = 3.0            # difference to the neighbours / difference of the n
 JUMP_MIN = 20.0             # ... and at least this mean difference (0..255)
 
 
-# --- Vorverarbeitung --------------------------------------------------------------------------------
+# --- Preprocessing ----------------------------------------------------------------------------------
 def hud_boxes(hud, w, h):
     """Rectangles of the 2D bar in pixels, (x0, y0, x1, y1) with x1/y1 exclusive.
     hud: None for the default (DEFAULT_HUD, aligned to the bar width) or a list of
@@ -188,7 +188,7 @@ def _luma(r, g, b):
 
 
 def rect_of_blocks(bx0, by0, bx1, by1):
-    """Blockrechteck (inklusive) -> Pixelrechteck (x, y, w, h)."""
+    """Block rectangle (inclusive) -> pixel rectangle (x, y, w, h)."""
     return (bx0 * BLOCK, by0 * BLOCK, (bx1 - bx0 + 1) * BLOCK, (by1 - by0 + 1) * BLOCK)
 
 
@@ -461,7 +461,7 @@ def _checker_block(p, bx, by):
         return False
     mid = (lo + hi) / 2
     if any(abs(v - mid) < (hi - lo) * 0.3 for v in flat):
-        return False                      # Zwischenwerte: kein reines Zweifarbenmuster
+        return False                      # intermediate values: not a pure two-colour pattern
     bits = [[1 if v > mid else 0 for v in row] for row in vals]
     for cell in (1, 2, 4):
         ok = True
@@ -518,7 +518,7 @@ def mean_diff(a, b):
     return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
 
 
-# --- Ablauf -----------------------------------------------------------------------------------------
+# --- Flow -------------------------------------------------------------------------------------------
 def inspect_image(path, args, stats=None):
     img = compare_shots.read_bmp(path)
     p = Prepared(img, args.hud, args.black)
@@ -541,7 +541,7 @@ def inspect_image(path, args, stats=None):
 
 
 def check_sequence(entries):
-    """entries: Liste (pfad, thumb) in Bildfolge. Liefert {pfad: [befund]}."""
+    """entries: list (path, thumb) in image order. Returns {path: [finding]}."""
     out = {}
     for i in range(1, len(entries) - 1):
         (pa, ta), (pb, tb), (pc, tc) = entries[i - 1], entries[i], entries[i + 1]
@@ -591,7 +591,7 @@ def collect(inputs):
         elif os.path.isfile(inp):
             groups.append((os.path.dirname(inp) or ".", [inp]))
         else:
-            raise FileNotFoundError(f"{inp}: weder Ordner noch Bilddatei")
+            raise FileNotFoundError(f"{inp}: neither folder nor image file")
     return groups
 
 
@@ -668,7 +668,7 @@ def run(args):
     return 1 if total else 0
 
 
-# --- Selbsttest -------------------------------------------------------------------------------------
+# --- Self-test --------------------------------------------------------------------------------------
 def _in_bar(width, height, x, y):
     """Pixels of the artificial 2D bar: 4:3 wide and centred as in the game, the higher radar part on
     the left. Lies just inside the default mask DEFAULT_HUD."""
@@ -746,7 +746,7 @@ def selftest():
     img = _copy(base)
     _fill(img, 200, 60, 360, 180, (0, 0, 0))
     _fill(img, 260, 100, 280, 150, (90, 140, 170))   # "house" in the black
-    cases.append(("schwarzes Rechteck", img, {"black"}))
+    cases.append(("black rectangle", img, {"black"}))
     img = _copy(base)
     _soft_corner(img, 140)
     cases.append(("soft edge outside the map", img, set()))
@@ -760,7 +760,7 @@ def selftest():
     _fill(img, 0, 230, 72, 360, (0, 0, 0))              # corner left of the bar, hard edge
     cases.append(("black corner next to the bar, hard edge", img, {"black"}))
     img = _copy(base)
-    _soft_corner(img, 90, 0, 359)                        # Ecke links unten, weicher Verlauf
+    _soft_corner(img, 90, 0, 359)                        # bottom left corner, soft gradient
     cases.append(("soft edge in the corner next to the bar", img, set()))
     img = _copy(base)
     for x in range(40, 600, 10):                         # menu lines every 10 pixels
@@ -768,7 +768,7 @@ def selftest():
             d = (y * img.width + x) * 3
             img.bgr[d:d + 3] = bytes(max(0, v - 60) for v in img.bgr[d:d + 3])
     cases.append(("seams every 10 pixels", img, {"seam"}))
-    img = _copy(base)                                    # Versatz: rechte Haelfte heller
+    img = _copy(base)                                    # offset: right half brighter
     for y in range(img.height):
         for x in range(320, 640):
             d = (y * img.width + x) * 3
@@ -779,7 +779,7 @@ def selftest():
         for x, add in ((300, 50), (301, 130), (302, 100), (303, 20)):
             d = (y * img.width + x) * 3
             img.bgr[d:d + 3] = bytes(min(255, v + add) for v in img.bgr[d:d + 3])
-    cases.append(("weich skalierte Rahmenlinie", img, set()))
+    cases.append(("softly scaled frame line", img, set()))
     img = _copy(base)
     _fill(img, 400, 40, 440, 80, (255, 0, 255))
     cases.append(("Magenta-Flaeche", img, {"magenta"}))
@@ -820,7 +820,7 @@ def selftest():
         ok &= good
         print(f"{'ok    ' if good else 'ERROR'} jump in the picture sequence: "
               f"{'picture 2 reported' if good else sorted(os.path.basename(k) for k in jumps)}")
-    print("Selbsttest", "bestanden" if ok else "FEHLGESCHLAGEN")
+    print("Self-test", "passed" if ok else "FAILED")
     return 0 if ok else 1
 
 

@@ -78,6 +78,13 @@ static Bool isAcceptableNetCommand(NetCommandMsg *msg)
 	}
 }
 
+// Commands that set the pace or the start of the game for everyone; only the packet router gives them.
+static Bool isPacketRouterCommand(NetCommandMsg *msg)
+{
+	const NetCommandType type = msg->getNetCommandType();
+	return type == NETCOMMANDTYPE_RUNAHEAD || type == NETCOMMANDTYPE_TIMEOUTSTART;
+}
+
 // A command of a player reaches us from that player or from the packet router, which relays the
 // commands of all players. A command under another player's number from anyone else is forged.
 // Only the address is compared (one game per machine).
@@ -120,6 +127,14 @@ void ConnectionManager::doRelay() {
 		if (m_transport->m_inBuffer[i].length != 0) {
 			// This transport buffer has yet to be processed.
 
+			// The socket is open before the players' keys are set. What came in unsealed until then may be
+			// from anybody with a forged address; the players send it again sealed.
+			if (m_transport->isSealed() && !m_transport->m_inBuffer[i].authenticated) {
+				DEBUG_LOG(("ConnectionManager::doRelay() - dropped an unsealed packet from %X\n", m_transport->m_inBuffer[i].addr));
+				m_transport->m_inBuffer[i].length = 0;
+				continue;
+			}
+
 			// make a NetPacket out of this data so it can be broken up into individual commands.
 			packet = newInstance(NetPacket)(&(m_transport->m_inBuffer[i]));
 
@@ -139,6 +154,10 @@ void ConnectionManager::doRelay() {
 						(int)cmd->getCommand()->getNetCommandType(), (int)cmd->getCommand()->getPlayerID()));
 				} else if (!comesFromSenderOrRouter(m_connections, m_packetRouterSlot, cmd->getCommand()->getPlayerID(), m_transport->m_inBuffer[i].addr)) {
 					DEBUG_LOG(("ConnectionManager::doRelay() - dropped a command of player %d from another address (type %d)\n",
+						(int)cmd->getCommand()->getPlayerID(), (int)cmd->getCommand()->getNetCommandType()));
+				} else if (isPacketRouterCommand(cmd->getCommand()) && cmd->getCommand()->getPlayerID() != m_packetRouterSlot) {
+					// Not acknowledged: from a new packet router we do not know as such yet, it comes again.
+					DEBUG_LOG(("ConnectionManager::doRelay() - dropped a command of player %d reserved for the packet router (type %d)\n",
 						(int)cmd->getCommand()->getPlayerID(), (int)cmd->getCommand()->getNetCommandType()));
 				} else if (isAwaitedReturn(cmd->getCommand()->getPlayerID())) {
 					// a returning player the packet router took in before us: it sends this again
@@ -171,7 +190,8 @@ void ConnectionManager::doRelay() {
 	NetCommandList *cmdList = m_netCommandWrapperList->getReadyCommands();
 	NetCommandRef *cmd = cmdList->getFirstMessage();
 	while (cmd != nullptr) {
-		if (isAcceptableNetCommand(cmd->getCommand())) {
+		if (isAcceptableNetCommand(cmd->getCommand())
+			&& (!isPacketRouterCommand(cmd->getCommand()) || cmd->getCommand()->getPlayerID() == m_packetRouterSlot)) {
 			if (CommandRequiresAck(cmd->getCommand())) {
 				ackCommand(cmd, m_localSlot);
 			}
@@ -335,7 +355,31 @@ void ConnectionManager::processFrameResendRequest(NetFrameResendRequestCommandMs
 		return;
 	}
 
-	sendFrameDataToPlayer(playerID, msg->getFrameToResend());
+	FrameResend &resend = m_frameResends[playerID];
+	const UnsignedInt frame = msg->getFrameToResend();
+	resend.frame = resend.pending ? min(resend.frame, frame) : frame;
+	resend.pending = TRUE;
+}
+
+/**
+ * One small request makes us send all kept frames of every player, so repeated ones are merged and answered
+ * with a pause between them. None is dropped: the player asking waits for the frame.
+ */
+void ConnectionManager::answerFrameResendRequests() {
+	constexpr UnsignedInt FRAME_RESEND_INTERVAL = 500;	// ms
+	const UnsignedInt now = timeGetTime();
+	for (Int i = 0; i < MAX_SLOTS; ++i) {
+		FrameResend &resend = m_frameResends[i];
+		if (!resend.pending || now - resend.answered < FRAME_RESEND_INTERVAL) {
+			continue;
+		}
+		resend.pending = FALSE;
+		if ((m_connections[i] == nullptr) || (m_connections[i]->isQuitting() == TRUE)) {
+			continue;
+		}
+		resend.answered = now;
+		sendFrameDataToPlayer(i, resend.frame);
+	}
 }
 
 /**

@@ -47,6 +47,7 @@
 //         Includes                                                      
 //-----------------------------------------------------------------------------
 
+#include <algorithm>
 #include <stdio.h>
 #include "Common/Xfer.h"
 #include <stdlib.h>
@@ -58,6 +59,7 @@
 #include <coltest.h>
 #include <rinfo.h>
 #include <camera.h>
+#include "Common/GameEngine.h"
 #include "Common/GlobalData.h"
 #include "Common/PerfTimer.h"
 
@@ -97,6 +99,7 @@
 #include "W3DDevice/GameClient/W3DSnow.h"
 
 #include "Engine/EngineContext.h"
+#include "LogicMath/LogicMath.h"
 
 //-----------------------------------------------------------------------------
 //         Private Data                                                     
@@ -179,8 +182,121 @@ void BaseHeightMapRenderObjClass::drawScorches(void)
 
 	RenderDevice::Set_Texture(0,m_scorchTexture);
 	if (Is_Hidden() == 0) {
-		RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>(m_curNumScorchIndices/3), 0,	static_cast<unsigned short>(m_curNumScorchVertices));
+		RenderDevice::Draw_Triangles(	0,static_cast<unsigned>(m_curNumScorchIndices/3), 0,	static_cast<unsigned>(m_curNumScorchVertices));
 	}
+	drawEmbers();
+}
+
+//=============================================================================
+// BaseHeightMapRenderObjClass::drawEmbers
+//=============================================================================
+/** Draws fresh scorch marks a second time, additively: they glow from orange to dark red and go out. */
+//=============================================================================
+void BaseHeightMapRenderObjClass::drawEmbers(void)
+{
+	const Real strength = TheGlobalData->m_renderEffectEmbers;
+	if (m_numEmbers == 0 || strength <= 0.0f || Is_Hidden() != 0 || !m_scorchTexture || !m_map) {
+		return;
+	}
+	const UnsignedInt nowMs = GameEngine_RenderTimeMs();
+	const Int border = m_map->getBorderSizeInline();
+	W3DShroud *shroud = getShroud();
+	const Real ember[3] = { 1.0f, 0.36f, 0.08f };
+
+	Int kept = 0;
+	for (Int e = 0; e < m_numEmbers; e++) {
+		const ScorchEmber mark = m_embers[e];
+		// Larger marks hold their heat longer. The unsigned age also drops marks from before a clock that went back.
+		const Real lifeMs = MIN(5000.0f + mark.radius * 40.0f, 14000.0f);
+		const UnsignedInt age = nowMs - mark.startMs;
+		if (age >= static_cast<UnsignedInt>(lifeMs)) {
+			continue;
+		}
+		m_embers[kept++] = mark;
+
+		const Int minX = MAX(REAL_TO_INT_FLOOR((mark.location.X-mark.radius)/MAP_XY_FACTOR), -border);
+		const Int minY = MAX(REAL_TO_INT_FLOOR((mark.location.Y-mark.radius)/MAP_XY_FACTOR), -border);
+		const Int maxX = MIN(REAL_TO_INT_CEIL((mark.location.X+mark.radius)/MAP_XY_FACTOR)+1, m_map->getXExtent()-border);
+		const Int maxY = MIN(REAL_TO_INT_CEIL((mark.location.Y+mark.radius)/MAP_XY_FACTOR)+1, m_map->getYExtent()-border);
+		const Int columns = maxX-minX, rows = maxY-minY;
+		if (columns < 2 || rows < 2 || columns*rows > MAX_EMBER_VERTEX) {
+			continue;
+		}
+		const Real left = 1.0f - static_cast<Real>(age) / lifeMs;
+		const Real heat = left * left * MIN(static_cast<Real>(age) / 150.0f, 1.0f) * strength * 0.7f;
+		const Real color[3] = { ember[0], ember[1] * left, ember[2] * left * left };
+
+		DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DEVICE,dynamic_fvf_type,static_cast<unsigned>(columns*rows));
+		DynamicIBAccessClass ib_access(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned>((columns-1)*(rows-1)*6));
+		{
+			DynamicVBAccessClass::WriteLockClass lock(&vb_access);
+			DynamicIBAccessClass::WriteLockClass lockib(&ib_access);
+			VertexFormatXYZNDUV2 *vb = lock.Get_Formatted_Vertex_Array();
+			UnsignedShort *ib = lockib.Get_Index_Array();
+			if (!vb || !ib) {
+				continue;
+			}
+			// The same grid, height and cell of the texture as the mark itself (updateScorches).
+			const Real uOffset = (mark.scorchType%SCORCH_PER_ROW) * 1.5f;
+			const Real vOffset = (mark.scorchType/SCORCH_PER_ROW) * 1.5f;
+			for (Int j=minY; j<maxY; j++) {
+				for (Int i=minX; i<maxX; i++) {
+					const Real x = i*MAP_XY_FACTOR, y = j*MAP_XY_FACTOR;
+					// Uneven patches that slowly breathe, each at its own pace.
+					const Real patch = 0.5f + 0.5f * LogicMath::sinf(i*2.4f + 2.0f*LogicMath::sinf(j*1.7f)) * LogicMath::sinf(j*2.9f + 2.0f*LogicMath::sinf(i*1.3f));
+					Real level = heat * (0.55f + 0.45f * patch) * (0.88f + 0.12f * LogicMath::sinf(age*0.004f*(0.6f + patch) + i*1.9f + j));
+					// Hottest in the middle.
+					const Real dx = (x - mark.location.X)/mark.radius, dy = (y - mark.location.Y)/mark.radius;
+					level *= MAX(1.0f - dx*dx - dy*dy, 0.0f);
+					if (shroud) {
+						// Only what the player sees at the moment glows; the ground itself is darkened by the shroud.
+						const Int cellX = MIN(MAX(REAL_TO_INT_FLOOR(x / shroud->getCellWidth()), 0), shroud->getNumShroudCellsX()-1);
+						const Int cellY = MIN(MAX(REAL_TO_INT_FLOOR(y / shroud->getCellHeight()), 0), shroud->getNumShroudCellsY()-1);
+						level *= MAX((static_cast<Real>(shroud->getShroudLevel(cellX, cellY)) - 160.0f) / 95.0f, 0.0f);
+					}
+					UnsignedInt diffuse = 0xff;
+					for (Int c=0; c<3; c++) {
+						diffuse = (diffuse << 8) | static_cast<UnsignedInt>(MIN(level * color[c], 1.0f) * 255.0f);
+					}
+					vb->x = x;
+					vb->y = y;
+					vb->z = MAP_HEIGHT_SCALE/10 + static_cast<Real>(getClipHeight(i+border,j+border))*MAP_HEIGHT_SCALE;
+					vb->nx = 0;
+					vb->ny = 0;
+					vb->nz = 1;
+					vb->diffuse = diffuse;
+					vb->u1 = (uOffset + 0.5f + (x - mark.location.X)/(2*mark.radius)) / (SCORCH_PER_ROW+1);
+					vb->v1 = (vOffset + 0.5f + (y - mark.location.Y)/(2*mark.radius)) / (SCORCH_PER_ROW+1);
+					vb->u2 = 0;
+					vb->v2 = 0;
+					vb++;
+				}
+			}
+			for (Int j=0; j<rows-1; j++) {
+				for (Int i=0; i<columns-1; i++) {
+					const Int at = j*columns + i;
+					const Int flipped[6] = { at+1, at+columns, at, at+1, at+1+columns, at+columns };
+					const Int plain[6] = { at, at+1+columns, at+columns, at, at+1, at+1+columns };
+					const Int *corners = m_map->getFlipState(i+minX+border, j+minY+border) ? flipped : plain;
+					for (Int k=0; k<6; k++) {
+						*ib++ = static_cast<UnsignedShort>(corners[k]);
+					}
+				}
+			}
+		}
+		ShaderClass shader = ShaderClass::_PresetAlphaShader;
+		shader.Set_Dst_Blend_Func(ShaderClass::DSTBLEND_ONE);
+		RenderDevice::Set_Index_Buffer(ib_access,0);
+		RenderDevice::Set_Vertex_Buffer(vb_access);
+		RenderDevice::Set_Shader(shader);
+		RenderDevice::Set_Texture(0,m_scorchTexture);
+		// Only the shape of the mark: its alpha from the texture, the color from the vertices (the mark itself is black).
+		RenderDevice::Apply_Render_State_Changes();
+		RenderDevice::Set_Texture_Stage(0, TextureStageDesc().Color(WW3D_TOP_SELECTARG2, WW3D_TA_TEXTURE, WW3D_TA_DIFFUSE));
+		RenderDevice::Draw_Triangles(0,static_cast<unsigned>((columns-1)*(rows-1)*2),0,static_cast<unsigned>(columns*rows));
+		ShaderClass::Invalidate();
+	}
+	m_numEmbers = kept;
 }
 #endif
 
@@ -256,7 +372,7 @@ BaseHeightMapRenderObjClass::BaseHeightMapRenderObjClass(void)
 	m_updating = false;
 	//Set height to the maximum value that can be stored.
 	//We should refine this with actual value.
-	m_maxHeight=static_cast<Real>((pow(256.0, sizeof(HeightSampleType))-1.0)*MAP_HEIGHT_SCALE);
+	m_maxHeight=static_cast<Real>((LogicMath::pow(256.0, static_cast<double>(sizeof(HeightSampleType)))-1.0)*MAP_HEIGHT_SCALE);
 	m_minHeight=0;
 	m_shoreLineTilePositions=nullptr;
 	m_numShoreLineTiles=0;
@@ -1487,8 +1603,7 @@ void BaseHeightMapRenderObjClass::setShoreLineDetail(void)
 
 /** This is an extra pre-process of shoreline data to make it more efficient for runtime culling.  It is not
 used by the world builder since it modifies the terrain too frequently.  The function also assumes that updateShoreLineTiles()
-was previously called and inserted the tiles in the correctly sorted order.
-WARNING!!! Current version assumes we always sort the entire map!  So don't set parameters to partial updates! */
+was previously called and left the tiles in the correctly sorted order. */
 void BaseHeightMapRenderObjClass::recordShoreLineSortInfos(void)
 {
 	if (TheGlobalData->m_isWorldBuilder || !m_shoreLineTilePositions || !m_map)
@@ -1538,7 +1653,7 @@ void BaseHeightMapRenderObjClass::recordShoreLineSortInfos(void)
 			Int minY,maxY;
 			minY=maxY=m_shoreLineTilePositions[i].m_xy >> 16;
 
-			while ((m_shoreLineTilePositions[j].m_xy & 0xffff) == x && j < m_numShoreLineTiles)
+			while (j < m_numShoreLineTiles && (m_shoreLineTilePositions[j].m_xy & 0xffff) == x)
 			{	//keep track of highest y coordinate.
 				Int y = m_shoreLineTilePositions[j].m_xy >> 16;
 				if (y > maxY)
@@ -1571,7 +1686,7 @@ void BaseHeightMapRenderObjClass::recordShoreLineSortInfos(void)
 			Int minX,maxX;
 			minX=maxX=m_shoreLineTilePositions[i].m_xy & 0xffff;
 
-			while ((m_shoreLineTilePositions[j].m_xy >> 16) == y && j < m_numShoreLineTiles)
+			while (j < m_numShoreLineTiles && (m_shoreLineTilePositions[j].m_xy >> 16) == y)
 			{	//keep track of highest x coordinate.
 				Int x = m_shoreLineTilePositions[j].m_xy & 0xffff;
 				if (x > maxX)
@@ -1669,18 +1784,16 @@ void BaseHeightMapRenderObjClass::updateShorelineTiles(Int minX, Int minY, Int m
 		m_shoreLineTilePositionsSize = DEFAULT_MAX_MAP_SHORELINE_TILES;
 	}
 	
-	//First remove any existing extra blend tiles within this partial region
-	for (Int j=0; j<m_numShoreLineTiles; j++)
-	{	Int x = m_shoreLineTilePositions[j].m_xy & 0xffff;
-		Int y = m_shoreLineTilePositions[j].m_xy >> 16;
-		if (x >= minX && x < maxX &&
-			y >= minY && y < maxY)
-		{	//this tile is inside region being updated so remove it by shifting tile array
-			memcpy(m_shoreLineTilePositions+j,m_shoreLineTilePositions+j+1,(m_numShoreLineTiles-1-j)*sizeof(shoreLineTileInfo));
-			m_numShoreLineTiles--;
-			j--;	//look at current tile again since it was removed.
-		}
-	}
+	//First remove any existing extra blend tiles within this partial region; the others keep their order
+	shoreLineTileInfo *keptEnd = std::remove_if(m_shoreLineTilePositions, m_shoreLineTilePositions+m_numShoreLineTiles,
+		[=](const shoreLineTileInfo &tile)
+		{
+			const Int x = tile.m_xy & 0xffff;
+			const Int y = tile.m_xy >> 16;
+			return x >= minX && x < maxX && y >= minY && y < maxY;
+		});
+	m_numShoreLineTiles = static_cast<Int>(keptEnd - m_shoreLineTilePositions);
+	const Int numKeptTiles = m_numShoreLineTiles;
 
 	if (TheWaterTransparency->m_transparentWaterDepth == 0 || !TheGlobalData->m_showSoftWaterEdge)
 		return;
@@ -1708,6 +1821,18 @@ void BaseHeightMapRenderObjClass::updateShorelineTiles(Int minX, Int minY, Int m
 				updateShorelineTile(i,j,border,pMap);
 			}
 
+	//A partial update (terrain flattened under a new building) appends its tiles behind the kept ones. The sort infos
+	//hold one run of tiles per row, so the two sorted parts have to become one.
+	if (!TheGlobalData->m_isWorldBuilder)
+	{
+		std::inplace_merge(m_shoreLineTilePositions, m_shoreLineTilePositions+numKeptTiles, m_shoreLineTilePositions+m_numShoreLineTiles,
+			[shoreLineSortInfosXMajor](const shoreLineTileInfo &a, const shoreLineTileInfo &b)
+			{
+				const Int ax = a.m_xy & 0xffff, ay = a.m_xy >> 16, bx = b.m_xy & 0xffff, by = b.m_xy >> 16;
+				return shoreLineSortInfosXMajor ? (ax != bx ? ax < bx : ay < by) : (ay != by ? ay < by : ax < bx);
+			});
+	}
+
 	recordShoreLineSortInfos();
 }
 
@@ -1728,7 +1853,7 @@ void BaseHeightMapRenderObjClass::updateViewImpassableAreas(Bool partial, Int mi
 	}
 
 	// save calculating the tangent over and over again.
-	Real tanImpassableRad = tan(m_curImpassableSlope / 360.f * 2 * PI);
+	Real tanImpassableRad = LogicMath::tanf(m_curImpassableSlope / 360.f * 2 * PI);
 	for (Int j = minY; j < maxY; ++j) {
 		for (Int i = minX; i < maxX; ++i) {
 			m_showAsVisibleCliff[i + j * xSize] = evaluateAsVisibleCliff(i, j, tanImpassableRad);
@@ -2043,6 +2168,7 @@ void BaseHeightMapRenderObjClass::clearAllScorches(void)
 #ifdef DO_SCORCH
 	m_numScorches=0;
 	m_scorchesInBuffer=0;	
+	m_numEmbers=0;
 #endif	
 }
 
@@ -2081,6 +2207,56 @@ void BaseHeightMapRenderObjClass::addScorch(Vector3 location, Real radius, Scorc
 #endif	
 }
 
+
+//=============================================================================
+// BaseHeightMapRenderObjClass::getSnowGroundAt
+//=============================================================================
+void BaseHeightMapRenderObjClass::getSnowGroundAt(Real x, Real y, Real *snow, Real *takesSnow)
+{
+	*snow = *takesSnow = 0.0f;
+	if (m_map && !(m_roadBuffer && m_roadBuffer->isRoadAt(x, y)))
+		m_map->getSnowGroundAt(x, y, snow, takesSnow);
+}
+
+//=============================================================================
+// BaseHeightMapRenderObjClass::addEmber
+//=============================================================================
+/** Lets the scorch mark at this place glow; a hit on the same place starts it again. */
+//=============================================================================
+void BaseHeightMapRenderObjClass::addEmber(const Vector3 &location, Real radius, Scorches type)
+{
+#ifdef DO_SCORCH
+	if (TheGlobalData->m_renderEffectEmbers <= 0.0f || radius < 1.0f) {
+		return;
+	}
+	const UnsignedInt nowMs = GameEngine_RenderTimeMs();
+	Int slot = -1;
+	for (Int i=0; i<m_numEmbers; i++) {
+		const ScorchEmber &other = m_embers[i];
+		if (fabsf(location.X-other.location.X) < radius/4 && fabsf(location.Y-other.location.Y) < radius/4 && fabsf(radius-other.radius) < radius/4) {
+			slot = i;
+			break;
+		}
+	}
+	if (slot < 0) {
+		if (m_numEmbers < MAX_EMBERS) {
+			slot = m_numEmbers++;
+		} else {
+			slot = 0;		// the oldest goes
+			for (Int i=1; i<m_numEmbers; i++) {
+				if (nowMs - m_embers[i].startMs > nowMs - m_embers[slot].startMs) {
+					slot = i;
+				}
+			}
+		}
+	}
+	const Int cell = static_cast<Int>(type);
+	m_embers[slot].location = location;
+	m_embers[slot].radius = radius;
+	m_embers[slot].scorchType = (cell >= 0 && cell < SCORCH_MARKS_IN_TEXTURE) ? cell : 0;
+	m_embers[slot].startMs = nowMs;
+#endif
+}
 
 //=============================================================================
 // BaseHeightMapRenderObjClass::getStaticDiffuse
@@ -2249,10 +2425,10 @@ Bool BaseHeightMapRenderObjClass::updateTreePosition(DrawableID id, Coord3D loca
 /** Adds a prop to the prop buffer.*/
 //=============================================================================
 void BaseHeightMapRenderObjClass::addProp(Int id, Coord3D location, Real angle, Real scale, 
-																					const AsciiString &modelName)
+																					const AsciiString &modelName, Bool takesSnow)
 {
 	if (m_propBuffer) {
-		m_propBuffer->addProp(id, location, angle, scale, modelName);
+		m_propBuffer->addProp(id, location, angle, scale, modelName, takesSnow);
 	}
 };
 
@@ -2607,7 +2783,7 @@ void BaseHeightMapRenderObjClass::renderShoreLines(CameraClass *pCamera)
 		{
 			RenderDevice::Set_Index_Buffer(ib_access,0);
 			RenderDevice::Set_Vertex_Buffer(vb_access);
-			RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>(indexCount/3), 0,	static_cast<unsigned short>(vertexCount));	//draw a quad, 2 triangles, 4 verts
+			RenderDevice::Draw_Triangles(	0,static_cast<unsigned>(indexCount/3), 0,	static_cast<unsigned>(vertexCount));	//draw a quad, 2 triangles, 4 verts
 			m_numVisibleShoreLineTiles += indexCount/6;
 		}
 
@@ -2956,7 +3132,7 @@ void BaseHeightMapRenderObjClass::renderShoreLinesSorted(CameraClass *pCamera)
 		{
 			RenderDevice::Set_Index_Buffer(ib_access,0);
 			RenderDevice::Set_Vertex_Buffer(vb_access);
-			RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>(indexCount/3), 0,	static_cast<unsigned short>(vertexCount));	//draw a quad, 2 triangles, 4 verts
+			RenderDevice::Draw_Triangles(	0,static_cast<unsigned>(indexCount/3), 0,	static_cast<unsigned>(vertexCount));	//draw a quad, 2 triangles, 4 verts
 			m_numVisibleShoreLineTiles += indexCount/6;
 		}
 

@@ -237,7 +237,8 @@ void NeutronMissileUpdate::doLaunch( void )
 		//
 		worldTransform.Rotate_X( (PI / 2.0f) );
 
-		getObject()->getDrawable()->setDrawableHidden(false);
+		if( getObject()->getDrawable() )
+			getObject()->getDrawable()->setDrawableHidden(false);
 		getObject()->setTransformMatrix(&worldTransform);
 		getObject()->setPosition(&worldPos);
 
@@ -379,7 +380,8 @@ void NeutronMissileUpdate::doAttack( void )
 	UnsignedInt now = TheGameLogic->getFrame();
 	if (d->m_specialSpeedTime > 0 && now <= m_frameAtLaunch + d->m_specialSpeedTime)
 	{
-		getObject()->getDrawable()->setInstanceMatrix(nullptr);
+		if( getObject()->getDrawable() )
+			getObject()->getDrawable()->setInstanceMatrix(nullptr);
 		UnsignedInt elapsed = now - m_frameAtLaunch;
 		if (elapsed < d->m_specialSpeedTime)
 		{
@@ -404,7 +406,8 @@ void NeutronMissileUpdate::doAttack( void )
 				vectmp = mx.Rotate_Vector(vectmp);
 				Matrix3D mtxtmp(1);
 				mtxtmp.Translate(vectmp);
-				getObject()->getDrawable()->setInstanceMatrix( &mtxtmp );
+				if( getObject()->getDrawable() )
+					getObject()->getDrawable()->setInstanceMatrix( &mtxtmp );
 			}
 		}
 	}

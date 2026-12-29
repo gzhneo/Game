@@ -88,7 +88,7 @@ public:
 									ShareBufferClass<Vector4> *diffuse = nullptr,																		
 									ShareBufferClass<unsigned int> *apt = nullptr,
 									ShareBufferClass<float> *sizes = nullptr,
-									ShareBufferClass<unsigned char> *orientations = nullptr,
+									ShareBufferClass<unsigned short> *orientations = nullptr,
 									ShareBufferClass<unsigned char> *frames = nullptr,
 									int active_point_count = -1,
 									float vpxmin = 0.0f, float vpymin = 0.0f,
@@ -99,8 +99,8 @@ public:
 	Vector3					Get_Point_Color(void);
 	void						Set_Point_Alpha(float alpha);
 	float						Get_Point_Alpha(void);
-	void						Set_Point_Orientation(unsigned char orientation);
-	unsigned char		Get_Point_Orientation(void);
+	void						Set_Point_Orientation(unsigned short orientation);
+	unsigned short		Get_Point_Orientation(void);
 	void						Set_Point_Frame(unsigned char frame);
 	unsigned char		Get_Point_Frame(void);
 	void						Set_Point_Mode(PointModeEnum mode);
@@ -138,7 +138,7 @@ public:
 
 protected:
 	/// Draws the points as GPU particles; false if this group needs the CPU path.
-	bool						Render_On_GPU(Vector3 *loc, Vector4 *diffuse, float *size, unsigned char *orient,
+	bool						Render_On_GPU(Vector3 *loc, Vector4 *diffuse, float *size, unsigned short *orient,
 									unsigned char *frame);
 	void						Submit_Instances(const RenderParticleInstance *instances, int count);
 
@@ -146,7 +146,7 @@ protected:
 	void						Update_Arrays(Vector3 *point_loc,
 									Vector4 *point_diffuse,									
 									float *point_size,
-									unsigned char *point_orientation,
+									unsigned short *point_orientation,
 									unsigned char *point_frame, 
 									int active_points,
 									int total_points, 
@@ -159,12 +159,11 @@ protected:
 	// are processed into other arrays which are passed to the GERD.
 	// SR rather than WWMath types are used so Vector Processors can be used.
 	// The arrays override the default value if present.
-	// The orientation and frame properties are "index properties": they select one out of a small
-	// group of possibilities for each point.
-	// Orientation: this is the 2D rotation of the point about its center. There are 256 discrete
-	// orientations. The unit circle is evenly subdivided 256 times to create the set of
-	// orientations. The reason we discretize orientation is for performance: this way we can
-	// precalculate vertex offsets.
+	// The frame property is an "index property": it selects one out of a small group of
+	// possibilities for each point.
+	// Orientation: this is the 2D rotation of the point about its center, 65536 units per turn.
+	// The vertex offsets are precalculated for 256 evenly spaced orientations (the high byte);
+	// the low byte interpolates between two of them.
 	// Frame: the texture is divided into a 2D square grid, and each point uses one grid square
 	// instead of the whole texture. The number of possible frames is not invariant - it depends
 	// on the number of rows / columns in the grid. The reason we do this instead of having
@@ -175,7 +174,7 @@ protected:
 	ShareBufferClass<Vector4> *			PointDiffuse; // (NULL if not used) RGBA values
 	ShareBufferClass<unsigned int> *		APT;			// (NULL if not used) active point table
 	ShareBufferClass<float> *				PointSize;	// (NULL if not used) size override table
-	ShareBufferClass<unsigned char> *	PointOrientation; // (NULL if not used) orientation indices
+	ShareBufferClass<unsigned short> *	PointOrientation; // (NULL if not used) orientations
 	ShareBufferClass<unsigned char> *	PointFrame; // (NULL if not used) frame indices
 	int											PointCount;	// Active (if APT) or total point count
 
@@ -192,7 +191,7 @@ protected:
 	float						DefaultPointSize;			// point size (size array overrides if present)
 	Vector3					DefaultPointColor;		// point color (color array overrides if present)
 	float						DefaultPointAlpha;		// point alpha (alpha array overrides if present)	
-	unsigned char			DefaultPointOrientation;// point orientation (orientation array overrides if present)
+	unsigned short			DefaultPointOrientation;// point orientation (orientation array overrides if present)
 	unsigned char			DefaultPointFrame;		// point texture frame (frame array overrides if present)
 
 	// View plane rectangle (only used in SCREENSPACE mode - set by Set_Arrays
@@ -240,7 +239,7 @@ private:
 	static VectorClass<Vector3>		compressed_loc;		// point locations 'compressed' by APT
 	static VectorClass<Vector4>		compressed_diffuse;	// point colors 'compressed' by APT
 	static VectorClass<float>			compressed_size;		// point sizes 'compressed' by APT
-	static VectorClass<unsigned char>	compressed_orient;	// point orientations 'compressed' by APT
+	static VectorClass<unsigned short>	compressed_orient;	// point orientations 'compressed' by APT
 	static VectorClass<unsigned char>	compressed_frame;		// point frames 'compressed' by APT
 	static VectorClass<Vector3>		transformed_loc;		// transformed point locations
 };

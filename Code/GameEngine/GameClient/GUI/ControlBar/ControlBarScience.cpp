@@ -243,7 +243,7 @@ void ControlBar::populatePurchaseScience( Player* player )
 		commandButton = commandSet8->getCommandButton(i);
 
 		// if button is not present, just hide the window
-		if( commandButton == nullptr || BitTest( commandButton->getOptions(), SCRIPT_ONLY ) )
+		if( commandButton == nullptr || commandButton->getScienceVec().empty() || BitTest( commandButton->getOptions(), SCRIPT_ONLY ) )
 		{
 			// hide window on interface
 			m_sciencePurchaseWindowsRank8[ i ]->winHide( TRUE );

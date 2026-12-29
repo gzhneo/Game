@@ -313,7 +313,7 @@ std::vector<std::uint32_t> MainWindow::previewPixels() const
 		// Each texture's colour: the average of a small picture of one of its tiles.
 		for (const MapModel::TextureClass &c : map.blendTiles->textureClasses)
 		{
-			const QImage swatch = engine.terrainPreview(QString::fromStdString(c.name), 8);
+			const QImage swatch = engine.terrainPreview(latin(c.name), 8);
 			std::array<float, 3> sum{0.5f, 0.48f, 0.4f};
 			if (!swatch.isNull())
 			{

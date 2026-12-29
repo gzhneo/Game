@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -35,81 +35,81 @@ tr.sel td { background:color-mix(in srgb, var(--accent) 15%, transparent); }
 </head>
 <body>
 <header>
-<h1>Boden mit Licht je Pixel: heute gegen neu</h1>
-<div class="hint" id="kopf"></div>
+<h1>Ground with light per pixel: today against new</h1>
+<div class="hint" id="head"></div>
 </header>
 <div class="bar">
-  <select id="szene"></select>
+  <select id="scene"></select>
   <span class="sep"></span>
-  <button id="altBtn">heute</button><button id="neuBtn">neu</button>
+  <button id="altBtn">today</button><button id="neuBtn">neu</button>
   <span class="sep"></span>
-  <button id="lupeBtn">Lupe (L)</button>
-  <button id="nebenBtn">Nebeneinander (N)</button>
+  <button id="lupeBtn">Magnifier (L)</button>
+  <button id="sideBtn">Side by side (N)</button>
 </div>
 <main>
   <div class="shots" id="shots"></div>
   <p class="cap" id="info"></p>
-  <div id="ansicht"></div>
-  <h2 style="font-size:15px;margin-top:22px">Je Fahrt (Mittel über die Bilder)</h2>
-  <table id="fahrten"></table>
-  <h2 style="font-size:15px;margin-top:22px">Je Bild: Helligkeit (mittlere Luminanz Rec. 709) und Farbton (Abstand der mittleren a*, b* in CIELAB; um 1 an der Sichtbarkeitsgrenze), Bildbereich ohne Befehlsleiste</h2>
-  <table id="hell"></table>
-  <div class="hint" id="fuss"></div>
+  <div id="view"></div>
+  <h2 style="font-size:15px;margin-top:22px">Per path (mean over the images)</h2>
+  <table id="paths"></table>
+  <h2 style="font-size:15px;margin-top:22px">Per image: brightness (mean luminance Rec. 709) and hue (distance of the mean a*, b* in CIELAB; about 1 at the visibility limit), image area without command bar</h2>
+  <table id="bright"></table>
+  <div class="hint" id="foot"></div>
 </main>
 <div id="lupe"></div>
 <script>
 const D = /*DATEN*/null;
-let sz = 0, sh = 0, neu = true, lupe = 0, neben = false;
+let sz = 0, sh = 0, neu = true, lupe = 0, side = false;
 const $ = id => document.getElementById(id);
-const shot = () => D.szenen[sz].shots[sh];
-const src = k => "bilder/" + D.szenen[sz].name + "/" + shot().shot + "_" + k + ".jpg";
-const pz = v => (v >= 0 ? "+" : "") + v.toFixed(2).replace(".", ",") + " %";
-const dz = (v, n) => v.toFixed(n).replace(".", ",");
+const shot = () => D.scenes[sz].shots[sh];
+const src = k => "bilder/" + D.scenes[sz].name + "/" + shot().shot + "_" + k + ".jpg";
+const pz = v => (v >= 0 ? "+" : "") + v.toFixed(2).replace(".", ".") + " %";
+const dz = (v, n) => v.toFixed(n).replace(".", ".");
 const nm = k => k === "alt" ? D.alt : D.neu;
-function baue() {
-  $("kopf").innerHTML = D.kopf;
-  const s = $("szene");
-  D.szenen.forEach((x, i) => { const o = document.createElement("option"); o.value = i; o.textContent = x.titel; s.appendChild(o); });
-  s.onchange = () => { sz = +s.value; sh = 0; zeige(); };
-  $("altBtn").onclick = () => { neu = false; zeige(); };
-  $("neuBtn").onclick = () => { neu = true; zeige(); };
-  $("lupeBtn").onclick = () => { lupe = (lupe + 2) % 6; zeige(); };
-  $("nebenBtn").onclick = () => { neben = !neben; zeige(); };
+function build() {
+  $("head").innerHTML = D.head;
+  const s = $("scene");
+  D.scenes.forEach((x, i) => { const o = document.createElement("option"); o.value = i; o.textContent = x.title; s.appendChild(o); });
+  s.onchange = () => { sz = +s.value; sh = 0; show(); };
+  $("altBtn").onclick = () => { neu = false; show(); };
+  $("neuBtn").onclick = () => { neu = true; show(); };
+  $("lupeBtn").onclick = () => { lupe = (lupe + 2) % 6; show(); };
+  $("sideBtn").onclick = () => { side = !side; show(); };
   $("altBtn").textContent = D.alt; $("neuBtn").textContent = D.neu;
-  let f = "<tr><th>Fahrt</th><th>Bilder</th><th>Helligkeit</th><th>Farbton</th><th>Pixel &gt; 8</th></tr>";
-  D.szenen.forEach(S => { f += "<tr><td>" + S.titel + "</td><td>" + S.shots.length + "</td><td>" + pz(S.abw) + "</td><td>" + dz(S.farbe, 2) +
-    "</td><td>" + dz(S.anteil, 1) + " %</td></tr>"; });
-  $("fahrten").innerHTML = f;
-  let h = "<tr><th>Fahrt</th><th>Bild</th><th>" + D.alt + "</th><th>" + D.neu + "</th><th>Helligkeit</th><th>Farbton</th><th>Pixel &gt; 8</th></tr>";
-  D.szenen.forEach((S, i) => S.shots.forEach((x, j) => {
+  let f = "<tr><th>Path</th><th>Images</th><th>Brightness</th><th>Hue</th><th>Pixel &gt; 8</th></tr>";
+  D.scenes.forEach(S => { f += "<tr><td>" + S.title + "</td><td>" + S.shots.length + "</td><td>" + pz(S.dev) + "</td><td>" + dz(S.hue, 2) +
+    "</td><td>" + dz(S.share, 1) + " %</td></tr>"; });
+  $("paths").innerHTML = f;
+  let h = "<tr><th>Path</th><th>Image</th><th>" + D.alt + "</th><th>" + D.neu + "</th><th>Brightness</th><th>Hue</th><th>Pixel &gt; 8</th></tr>";
+  D.scenes.forEach((S, i) => S.shots.forEach((x, j) => {
     h += '<tr data-s="' + i + '" data-b="' + j + '"><td>' + S.name + "</td><td>" + x.shot.replace("shot_", "") + "</td><td>" +
-      dz(x.werte.alt.hell, 1) + "</td><td>" + dz(x.werte.neu.hell, 1) + "</td><td>" + pz(x.abw) + "</td><td>" + dz(x.farbe, 2) +
-      "</td><td>" + dz(x.anteil, 1) + " %</td></tr>";
+      dz(x.values.alt.bright, 1) + "</td><td>" + dz(x.values.neu.bright, 1) + "</td><td>" + pz(x.dev) + "</td><td>" + dz(x.hue, 2) +
+      "</td><td>" + dz(x.share, 1) + " %</td></tr>";
   }));
-  $("hell").innerHTML = h;
-  document.querySelectorAll("#hell tr[data-s]").forEach(r => r.onclick = () => { sz = +r.dataset.s; sh = +r.dataset.b; $("szene").value = sz; zeige(); window.scrollTo(0, 0); });
-  $("fuss").innerHTML = D.fuss;
+  $("bright").innerHTML = h;
+  document.querySelectorAll("#bright tr[data-s]").forEach(r => r.onclick = () => { sz = +r.dataset.s; sh = +r.dataset.b; $("scene").value = sz; show(); window.scrollTo(0, 0); });
+  $("foot").innerHTML = D.foot;
 }
-function zeige() {
-  const S = D.szenen[sz], x = shot();
+function show() {
+  const S = D.scenes[sz], x = shot();
   const sb = $("shots"); sb.innerHTML = "";
-  S.shots.forEach((t, i) => { const b = document.createElement("button"); b.textContent = t.shot.replace("shot_", ""); if (i === sh) b.className = "on"; b.onclick = () => { sh = i; zeige(); }; sb.appendChild(b); });
+  S.shots.forEach((t, i) => { const b = document.createElement("button"); b.textContent = t.shot.replace("shot_", ""); if (i === sh) b.className = "on"; b.onclick = () => { sh = i; show(); }; sb.appendChild(b); });
   $("altBtn").className = neu ? "" : "on"; $("neuBtn").className = neu ? "on" : "";
-  $("lupeBtn").className = lupe ? "on" : ""; $("lupeBtn").textContent = lupe ? "Lupe " + lupe + "x (L)" : "Lupe (L)";
-  $("nebenBtn").className = neben ? "on" : "";
-  $("info").textContent = S.titel + " — Bild " + x.shot.replace("shot_", "") + " — Helligkeit " + D.alt + " " + dz(x.werte.alt.hell, 1) +
-    ", " + D.neu + " " + dz(x.werte.neu.hell, 1) + " (" + pz(x.abw) + "), Farbton " + dz(x.farbe, 2);
-  const a = $("ansicht");
-  if (neben)
+  $("lupeBtn").className = lupe ? "on" : ""; $("lupeBtn").textContent = lupe ? "Magnifier " + lupe + "x (L)" : "Magnifier (L)";
+  $("sideBtn").className = side ? "on" : "";
+  $("info").textContent = S.title + " — Image " + x.shot.replace("shot_", "") + " — Brightness " + D.alt + " " + dz(x.values.alt.bright, 1) +
+    ", " + D.neu + " " + dz(x.values.neu.bright, 1) + " (" + pz(x.dev) + "), hue " + dz(x.hue, 2);
+  const a = $("view");
+  if (side)
     a.innerHTML = '<div class="pair"><figure class="view"><img src="' + src("alt") + '"><span class="tag">' + D.alt + '</span></figure>' +
       '<figure class="view"><img src="' + src("neu") + '"><span class="tag">' + D.neu + '</span></figure></div>';
   else
     a.innerHTML = '<figure class="view"><img src="' + src(neu ? "neu" : "alt") + '"><span class="tag">' + nm(neu ? "neu" : "alt") +
-      '</span></figure><p class="cap">Leertaste wechselt ' + D.alt + '/' + D.neu + ' an derselben Stelle.</p>';
-  document.querySelectorAll("#hell tr[data-s]").forEach(r => r.className = (+r.dataset.s === sz && +r.dataset.b === sh) ? "sel" : "");
-  haken();
+      '</span></figure><p class="cap">Space bar switches ' + D.alt + '/' + D.neu + ' at the same place.</p>';
+  document.querySelectorAll("#bright tr[data-s]").forEach(r => r.className = (+r.dataset.s === sz && +r.dataset.b === sh) ? "sel" : "");
+  hook();
 }
-function haken() {
+function hook() {
   const l = $("lupe");
   document.querySelectorAll(".view img").forEach(img => {
     img.onmousemove = e => {
@@ -129,13 +129,13 @@ function haken() {
 }
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "SELECT") return;
-  if (e.key === " ") { e.preventDefault(); neu = !neu; zeige(); }
-  else if (e.key === "l" || e.key === "L") { lupe = (lupe + 2) % 6; zeige(); }
-  else if (e.key === "n" || e.key === "N") { neben = !neben; zeige(); }
-  else if (e.key === "ArrowRight") { sh = Math.min(sh + 1, D.szenen[sz].shots.length - 1); zeige(); }
-  else if (e.key === "ArrowLeft") { sh = Math.max(sh - 1, 0); zeige(); }
+  if (e.key === " ") { e.preventDefault(); neu = !neu; show(); }
+  else if (e.key === "l" || e.key === "L") { lupe = (lupe + 2) % 6; show(); }
+  else if (e.key === "n" || e.key === "N") { side = !side; show(); }
+  else if (e.key === "ArrowRight") { sh = Math.min(sh + 1, D.scenes[sz].shots.length - 1); show(); }
+  else if (e.key === "ArrowLeft") { sh = Math.max(sh - 1, 0); show(); }
 });
-baue(); zeige();
+build(); show();
 </script>
 </body>
 </html>

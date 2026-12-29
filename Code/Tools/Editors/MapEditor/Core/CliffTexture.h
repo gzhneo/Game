@@ -48,6 +48,9 @@ int textureAllCliffs(MapModel::BlendTiles &tiles, const MapModel::HeightMap &hei
 // the number of cells mapped.
 int fitPaintedCells(MapModel::BlendTiles &tiles, const MapModel::HeightMap &heights, int x0, int y0, int x1, int y1);
 
+// True once the cliff table holds all the entries the engine reads; further cells stay without a mapping.
+[[nodiscard]] bool cliffTableFull(const MapModel::BlendTiles &tiles);
+
 // Drops all cliff infos and the cells' references to them. Returns the number of cells that had one.
 int removeCliffMapping(MapModel::BlendTiles &tiles);
 

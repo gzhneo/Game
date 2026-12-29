@@ -116,6 +116,15 @@ static void drawTextEntryText( GameWindow *window, WinInstanceData *instData,
 		}
 
 	}
+#if !defined(_WIN32)
+	// the stars of a discarded preview go again
+	else if( e->secretText && e->sText->getTextLength() != e->text->getTextLength() )
+	{
+		e->sText->setText( UnicodeString::TheEmptyString );
+		for( Int i = 0; i < e->text->getTextLength(); i++ )
+			e->sText->appendChar( '*' );
+	}
+#endif
 
 
 	// get out of here if no text color to show up
@@ -134,6 +143,11 @@ static void drawTextEntryText( GameWindow *window, WinInstanceData *instData,
 
 	// get the size of our text, and construct text
 	Int textWidth = text->getWidth();
+#if !defined(_WIN32)
+	// The preview follows the text and is not part of it here: the field scrolls for both.
+	const Int previewWidth = e->constructText->getTextLength() > 0 ? e->constructText->getWidth() : 0;
+	textWidth += previewWidth;
+#endif
 
 	if (!e->drawTextFromStart)
 	{
@@ -188,9 +202,23 @@ static void drawTextEntryText( GameWindow *window, WinInstanceData *instData,
 		cursorPos = textWidth + x;
 	}
 
+#if !defined(_WIN32)
+	textWidth -= previewWidth;
+	cursorPos -= previewWidth;
+#endif
+
 	if (e->constructText->getTextLength() > 0 )
 	{
+#if !defined(_WIN32)
+		// The preview is not in the field's own text here, and windows from layout files have no
+		// composition colours: the text's colours, underlined.
+		e->constructText->draw( cursorPos, y, textColor, textDropColor );
+		const Int previewEnd = min( cursorPos + e->constructText->getWidth(), x + width - 2 );
+		if( previewEnd > cursorPos )
+			TheWindowManager->winFillRect( textColor, 1, cursorPos, y + fontHeight - 1, previewEnd, y + fontHeight );
+#else
 		e->constructText->draw( x + textWidth, y, compositeColor, compositeDropColor );
+#endif
 		cursorPos += e->constructText->getWidth( compositeCursorPos );
 	}
 

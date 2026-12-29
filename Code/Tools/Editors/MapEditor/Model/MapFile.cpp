@@ -93,12 +93,18 @@ std::int32_t compressionForSave(const Map &map)
 	return Codec::preferredType();
 }
 
+std::string pathText(const std::filesystem::path &path)
+{
+	const std::u8string text = path.u8string();
+	return std::string(text.begin(), text.end());
+}
+
 bool readFile(const std::filesystem::path &path, std::vector<std::uint8_t> &out, std::string &error)
 {
 	std::ifstream in(path, std::ios::binary);
 	if (!in)
 	{
-		error = "cannot open " + path.string();
+		error = "cannot open " + pathText(path);
 		return false;
 	}
 	in.seekg(0, std::ios::end);
@@ -106,13 +112,13 @@ bool readFile(const std::filesystem::path &path, std::vector<std::uint8_t> &out,
 	in.seekg(0, std::ios::beg);
 	if (size < 0)
 	{
-		error = "cannot read " + path.string();
+		error = "cannot read " + pathText(path);
 		return false;
 	}
 	out.resize(static_cast<std::size_t>(size));
 	if (size > 0 && !in.read(reinterpret_cast<char *>(out.data()), size))
 	{
-		error = "cannot read " + path.string();
+		error = "cannot read " + pathText(path);
 		return false;
 	}
 	return true;
@@ -126,7 +132,16 @@ bool writeFile(const std::filesystem::path &path, std::span<const std::uint8_t> 
 		std::ofstream out(temp, std::ios::binary | std::ios::trunc);
 		if (!out || !out.write(reinterpret_cast<const char *>(data.data()), static_cast<std::streamsize>(data.size())))
 		{
-			error = "cannot write " + temp.string();
+			error = "cannot write " + pathText(temp);
+			return false;
+		}
+		// The rest of the buffer goes out here: a full disk shows only now, and the map must stay.
+		out.close();
+		if (!out)
+		{
+			error = "cannot write " + pathText(temp);
+			std::error_code ignored;
+			std::filesystem::remove(temp, ignored);
 			return false;
 		}
 	}
@@ -134,7 +149,7 @@ bool writeFile(const std::filesystem::path &path, std::span<const std::uint8_t> 
 	std::filesystem::rename(temp, path, ec);
 	if (ec)
 	{
-		error = "cannot replace " + path.string() + ": " + ec.message();
+		error = "cannot replace " + pathText(path) + ": " + ec.message();
 		std::filesystem::remove(temp, ec);
 		return false;
 	}

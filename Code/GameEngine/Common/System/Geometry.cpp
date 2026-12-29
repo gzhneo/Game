@@ -36,6 +36,7 @@
 #include "Common/INI.h"
 #include "Common/RandomValue.h"
 #include "Common/Xfer.h"
+#include "LogicMath/LogicMath.h"
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -180,10 +181,10 @@ void GeometryInfo::calcPitches(const Coord3D& thisPos, const GeometryInfo& that,
 	/** @todo srj -- this could be better, by calcing it for all the corners, not just top-center
 		and bottom-center... oh well */
 	dz = (thatPos.z + that.getMaxHeightAbovePosition()) - thisCenter.z;
-	maxPitch = atan2(dz, dxy);
+	maxPitch = LogicMath::atan2f(dz, dxy);
 
 	dz = (thatPos.z - that.getMaxHeightBelowPosition()) - thisCenter.z;
-	minPitch = atan2(dz, dxy);
+	minPitch = LogicMath::atan2f(dz, dxy);
 }
 
 //=============================================================================
@@ -279,8 +280,8 @@ void GeometryInfo::get2DBounds(const Coord3D& geomCenter, Real angle, Region2D& 
 
 		case GEOMETRY_BOX:
 		{
-			Real c = static_cast<Real>(cos(angle));
-			Real s = static_cast<Real>(sin(angle));
+			Real c = static_cast<Real>(LogicMath::cosf(angle));
+			Real s = static_cast<Real>(LogicMath::sinf(angle));
 			Real exc = m_majorRadius*c;
 			Real eyc = m_minorRadius*c;
 			Real exs = m_majorRadius*s;
@@ -320,7 +321,7 @@ void GeometryInfo::get2DBounds(const Coord3D& geomCenter, Real angle, Region2D& 
 }
 
 //=============================================================================
-void GeometryInfo::clipPointToFootprint(const Coord3D& geomCenter, Coord3D& ptToClip) const
+void GeometryInfo::clipPointToFootprint(const Coord3D& geomCenter, Coord3D& ptToClip, Real angle) const
 {
 	switch(m_type)
 	{
@@ -341,8 +342,15 @@ void GeometryInfo::clipPointToFootprint(const Coord3D& geomCenter, Coord3D& ptTo
 
 		case GEOMETRY_BOX:
 		{
-			ptToClip.x = clamp(geomCenter.x - m_majorRadius, ptToClip.x, geomCenter.x + m_majorRadius);
-			ptToClip.y = clamp(geomCenter.y - m_minorRadius, ptToClip.y, geomCenter.y + m_minorRadius);
+			// clip along the axes of the turned box
+			const Real c = static_cast<Real>(Cos(angle));
+			const Real s = static_cast<Real>(Sin(angle));
+			const Real dx = ptToClip.x - geomCenter.x;
+			const Real dy = ptToClip.y - geomCenter.y;
+			const Real u = clamp(-m_majorRadius, dx*c + dy*s, m_majorRadius);
+			const Real v = clamp(-m_minorRadius, dy*c - dx*s, m_minorRadius);
+			ptToClip.x = geomCenter.x + u*c - v*s;
+			ptToClip.y = geomCenter.y + u*s + v*c;
 			break;
 		}
 	};
@@ -352,7 +360,7 @@ void GeometryInfo::clipPointToFootprint(const Coord3D& geomCenter, Coord3D& ptTo
 inline Bool isWithin(Real a, Real b, Real c) { return a<=b && b<=c; }
 
 //=============================================================================
-Bool GeometryInfo::isPointInFootprint(const Coord3D& geomCenter, const Coord3D& pt) const
+Bool GeometryInfo::isPointInFootprint(const Coord3D& geomCenter, const Coord3D& pt, Real angle) const
 {
 	switch(m_type)
 	{
@@ -368,8 +376,12 @@ Bool GeometryInfo::isPointInFootprint(const Coord3D& geomCenter, const Coord3D& 
 
 		case GEOMETRY_BOX:
 		{
-			return isWithin(geomCenter.x - m_majorRadius, pt.x, geomCenter.x + m_majorRadius) &&
-							isWithin(geomCenter.y - m_minorRadius, pt.y, geomCenter.y + m_minorRadius);
+			const Real c = static_cast<Real>(Cos(angle));
+			const Real s = static_cast<Real>(Sin(angle));
+			const Real dx = pt.x - geomCenter.x;
+			const Real dy = pt.y - geomCenter.y;
+			return isWithin(-m_majorRadius, dx*c + dy*s, m_majorRadius) &&
+							isWithin(-m_minorRadius, dy*c - dx*s, m_minorRadius);
 		}
 	};
 	return false;

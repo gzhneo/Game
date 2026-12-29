@@ -1,5 +1,5 @@
 # Strassen frei, Nahpruefung zh bitter winter
-# frame   x      y      zoom       drehung   neigung
+# frame   x      y      zoom       rotation   pitch
 # kreuzung3 sidewalk2
 0         0.733  0.281  0.45       0         standard
 120       0.733  0.281  0.45       0         standard

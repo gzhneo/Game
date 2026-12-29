@@ -85,6 +85,18 @@ RepairDockUpdate::~RepairDockUpdate( void )
 }  // end ~RepairDockUpdate
 
 // ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+void RepairDockUpdate::cancelDock( Object *docker )
+{
+
+	if( m_lastRepair == docker->getID() )
+		m_lastRepair = INVALID_ID;
+
+	DockUpdate::cancelDock( docker );
+
+}  // end cancelDock
+
+// ------------------------------------------------------------------------------------------------
 /** Do the action while docked
 	* Return TRUE to continue the docking process
 	* Return FALSE to complete the dockin process */
@@ -109,7 +121,7 @@ Bool RepairDockUpdate::action( Object *docker, Object *drone )
 	// to this docked object each frame so that it is fully healed after the correct amount
 	// of time has passed
 	//
-	if( m_lastRepair == 0 )
+	if( m_lastRepair != docker->getID() )
 	{
 
 		// save ID of this docker as the last docker

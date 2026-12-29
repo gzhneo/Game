@@ -357,7 +357,7 @@ void PopulateStartingCashComboBox(GameWindow *comboBox, GameInfo *myGame)
     DEBUG_CRASH( ("Current selection for starting cash not found in list") );
     currentSelectionIndex = GadgetComboBoxAddEntry(comboBox, formatMoneyForStartingCashComboBox( myGame->getStartingCash() ), 
                                           comboBox->winGetEnabled() ? comboBox->winGetEnabledTextColor() : comboBox->winGetDisabledTextColor());
-    GadgetComboBoxSetItemData(comboBox, currentSelectionIndex, reinterpret_cast<void *>(static_cast<uintptr_t>(it->countMoney())) );
+    GadgetComboBoxSetItemData(comboBox, currentSelectionIndex, reinterpret_cast<void *>(static_cast<uintptr_t>(myGame->getStartingCash().countMoney())) );
   }
 
   GadgetComboBoxSetSelectedPos(comboBox, currentSelectionIndex);
@@ -517,9 +517,11 @@ void AddNewAIComboEntries( GameWindow *comboBox, Color color )
 	{
 		{ SLOT_EASY_AI, "GUI:EasyAI" },
 		{ SLOT_MED_AI, "GUI:MediumAI" },
-		{ SLOT_BRUTAL_AI, "GUI:HardAI" }
+		{ SLOT_BRUTAL_AI, "GUI:HardAI" },
+		{ SLOT_BRUTAL_AI, "GUI:HardAI" },	// Brutal+
+		{ SLOT_BRUTAL_AI, "GUI:HardAI" }		// Brutal++
 	};
-	// one block of the three difficulties per personality, standard first
+	// one block of the difficulties and the two tiers above Brutal per personality, standard first
 	for (Int personality = AI_PERSONALITY_STANDARD; personality < AI_PERSONALITY_COUNT; ++personality)
 	{
 		for (size_t i = 0; i < sizeof( entries ) / sizeof( entries[0] ); ++i)
@@ -527,6 +529,9 @@ void AddNewAIComboEntries( GameWindow *comboBox, Color color )
 			// personalities exist only for the new AI, so their entries name the personality instead of the
 			// suffix (the player column is narrow)
 			UnicodeString text = TheGameText->fetch( entries[i].key );
+			const Int tier = (i >= 3) ? static_cast<Int>( i ) - 2 : AI_TIER_BRUTAL;
+			if (tier != AI_TIER_BRUTAL)
+				text.concat( TheGameText->fetch( AITierTextKey( tier ) ) );
 			if (personality == AI_PERSONALITY_STANDARD)
 			{
 				text.concat( L" " );
@@ -541,7 +546,7 @@ void AddNewAIComboEntries( GameWindow *comboBox, Color color )
 			Int index = GadgetComboBoxGetLength( comboBox );
 			GadgetComboBoxAddEntry( comboBox, text, color );
 			GadgetComboBoxSetItemData( comboBox, index,
-				reinterpret_cast<void *>(static_cast<intptr_t>(entries[i].state | (AI_KIND_COMMANDER << 8) | (personality << 16))) );
+				reinterpret_cast<void *>(static_cast<intptr_t>(entries[i].state | (AI_KIND_COMMANDER << 8) | (personality << 16) | (tier << 24))) );
 		}
 	}
 }
@@ -641,7 +646,8 @@ void UpdateSlotList( GameInfo *myGame, GameWindow *comboPlayer[],
 					Int pos = slot->getState();
 					if (slot->isAI() && slot->getAIKind() == AI_KIND_COMMANDER)
 					{
-						Int newPos = NEW_AI_COMBO_FIRST + slot->getAIPersonality() * NEW_AI_COMBO_DIFFICULTIES + (slot->getState() - SLOT_EASY_AI);
+						Int newPos = NEW_AI_COMBO_FIRST + slot->getAIPersonality() * NEW_AI_COMBO_DIFFICULTIES + (slot->getState() - SLOT_EASY_AI)
+							+ (slot->getState() == SLOT_BRUTAL_AI ? slot->getAITier() : 0);
 						if (GadgetComboBoxGetLength(comboPlayer[i]) > newPos)
 							pos = newPos;
 					}

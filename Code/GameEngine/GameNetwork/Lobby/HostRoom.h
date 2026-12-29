@@ -127,6 +127,9 @@ private:
 	UnsignedInt m_nextRefresh = 0;
 	Int m_serverIndex = 0;
 	Int m_attempts = 0;
+	Bool m_hasCookie = FALSE;		///< the server challenged us: this shows it that we receive here
+	UnsignedByte m_cookie[16] = {};
+	UnsignedInt m_nextChallenge = 0;	///< a challenge before this is not answered
 
 	std::vector<Knock> m_knocks;
 

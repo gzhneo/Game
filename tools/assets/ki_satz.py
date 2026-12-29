@@ -2,27 +2,27 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Stellt einen KI-Arbeitsordner (ki\\) fuer build_texture_tiers.py aus vorhandenen Ergebnissen zusammen, damit ein
-neuer Lauf nur noch rechnet, was fehlt.
+"""Assembles an AI work folder (ki\\) for build_texture_tiers.py from existing results, so that a
+new run computes only what is missing.
 
-Die KI-Ausgaben sind nach der SHA-1 der Quelltextur benannt und haben immer den Faktor des Modells (4x); HD und UHD
-lesen dieselben Bilder. Je Schluessel aus den Arten-Dateien:
+The AI outputs are named after the SHA-1 of the source texture and always have the factor of the model (4x); HD and UHD
+read the same images. Per key from the species files:
 
-  * liegt ein verfeinertes Bild in einem --fertig-Ordner (erster Treffer gewinnt), kommt es nach <ziel>\\aus;
-  * sonst ein unverfeinertes (etwa x4plus aus einem Lauf ohne Verfeinerung) aus einem --roh-Ordner nach <ziel>\\gan --
-    der Lauf mit --ai-refine-python verfeinert es dann, ohne ncnn noch einmal zu starten;
-  * sonst nichts: der Lauf rechnet es ganz neu.
+  * if a refined image lies in a --fertig folder (first hit wins), it goes to <target>\\aus;
+  * otherwise an unrefined one (for example x4plus from a run without refinement) from a --roh folder to <target>\\gan --
+    the run with --ai-refine-python then refines it without starting ncnn again;
+  * otherwise nothing: the run computes it from scratch.
 
-Uebernommen wird per Hardlink (gleiches Laufwerk), sonst als Kopie; Quellen werden nur gelesen. Die Arten-Datei
-<ziel>\\arten.json entsteht immer als eigene Datei -- ein Hardlink auf die arten.json eines anderen Satzes wuerde
-beim naechsten Lauf dessen Datei mit aendern. Ein schon vorhandenes <ziel>\\aus- oder gan-Bild bleibt stehen.
+Taken over by hard link (same drive), otherwise as a copy; sources are only read. The species file
+<target>\\arten.json always arises as a file of its own -- a hard link to the arten.json of another set would
+also change its file on the next run. An existing <target>\\aus or gan image stays.
 
-    python tools/assets/ki_satz.py --ziel <Asset>\\Texturstufen\\Arbeit\\UHD-KI3\\ki ^
-        --arten <Asset>\\Texturstufen\\Arbeit\\UHD-KI2\\ki\\arten.json ^
-        --fertig <Asset>\\Texturstufen\\Arbeit\\HD-KI2\\ki\\aus --roh <Asset>\\Texturstufen\\Arbeit\\UHD-KI2\\ki\\aus
+    python tools/assets/ki_satz.py --ziel <asset>\\Texturstufen\\Arbeit\\UHD-KI3\\ki ^
+        --arten <asset>\\Texturstufen\\Arbeit\\UHD-KI2\\ki\\arten.json ^
+        --fertig <asset>\\Texturstufen\\Arbeit\\HD-KI2\\ki\\aus --roh <asset>\\Texturstufen\\Arbeit\\UHD-KI2\\ki\\aus
     python tools/assets/ki_satz.py --selftest
 
-Schreibt <ziel>\\satz.json (Zahlen je Art und Herkunft) und meldet, was der Lauf noch rechnen muss.
+Writes <target>\\satz.json (figures per kind and origin) and reports what the run still has to compute.
 """
 import argparse
 import json
@@ -65,24 +65,24 @@ def assemble(target, kind_files, done_dirs, raw_dirs, dry_run=False):
         name = key + ".png"
         kind = kinds[key]
         if os.path.exists(os.path.join(aus, name)):
-            counts[(kind, "schon fertig")] += 1
+            counts[(kind, "already done")] += 1
             continue
         src = next((os.path.join(d, name) for d in done_dirs if os.path.exists(os.path.join(d, name))), None)
         if src:
-            counts[(kind, "verfeinert uebernommen")] += 1
+            counts[(kind, "refined taken over")] += 1
             if not dry_run:
                 how[take(src, os.path.join(aus, name))] += 1
             continue
         if os.path.exists(os.path.join(gan, name)):
-            counts[(kind, "zu verfeinern")] += 1
+            counts[(kind, "to refine")] += 1
             continue
         src = next((os.path.join(d, name) for d in raw_dirs if os.path.exists(os.path.join(d, name))), None)
         if src:
-            counts[(kind, "zu verfeinern")] += 1
+            counts[(kind, "to refine")] += 1
             if not dry_run:
                 how[take(src, os.path.join(gan, name))] += 1
             continue
-        counts[(kind, "neu zu rechnen")] += 1
+        counts[(kind, "to recompute")] += 1
     report = {
         "keys": len(kinds),
         "by_kind": {f"{k}|{s}": n for (k, s), n in sorted(counts.items())},
@@ -112,7 +112,7 @@ def print_report(r):
     if r["transfer"]:
         print(f"  uebernommen: {r['transfer']}")
     for p in r["shared_kind_files"]:
-        print(f"  Hinweis: {p} ist ein Hardlink (mehrfach verknuepft); hier nur gelesen, das Ziel bekommt eine eigene Datei")
+        print(f"  Note: {p} is a hard link (linked several times); only read here, the target gets a file of its own")
 
 
 def selftest():
@@ -121,7 +121,7 @@ def selftest():
     def check(cond, what):
         if not cond:
             fails.append(what)
-            print("  FEHLGESCHLAGEN:", what)
+            print("  FAILED:", what)
 
     with tempfile.TemporaryDirectory() as tmp:
         def put(path, data=b"png"):
@@ -146,46 +146,46 @@ def selftest():
         before = open(arten, "rb").read()
         r = assemble(os.path.join(target, "ki"), [arten], [os.path.join(hd, "ki", "aus")], [os.path.join(uhd, "ki", "aus")])
         t = r["totals"]
-        check(t == {"verfeinert uebernommen": 1, "zu verfeinern": 1, "schon fertig": 1, "neu zu rechnen": 1},
-              f"Satz: Zuordnung {t}")
-        check(open(os.path.join(target, "ki", "aus", "a.png"), "rb").read() == b"fein-a", "Satz: verfeinert vor roh")
-        check(open(os.path.join(target, "ki", "gan", "b.png"), "rb").read() == b"roh-b", "Satz: roh nach gan")
-        check(open(os.path.join(target, "ki", "aus", "c.png"), "rb").read() == b"schon", "Satz: Vorhandenes bleibt")
-        check(not os.path.exists(os.path.join(target, "ki", "gan", "d.png")), "Satz: Fehlendes wird neu gerechnet")
+        check(t == {"refined taken over": 1, "to refine": 1, "already done": 1, "to recompute": 1},
+              f"Set: mapping {t}")
+        check(open(os.path.join(target, "ki", "aus", "a.png"), "rb").read() == b"fein-a", "Set: refined before raw")
+        check(open(os.path.join(target, "ki", "gan", "b.png"), "rb").read() == b"roh-b", "Set: raw to gan")
+        check(open(os.path.join(target, "ki", "aus", "c.png"), "rb").read() == b"schon", "Set: existing stays")
+        check(not os.path.exists(os.path.join(target, "ki", "gan", "d.png")), "Set: missing is recomputed")
         own = os.path.join(target, "ki", "arten.json")
-        check(json.load(open(own)) == json.loads(before) and os.stat(own).st_nlink == 1, "Satz: eigene arten.json")
+        check(json.load(open(own)) == json.loads(before) and os.stat(own).st_nlink == 1, "Set: own arten.json")
         with open(own, "w") as f:
             f.write("{}")
         check(open(arten, "rb").read() == before and open(hd_arten, "rb").read() == before,
-              "Satz: Aendern der neuen arten.json laesst die alten Saetze unberuehrt")
+              "Set: changing the new arten.json leaves the old sets untouched")
         r2 = assemble(os.path.join(target, "ki"), [arten], [os.path.join(hd, "ki", "aus")], [os.path.join(uhd, "ki", "aus")])
-        check(r2["totals"].get("schon fertig") == 2 and r2["totals"].get("zu verfeinern") == 1, "Satz: zweiter Lauf idempotent")
+        check(r2["totals"].get("already done") == 2 and r2["totals"].get("to refine") == 1, "Set: second run idempotent")
         dry = assemble(os.path.join(tmp, "leer", "ki"), [arten], [], [], dry_run=True)
-        check(dry["totals"] == {"neu zu rechnen": 4} and not os.path.exists(os.path.join(tmp, "leer")), "Satz: Probelauf schreibt nichts")
-    print(f"Selbsttest: {'bestanden' if not fails else str(len(fails)) + ' Fehler'}")
+        check(dry["totals"] == {"to recompute": 4} and not os.path.exists(os.path.join(tmp, "leer")), "Set: dry run writes nothing")
+    print(f"Self-test: {'passed' if not fails else str(len(fails)) + ' errors'}")
     return 0 if not fails else 1
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--ziel", help="neuer ki-Ordner (darunter aus, gan, arten.json)")
-    ap.add_argument("--arten", action="append", default=[], help="arten.json eines Satzes (mehrfach; erster gewinnt)")
-    ap.add_argument("--fertig", action="append", default=[], help="Ordner mit verfeinerten Bildern (mehrfach)")
-    ap.add_argument("--roh", action="append", default=[], help="Ordner mit unverfeinerten 4x-Bildern (mehrfach)")
-    ap.add_argument("--probe", action="store_true", help="nur zaehlen, nichts schreiben")
+    ap.add_argument("--ziel", help="new ki folder (below it aus, gan, arten.json)")
+    ap.add_argument("--arten", action="append", default=[], help="arten.json of a set (repeatable; first wins)")
+    ap.add_argument("--fertig", action="append", default=[], help="folder with refined images (repeatable)")
+    ap.add_argument("--roh", action="append", default=[], help="folder with unrefined 4x images (repeatable)")
+    ap.add_argument("--probe", action="store_true", help="only count, write nothing")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
         return selftest()
     if not a.ziel or not a.arten:
-        ap.error("--ziel und --arten sind noetig")
+        ap.error("--ziel and --arten are required")
     for d in a.fertig + a.roh:
         if not os.path.isdir(d):
-            raise SystemExit(f"Ordner fehlt: {d}")
+            raise SystemExit(f"Folder missing: {d}")
     ziel = os.path.abspath(a.ziel)
     for d in a.fertig + a.roh:
         if os.path.abspath(d).startswith(ziel + os.sep):
-            raise SystemExit(f"{d} liegt im Ziel; Quellen werden nur gelesen")
+            raise SystemExit(f"{d} is inside the target; sources are only read")
     print_report(assemble(ziel, a.arten, a.fertig, a.roh, a.probe))
     return 0
 

@@ -12,7 +12,7 @@
 #   tools/wine/speichern_laden.sh [--generals] [--ki K1,K2] [--seed N] <output folder> [save frame] [frames after]
 #
 # Defaults: Zero Hour, computer players K1,K2, seed 2, save after 600 logic frames, 600 frames after loading.
-# Needs the build of tools/wine/build_game.sh (CNC_WINE_DIR as for run_game.sh). The result is in
+# Needs the build of tools/wine/build_game.sh (CNC_WINE_DIR as for run_game.sh) or GZH_NATIVE. The result is in
 # <output folder>/ergebnis.txt; exit code 0 if every common frame has the same CRC, 1 on a difference or a failed
 # test sequence, 2 if the runs could not be made.
 set -u
@@ -27,7 +27,7 @@ while [ $# -gt 0 ]; do
 		--ki) KI="$2"; shift ;;
 		--seed) SEED="$2"; shift ;;
 		-h|--help) sed -n 6,17p "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-		-*) echo "Unbekannter Schalter: $1"; exit 2 ;;
+		-*) echo "Unknown switch: $1"; exit 2 ;;
 		*) break ;;
 	esac
 	shift
@@ -38,7 +38,7 @@ SPEICHERN=${2:-600}
 NACH=${3:-600}
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
-rm -rf "$OUT/daten" && python3 "$HERE/testdaten/generate.py" "$OUT/daten" > /dev/null || { echo "Generator fehlgeschlagen"; exit 2; }
+rm -rf "$OUT/daten" && python3 "$HERE/testdaten/generate.py" "$OUT/daten" > /dev/null || { echo "Generator failed"; exit 2; }
 
 # lauf <name> [game switches...]: one run in a fresh copy of the data set
 lauf() {
@@ -56,7 +56,7 @@ lauf() {
 		-crcLog run.log -crcLogInterval 1 -testScript ablauf.txt "$@" > "$D/lauf.out" 2>&1
 }
 
-# vergleich <run without saving> <run with saving>: prints the result, the last line is the first differing
+# `vergleich` <run without saving> <run with saving>: prints the result, the last line is the first differing
 # frame or "-" if there is none
 vergleich() {
 	python3 - "$OUT/$1/run.log" "$OUT/$2/run.log" <<'PYEOF'
@@ -76,12 +76,12 @@ def lesen(p):
 (a, fa), (b, fb) = lesen(sys.argv[1]), lesen(sys.argv[2])
 gemeinsam = sorted(set(a) & set(b))
 falsch = [f for f in gemeinsam if a[f] != b[f]]
-print('ohne Speichern: %d Frames (bis %s), mit Speichern: %d Frames (bis %s)'
+print('without saving: %d frames (up to %s), with saving: %d frames (up to %s)'
       % (len(a), max(a) if a else '-', len(b), max(b) if b else '-'))
-print('gemeinsame Frames: %d, abweichend: %d' % (len(gemeinsam), len(falsch)))
+print('common frames: %d, differing: %d' % (len(gemeinsam), len(falsch)))
 for z in fa + fb:
-    print('Testablauf-Fehler: ' + z)
-print(falsch[0] if falsch else ('-' if gemeinsam and not fa and not fb else 'kein Vergleich'))
+    print('test sequence errors: ' + z)
+print(falsch[0] if falsch else ('-' if gemeinsam and not fa and not fb else 'no comparison'))
 PYEOF
 }
 
@@ -89,15 +89,21 @@ lauf ohne
 lauf mit
 vergleich ohne mit > "$OUT/ergebnis.txt"
 ERSTE=$(tail -1 "$OUT/ergebnis.txt")
+if [ -d "$OUT/ohne/Crashes" ] || [ -d "$OUT/mit/Crashes" ]; then
+	sed -i '$d' "$OUT/ergebnis.txt"
+	echo "ERROR: crash report written ($OUT/ohne/Crashes, $OUT/mit/Crashes)" >> "$OUT/ergebnis.txt"
+	cat "$OUT/ergebnis.txt"
+	exit 1
+fi
 if [ "$ERSTE" = "-" ]; then
 	sed -i '$d' "$OUT/ergebnis.txt"
-	echo "OK: nach dem Laden gleich (gespeichert bei Frame $((SPEICHERN + 8)), $NACH Frames danach)" >> "$OUT/ergebnis.txt"
+	echo "OK: equal after loading (saved at frame $((SPEICHERN + 8)), $NACH frames afterwards)" >> "$OUT/ergebnis.txt"
 	cat "$OUT/ergebnis.txt"
 	exit 0
 fi
 if ! [[ "$ERSTE" =~ ^[0-9]+$ ]]; then
 	sed -i '$d' "$OUT/ergebnis.txt"
-	echo "FEHLER: kein Vergleich moeglich (Laeufe in $OUT/ohne und $OUT/mit)" >> "$OUT/ergebnis.txt"
+	echo "ERROR: no comparison possible (runs in $OUT/ohne and $OUT/mit)" >> "$OUT/ergebnis.txt"
 	cat "$OUT/ergebnis.txt"
 	exit 1
 fi
@@ -105,7 +111,7 @@ fi
 # The CRC line of frame N is written at the start of frame N, so the dump of frame N-1 holds the last equal state
 # and the dump of frame N the first differing one.
 sed -i '$d' "$OUT/ergebnis.txt"
-echo "FEHLER: erste Abweichung bei Frame $ERSTE" >> "$OUT/ergebnis.txt"
+echo "ERROR: first difference at frame $ERSTE" >> "$OUT/ergebnis.txt"
 lauf ohne-tief -deepCRCFrames $((ERSTE - 1)) "$ERSTE" -deepCRCFull
 lauf mit-tief -deepCRCFrames $((ERSTE - 1)) "$ERSTE" -deepCRCFull
 for f in $((ERSTE - 1)) "$ERSTE"; do

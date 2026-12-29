@@ -177,9 +177,10 @@ CollectionClass::CollectionClass(const CollectionDefClass & def) :
 	// create the sub objects
 	SubObjects.Resize(def.ObjectNames.Count());
 	for (int i=0; i<def.ObjectNames.Count(); i++) {
-		WWASSERT(SubObjects.Count() == i);
-		SubObjects.Add(WW3DAssetManager::Get_Instance()->Create_Render_Obj(def.ObjectNames[i]));
-		SubObjects[i]->Set_Container(this);
+		RenderObjClass * sub_object = WW3DAssetManager::Get_Instance()->Create_Render_Obj(def.ObjectNames[i]);
+		if (sub_object == nullptr) continue;	// missing, or nested too deeply
+		SubObjects.Add(sub_object);
+		sub_object->Set_Container(this);
 	}
 
 	// Copy the list of placeholder objects from the definition

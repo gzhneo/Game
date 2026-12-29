@@ -1,288 +1,289 @@
-# Zuordnung der Dateien unter WW3D2 (heute Code/Renderer/WW3D2).
-# Spalten (Tab): Datei, Ziel (Common, D3D11, Vulkan oder bleibt), Grund. Eingabe von tools/refactor/renderer_ordner.py
-# und tools/refactor/renderer_schichten.py; Erzeugung und Begruendung: docs/RENDERKERN.md Abschnitt "Schritt 1".
-# Was nicht in Common, D3D11 oder Vulkan steht, bleibt im Ordner WW3D2 (EAs Szenen-Klassen, Hilfsdateien).
-CMakeLists.txt	bleibt	Build-Liste des Ziels WW3D2 (wird nachgezogen)
-DX8Rationalizations.txt	bleibt	EA-Notiz
-DX8Status.txt	bleibt	EA-Notiz
-DX8ToolModifications.txt	bleibt	EA-Notiz
-MAPPERS.TXT	bleibt	EA-Szene oder Hilfsdatei
-RenderObjectGuide.txt	bleibt	EA-Notiz
-RequiredAssets/AddProjectorGradient.tga	bleibt	Laufzeitdaten der Engine
-RequiredAssets/Dazzle.INI	bleibt	Laufzeitdaten der Engine
-RequiredAssets/MultProjectorGradient.tga	bleibt	Laufzeitdaten der Engine
-RequiredAssets/ShatterAVel.tbl	bleibt	Laufzeitdaten der Engine
-RequiredAssets/ShatterPlanes0.w3d	bleibt	Laufzeitdaten der Engine
-RequiredAssets/ShatterVel.tbl	bleibt	Laufzeitdaten der Engine
-RequiredAssets/w3d_missing_texture.tga	bleibt	Laufzeitdaten der Engine
-StateManagement.txt	bleibt	EA-Notiz
-aabtree.cpp	bleibt	EA-Szene oder Hilfsdatei
-aabtree.h	bleibt	EA-Szene oder Hilfsdatei
-aabtreebuilder.cpp	bleibt	EA-Szene oder Hilfsdatei
-aabtreebuilder.h	bleibt	EA-Szene oder Hilfsdatei
-agg_def.cpp	bleibt	EA-Szene oder Hilfsdatei
-agg_def.h	bleibt	EA-Szene oder Hilfsdatei
-animatedsoundmgr.h	bleibt	EA-Szene oder Hilfsdatei
-animatedsoundmgr_stub.cpp	bleibt	EA-Szene oder Hilfsdatei
-animobj.cpp	bleibt	EA-Szene oder Hilfsdatei
-animobj.h	bleibt	EA-Szene oder Hilfsdatei
-assetmgr.cpp	bleibt	EA-Szene oder Hilfsdatei
-assetmgr.h	bleibt	EA-Szene oder Hilfsdatei
-assetstatus.cpp	bleibt	EA-Szene oder Hilfsdatei
-assetstatus.h	bleibt	EA-Szene oder Hilfsdatei
-bitmaphandler.cpp	bleibt	EA-Szene oder Hilfsdatei
-bitmaphandler.h	bleibt	EA-Szene oder Hilfsdatei
-bmp2d.cpp	bleibt	EA-Szene oder Hilfsdatei
-bmp2d.h	bleibt	EA-Szene oder Hilfsdatei
-boxrobj.cpp	bleibt	EA-Szene oder Hilfsdatei
-boxrobj.h	bleibt	EA-Szene oder Hilfsdatei
-bwrender.cpp	bleibt	EA (Schatten-Rasterung, kein Gerät)
+# Assignment of the files under WW3D2 (today Code/Renderer/WW3D2).
+# Columns (tab): file, target (Common, D3D11, Vulkan or bleibt = stays), reason. Input of tools/refactor/renderer_ordner.py
+# and tools/refactor/renderer_schichten.py.
+# What is not in Common, D3D11 or Vulkan stays in the folder WW3D2 (EA's scene classes, helper files).
+CMakeLists.txt	bleibt	build list of the WW3D2 target (kept in step)
+DX8Rationalizations.txt	bleibt	EA note
+DX8Status.txt	bleibt	EA note
+DX8ToolModifications.txt	bleibt	EA note
+MAPPERS.TXT	bleibt	EA scene or helper file
+RenderObjectGuide.txt	bleibt	EA note
+RequiredAssets/AddProjectorGradient.tga	bleibt	engine runtime data
+RequiredAssets/Dazzle.INI	bleibt	engine runtime data
+RequiredAssets/MultProjectorGradient.tga	bleibt	engine runtime data
+RequiredAssets/ShatterAVel.tbl	bleibt	engine runtime data
+RequiredAssets/ShatterPlanes0.w3d	bleibt	engine runtime data
+RequiredAssets/ShatterVel.tbl	bleibt	engine runtime data
+RequiredAssets/w3d_missing_texture.tga	bleibt	engine runtime data
+StateManagement.txt	bleibt	EA note
+aabtree.cpp	bleibt	EA scene or helper file
+aabtree.h	bleibt	EA scene or helper file
+aabtreebuilder.cpp	bleibt	EA scene or helper file
+aabtreebuilder.h	bleibt	EA scene or helper file
+agg_def.cpp	bleibt	EA scene or helper file
+agg_def.h	bleibt	EA scene or helper file
+animatedsoundmgr.h	bleibt	EA scene or helper file
+animatedsoundmgr_stub.cpp	bleibt	EA scene or helper file
+animobj.cpp	bleibt	EA scene or helper file
+animobj.h	bleibt	EA scene or helper file
+assetmgr.cpp	bleibt	EA scene or helper file
+assetmgr.h	bleibt	EA scene or helper file
+assetstatus.cpp	bleibt	EA scene or helper file
+assetstatus.h	bleibt	EA scene or helper file
+bitmaphandler.cpp	bleibt	EA scene or helper file
+bitmaphandler.h	bleibt	EA scene or helper file
+bmp2d.cpp	bleibt	EA scene or helper file
+bmp2d.h	bleibt	EA scene or helper file
+boxrobj.cpp	bleibt	EA scene or helper file
+boxrobj.h	bleibt	EA scene or helper file
+bwrender.cpp	bleibt	EA (shadow rasterization, no device)
 bwrender.h	bleibt	EA
-camera.cpp	bleibt	EA-Szene oder Hilfsdatei
-camera.h	bleibt	EA-Szene oder Hilfsdatei
-collect.cpp	bleibt	EA-Szene oder Hilfsdatei
-collect.h	bleibt	EA-Szene oder Hilfsdatei
-colorspace.h	bleibt	EA-Szene oder Hilfsdatei
-coltest.cpp	bleibt	EA-Szene oder Hilfsdatei
-coltest.h	bleibt	EA-Szene oder Hilfsdatei
-coltype.h	bleibt	EA-Szene oder Hilfsdatei
-composite.cpp	bleibt	EA-Szene oder Hilfsdatei
-composite.h	bleibt	EA-Szene oder Hilfsdatei
-d3d11d3d.h	D3D11	Direct3D-11-Geräteschicht
-d3d11device.cpp	D3D11	Direct3D-11-Geräteschicht
-d3d11device.h	D3D11	Direct3D-11-Geräteschicht
-d3d11device_enums.inl	D3D11	Direct3D-11-Geräteschicht
-dazzle.cpp	bleibt	EA-Szene oder Hilfsdatei
-dazzle.h	bleibt	EA-Szene oder Hilfsdatei
-ddsfile.cpp	bleibt	DDS-Lader (DXGI_FORMAT-Namen als Dateiformat), kein Gerät; Einordnung in Schritt 1b
-ddsfile.h	bleibt	dto.
-decalmsh.cpp	bleibt	EA-Szene oder Hilfsdatei
-decalmsh.h	bleibt	EA-Szene oder Hilfsdatei
-decalsys.cpp	bleibt	EA-Szene oder Hilfsdatei
-decalsys.h	bleibt	EA-Szene oder Hilfsdatei
-distlod.cpp	bleibt	EA-Szene oder Hilfsdatei
-distlod.h	bleibt	EA-Szene oder Hilfsdatei
-dllist.h	bleibt	EA-Szene oder Hilfsdatei
-dynamesh.cpp	bleibt	EA-Szene oder Hilfsdatei
-dynamesh.h	bleibt	EA-Szene oder Hilfsdatei
-font3d.cpp	bleibt	EA-Szene oder Hilfsdatei
-font3d.h	bleibt	EA-Szene oder Hilfsdatei
-formconv.cpp	bleibt	EA-Szene oder Hilfsdatei
-formconv.h	bleibt	EA-Szene oder Hilfsdatei
-gpudevice.cpp	Common	Schnittstelle der Geräteschicht (GpuDevice, GpuContext), von beiden Schichten umgesetzt
-gpudevice.h	Common	Schnittstelle der Geräteschicht; nennt D3D11 nur in Kommentaren
-gputypes.h	Common	neutrale Typen der Geräteschicht (GPU_X entspricht D3D11_X, ohne D3D11-Kopf)
-gputypes_enums.h	Common	erzeugt aus den MinGW-Köpfen (tools/vulkan/gputypes_erzeugen.py), bindet sie aber nicht ein
-hanim.cpp	bleibt	EA-Szene oder Hilfsdatei
-hanim.h	bleibt	EA-Szene oder Hilfsdatei
-hanimmgr.cpp	bleibt	EA-Szene oder Hilfsdatei
-hanimmgr.h	bleibt	EA-Szene oder Hilfsdatei
-hcanim.cpp	bleibt	EA-Szene oder Hilfsdatei
-hcanim.h	bleibt	EA-Szene oder Hilfsdatei
-hlod.cpp	bleibt	EA-Szene oder Hilfsdatei
-hlod.h	bleibt	EA-Szene oder Hilfsdatei
-hmdldef.H	bleibt	EA-Szene oder Hilfsdatei
-hmdldef.cpp	bleibt	EA-Szene oder Hilfsdatei
-hmorphanim.cpp	bleibt	EA-Szene oder Hilfsdatei
-hmorphanim.h	bleibt	EA-Szene oder Hilfsdatei
-hrawanim.cpp	bleibt	EA-Szene oder Hilfsdatei
-hrawanim.h	bleibt	EA-Szene oder Hilfsdatei
-htree.cpp	bleibt	EA-Szene oder Hilfsdatei
-htree.h	bleibt	EA-Szene oder Hilfsdatei
-htreemgr.cpp	bleibt	EA-Szene oder Hilfsdatei
-htreemgr.h	bleibt	EA-Szene oder Hilfsdatei
-indexbuffer.cpp	bleibt	EA-Szene oder Hilfsdatei
-indexbuffer.h	bleibt	EA-Szene oder Hilfsdatei
-intersec.cpp	bleibt	EA-Szene oder Hilfsdatei
-intersec.h	bleibt	EA-Szene oder Hilfsdatei
-intersec.inl	bleibt	EA-Szene oder Hilfsdatei
-inttest.h	bleibt	EA-Szene oder Hilfsdatei
-layer.cpp	bleibt	EA-Szene oder Hilfsdatei
-layer.h	bleibt	EA-Szene oder Hilfsdatei
-light.cpp	bleibt	EA-Szene oder Hilfsdatei
-light.h	bleibt	EA-Szene oder Hilfsdatei
-lightenvironment.cpp	bleibt	EA-Szene oder Hilfsdatei
-lightenvironment.h	bleibt	EA-Szene oder Hilfsdatei
-line3d.cpp	bleibt	EA-Szene oder Hilfsdatei
-line3d.h	bleibt	EA-Szene oder Hilfsdatei
-linegrp.cpp	bleibt	EA-Szene oder Hilfsdatei
-linegrp.h	bleibt	EA-Szene oder Hilfsdatei
-mapper.cpp	bleibt	EA-Szene oder Hilfsdatei
-mapper.h	bleibt	EA-Szene oder Hilfsdatei
-matinfo.cpp	bleibt	EA-Szene oder Hilfsdatei
-matinfo.h	bleibt	EA-Szene oder Hilfsdatei
-matpass.cpp	bleibt	EA-Szene oder Hilfsdatei
-matpass.h	bleibt	EA-Szene oder Hilfsdatei
-matrixmapper.cpp	bleibt	EA-Szene oder Hilfsdatei
-matrixmapper.h	bleibt	EA-Szene oder Hilfsdatei
-mesh.cpp	bleibt	EA-Szene oder Hilfsdatei
-mesh.h	bleibt	EA-Szene oder Hilfsdatei
-meshbuild.cpp	bleibt	EA-Szene oder Hilfsdatei
-meshbuild.h	bleibt	EA-Szene oder Hilfsdatei
-meshgeometry.cpp	bleibt	EA-Szene oder Hilfsdatei
-meshgeometry.h	bleibt	EA-Szene oder Hilfsdatei
-meshmatdesc.cpp	bleibt	EA-Szene oder Hilfsdatei
-meshmatdesc.h	bleibt	EA-Szene oder Hilfsdatei
-meshmdl.cpp	bleibt	EA-Szene oder Hilfsdatei
-meshmdl.h	bleibt	EA-Szene oder Hilfsdatei
-meshmdlio.cpp	bleibt	EA-Szene oder Hilfsdatei
-meshrenderer.cpp	bleibt	EA-Szene
-meshrenderer.h	bleibt	EA-Szene
-meshrendererdebugger.cpp	bleibt	EA-Szene
-meshrendererdebugger.h	bleibt	EA-Szene
-meshrendererlist.h	bleibt	EA-Szene
-metalmap.cpp	bleibt	EA-Szene oder Hilfsdatei
-metalmap.h	bleibt	EA-Szene oder Hilfsdatei
-missingtexture.cpp	bleibt	EA-Szene; DirectXTex auf der CPU
-missingtexture.h	bleibt	EA-Szene oder Hilfsdatei
-motchan.cpp	bleibt	EA-Szene oder Hilfsdatei
-motchan.h	bleibt	EA-Szene oder Hilfsdatei
-nullrobj.cpp	bleibt	EA-Szene oder Hilfsdatei
-nullrobj.h	bleibt	EA-Szene oder Hilfsdatei
-part_buf.cpp	bleibt	EA-Szene oder Hilfsdatei
-part_buf.h	bleibt	EA-Szene oder Hilfsdatei
-part_emt.cpp	bleibt	EA-Szene oder Hilfsdatei
-part_emt.h	bleibt	EA-Szene oder Hilfsdatei
-part_ldr.cpp	bleibt	EA-Szene oder Hilfsdatei
-part_ldr.h	bleibt	EA-Szene oder Hilfsdatei
-pivot.cpp	bleibt	EA-Szene oder Hilfsdatei
-pivot.h	bleibt	EA-Szene oder Hilfsdatei
-pointgr.cpp	bleibt	EA-Szene oder Hilfsdatei
-pointgr.h	bleibt	EA-Szene oder Hilfsdatei
-polygonrenderer.cpp	bleibt	EA-Szene
-polygonrenderer.h	bleibt	EA-Szene
-polyinfo.cpp	bleibt	EA-Szene oder Hilfsdatei
-polyinfo.h	bleibt	EA-Szene oder Hilfsdatei
-pot.cpp	bleibt	EA-Szene oder Hilfsdatei
-pot.h	bleibt	EA-Szene oder Hilfsdatei
-predlod.cpp	bleibt	EA-Szene oder Hilfsdatei
-predlod.h	bleibt	EA-Szene oder Hilfsdatei
-presentlayout.h	bleibt	EA-Szene oder Hilfsdatei
-prim_anim.cpp	bleibt	EA-Szene oder Hilfsdatei
-prim_anim.h	bleibt	EA-Szene oder Hilfsdatei
-projector.cpp	bleibt	EA-Szene oder Hilfsdatei
-projector.h	bleibt	EA-Szene oder Hilfsdatei
-proto.cpp	bleibt	EA-Szene oder Hilfsdatei
-proto.h	bleibt	EA-Szene oder Hilfsdatei
-proxy.h	bleibt	EA-Szene oder Hilfsdatei
-rddesc.h	bleibt	EA-Szene oder Hilfsdatei
-render2d.cpp	bleibt	EA-Szene (2D-Zeichnen über RenderDevice)
-render2d.h	bleibt	EA-Szene
-render2dsentence.cpp	bleibt	EA-Szene
-render2dsentence.h	bleibt	EA-Szene
-renderbackend.h	Common	Schnittstelle RenderBackend; deklariert Create_D3D11_Render_Backend und Create_Vulkan_Render_Backend (Schritt 1b: Anmeldung statt fester Namen)
-rendercaps.cpp	Common	Fähigkeiten des Renderkerns (aus EAs DX8Caps hervorgegangen), API-neutral
-rendercaps.h	Common	dto.
-rendercb.h	Common	C++-Spiegel der Konstantenpuffer, für beide APIs
-rendercore.cpp	Common	Renderkern; Grenzfall: bindet d3d11device.h ein und erzeugt die D3D11-Schicht (Ausnahme bis Schritt 1b)
-rendercore.h	Common	Renderkern
-rendercore_boden.cpp	Common	Renderkern: Licht je Pixel
-rendercore_diagnosis.cpp	Common	Renderkern: Diagnose
-rendercore_effects.cpp	Common	Renderkern: Effekte
-rendercore_gtao.cpp	Common	Renderkern: GTAO
-rendercore_instancing.cpp	Common	Renderkern: Instancing
-rendercore_internal.h	Common	Renderkern: interner Zustand
-rendercore_resources.cpp	Common	Renderkern: Ressourcen (Create_D3D11_Buffer ist nur ein Name, ruft GpuDevice)
-rendercore_shadows.cpp	Common	Renderkern: Schatten
-rendercore_taa.cpp	Common	Renderkern: TAA
-rendercore_terrain.cpp	Common	Renderkern: Gelände
-renderdevice.cpp	Common	Fassade RenderDevice; Grenzfall: bindet d3dcompiler.h ungenutzt ein und wählt fest Vulkan, sonst D3D11 (Ausnahme bis Schritt 1b)
-renderdevice.h	Common	Fassade RenderDevice für EAs Code
-renderformat.cpp	Common	Formatumsetzung des Renderkerns (RenderUnitTests)
-renderformat.h	Common	dto.
-renderfvf.cpp	Common	FVF-Umsetzung (RenderUnitTests)
-renderfvf.h	Common	dto.
-renderobjectrecycler.cpp	bleibt	EA-Szene
-renderobjectrecycler.h	bleibt	EA-Szene
-renderobjects.h	Common	Objekte des Renderkerns (Shader, Texturen, Puffer als Handles)
-renderslots.h	Common	Platztabelle, gleich slots.hlsli (plaetze_pruefen.py)
-renderstates.cpp	Common	Zustandsumsetzung des Renderkerns (RenderUnitTests)
-renderstates.h	Common	dto.
-rendobj.cpp	bleibt	EA-Szene oder Hilfsdatei
-rendobj.h	bleibt	EA-Szene oder Hilfsdatei
-rinfo.cpp	bleibt	EA-Szene oder Hilfsdatei
-rinfo.h	bleibt	EA-Szene oder Hilfsdatei
-ringobj.cpp	bleibt	EA-Szene oder Hilfsdatei
-ringobj.h	bleibt	EA-Szene oder Hilfsdatei
-robjlist.h	bleibt	EA-Szene oder Hilfsdatei
-scene.cpp	bleibt	EA-Szene oder Hilfsdatei
-scene.h	bleibt	EA-Szene oder Hilfsdatei
-segline.cpp	bleibt	EA-Szene oder Hilfsdatei
-segline.h	bleibt	EA-Szene oder Hilfsdatei
-seglinerenderer.cpp	bleibt	EA-Szene
-seglinerenderer.h	bleibt	EA-Szene
-shader.cpp	bleibt	EA ShaderClass (Zustandsbeschreibung), kein Gerät
-shader.h	bleibt	dto.
-shattersystem.cpp	bleibt	EA-Szene oder Hilfsdatei
-shattersystem.h	bleibt	EA-Szene oder Hilfsdatei
-shdlib.h	bleibt	EA-Szene oder Hilfsdatei
-snapPts.h	bleibt	EA-Szene oder Hilfsdatei
-snappts.cpp	bleibt	EA-Szene oder Hilfsdatei
-sortingrenderer.cpp	bleibt	EA-Szene
-sortingrenderer.h	bleibt	EA-Szene
-sphereobj.cpp	bleibt	EA-Szene oder Hilfsdatei
-sphereobj.h	bleibt	EA-Szene oder Hilfsdatei
-static_sort_list.cpp	bleibt	EA-Szene oder Hilfsdatei
-static_sort_list.h	bleibt	EA-Szene oder Hilfsdatei
-statistics.cpp	bleibt	EA-Szene oder Hilfsdatei
-statistics.h	bleibt	EA-Szene oder Hilfsdatei
-streak.cpp	bleibt	EA-Szene oder Hilfsdatei
-streak.h	bleibt	EA-Szene oder Hilfsdatei
-streakRender.cpp	bleibt	EA-Szene
-streakRender.h	bleibt	EA-Szene
-stripoptimizer.cpp	bleibt	EA-Szene oder Hilfsdatei
-stripoptimizer.h	bleibt	EA-Szene oder Hilfsdatei
-surfaceclass.cpp	bleibt	EA-Szene; nutzt DirectXTex für Kopien auf der CPU
-surfaceclass.h	bleibt	EA-Szene oder Hilfsdatei
-texproject.cpp	bleibt	EA-Szene oder Hilfsdatei
-texproject.h	bleibt	EA-Szene oder Hilfsdatei
-texture.cpp	bleibt	EA-Szene oder Hilfsdatei
-texture.h	bleibt	EA-Szene oder Hilfsdatei
-texturefilter.cpp	bleibt	EA-Szene oder Hilfsdatei
-texturefilter.h	bleibt	EA-Szene oder Hilfsdatei
-textureloader.cpp	bleibt	EA-Szene oder Hilfsdatei
-textureloader.h	bleibt	EA-Szene oder Hilfsdatei
-texturemanager.cpp	bleibt	EA-Szene oder Hilfsdatei
-texturemanager.h	bleibt	EA-Szene oder Hilfsdatei
-texutil.cpp	bleibt	Texturformate auf der CPU (DirectXTex), kein Gerät; Einordnung in Schritt 1b
-texutil.h	bleibt	dto.
-vertexbuffer.cpp	bleibt	EA-Szene oder Hilfsdatei
-vertexbuffer.h	bleibt	EA-Szene oder Hilfsdatei
-vertmaterial.cpp	bleibt	EA-Szene oder Hilfsdatei
-vertmaterial.h	bleibt	EA-Szene oder Hilfsdatei
-visrasterizer.cpp	bleibt	EA-Szene oder Hilfsdatei
-visrasterizer.h	bleibt	EA-Szene oder Hilfsdatei
-vulkanbackend.cpp	Vulkan	Vulkan-Geräteschicht
-vulkanbackend.h	Vulkan	Vulkan-Geräteschicht
-vulkandevice.cpp	Vulkan	Vulkan-Geräteschicht
-vulkandevice.h	Vulkan	Vulkan-Geräteschicht
-vulkandevice_context.cpp	Vulkan	Vulkan-Geräteschicht
-vulkandevice_internal.h	Vulkan	Vulkan-Geräteschicht
-vulkandevice_pipeline.cpp	Vulkan	Vulkan-Geräteschicht
-vulkandevice_resources.cpp	Vulkan	Vulkan-Geräteschicht
-vulkandxc.cpp	Vulkan	Vulkan-Geräteschicht
-vulkandxc.h	Vulkan	Vulkan-Geräteschicht
-vulkanloader.cpp	Vulkan	Vulkan-Geräteschicht
-vulkanloader.h	Vulkan	Vulkan-Geräteschicht
-vulkanmemory.cpp	Vulkan	Vulkan-Geräteschicht
-vulkanrequirements.cpp	Vulkan	Vulkan-Geräteschicht
-vulkanrequirements.h	Vulkan	Vulkan-Geräteschicht
-vulkanspirv.cpp	Vulkan	Vulkan-Geräteschicht
-vulkanspirv.h	Vulkan	Vulkan-Geräteschicht
-w3d_dep.cpp	bleibt	EA-Szene oder Hilfsdatei
-w3d_dep.h	bleibt	EA-Szene oder Hilfsdatei
-w3d_file.h	bleibt	EA-Szene oder Hilfsdatei
-w3d_obsolete.h	bleibt	EA-Szene oder Hilfsdatei
-w3d_util.cpp	bleibt	EA-Szene oder Hilfsdatei
-w3d_util.h	bleibt	EA-Szene oder Hilfsdatei
-w3derr.h	bleibt	EA-Szene oder Hilfsdatei
-w3dexclusionlist.cpp	bleibt	EA-Szene oder Hilfsdatei
-w3dexclusionlist.h	bleibt	EA-Szene oder Hilfsdatei
-ww3d.cpp	bleibt	EA-Szene oder Hilfsdatei
-ww3d.h	bleibt	EA-Szene oder Hilfsdatei
-ww3dformat.cpp	bleibt	EA-Szene oder Hilfsdatei
-ww3dformat.h	bleibt	EA-Szene oder Hilfsdatei
-ww3dids.h	bleibt	EA-Szene oder Hilfsdatei
-ww3dtypes.h	bleibt	EA-Typen; nennt DXGI_FORMAT_BC7 nur im Kommentar
-wwd3dmath.cpp	bleibt	EA-Mathematik (D3D-Matrixlayout), kein Gerät
-wwd3dmath.h	bleibt	dto.
+camera.cpp	bleibt	EA scene or helper file
+camera.h	bleibt	EA scene or helper file
+collect.cpp	bleibt	EA scene or helper file
+collect.h	bleibt	EA scene or helper file
+colorspace.h	bleibt	EA scene or helper file
+coltest.cpp	bleibt	EA scene or helper file
+coltest.h	bleibt	EA scene or helper file
+coltype.h	bleibt	EA scene or helper file
+composite.cpp	bleibt	EA scene or helper file
+composite.h	bleibt	EA scene or helper file
+d3d11d3d.h	D3D11	Direct3D 11 device layer
+d3d11device.cpp	D3D11	Direct3D 11 device layer
+d3d11device.h	D3D11	Direct3D 11 device layer
+d3d11device_enums.inl	D3D11	Direct3D 11 device layer
+dazzle.cpp	bleibt	EA scene or helper file
+dazzle.h	bleibt	EA scene or helper file
+ddsfile.cpp	bleibt	DDS loader (DXGI_FORMAT names as a file format), no device; classification pending
+ddsfile.h	bleibt	ditto
+decalmsh.cpp	bleibt	EA scene or helper file
+decalmsh.h	bleibt	EA scene or helper file
+decalsys.cpp	bleibt	EA scene or helper file
+decalsys.h	bleibt	EA scene or helper file
+distlod.cpp	bleibt	EA scene or helper file
+distlod.h	bleibt	EA scene or helper file
+dllist.h	bleibt	EA scene or helper file
+dynamesh.cpp	bleibt	EA scene or helper file
+dynamesh.h	bleibt	EA scene or helper file
+font3d.cpp	bleibt	EA scene or helper file
+font3d.h	bleibt	EA scene or helper file
+formconv.cpp	bleibt	EA scene or helper file
+formconv.h	bleibt	EA scene or helper file
+gpudevice.cpp	Common	interface of the device layer (GpuDevice, GpuContext), implemented by both layers
+gpudevice.h	Common	interface of the device layer; names D3D11 only in comments
+gputypes.h	Common	neutral types of the device layer (GPU_X corresponds to D3D11_X, without the D3D11 header)
+gputypes_enums.h	Common	generated from the MinGW headers (tools/vulkan/gputypes_erzeugen.py), but does not include them
+hanim.cpp	bleibt	EA scene or helper file
+hanim.h	bleibt	EA scene or helper file
+hanimmgr.cpp	bleibt	EA scene or helper file
+hanimmgr.h	bleibt	EA scene or helper file
+hcanim.cpp	bleibt	EA scene or helper file
+hcanim.h	bleibt	EA scene or helper file
+hlod.cpp	bleibt	EA scene or helper file
+hlod.h	bleibt	EA scene or helper file
+hmdldef.H	bleibt	EA scene or helper file
+hmdldef.cpp	bleibt	EA scene or helper file
+hmorphanim.cpp	bleibt	EA scene or helper file
+hmorphanim.h	bleibt	EA scene or helper file
+hrawanim.cpp	bleibt	EA scene or helper file
+hrawanim.h	bleibt	EA scene or helper file
+htree.cpp	bleibt	EA scene or helper file
+htree.h	bleibt	EA scene or helper file
+htreemgr.cpp	bleibt	EA scene or helper file
+htreemgr.h	bleibt	EA scene or helper file
+indexbuffer.cpp	bleibt	EA scene or helper file
+indexbuffer.h	bleibt	EA scene or helper file
+intersec.cpp	bleibt	EA scene or helper file
+intersec.h	bleibt	EA scene or helper file
+intersec.inl	bleibt	EA scene or helper file
+inttest.h	bleibt	EA scene or helper file
+layer.cpp	bleibt	EA scene or helper file
+layer.h	bleibt	EA scene or helper file
+light.cpp	bleibt	EA scene or helper file
+light.h	bleibt	EA scene or helper file
+lightenvironment.cpp	bleibt	EA scene or helper file
+lightenvironment.h	bleibt	EA scene or helper file
+line3d.cpp	bleibt	EA scene or helper file
+line3d.h	bleibt	EA scene or helper file
+linegrp.cpp	bleibt	EA scene or helper file
+linegrp.h	bleibt	EA scene or helper file
+mapper.cpp	bleibt	EA scene or helper file
+mapper.h	bleibt	EA scene or helper file
+matinfo.cpp	bleibt	EA scene or helper file
+matinfo.h	bleibt	EA scene or helper file
+matpass.cpp	bleibt	EA scene or helper file
+matpass.h	bleibt	EA scene or helper file
+matrixmapper.cpp	bleibt	EA scene or helper file
+matrixmapper.h	bleibt	EA scene or helper file
+mesh.cpp	bleibt	EA scene or helper file
+mesh.h	bleibt	EA scene or helper file
+meshbuild.cpp	bleibt	EA scene or helper file
+meshbuild.h	bleibt	EA scene or helper file
+meshgeometry.cpp	bleibt	EA scene or helper file
+meshgeometry.h	bleibt	EA scene or helper file
+meshmatdesc.cpp	bleibt	EA scene or helper file
+meshmatdesc.h	bleibt	EA scene or helper file
+meshmdl.cpp	bleibt	EA scene or helper file
+meshmdl.h	bleibt	EA scene or helper file
+meshmdlio.cpp	bleibt	EA scene or helper file
+meshrenderer.cpp	bleibt	EA scene
+meshrenderer.h	bleibt	EA scene
+meshrendererdebugger.cpp	bleibt	EA scene
+meshrendererdebugger.h	bleibt	EA scene
+meshrendererlist.h	bleibt	EA scene
+metalmap.cpp	bleibt	EA scene or helper file
+metalmap.h	bleibt	EA scene or helper file
+missingtexture.cpp	bleibt	EA scene; DirectXTex on the CPU
+missingtexture.h	bleibt	EA scene or helper file
+motchan.cpp	bleibt	EA scene or helper file
+motchan.h	bleibt	EA scene or helper file
+nullrobj.cpp	bleibt	EA scene or helper file
+nullrobj.h	bleibt	EA scene or helper file
+part_buf.cpp	bleibt	EA scene or helper file
+part_buf.h	bleibt	EA scene or helper file
+part_emt.cpp	bleibt	EA scene or helper file
+part_emt.h	bleibt	EA scene or helper file
+part_ldr.cpp	bleibt	EA scene or helper file
+part_ldr.h	bleibt	EA scene or helper file
+pivot.cpp	bleibt	EA scene or helper file
+pivot.h	bleibt	EA scene or helper file
+pointgr.cpp	bleibt	EA scene or helper file
+pointgr.h	bleibt	EA scene or helper file
+polygonrenderer.cpp	bleibt	EA scene
+polygonrenderer.h	bleibt	EA scene
+polyinfo.cpp	bleibt	EA scene or helper file
+polyinfo.h	bleibt	EA scene or helper file
+pot.cpp	bleibt	EA scene or helper file
+pot.h	bleibt	EA scene or helper file
+predlod.cpp	bleibt	EA scene or helper file
+predlod.h	bleibt	EA scene or helper file
+presentlayout.h	bleibt	EA scene or helper file
+prim_anim.cpp	bleibt	EA scene or helper file
+prim_anim.h	bleibt	EA scene or helper file
+projector.cpp	bleibt	EA scene or helper file
+projector.h	bleibt	EA scene or helper file
+proto.cpp	bleibt	EA scene or helper file
+proto.h	bleibt	EA scene or helper file
+proxy.h	bleibt	EA scene or helper file
+rddesc.h	bleibt	EA scene or helper file
+render2d.cpp	bleibt	EA scene (2D drawing through RenderDevice)
+render2d.h	bleibt	EA scene
+render2dsentence.cpp	bleibt	EA scene
+render2dsentence.h	bleibt	EA scene
+renderbackend.h	Common	RenderBackend interface; declares Create_D3D11_Render_Backend and Create_Vulkan_Render_Backend (registration instead of fixed names to follow)
+rendercaps.cpp	Common	capabilities of the render core (derived from EA's DX8Caps), API-neutral
+rendercaps.h	Common	ditto
+rendercb.h	Common	C++ mirror of the constant buffers, for both APIs
+rendercore.cpp	Common	render core; borderline case: includes d3d11device.h and creates the D3D11 layer (exception until registration replaces it)
+rendercore.h	Common	render core
+rendercore_boden.cpp	Common	render core: per-pixel light
+rendercore_diagnosis.cpp	Common	render core: diagnostics
+rendercore_effects.cpp	Common	render core: effects
+rendercore_gtao.cpp	Common	render core: GTAO
+rendercore_instancing.cpp	Common	render core: instancing
+rendercore_internal.h	Common	render core: internal state
+rendercore_mantle.cpp	Common	render core: rock mantle, its surroundings and its ray traced light
+rendercore_resources.cpp	Common	render core: resources (Create_D3D11_Buffer is only a name, calls GpuDevice)
+rendercore_shadows.cpp	Common	render core: shadows
+rendercore_taa.cpp	Common	render core: TAA
+rendercore_terrain.cpp	Common	render core: terrain
+renderdevice.cpp	Common	RenderDevice facade; borderline case: includes d3dcompiler.h unused and selects Vulkan fixedly, otherwise D3D11 (exception until registration replaces it)
+renderdevice.h	Common	RenderDevice facade for EA's code
+renderformat.cpp	Common	format translation of the render core (RenderUnitTests)
+renderformat.h	Common	ditto
+renderfvf.cpp	Common	FVF translation (RenderUnitTests)
+renderfvf.h	Common	ditto
+renderobjectrecycler.cpp	bleibt	EA scene
+renderobjectrecycler.h	bleibt	EA scene
+renderobjects.h	Common	objects of the render core (shaders, textures, buffers as handles)
+renderslots.h	Common	slot table, equal to slots.hlsli (plaetze_pruefen.py)
+renderstates.cpp	Common	state translation of the render core (RenderUnitTests)
+renderstates.h	Common	ditto
+rendobj.cpp	bleibt	EA scene or helper file
+rendobj.h	bleibt	EA scene or helper file
+rinfo.cpp	bleibt	EA scene or helper file
+rinfo.h	bleibt	EA scene or helper file
+ringobj.cpp	bleibt	EA scene or helper file
+ringobj.h	bleibt	EA scene or helper file
+robjlist.h	bleibt	EA scene or helper file
+scene.cpp	bleibt	EA scene or helper file
+scene.h	bleibt	EA scene or helper file
+segline.cpp	bleibt	EA scene or helper file
+segline.h	bleibt	EA scene or helper file
+seglinerenderer.cpp	bleibt	EA scene
+seglinerenderer.h	bleibt	EA scene
+shader.cpp	bleibt	EA ShaderClass (state description), no device
+shader.h	bleibt	ditto
+shattersystem.cpp	bleibt	EA scene or helper file
+shattersystem.h	bleibt	EA scene or helper file
+shdlib.h	bleibt	EA scene or helper file
+snapPts.h	bleibt	EA scene or helper file
+snappts.cpp	bleibt	EA scene or helper file
+sortingrenderer.cpp	bleibt	EA scene
+sortingrenderer.h	bleibt	EA scene
+sphereobj.cpp	bleibt	EA scene or helper file
+sphereobj.h	bleibt	EA scene or helper file
+static_sort_list.cpp	bleibt	EA scene or helper file
+static_sort_list.h	bleibt	EA scene or helper file
+statistics.cpp	bleibt	EA scene or helper file
+statistics.h	bleibt	EA scene or helper file
+streak.cpp	bleibt	EA scene or helper file
+streak.h	bleibt	EA scene or helper file
+streakRender.cpp	bleibt	EA scene
+streakRender.h	bleibt	EA scene
+stripoptimizer.cpp	bleibt	EA scene or helper file
+stripoptimizer.h	bleibt	EA scene or helper file
+surfaceclass.cpp	bleibt	EA scene; uses DirectXTex for copies on the CPU
+surfaceclass.h	bleibt	EA scene or helper file
+texproject.cpp	bleibt	EA scene or helper file
+texproject.h	bleibt	EA scene or helper file
+texture.cpp	bleibt	EA scene or helper file
+texture.h	bleibt	EA scene or helper file
+texturefilter.cpp	bleibt	EA scene or helper file
+texturefilter.h	bleibt	EA scene or helper file
+textureloader.cpp	bleibt	EA scene or helper file
+textureloader.h	bleibt	EA scene or helper file
+texturemanager.cpp	bleibt	EA scene or helper file
+texturemanager.h	bleibt	EA scene or helper file
+texutil.cpp	bleibt	texture formats on the CPU (DirectXTex), no device; classification pending
+texutil.h	bleibt	ditto
+vertexbuffer.cpp	bleibt	EA scene or helper file
+vertexbuffer.h	bleibt	EA scene or helper file
+vertmaterial.cpp	bleibt	EA scene or helper file
+vertmaterial.h	bleibt	EA scene or helper file
+visrasterizer.cpp	bleibt	EA scene or helper file
+visrasterizer.h	bleibt	EA scene or helper file
+vulkanbackend.cpp	Vulkan	Vulkan device layer
+vulkanbackend.h	Vulkan	Vulkan device layer
+vulkandevice.cpp	Vulkan	Vulkan device layer
+vulkandevice.h	Vulkan	Vulkan device layer
+vulkandevice_context.cpp	Vulkan	Vulkan device layer
+vulkandevice_internal.h	Vulkan	Vulkan device layer
+vulkandevice_pipeline.cpp	Vulkan	Vulkan device layer
+vulkandevice_resources.cpp	Vulkan	Vulkan device layer
+vulkandxc.cpp	Vulkan	Vulkan device layer
+vulkandxc.h	Vulkan	Vulkan device layer
+vulkanloader.cpp	Vulkan	Vulkan device layer
+vulkanloader.h	Vulkan	Vulkan device layer
+vulkanmemory.cpp	Vulkan	Vulkan device layer
+vulkanrequirements.cpp	Vulkan	Vulkan device layer
+vulkanrequirements.h	Vulkan	Vulkan device layer
+vulkanspirv.cpp	Vulkan	Vulkan device layer
+vulkanspirv.h	Vulkan	Vulkan device layer
+w3d_dep.cpp	bleibt	EA scene or helper file
+w3d_dep.h	bleibt	EA scene or helper file
+w3d_file.h	bleibt	EA scene or helper file
+w3d_obsolete.h	bleibt	EA scene or helper file
+w3d_util.cpp	bleibt	EA scene or helper file
+w3d_util.h	bleibt	EA scene or helper file
+w3derr.h	bleibt	EA scene or helper file
+w3dexclusionlist.cpp	bleibt	EA scene or helper file
+w3dexclusionlist.h	bleibt	EA scene or helper file
+ww3d.cpp	bleibt	EA scene or helper file
+ww3d.h	bleibt	EA scene or helper file
+ww3dformat.cpp	bleibt	EA scene or helper file
+ww3dformat.h	bleibt	EA scene or helper file
+ww3dids.h	bleibt	EA scene or helper file
+ww3dtypes.h	bleibt	EA types; names DXGI_FORMAT_BC7 only in a comment
+wwd3dmath.cpp	bleibt	EA math (D3D matrix layout), no device
+wwd3dmath.h	bleibt	ditto

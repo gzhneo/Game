@@ -50,7 +50,9 @@
 
 #include <stdio.h>
 #include <fcntl.h>
+#if defined(_WIN32)
 #include <io.h>
+#endif
 #include <string.h>
 #include <sys/stat.h>
 
@@ -445,11 +447,11 @@ void RAMFile::nextLine(Char *buf, Int bufSize)
 		}
 		++m_pos;
 	}
-	if (buf != nullptr) {
+	if (buf != nullptr && bufSize > 0) {
 		if (i < bufSize) {
 			buf[i] = 0;
 		} else {
-			buf[bufSize] = 0;
+			buf[bufSize - 1] = 0;
 		}
 	}
 	if (m_pos >= m_size) {

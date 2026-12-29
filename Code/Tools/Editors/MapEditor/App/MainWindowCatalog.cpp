@@ -214,7 +214,7 @@ QWidget *MainWindow::buildCatalogPanel(const Tokens &t)
 		{
 			const std::string teamName = entry.getAscii("teamName").value_or("");
 			if (!teamName.empty() && teamName != NEUTRAL_TEAM)
-				team->addItem(utf8(teamName), utf8(teamName));
+				team->addItem(latin(teamName), latin(teamName));
 		}
 	}
 	const int teamIndex = team->findData(m_placeTeam);
@@ -238,7 +238,7 @@ QWidget *MainWindow::buildCatalogPanel(const Tokens &t)
 	for (const MeTemplateInfo &info : catalog)
 	{
 		if (listedSorting(info.sorting))
-			groups[QString::fromUtf8(info.side)][info.sorting].push_back(&info);
+			groups[latin(info.side)][info.sorting].push_back(&info);
 	}
 	// Waypoints first: they are no template of the game, the editor places them itself.
 	int total = 1;
@@ -254,7 +254,7 @@ QWidget *MainWindow::buildCatalogPanel(const Tokens &t)
 		{
 			if (road.bridge)
 				continue;
-			const QString roadName = QString::fromUtf8(road.name);
+			const QString roadName = latin(road.name);
 			auto *entry = new QTreeWidgetItem(roads, {roadName});
 			entry->setData(0, ROLE_NAME, QString::fromLatin1(ROAD_TOOL_PREFIX) + roadName);
 			entry->setData(0, ROLE_ANGLE, 0.0);
@@ -268,7 +268,7 @@ QWidget *MainWindow::buildCatalogPanel(const Tokens &t)
 		{
 			if (!road.bridge)
 				continue;
-			const QString bridgeName = QString::fromUtf8(road.name);
+			const QString bridgeName = latin(road.name);
 			auto *entry = new QTreeWidgetItem(bridges, {bridgeName});
 			entry->setData(0, ROLE_NAME, QString::fromLatin1(BRIDGE_TOOL_PREFIX) + bridgeName);
 			entry->setData(0, ROLE_ANGLE, 0.0);
@@ -288,7 +288,7 @@ QWidget *MainWindow::buildCatalogPanel(const Tokens &t)
 		{
 			if (info.fenceWidth <= 0.0f)
 				continue;
-			const QString fenceName = QString::fromUtf8(info.name);
+			const QString fenceName = latin(info.name);
 			auto *entry = new QTreeWidgetItem(fences, {fenceName});
 			entry->setData(0, ROLE_NAME, QString::fromLatin1(FENCE_TOOL_PREFIX) + fenceName);
 			entry->setData(0, ROLE_ANGLE, 0.0);
@@ -349,11 +349,11 @@ QWidget *MainWindow::buildCatalogPanel(const Tokens &t)
 		{
 			auto *categoryItem = new QTreeWidgetItem(sideItem, {sortingName(sorting)});
 			std::sort(templates.begin(), templates.end(), [](const MeTemplateInfo *a, const MeTemplateInfo *b) {
-				return QString::compare(QString::fromUtf8(a->name), QString::fromUtf8(b->name), Qt::CaseInsensitive) < 0;
+				return QString::compare(latin(a->name), latin(b->name), Qt::CaseInsensitive) < 0;
 			});
 			for (const MeTemplateInfo *info : templates)
 			{
-				const QString name = QString::fromUtf8(info->name);
+				const QString name = latin(info->name);
 				const QString shown = QString::fromUtf8(info->displayName);
 				auto *item = new QTreeWidgetItem(categoryItem, {name});
 				item->setData(0, ROLE_NAME, name);
@@ -426,6 +426,7 @@ void MainWindow::setPlacingTemplate(const QString &name, float placementAngle)
 {
 	if (name != m_placeTemplate)
 	{
+		finishToolDrag();
 		// Another tool: an area being drawn is dropped, the area and road selections end.
 		m_areaDraft.reset();
 		m_areaDrag = AreaDrag{};
@@ -439,7 +440,7 @@ void MainWindow::setPlacingTemplate(const QString &name, float placementAngle)
 		// A fence starts with its template's spacing.
 		if (name.startsWith(QLatin1String(FENCE_TOOL_PREFIX)))
 		{
-			const QByteArray fence = name.mid(static_cast<qsizetype>(std::strlen(FENCE_TOOL_PREFIX))).toUtf8();
+			const std::string fence = ascii(name.mid(static_cast<qsizetype>(std::strlen(FENCE_TOOL_PREFIX))));
 			for (const MeTemplateInfo &info : EngineClient::instance().catalog())
 			{
 				if (fence == info.name)
@@ -496,7 +497,7 @@ void MainWindow::updateCatalogPreview()
 		preview->setText(bridgeTool() ? T("Bridges span between two points; the terrain places the bridge model of the type there.")
 			: T("Roads are drawn by the terrain between their points; segments join where their ends meet."));
 		if (m_catalogPreviewName)
-			m_catalogPreviewName->setText(QString::fromStdString(roadToolType()));
+			m_catalogPreviewName->setText(latin(roadToolType()));
 		return;
 	}
 	if (areaTool())
@@ -560,8 +561,8 @@ void MainWindow::placeObject(float x, float y, float angle, bool aimed, int obje
 	placed.x = x;
 	placed.y = y;
 	placed.angle = aimed ? angle : m_placeAngle;
-	placed.templateName = m_placeTemplate.toUtf8().toStdString();
-	placed.properties.set("originalOwner", MapModel::PropertyValue(m_placeTeam.toUtf8().toStdString()));
+	placed.templateName = ascii(m_placeTemplate);
+	placed.properties.set("originalOwner", MapModel::PropertyValue(ascii(m_placeTeam)));
 	if (!m_activeLayer.empty())
 		placed.properties.set("objectLayer", MapModel::PropertyValue(m_activeLayer));
 	MapEditorCore::Clipboard clipboard;

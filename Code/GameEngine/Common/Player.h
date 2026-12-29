@@ -253,7 +253,7 @@ public:
 	inline Color getPlayerNightColor() const { return m_nightColor;}
 	/// return the type of controller
 	inline PlayerType getPlayerType() const { return m_playerType; }
-	void setPlayerType(PlayerType t, Bool skirmish, Int aiKind = 0, Int aiPersonality = 0);	///< aiKind = SkirmishAIKind, aiPersonality = AIPersonality
+	void setPlayerType(PlayerType t, Bool skirmish, Int aiKind = 0, Int aiPersonality = 0, Int aiTier = 0);	///< aiKind = SkirmishAIKind, aiPersonality = AIPersonality, aiTier = AITier
 
 	inline PlayerIndex getPlayerIndex() const { return m_playerIndex; }
 
@@ -358,6 +358,8 @@ public:
 	void resetOrStartSpecialPowerReadyFrame( const SpecialPowerTemplate *temp );
 	///< my new command center wants to init his timers to the status quo
 	UnsignedInt getOrStartSpecialPowerReadyFrame( const SpecialPowerTemplate *temp); 
+	/// Reads the shared timer without starting it; FALSE if it does not run yet.
+	Bool peekSpecialPowerReadyFrame( const SpecialPowerTemplate *temp, UnsignedInt *frame ) const;
 	void expressSpecialPowerReadyFrame( const SpecialPowerTemplate *temp, UnsignedInt frame );
 	void addNewSharedSpecialPowerTimer( const SpecialPowerTemplate *temp, UnsignedInt frame );
 
@@ -446,6 +448,7 @@ public:
 	void guardSupplyCenter( Team *team, Int minSupplies );
 
 	virtual Bool computeSuperweaponTarget(const SpecialPowerTemplate *power, Coord3D *pos, Int playerNdx, Real weaponRadius); ///< Calculates best pos for weapon given radius.
+	Bool leadsSpecialPower(const SpecialPowerTemplate *power) const;	///< the computer player fires it itself, not on request of the scripts
 
 	/// Get the enemy an ai player is currently focused on.  NOTE - Can be NULL.
 	Player  *getCurrentEnemy( void );

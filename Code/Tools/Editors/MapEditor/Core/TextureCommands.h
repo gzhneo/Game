@@ -62,8 +62,18 @@ public:
 	virtual void revert(MapModel::Map &map) override { copy(map, m_before, m_classesBefore); }
 	virtual std::string name() const override { return m_name; }
 	virtual Changes changes() const override;
+	virtual std::size_t bytes() const override { return size(m_before) + size(m_after) + size(m_classesBefore) + size(m_classesAfter); }
 
 private:
+	static std::size_t size(const Cells &c)
+	{
+		return (c.tiles.size() + c.blends.size() + c.extraBlends.size() + c.cliffs.size()) * sizeof(std::int16_t);
+	}
+	static std::size_t size(const Classes &c)
+	{
+		return c.textureClasses.size() * sizeof(MapModel::TextureClass) + c.blendedTiles.size() * sizeof(MapModel::BlendedTile)
+			+ c.cliffInfos.size() * sizeof(MapModel::CliffInfo);
+	}
 	void copy(MapModel::Map &map, const Cells &cells, const Classes &classes) const;
 
 	std::string m_name;

@@ -69,7 +69,7 @@ void MainWindow::addTexturePanel(QVBoxLayout *col, const Tokens &t)
 	std::stable_sort(entries.begin(), entries.end(), [](const auto &a, const auto &b) { return a.first && !b.first; });
 	for (const auto &[inMap, info] : entries)
 	{
-		const QString name = QString::fromUtf8(info->name);
+		const QString name = latin(info->name);
 		auto *item = new QListWidgetItem(inMap ? name + QStringLiteral("  \u2022") : name, list);
 		item->setData(Qt::UserRole, name);
 		const QImage swatch = EngineClient::instance().terrainPreview(name, 40);
@@ -153,11 +153,11 @@ void MainWindow::addTexturePanel(QVBoxLayout *col, const Tokens &t)
 			if (regions == 0 || bt == before)
 			{
 				bt = before;
-				toast(T("The map has no cliff left to align."));
+				toast(MapEditorCore::cliffTableFull(bt) ? T("The table of aligned cliffs is full: the remaining cells stay unaligned. Remove the alignment first and align fewer cliffs.") : T("The map has no cliff left to align."));
 				return;
 			}
 			recordCliffs(before, "Texture cliffs");
-			toast(T("%1 cliffs aligned").arg(regions));
+			toast(MapEditorCore::cliffTableFull(bt) ? T("The table of aligned cliffs is full: the remaining cells stay unaligned. Remove the alignment first and align fewer cliffs.") : T("%1 cliffs aligned").arg(regions));
 		});
 		auto *remove = new QPushButton(T("Remove cliff alignment"));
 		remove->setObjectName(QStringLiteral("RemoveCliffMapping"));
@@ -271,7 +271,7 @@ void MainWindow::textureToolEvent(const ToolEvent &e)
 			toast(T("Choose a texture first."));
 			return -1;
 		}
-		const std::string name = m_paintTexture.toUtf8().toStdString();
+		const std::string name = ascii(m_paintTexture);
 		int classIndex = MapEditorCore::textureClassIndex(bt, name);
 		if (classIndex >= 0)
 			return classIndex;
@@ -322,6 +322,8 @@ void MainWindow::textureToolEvent(const ToolEvent &e)
 			return;
 		}
 		recordCliffs(before, "Texture cliffs");
+		if (MapEditorCore::cliffTableFull(bt))
+			toast(T("The table of aligned cliffs is full: the remaining cells stay unaligned. Remove the alignment first and align fewer cliffs."));
 		return;
 	}
 	if (m_textureMode == TextureMode::AutoEdge)
@@ -365,7 +367,7 @@ void MainWindow::textureToolEvent(const ToolEvent &e)
 			const int sx = std::clamp(static_cast<int>(std::floor(fx)), 0, hm.width - 1);
 			const int sy = std::clamp(static_cast<int>(std::floor(fy)), 0, hm.height - 1);
 			// With Shift the chosen texture blends in, as the old tool does with the right button.
-			const int classIndex = e.shift && !m_paintTexture.isEmpty() ? MapEditorCore::textureClassIndex(bt, m_paintTexture.toUtf8().toStdString()) : -1;
+			const int classIndex = e.shift && !m_paintTexture.isEmpty() ? MapEditorCore::textureClassIndex(bt, ascii(m_paintTexture)) : -1;
 			if (e.shift && classIndex < 0)
 				toast(T("The chosen texture is not in the map yet: paint it once first."));
 			const MapModel::BlendTiles before = bt;
@@ -458,6 +460,7 @@ void MainWindow::textureToolEvent(const ToolEvent &e)
 			applyChanges(changes);
 			return;
 		}
+		changeRecorded();
 		// The engine already shows the stroke (and loaded a new class at its start).
 		if (m_overview)
 			m_overview->refreshImage();
@@ -477,7 +480,7 @@ void MainWindow::pickTexture(int x, int y)
 	const int classIndex = MapEditorCore::cellClass(*map.blendTiles, map.heightMap->width, map.heightMap->height, x, y, true);
 	if (classIndex < 0)
 		return;
-	m_paintTexture = QString::fromStdString(map.blendTiles->textureClasses[static_cast<std::size_t>(classIndex)].name);
+	m_paintTexture = latin(map.blendTiles->textureClasses[static_cast<std::size_t>(classIndex)].name);
 	toast(T("Texture %1 taken").arg(m_paintTexture));
 	if (auto *list = findChild<QListWidget *>(QStringLiteral("TextureList")))
 	{

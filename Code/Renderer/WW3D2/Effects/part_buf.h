@@ -407,7 +407,7 @@ class ParticleBufferClass : public RenderObjClass
 		ShareBufferClass<float> *		UCoord;			// Only used for line groups, uses Frame keyframes
 		ShareBufferClass<Vector3> *	TailPosition;	// Only used for line groups
 		ShareBufferClass<Vector4> *	TailDiffuse;	// Only used for line groups
-		ShareBufferClass<uint8> *		Orientation;
+		ShareBufferClass<uint16> *		Orientation;
 		ShareBufferClass<unsigned int> *	APT;
 		ShareBufferClass<unsigned char> * GroupID;	// Only used for lines		
 

@@ -74,6 +74,7 @@
 #include "always.h"
 #include "wwmath.h"
 #include <assert.h>
+#include "LogicMath/LogicMath.h"
 
 
 /*
@@ -467,7 +468,7 @@ WWINLINE float Vector3::Quick_Length(void) const
 
 	if (max < mid) { tmp = max; max = mid; mid = tmp; }
 	if (max < min) { tmp = max; max = min; min = tmp; }
-	if (mid < min) { tmp = mid; mid = min; min = mid; }
+	if (mid < min) { tmp = mid; mid = min; min = tmp; }
 
 	return max + (11.0f / 32.0f)*mid + (1.0f / 4.0f)*min;
 }
@@ -670,7 +671,7 @@ WWINLINE void Vector3::Scale(const Vector3 & scale)
  *=============================================================================================*/
 WWINLINE void Vector3::Rotate_X(float angle)
 {
-	Rotate_X(sinf(angle),cosf(angle));
+	Rotate_X(LogicMath::sinf(angle),LogicMath::cosf(angle));
 }
 
 
@@ -710,7 +711,7 @@ WWINLINE void Vector3::Rotate_X(float s_angle,float c_angle)
  *=============================================================================================*/
 WWINLINE void Vector3::Rotate_Y(float angle)
 {
-	Rotate_Y(sinf(angle),cosf(angle));
+	Rotate_Y(LogicMath::sinf(angle),LogicMath::cosf(angle));
 }
 
 
@@ -750,7 +751,7 @@ WWINLINE void Vector3::Rotate_Y(float s_angle,float c_angle)
  *=============================================================================================*/
 WWINLINE void Vector3::Rotate_Z(float angle)
 {
-	Rotate_Z(sinf(angle),cosf(angle));
+	Rotate_Z(LogicMath::sinf(angle),LogicMath::cosf(angle));
 }
 
 

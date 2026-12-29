@@ -1,5 +1,5 @@
 # Strassen frei, Nahpruefung zh death valley
-# frame   x      y      zoom       drehung   neigung
+# frame   x      y      zoom       rotation   pitch
 # kreuzung4 dirtroad4
 0         0.538  0.910  0.45       0         standard
 120       0.538  0.910  0.45       0         standard

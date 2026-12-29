@@ -1,8 +1,8 @@
-# Flimmerprobe fuer Mip-Bias und geschaerfte Bodentexturen: Tournament Lake, langsame Schwenks (unter einem
-# Bildpunkt je Frame), damit Unruhe feiner Texturen sichtbar wird. Zuerst nah ueber Gras (Zoom 0,35, Ort wie in
-# boden_nah.txt), dann in Standardhoehe und -neigung, wo der Boden flach im Bild liegt.
-# Auswertung: Differenz aufeinanderfolgender Bilder (--every 1).
-# frame   x      y      zoom       drehung   neigung
+# Flicker test for mip bias and sharpened ground textures: Tournament Lake, slow pans (under one
+# pixel per frame) so that the unrest of fine textures becomes visible. First close over grass (zoom 0.35, place as in
+# boden_nah.txt), then at default height and pitch, where the ground lies flat in the image.
+# Evaluation: difference of consecutive images (--every 1).
+# frame   x      y      zoom       rotation   pitch
 0         0.168  0.171  0.35       0         standard
 60        0.168  0.171  0.35       0         standard
 180       0.176  0.171  0.35       0         standard

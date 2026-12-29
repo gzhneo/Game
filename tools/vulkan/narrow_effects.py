@@ -34,21 +34,23 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 PATHS_SCRIPT = os.path.join(ROOT, "tools", "render", "all_camera_paths.py")
 
-# The effects of the detail level "Sehr hoch" (Data/INI/GameLODOverride.ini), grouped by what they touch.
+# The effects of the detail level "Very high" (Data/INI/GameLODOverride.ini), grouped by what they touch.
 GROUPS = {
     "post": "fxaa,sharpen,colorgrade,bloom,heat,haze",
     "depth": "ssao,softparticles,shadowmap=4096",
-    "terrain": "terraindetail,terrainrock,terrainnormal=2,terraintess=2,rocktess=1",
+    "terrain": "terraindetail,terrainrock,terrainnormal=2,terraintess=2,rocktess=1,rockmantle=1",
     "light": "particlelight,particleground,lights",
 }
 # All of them in the order --kumulativ adds them: scene and terrain first, then lights and depth effects, the post
 # effects last (FXAA and sharpening decide per edge and so turn small input differences into visible ones).
-ALL = ["terraindetail", "terrainrock", "terrainnormal=2", "terraintess=2", "rocktess=1", "shadowmap=4096",
+ALL = ["terraindetail", "terrainrock", "terrainnormal=2", "terraintess=2", "rocktess=1", "rockmantle=1",
+        "shadowmap=4096",
         "particlelight", "particleground", "lights", "softparticles", "ssao", "haze", "heat", "bloom", "colorgrade",
         "sharpen", "fxaa"]
 # Effects that need others to show anything.
 REQUIRES = {
     "rocktess=1": "terrainrock,terraintess=2,rocktess=1",
+    "rockmantle=1": "terrainrock,rockmantle=1",
     "terrainnormal=2": "terrainrock,terrainnormal=2",
 }
 

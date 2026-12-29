@@ -72,10 +72,26 @@ W3DParticleSystemManager::W3DParticleSystemManager()
 	//m_streakLine = NULL;
 	m_streakLine = NEW StreakLineClass();
 	
-	m_posBuffer = NEW_REF( ShareBufferClass<Vector3>, (MAX_POINTS_PER_GROUP, "W3DParticleSystemManager::m_posBuffer") );
-	m_RGBABuffer = NEW_REF( ShareBufferClass<Vector4>, (MAX_POINTS_PER_GROUP, "W3DParticleSystemManager::m_RGBABuffer") );
-	m_sizeBuffer = NEW_REF( ShareBufferClass<float>, (MAX_POINTS_PER_GROUP, "W3DParticleSystemManager::m_sizeBuffer") );
-	m_angleBuffer = NEW_REF( ShareBufferClass<uint8>, (MAX_POINTS_PER_GROUP, "W3DParticleSystemManager::m_angleBuffer") );
+	ensurePointBuffers( INITIAL_POINT_BUFFER_SIZE );
+}
+
+// The arrays of the CPU path hold every particle of one system; the point group needs them equally long.
+void W3DParticleSystemManager::ensurePointBuffers( Int points )
+{
+	if (m_posBuffer != nullptr && m_posBuffer->Get_Count() >= points)
+		return;
+	if (m_posBuffer != nullptr)
+		points = max( points, 2 * m_posBuffer->Get_Count() );
+
+	REF_PTR_RELEASE(m_posBuffer);
+	REF_PTR_RELEASE(m_RGBABuffer);
+	REF_PTR_RELEASE(m_sizeBuffer);
+	REF_PTR_RELEASE(m_angleBuffer);
+	m_posBuffer = NEW_REF( ShareBufferClass<Vector3>, (points, "W3DParticleSystemManager::m_posBuffer") );
+	m_RGBABuffer = NEW_REF( ShareBufferClass<Vector4>, (points, "W3DParticleSystemManager::m_RGBABuffer") );
+	m_sizeBuffer = NEW_REF( ShareBufferClass<float>, (points, "W3DParticleSystemManager::m_sizeBuffer") );
+	m_angleBuffer = NEW_REF( ShareBufferClass<uint16>, (points, "W3DParticleSystemManager::m_angleBuffer") );
+	m_personalities.resize( static_cast<size_t>(points) );
 }
 
 void W3DParticleSystemManager::releaseDeviceResources()
@@ -131,58 +147,133 @@ static Bool isSmudgeSystem( ParticleSystem *sys )
 	return /*sys->isUsingSmudge()*/ *((DWORD *)sys->getParticleTypeName().str()) == 0x44554D53;
 }
 
+// Random displacement of the background inside a smudge, new with every tick. Frames between two ticks repeat it,
+// so the shimmer has the same pace at every frame rate.
+static Vector2 smudgeOffset( UnsignedInt personality )
+{
+	UnsignedInt h = personality * 0x9E3779B1u ^ TheGameClient->getFrame() * 0x85EBCA77u;
+	h ^= h >> 15;
+	h *= 0xC2B2AE3Du;
+	h ^= h >> 13;
+	const Real x = static_cast<Real>( h & 0xFFFFu ) / 65535.0f * 2.0f - 1.0f;
+	const Real y = static_cast<Real>( h >> 16 ) / 65535.0f * 2.0f - 1.0f;
+	return Vector2( x * 0.06f, y * 0.03f );
+}
+
+// Particles of up to this lifetime (seen for three ticks) are taken for a glow at the emitter, not for a trail.
+constexpr UnsignedInt SHORT_PARTICLE_LIFETIME = 4;
+
+// Particles are advanced by their per-tick changes so they keep up with interpolated models. Only while the logic has
+// counted a frame since the last update(); while paused or with frozen time they would otherwise oscillate.
+//
+// The emitter moves on between two ticks as well, but emits only in the tick. A free particle stays where it was
+// emitted. A glow made of particles that live for a few ticks only would lag behind a moving model and jump after it:
+// these keep their place at the emitter and hand it over to the particles of the next tick. The same goes for the
+// newest point of a streak, so that the streak starts at the model.
+W3DParticleSystemManager::SystemView W3DParticleSystemManager::getSystemView( ParticleSystem *sys ) const
+{
+	SystemView view = {};
+	view.sys = sys;
+	view.states = sys->getParticleStates( &view.slots );
+	view.additive = ( sys->getShaderType() == ParticleSystemInfo::ADDITIVE );
+	if (!GameClient_IsRenderInterpolated())
+		return view;
+
+	view.interpolate = TheGameLogic != nullptr && m_lastLogicFrameUpdate != TheGameLogic->getFrame();
+	view.renderAlpha = GameClient_RenderInterpolation();
+	if (view.slots == 0)
+		return view;
+	if (sys->isUsingStreak())
+	{
+		if (sys->isEmitting( FALSE ) && sys->getShownEmitterOffset( &view.emitterOffset ))
+			for (UnsignedInt i = view.slots; i-- > 0 && view.carriedHead == nullptr; )
+				if (view.states[i].alive)
+					view.carriedHead = &view.states[i];
+	}
+	else if (sys->getShortestLifetime() <= SHORT_PARTICLE_LIFETIME)
+		view.carryShortLived = sys->isEmitting( TRUE ) && sys->getShownEmitterOffset( &view.emitterOffset );
+	return view;
+}
+
+// Between two ticks every value moves on by its change in the next tick, so that growing, turning and fading
+// are as smooth as the motion. Ticks show the state itself.
+void W3DParticleSystemManager::getShownParticle( const SystemView &view, UnsignedInt slot, ShownParticle *shown )
+{
+	const ParticleState &state = view.states[slot];
+	shown->pos = state.pos;
+	shown->color = state.color;
+	shown->alpha = state.alpha;
+	shown->size = state.size;
+	shown->angleZ = state.angleZ;
+	if (&state == view.carriedHead || (view.carryShortLived && view.sys->getParticleLifetime( slot ) <= SHORT_PARTICLE_LIFETIME))
+	{
+		// its successor takes over with these very values
+		shown->pos.add( &view.emitterOffset );
+		return;
+	}
+	if (!view.interpolate)
+		return;
+
+	const Real t = view.renderAlpha;
+	shown->pos.x += state.move.x * t;
+	shown->pos.y += state.move.y * t;
+	shown->pos.z += state.move.z * t;
+	shown->color.red = WWMath::Clamp( state.color.red + (state.colorRate.red + state.colorScale) * t, 0.0f, 1.0f );
+	shown->color.green = WWMath::Clamp( state.color.green + (state.colorRate.green + state.colorScale) * t, 0.0f, 1.0f );
+	shown->color.blue = WWMath::Clamp( state.color.blue + (state.colorRate.blue + state.colorScale) * t, 0.0f, 1.0f );
+	if (!view.additive)	// the update leaves the alpha of additive particles alone
+		shown->alpha = WWMath::Clamp( state.alpha + state.alphaRate * t, 0.0f, 1.0f );
+	shown->size += state.sizeRate * t;
+	if (!state.upTowardsEmitter)	// those get their angle from the position
+		shown->angleZ += state.angularRateZ * t;
+}
+
+// Outside the edges of screen and terrain?
+Bool W3DParticleSystemManager::isCulled( const ShownParticle &shown, const CullBox &cull )
+{
+	return WWMath::Fabs( shown.pos.x - cull.centerX ) > ( cull.extentX + shown.size )
+		|| WWMath::Fabs( shown.pos.y - cull.centerY ) > ( cull.extentY + shown.size )
+		|| WWMath::Fabs( shown.pos.z - cull.centerZ ) > ( cull.extentZ + shown.size );
+}
+
+// Orientation for the point group, 65536 units per turn; negative angles wrap around.
+static uint16 pointOrientation( Real angle )
+{
+	return static_cast<uint16>( static_cast<int>( angle * (65536.0f / (2.0f * PI)) ) );
+}
+
 // Culls the particles of one system and writes the visible ones as GPU instances, with the values the
 // position, color, size and angle arrays of the point group path end up as.
-void W3DParticleSystemManager::buildInstances( InstancedSystem &system, const CullBox &cull, RenderParticleInstance *out )
+void W3DParticleSystemManager::buildInstances( InstancedSystem &system, const CullBox &cull, RenderParticleInstance *out ) const
 {
 	ParticleSystem *sys = system.sys;
 	const Bool field = ( sys->getPriority() == AREA_EFFECT && sys->m_isGroundAligned != FALSE );
 	RenderParticleInstance *dst = out + system.first;
 	UnsignedInt count = 0;
 	UnsignedInt fieldParticles = 0;
-	Coord3D interpPos;
 
-	UnsignedInt slots;
-	const ParticleState *states = sys->getParticleStates( &slots );
-	for (UnsignedInt i = 0; i < slots; ++i)
+	const SystemView view = getSystemView( sys );
+	for (UnsignedInt i = 0; i < view.slots; ++i)
 	{
-		const ParticleState *p = &states[i];
+		const ParticleState *p = &view.states[i];
 		if (!p->alive)
 			continue;
-		const Coord3D *pos = &p->pos;
-		if (cull.interpolate)
-		{
-			const Coord3D *vel = &p->vel;
-			interpPos.x = pos->x + vel->x * cull.renderAlpha;
-			interpPos.y = pos->y + vel->y * cull.renderAlpha;
-			interpPos.z = pos->z + vel->z * cull.renderAlpha;
-			pos = &interpPos;
-		}
-		Real psize = p->size;
-
-		//Cull particle to edges of screen and terrain.
-		if (WWMath::Fabs(pos->x - cull.centerX) > (cull.extentX + psize))
-			continue;
-
-		if (WWMath::Fabs(pos->y - cull.centerY) > (cull.extentY + psize))
-			continue;
-
-		if (WWMath::Fabs(pos->z - cull.centerZ) > (cull.extentZ + psize))
+		ShownParticle shown;
+		getShownParticle( view, i, &shown );
+		if (isCulled( shown, cull ))
 			continue;
 
 		fieldParticles += field;
 
-		RenderParticleInstance &instance = dst[count];
-		instance.x = pos->x;
-		instance.y = pos->y;
-		instance.z = pos->z;
-		instance.size = psize;
-		instance.color = RenderDevice::Convert_Color_Clamp( Vector4( p->color.red, p->color.green, p->color.blue, p->alpha ) );
-		instance.orientation = static_cast<uint8>(p->angleZ * 255.0f / (2.0f * PI));
-		instance.pad[0] = instance.pad[1] = instance.pad[2] = 0;
-
-		if (++count == MAX_POINTS_PER_GROUP)
-			break;
+		RenderParticleInstance &instance = dst[count++];
+		instance.x = shown.pos.x;
+		instance.y = shown.pos.y;
+		instance.z = shown.pos.z;
+		instance.size = shown.size;
+		instance.color = RenderDevice::Convert_Color_Clamp( Vector4( shown.color.red, shown.color.green, shown.color.blue, shown.alpha ) );
+		instance.orientation = pointOrientation( shown.angleZ );
+		instance.seed[0] = static_cast<uint8>(p->personality);
+		instance.seed[1] = static_cast<uint8>(p->personality >> 8);
 	}
 	system.count = count;
 	system.fieldParticles = fieldParticles;
@@ -190,14 +281,6 @@ void W3DParticleSystemManager::buildInstances( InstancedSystem &system, const Cu
 
 void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 {
-	// Particles are advanced by their per-tick motion * alpha so they keep up with interpolated models.
-	// Only done when the logic has counted a frame since the last update(); while paused or with frozen
-	// time they would otherwise oscillate with alpha.
-	const Bool interpolate = GameClient_IsRenderInterpolated() && TheGameLogic != nullptr
-		&& m_lastLogicFrameUpdate != TheGameLogic->getFrame();
-	const Real renderAlpha = GameClient_RenderInterpolation();
-	Coord3D interpPos;
-
 	if (m_readyToRender == false)
 		return;
 
@@ -238,10 +321,6 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 	/// @todo lorenzen sez: this should be debug only:
 	m_onScreenParticleCount = 0;
 
-	Int visibleSmudgeCount = 0;
-	if (TheSmudgeManager)
-		TheSmudgeManager->setSmudgeCountLastFrame(0);	//keep track of visible smudges
-
  	const FrustumClass & frustum = rinfo.Camera.Get_Frustum();
 	AABoxClass bbox;
 
@@ -251,16 +330,7 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 
  	TheTerrainRenderObject->getMaximumVisibleBox(frustum, &bbox, TRUE);
 
-	//@todo lorenzen sez: put these in registers for sure
-	Real bcX = bbox.Center.X;
-	Real bcY = bbox.Center.Y;
-	Real bcZ = bbox.Center.Z;
-	Real beX = bbox.Extent.X;
-	Real beY = bbox.Extent.Y;
-	Real beZ = bbox.Extent.Z;
-
-	unsigned int personalities[MAX_POINTS_PER_GROUP];
-
+	const CullBox cull = { bbox.Center.X, bbox.Center.Y, bbox.Center.Z, bbox.Extent.X, bbox.Extent.Y, bbox.Extent.Z };
 
 	m_fieldParticleCount = 0;
 
@@ -286,12 +356,11 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 			sys->getParticleStates( &slots );
 			const InstancedSystem system = { sys, total, 0, 0 };
 			m_instancedSystems.push_back( system );
-			total += (slots < static_cast<UnsignedInt>(MAX_POINTS_PER_GROUP)) ? slots : static_cast<UnsignedInt>(MAX_POINTS_PER_GROUP);
+			total += slots;
 		}
 		if (m_instances.size() < total)
 			m_instances.resize( total );
 
-		const CullBox cull = { bcX, bcY, bcZ, beX, beY, beZ, renderAlpha, interpolate };
 		for (size_t k = 0; k < m_instancedSystems.size(); ++k)
 			buildInstances( m_instancedSystems[k], cull, m_instances.data() );
 	}
@@ -310,36 +379,26 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 
 		if (isSmudgeSystem(sys))
 		{
-			if (TheSmudgeManager && (static_cast<W3DSmudgeManager*>(TheSmudgeManager))->getHardwareSupport() && TheGlobalData->m_useHeatEffects)
+			if (TheSmudgeManager && TheGlobalData->m_useHeatEffects)
 			{
 				//set-up all the per-particle
-				UnsignedInt slots;
-				const ParticleState *states = sys->getParticleStates( &slots );
-				for (UnsignedInt i = 0; i < slots; ++i)
+				const SystemView view = getSystemView( sys );
+				for (UnsignedInt i = 0; i < view.slots; ++i)
 				{
-					const ParticleState *p = &states[i];
+					const ParticleState *p = &view.states[i];
 					if (!p->alive)
 						continue;
-					const Coord3D *pos = &p->pos;
-					Real psize = p->size;
-
-					//Cull particle to edges of screen and terrain.
-					if (WWMath::Fabs( pos->x - bcX ) > ( beX + psize ) )
-						continue;
-
-					if (WWMath::Fabs( pos->y - bcY ) > ( beY + psize ) )
-						continue;
-
-					if (WWMath::Fabs( pos->z - bcZ ) > ( beZ + psize ) )
+					ShownParticle shown;
+					getShownParticle( view, i, &shown );
+					if (isCulled( shown, cull ))
 						continue;
 
 					Smudge *smudge = set->addSmudgeToSet();
 
-					smudge->m_pos.Set( pos->x, pos->y, pos->z );
-					smudge->m_offset.Set( GameClientRandomValueReal(-0.06f,0.06f), GameClientRandomValueReal(-0.03f,0.03f) );
-					smudge->m_size = psize;
-					smudge->m_opacity = p->alpha;
-					visibleSmudgeCount++;
+					smudge->m_pos.Set( shown.pos.x, shown.pos.y, shown.pos.z );
+					smudge->m_offset = smudgeOffset( p->personality );
+					smudge->m_size = shown.size;
+					smudge->m_opacity = shown.alpha;
 				}
 			}
 			continue;
@@ -380,70 +439,36 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 			continue;
 		}
 
-		/// @todo lorenzen sez: declare these outside the sys loop, and put some in registers
-		// initialize them here still, of course
 		// build W3D particle buffer
+		const SystemView view = getSystemView( sys );
+		ensurePointBuffers( static_cast<Int>(view.slots) );
+
 		Int count = 0;
 		Vector3 *posArray = m_posBuffer->Get_Array();
 		Real *sizeArray = m_sizeBuffer->Get_Array();
 		Vector4 *RGBAArray = m_RGBABuffer->Get_Array();
-		uint8 *angleArray = m_angleBuffer->Get_Array();
-		const Coord3D *pos;
-		const RGBColor *color;
-		Real psize;
-
-
+		uint16 *angleArray = m_angleBuffer->Get_Array();
+		const Bool field = ( sys->getPriority() == AREA_EFFECT && sys->m_isGroundAligned != FALSE );
 
 		//set-up all the per-particle
-		UnsignedInt slots;
-		const ParticleState *states = sys->getParticleStates( &slots );
-		for (UnsignedInt i = 0; i < slots; ++i)
+		for (UnsignedInt i = 0; i < view.slots; ++i)
 		{
-			const ParticleState *p = &states[i];
+			const ParticleState *p = &view.states[i];
 			if (!p->alive)
 				continue;
-			pos = &p->pos;
-			if (interpolate)
-			{
-				const Coord3D *vel = &p->vel;
-				interpPos.x = pos->x + vel->x * renderAlpha;
-				interpPos.y = pos->y + vel->y * renderAlpha;
-				interpPos.z = pos->z + vel->z * renderAlpha;
-				pos = &interpPos;
-			}
-			psize = p->size;
-
-			//Cull particle to edges of screen and terrain.
-			if (WWMath::Fabs(pos->x - bcX) > (beX + psize))
+			ShownParticle shown;
+			getShownParticle( view, i, &shown );
+			if (isCulled( shown, cull ))
 				continue;
 
-			if (WWMath::Fabs(pos->y - bcY) > (beY + psize))
-				continue;
+			m_fieldParticleCount += field;
 
-			if (WWMath::Fabs(pos->z - bcZ) > (beZ + psize))
-				continue;
-
-			m_fieldParticleCount += ( sys->getPriority() == AREA_EFFECT && sys->m_isGroundAligned != FALSE );
-			
-			//@todo lorenzen sez: use pointer arithmetic for these arrays
-			personalities[count] = p->personality;
-			
-			posArray[count].X = pos->x;
-			posArray[count].Y = pos->y;
-			posArray[count].Z = pos->z;
-
-			sizeArray[count] = psize;
-
-			color = &p->color;
-			RGBAArray[count].X = color->red;
-			RGBAArray[count].Y = color->green;
-			RGBAArray[count].Z = color->blue;
-			RGBAArray[count].W = p->alpha;
-		
-			angleArray[count] = static_cast<uint8>(p->angleZ * 255.0f / (2.0f * PI));
-			
-			if (++count == MAX_POINTS_PER_GROUP)
-				break;
+			m_personalities[count] = p->personality;
+			posArray[count].Set( shown.pos.x, shown.pos.y, shown.pos.z );
+			sizeArray[count] = shown.size;
+			RGBAArray[count].Set( shown.color.red, shown.color.green, shown.color.blue, shown.alpha );
+			angleArray[count] = pointOrientation( shown.angleZ );
+			++count;
 		}
 
 		if ( count == 0 )
@@ -473,23 +498,24 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 					break;
 			}
 			
+			// The oldest point fades out, otherwise the streak ends in a hard edge. Invisible is black with
+			// alpha 0, for a multiplying streak white.
+			const Real invisible = (sys->getShaderType() == ParticleSystemInfo::MULTIPLY) ? 1.0f : 0.0f;
+			RGBAArray[0].X = invisible;
+			RGBAArray[0].Y = invisible;
+			RGBAArray[0].Z = invisible;
+			RGBAArray[0].W = 0.0f;
+
 			//UPDATE THE STREAK'S ARRAYS
 			m_streakLine->Set_LocsWidthsColors( 
 				count,
 				m_posBuffer->Get_Array(),
 				m_sizeBuffer->Get_Array(),
 				m_RGBABuffer->Get_Array(),
-				&personalities[0]
+				m_personalities.data()
 				);
 
 			//WWASSERT( m_streakLine->Get_Num_Points() == count );
-
-			// This is the happy place for this!
-			RGBAArray[0].X = 0;//eliminates the scissor edge on the trailing edge of the streak
-			RGBAArray[0].Y = 0;
-			RGBAArray[0].Z = 0;
-			RGBAArray[0].W = 0;
-
 
 			//RENDER STREAK!
 			m_streakLine->Render( rinfo );
@@ -580,7 +606,6 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 	{
 		(static_cast<W3DSmudgeManager *>(TheSmudgeManager))->render(rinfo);
 		TheSmudgeManager->reset();	//clear all the smudges after rendering since we fill again each frame.
-		TheSmudgeManager->setSmudgeCountLastFrame(visibleSmudgeCount);
 	}
 
 	m_drawMs += drawTimer.elapsedMilliseconds();

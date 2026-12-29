@@ -78,6 +78,9 @@ float4 main(VS_OUT i) : SV_Target
 #ifdef TERRAIN_ROCK
 	tn_ratio = lerp(tn_ratio, 1.0, rock.a);
 	tn_highlight *= 1.0 - rock.a;
+#ifdef TERRAIN_LIGHT
+	tn_slope *= 1.0 - rock.a;
+#endif
 #endif
 	r0.rgb *= tn_ratio;
 	r0 *= t2;

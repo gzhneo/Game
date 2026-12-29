@@ -127,12 +127,20 @@ namespace
 			c.maxRooms = static_cast<std::size_t>(n);
 		else if (key == "rooms_per_address" && number(value, 1000, n) && n > 0)
 			c.roomsPerAddress = static_cast<int>(n);
+		else if (key == "rooms_per_network" && number(value, 100000, n) && n > 0)
+			c.roomsPerNetwork = static_cast<int>(n);
 		else if (key == "room_ttl_seconds" && number(value, 3600, n) && n >= 20)
 			c.roomTtlMs = static_cast<std::uint32_t>(n * 1000);
 		else if (key == "relay")
 			c.relay = yes(value);
+		else if (key == "relay_unproven")
+			c.relayUnproven = yes(value);
 		else if (key == "max_relays" && number(value, 100000, n))
 			c.maxRelays = static_cast<std::size_t>(n);
+		else if (key == "relays_per_address" && number(value, 1000, n) && n > 0)
+			c.relaysPerAddress = static_cast<int>(n);
+		else if (key == "relays_per_network" && number(value, 100000, n) && n > 0)
+			c.relaysPerNetwork = static_cast<int>(n);
 		else if (key == "relay_kib_per_session" && number(value, 100000, n) && n > 0)
 			c.relayBytesPerSecond = static_cast<std::uint32_t>(n * 1024);
 		else if (key == "relay_mib_total" && number(value, 100000, n) && n > 0)
@@ -145,6 +153,10 @@ namespace
 			c.perSender.rate = static_cast<std::uint32_t>(n);
 		else if (key == "packet_burst" && number(value, 100000, n) && n > 0)
 			c.perSender.burst = static_cast<std::uint32_t>(n);
+		else if (key == "network_packets_per_second" && number(value, 1000000, n) && n > 0)
+			c.perNetwork.rate = static_cast<std::uint32_t>(n);
+		else if (key == "network_packet_burst" && number(value, 1000000, n) && n > 0)
+			c.perNetwork.burst = static_cast<std::uint32_t>(n);
 		else if (key == "peer" && !value.empty() && value.size() <= Engine::TREFF_MAX_SERVER_TEXT)
 			c.peers.push_back(value);
 		else if (key == "log_addresses")
@@ -461,6 +473,14 @@ namespace
 		m.game.gameName = "Selftest";
 		check(exchange(host, port, m, 0, a) && a.type == Engine::TreffType::REGISTER_ACK && a.observed.port == hostPort, "register");
 
+		m.room = "K7Q3";
+		m.isPublic = false;
+		m.protocol = Engine::TREFF_ANSWERS_CHALLENGE;
+		check(exchange(host, port, m, 0, a) && a.type == Engine::TreffType::CHALLENGE, "a new room is challenged");
+		m.type = Engine::TreffType::REGISTER_PROVEN;
+		std::memcpy(m.cookie, a.cookie, sizeof(m.cookie));
+		check(exchange(host, port, m, 0, a) && a.type == Engine::TreffType::REGISTER_ACK && a.room == "K7Q3", "register with the cookie");
+
 		m = Engine::TreffMessage();
 		m.type = Engine::TreffType::LOOKUP;
 		m.room = "K7Q2";
@@ -476,6 +496,31 @@ namespace
 		m.type = Engine::TreffType::LIST;
 		check(exchange(joiner, port, m, Engine::TREFF_LIST_SIZE, a) && a.type == Engine::TreffType::GAMES && a.games.size() == 1
 			&& a.games[0].gameName == "Selftest", "public list");
+
+		// relay: a member binds with the cookie only
+		std::uint8_t token[16] = { 5 };
+		m = Engine::TreffMessage();
+		m.type = Engine::TreffType::REGISTER;
+		m.protocol = Engine::TREFF_ANSWERS_CHALLENGE | Engine::TREFF_MEMBERS_PROVE;
+		m.room = "K7Q3";
+		m.owner[0] = 7;
+		check(exchange(host, port, m, 0, a) && a.type == Engine::TreffType::REGISTER_ACK, "refresh the room");
+		m.type = Engine::TreffType::RELAY_OPEN;
+		m.relayId = 77;
+		m.relayMembers.resize(1);
+		m.relayMembers[0].identity = 1;
+		Engine::relayTokenHash(token, m.relayMembers[0].tokenHash);
+		check(exchange(host, port, m, 0, a) && a.type == Engine::TreffType::RELAY_OPENED, "open a relay");
+		m = Engine::TreffMessage();
+		m.type = Engine::TreffType::RELAY_BIND;
+		m.relayId = 77;
+		m.identity = 1;
+		std::memcpy(m.token, token, sizeof(m.token));
+		m.socket = Engine::TreffSocket::GAME;
+		check(exchange(joiner, port, m, 0, a) && a.type == Engine::TreffType::CHALLENGE, "a new member address is challenged");
+		m.type = Engine::TreffType::RELAY_BIND_PROVEN;
+		std::memcpy(m.cookie, a.cookie, sizeof(m.cookie));
+		check(exchange(joiner, port, m, 0, a) && a.type == Engine::TreffType::RELAY_BOUND && a.observed.port == joinerPort, "bind with the cookie");
 
 		stop = true;
 		thread.join();

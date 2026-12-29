@@ -7,6 +7,7 @@
 // SidesTests.cpp -- the self test of MainWindowSides.cpp (MapEditor --selftest).
 
 #include "App/MainWindow.h"
+#include "App/Common.h"
 #include "App/Windows/SidesWindow.h"
 #include "App/SelfTest.h"
 #include "App/EngineClient.h"
@@ -118,6 +119,22 @@ bool MainWindow::selfTestSides(const QString &shotDir, QStringList &report)
 		emit attitude->activated(4);
 	}
 	step(team >= 0 && map.sides->teams[static_cast<std::size_t>(team)].getInt("teamAggressiveness") == 2, QStringLiteral("the attitude is aggressive"));
+
+	// Names are CP1252 in the map: umlauts and the euro sign take one byte each and come back as typed.
+	const std::string cp1252Name = "Verb\xFCndete\x80";
+	const QString typedName = QStringLiteral("Verb\u00FCndete\u20AC");
+	auto *teamName = m_sidesWindow->findChild<QLineEdit *>(QStringLiteral("SidesTeamName"));
+	if (teamName)
+	{
+		teamName->setText(typedName);
+		emit teamName->editingFinished();
+	}
+	QApplication::processEvents();
+	step(teamName && MapEditorCore::findTeam(*map.sides, cp1252Name) >= 0 && latin(cp1252Name) == typedName, QStringLiteral("a team name with umlauts"));
+	std::string bytes;
+	for (int c = 1; c < 256; ++c)
+		bytes += static_cast<char>(c);
+	step(ascii(latin(bytes)) == bytes && ascii(QStringLiteral("\u0416")) == "?", QStringLiteral("every byte of a name survives the user interface"));
 
 	// Pictures of both pages for a look at the layout.
 	m_sidesWindow->resize(1000, 760);

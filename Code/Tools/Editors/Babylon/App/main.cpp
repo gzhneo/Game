@@ -22,12 +22,16 @@
 #include <QDir>
 #include <QSettings>
 
+#include <clocale>
+
 using namespace BabylonApp;
 using namespace EditorCommon;
 
 int main(int argc, char *argv[])
 {
 	QApplication app(argc, argv);
+	// Qt takes over the user's locale under Linux; the tables are read and written with a decimal point.
+	std::setlocale(LC_NUMERIC, "C");
 	QApplication::setApplicationName(QStringLiteral("Babylon"));
 	QApplication::setOrganizationName(QStringLiteral("GZH Neo"));
 	setTranslationFile(QStringLiteral(":/babylon/de.lang"));

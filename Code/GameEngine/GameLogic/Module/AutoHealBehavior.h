@@ -178,6 +178,9 @@ protected:
 private:
 
 	void pulseHealObject( Object *obj );
+	Bool isAbleToHeal() const;																///< awake, alive and upgraded
+	Bool outranks( const AutoHealBehavior *other ) const;			///< heals the same units, but faster (or as fast and older)
+	static void collectPlayerHealers( Object *obj, void *userData );	///< callback for Player::iterateObjects
 
 	ParticleSystemID m_radiusParticleSystemID;
 

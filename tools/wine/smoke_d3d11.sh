@@ -2,13 +2,15 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Rauchtest fuer Direct3D 11 unter Wine ohne Spieldaten: Geraet, Flip-Swapchain, Loeschen, Rueckleseprobe und
-# D3DCompile aller Shader aus Data/Shaders/sm4 (d3d11_smoke.cpp). Baut das Testprogramm mit MinGW.
+# Direct3D 11 smoke test under Wine without game data: device, flip swap chain, clear, read-back probe and
+# D3DCompile of all shaders from Data/Shaders/sm4 (d3d11_smoke.cpp). Builds the test program with MinGW.
 #
-# Aufruf:  tools/wine/smoke_d3d11.sh [Ablage]     (Standard ${TMPDIR:-/tmp}/cnc-wine)
-# Rueckgabewert 0: Geraet und Rueckleseprobe in Ordnung. Ausgabe auch in <Ablage>/smoke_d3d11.log.
+# Usage:   tools/wine/smoke_d3d11.sh [work dir]     (default ${TMPDIR:-/tmp}/cnc-wine)
+# Exit code 0: device and read-back probe fine. Output also in <work dir>/smoke_d3d11.log.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/game_env.sh"
+gzh_wine_only "Direct3D 11"
 ROOT="$(cd "$HERE/../.." && pwd)"
 OUT="${1:-${CNC_WINE_DIR:-${TMPDIR:-/tmp}/cnc-wine}}"
 mkdir -p "$OUT"

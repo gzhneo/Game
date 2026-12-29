@@ -64,7 +64,7 @@ public:
 	Real										m_lockonInitialDist;							///< how far away the lockon cursor starts.
 	Real										m_lockonFreq;											
 	Real										m_lockonAngleSpin;								///< how many times to spin around it
-	Real										m_lockonBlinky;								
+	Bool										m_lockonBlinky;								
 	UnsignedInt							m_returnToBaseIdleTime;						///< if we're idle for this long, return to base
 
 	JetAIUpdateModuleData();

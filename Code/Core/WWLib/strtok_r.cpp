@@ -50,6 +50,9 @@
 //   but the fact that you can't call a function that uses strtok()
 //   during a series of strtok() calls is really annoying.
 //
+// POSIX systems have strtok_r in the C library (see strtok_r.h), with the same token rules; this file
+// holds no code there.
+#if defined(_WIN32)
 char *strtok_r(char *strptr, const char *delimiters, char **lasts)
 {
 	if (strptr)
@@ -84,3 +87,4 @@ char *strtok_r(char *strptr, const char *delimiters, char **lasts)
 	}
 	return(retval);
 }
+#endif // _WIN32

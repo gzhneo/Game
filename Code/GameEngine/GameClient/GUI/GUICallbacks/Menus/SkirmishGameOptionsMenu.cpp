@@ -32,6 +32,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 
+#include <algorithm>
 #include "Common/BattleHonors.h"
 #include "Common/FileSystem.h"
 #include "Common/GameEdition.h"
@@ -45,6 +46,7 @@
 #include "GameClient/AnimateWindowManager.h"
 #include "GameClient/WindowLayout.h"
 #include "GameClient/Gadget.h"
+#include "GameClient/Display.h"
 #include "GameClient/Shell.h"
 #include "GameClient/ShellHooks.h"
 #include "GameClient/KeyDefs.h"
@@ -161,11 +163,79 @@ static void populateSkirmishBattleHonors( void );
 static void playerTemplateComboBoxTooltip( GameWindow *, WinInstanceData *, UnsignedInt ) {}
 static void playerTemplateListBoxTooltip( GameWindow *, WinInstanceData *, UnsignedInt ) {}
 
-// Battle honor insertion helpers are empty stubs, so the battle honor list in the skirmish menu
-// stays empty.
-static void ResetBattleHonorInsertion( void ) {}
-static void InsertBattleHonor( GameWindow *, const Image *, Bool, Int, Int &, Int &, UnicodeString = UnicodeString::TheEmptyString, Int = 0 ) {}
-static void BattleHonorTooltip( GameWindow *, WinInstanceData *, UnsignedInt ) {}
+// Battle honor list helpers. Items are images in a multi-column list box; the item data carries the
+// honor bit (BATTLE_HONOR_NOT_GAINED for greyed-out ones), the row above holds an extra value.
+static void BattleHonorTooltip( GameWindow *window, WinInstanceData *, UnsignedInt mouse )
+{
+	Int x = LOLONGTOSHORT(mouse);
+	Int y = HILONGTOSHORT(mouse);
+	Int row, col;
+
+	GadgetListBoxGetEntryBasedOnXY(window, x, y, row, col);
+	if (row == -1 || col == -1)
+	{
+		TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonors") );
+		return;
+	}
+
+	Int battleHonor = (Int)(intptr_t)GadgetListBoxGetItemData( window, row, col );
+	Int extraValue = row > 0 ? (Int)(intptr_t)GadgetListBoxGetItemData( window, row - 1, col ) : 0;
+	if (battleHonor == 0)
+	{
+		TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonors") );
+		return;
+	}
+
+	const Real tooltipWidth = 1.5f;
+	if (BitTest(battleHonor, BATTLE_HONOR_NOT_GAINED))
+	{
+		if (BitTest(battleHonor, BATTLE_HONOR_LOYALTY_USA))
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorLoyaltyUSADisabled"), -1, nullptr, tooltipWidth );
+		else if (BitTest(battleHonor, BATTLE_HONOR_LOYALTY_CHINA))
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorLoyaltyChinaDisabled"), -1, nullptr, tooltipWidth );
+		else if (BitTest(battleHonor, BATTLE_HONOR_LOYALTY_GLA))
+		{
+			if (extraValue >= 10000)
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination10000"), -1, nullptr, tooltipWidth );
+			else if (extraValue >= 1000)
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination1000"), -1, nullptr, tooltipWidth );
+			else if (extraValue >= 500)
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination500"), -1, nullptr, tooltipWidth );
+			else if (extraValue >= 100)
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination100"), -1, nullptr, tooltipWidth );
+			else
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDominationDisabled"), -1, nullptr, tooltipWidth );
+		}
+	}
+}
+
+static Int rowsToSkip = 0;
+static void ResetBattleHonorInsertion( void )
+{
+	rowsToSkip = 0;
+}
+
+static void InsertBattleHonor( GameWindow *list, const Image *image, Bool enabled, Int itemData, Int &row, Int &column, UnicodeString = UnicodeString::TheEmptyString, Int extra = 0 )
+{
+	Int width = (Int)((Real)MAX_BATTLE_HONOR_IMAGE_WIDTH * (TheDisplay->getWidth() / 800.0f));
+	Int height = (Int)((Real)MAX_BATTLE_HONOR_IMAGE_HEIGHT * (TheDisplay->getHeight() / 600.0f));
+
+	Int color = enabled ? 0xFFFFFFFF : GameMakeColor(80, 80, 80, 255);
+	if (!enabled)
+		itemData |= BATTLE_HONOR_NOT_GAINED;
+
+	GadgetListBoxAddEntryImage(list, image, row, column, height, width, TRUE, color);
+	GadgetListBoxSetItemData(list, (void *)(intptr_t)itemData, row, column);
+	if (row > 0)
+		GadgetListBoxSetItemData(list, (void *)(intptr_t)extra, row - 1, column);
+
+	if (++column >= GadgetListBoxGetNumColumns(list))
+	{
+		column = 0;
+		row = row + 1 + rowsToSkip;
+		rowsToSkip = std::max(rowsToSkip - 1, 0);
+	}
+}
 enum{ GREATER_NO_FPS_LIMIT = 60};
 Bool doUpdateSlotList = TRUE;
 
@@ -176,7 +246,7 @@ static Int getNextSelectablePlayer(Int start)
 	for (Int j=start; j<MAX_SLOTS; ++j)
 	{
 		GameSlot *slot = TheSkirmishGameInfo->getSlot(j);
-		if (slot && slot->getStartPos() == -1 && (j==TheSkirmishGameInfo->getLocalSlotNum() || slot->isAI()))
+		if (slot && slot->getStartPos() == -1 && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER && (j==TheSkirmishGameInfo->getLocalSlotNum() || slot->isAI()))
 		{
 			return j;
 		}
@@ -709,10 +779,11 @@ static void handlePlayerSelection(int index)
 		GameSlot * slot = myGame->getSlot(index);
     if(!slot)
       return;
-    // Item data = slot state | AI kind << 8 | personality << 16
+    // Item data = slot state | AI kind << 8 | personality << 16 | tier << 24
     slot->setState(SlotState(playerType & 0xFF), title);
     slot->setAIKind((playerType >> 8) & 0xFF);
     slot->setAIPersonality((playerType >> 16) & 0xFF);
+    slot->setAITier((playerType >> 24) & 0xFF);
     
 	}
   //skirmishUpdateSlotList();
@@ -1299,6 +1370,14 @@ static void shutdownComplete( WindowLayout *layout )
 //-------------------------------------------------------------------------------------------------
 void SkirmishGameOptionsMenuShutdown( WindowLayout *layout, void *userData )
 {
+	// The map selection lies over this menu and is still open when the program ends from there.
+	if( skirmishMapSelectLayout )
+	{
+		skirmishMapSelectLayout->destroyWindows();
+		deleteInstanceOf(skirmishMapSelectLayout);
+		skirmishMapSelectLayout = nullptr;
+	}
+
 	SignalUIInteraction(SHELL_SCRIPT_HOOK_SKIRMISH_CLOSED);
 
 	TheMouse->setCursor(Mouse::ARROW);
@@ -1571,7 +1650,9 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 								Int nextPlayer = getNextSelectablePlayer(0);
 								if (nextPlayer < 0)
 									nextPlayer = TheSkirmishGameInfo->getLocalSlotNum();
-								handleStartPositionSelection(nextPlayer, i);
+								// an observer has no start position
+								if (TheSkirmishGameInfo->getSlot(nextPlayer)->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER)
+									handleStartPositionSelection(nextPlayer, i);
 							}
 							skirmishUpdateSlotList();
 							sandboxOk = FALSE;

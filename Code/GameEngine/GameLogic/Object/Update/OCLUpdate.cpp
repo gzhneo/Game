@@ -128,7 +128,8 @@ UpdateSleepTime OCLUpdate::update( void )
 	{
 		// Zero Hour pauses the timer while the object is disabled; in Generals it keeps running.
 		// Controlled by OCLUpdatePausedWhenDisabled (GlobalData, GameData.ini).
-		if( TheGlobalData->m_oclUpdatePausedWhenDisabled )
+		// 0 means that no timer runs yet; counting it up would make a timer that has long expired.
+		if( TheGlobalData->m_oclUpdatePausedWhenDisabled && m_nextCreationFrame != 0 )
 			m_nextCreationFrame++;
 		return UPDATE_SLEEP_NONE;
 	}

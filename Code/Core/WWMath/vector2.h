@@ -344,7 +344,7 @@ WWINLINE Vector2 Normalize(const Vector2 & vec)
 	float len2 = vec.Length2();
 	if (len2 != 0.0f) {
 		float oolen = WWMath::Inv_Sqrt(len2);
-		return vec / oolen;
+		return vec * oolen;
 	}
 	return Vector2(0.0f,0.0f);
 }
@@ -603,8 +603,8 @@ WWINLINE float Quick_Distance(float x1, float y1, float x2, float y2)
 	float x_diff = x1 - x2;
 	float y_diff = y1 - y2;
 
-	WWMath::Fabs(x_diff);
-	WWMath::Fabs(y_diff);
+	x_diff = WWMath::Fabs(x_diff);
+	y_diff = WWMath::Fabs(y_diff);
 
 	if (x_diff > y_diff)
 	{

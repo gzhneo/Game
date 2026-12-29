@@ -133,7 +133,7 @@ int HModelDefClass::Load_W3D(ChunkLoadClass & cload)
 	**	Read the first chunk, it should be the header
 	*/
 	if (!cload.Open_Chunk()) {
-		return false;
+		return LOAD_ERROR;
 	}
 
 	if (cload.Cur_Chunk_ID() != W3D_CHUNK_HMODEL_HEADER) {
@@ -163,7 +163,7 @@ int HModelDefClass::Load_W3D(ChunkLoadClass & cload)
 	** Just allocate a node for the number of sub objects we're expecting
 	*/
 	SubObjectCount = header.NumConnections;
-	SubObjects = W3DNEWARRAY HmdlNodeDefStruct[SubObjectCount];
+	SubObjects = W3DNEWARRAY HmdlNodeDefStruct[SubObjectCount]();
 	if (SubObjects == nullptr) {
 		return LOAD_ERROR;
 	}
@@ -192,6 +192,9 @@ int HModelDefClass::Load_W3D(ChunkLoadClass & cload)
 			case W3D_CHUNK_NODE:
 			case W3D_CHUNK_COLLISION_NODE: 
 			case W3D_CHUNK_SKIN_NODE:
+				if (subobjcounter >= SubObjectCount) {
+					return LOAD_ERROR;		// more nodes than the header announced
+				}
 				if (!read_connection(cload,&(SubObjects[subobjcounter]),pre30)) {
 					return LOAD_ERROR;
 				}			
@@ -199,6 +202,9 @@ int HModelDefClass::Load_W3D(ChunkLoadClass & cload)
 				break;
 				
 			case W3D_CHUNK_POINTS:
+				if (SnapPoints != nullptr) {
+					SnapPoints->Release_Ref();
+				}
 				SnapPoints = W3DNEW SnapPointsClass;
 				SnapPoints->Load_W3D(cload);
 				break;
@@ -208,6 +214,9 @@ int HModelDefClass::Load_W3D(ChunkLoadClass & cload)
 		}
 		cload.Close_Chunk();
 	}
+
+	// fewer nodes than announced: the rest has no names to create objects from
+	SubObjectCount = subobjcounter;
 
 	return OK;
 
@@ -248,7 +257,9 @@ bool HModelDefClass::read_connection(ChunkLoadClass & cload,HmdlNodeDefStruct * 
 			node->PivotID = con.PivotIdx + 1;
 		}
 	} else {
-		assert(con.PivotIdx != 65535);
+		if (con.PivotIdx == 65535) {
+			return false;		// "no pivot" exists only in older files
+		}
 		node->PivotID = con.PivotIdx;
 	}
 	

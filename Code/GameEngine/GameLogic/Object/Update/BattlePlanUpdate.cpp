@@ -217,6 +217,28 @@ void BattlePlanUpdate::onDelete()
 
 }
 
+// ------------------------------------------------------------------------------------------------
+/** The plan stays unpacked when the building changes hands, so its effect on the army and the count of
+	* active plans move to the new owner. */
+// ------------------------------------------------------------------------------------------------
+void BattlePlanUpdate::onCapture( Player *oldOwner, Player *newOwner )
+{
+	if( oldOwner == newOwner || m_planAffectingArmy == PLANSTATUS_NONE )
+		return;
+
+	if( oldOwner )
+	{
+		// removing inverts the bonuses in place, so hand over a copy
+		BattlePlanBonuses *bonuses = newInstance(BattlePlanBonuses);
+		*bonuses = *m_bonuses;
+		oldOwner->changeBattlePlan( m_planAffectingArmy, -1, bonuses );
+		deleteInstanceOf(bonuses);
+	}
+
+	if( newOwner )
+		newOwner->changeBattlePlan( m_planAffectingArmy, 1, m_bonuses );
+}
+
 //-------------------------------------------------------------------------------------------------
 // Validate that we have the necessary data from the ini file.
 //-------------------------------------------------------------------------------------------------
@@ -552,7 +574,8 @@ void BattlePlanUpdate::setStatus( TransitionStatus newStatus )
 			{
 				case PLANSTATUS_BOMBARDMENT:
 					obj->setModelConditionState( MODELCONDITION_DOOR_1_OPENING );
-					obj->getDrawable()->setAnimationLoopDuration( data->m_bombardmentPlanAnimationFrames );
+					if( obj->getDrawable() )
+						obj->getDrawable()->setAnimationLoopDuration( data->m_bombardmentPlanAnimationFrames );
 					m_nextReadyFrame = now + data->m_bombardmentPlanAnimationFrames;
 					if( m_bombardmentUnpack.getEventName().isNotEmpty() )
 					{
@@ -571,7 +594,8 @@ void BattlePlanUpdate::setStatus( TransitionStatus newStatus )
 
 				case PLANSTATUS_HOLDTHELINE:
 					obj->setModelConditionState( MODELCONDITION_DOOR_2_OPENING );
-					obj->getDrawable()->setAnimationLoopDuration( data->m_holdTheLinePlanAnimationFrames );
+					if( obj->getDrawable() )
+						obj->getDrawable()->setAnimationLoopDuration( data->m_holdTheLinePlanAnimationFrames );
 					m_nextReadyFrame = now + data->m_holdTheLinePlanAnimationFrames;
 					if( m_holdTheLineUnpack.getEventName().isNotEmpty() )
 					{
@@ -590,7 +614,8 @@ void BattlePlanUpdate::setStatus( TransitionStatus newStatus )
 
 				case PLANSTATUS_SEARCHANDDESTROY:
 					obj->setModelConditionState( MODELCONDITION_DOOR_3_OPENING );
-					obj->getDrawable()->setAnimationLoopDuration( data->m_searchAndDestroyPlanAnimationFrames );
+					if( obj->getDrawable() )
+						obj->getDrawable()->setAnimationLoopDuration( data->m_searchAndDestroyPlanAnimationFrames );
 					m_nextReadyFrame = now + data->m_searchAndDestroyPlanAnimationFrames;
 					if( m_searchAndDestroyUnpack.getEventName().isNotEmpty() )
 					{
@@ -644,9 +669,10 @@ void BattlePlanUpdate::setStatus( TransitionStatus newStatus )
 			{
 				case PLANSTATUS_BOMBARDMENT:
 					obj->setModelConditionState( MODELCONDITION_DOOR_1_CLOSING );
-					obj->getDrawable()->setAnimationLoopDuration( data->m_bombardmentPlanAnimationFrames );
+					if( obj->getDrawable() )
+						obj->getDrawable()->setAnimationLoopDuration( data->m_bombardmentPlanAnimationFrames );
 					m_nextReadyFrame = now + data->m_bombardmentPlanAnimationFrames;
-					if( m_bombardmentUnpack.getEventName().isNotEmpty() )
+					if( m_bombardmentPack.getEventName().isNotEmpty() )
 					{
 						m_bombardmentPack.setObjectID( obj->getID() );
 						m_bombardmentPack.setPlayingHandle( TheLogicAudio->addAudioEvent( &m_bombardmentPack ) );
@@ -654,9 +680,10 @@ void BattlePlanUpdate::setStatus( TransitionStatus newStatus )
 					break;
 				case PLANSTATUS_HOLDTHELINE:
 					obj->setModelConditionState( MODELCONDITION_DOOR_2_CLOSING );
-					obj->getDrawable()->setAnimationLoopDuration( data->m_holdTheLinePlanAnimationFrames );
+					if( obj->getDrawable() )
+						obj->getDrawable()->setAnimationLoopDuration( data->m_holdTheLinePlanAnimationFrames );
 					m_nextReadyFrame = now + data->m_holdTheLinePlanAnimationFrames;
-					if( m_holdTheLineUnpack.getEventName().isNotEmpty() )
+					if( m_holdTheLinePack.getEventName().isNotEmpty() )
 					{
 						m_holdTheLinePack.setObjectID( obj->getID() );
 						m_holdTheLinePack.setPlayingHandle( TheLogicAudio->addAudioEvent( &m_holdTheLinePack ) );
@@ -664,9 +691,10 @@ void BattlePlanUpdate::setStatus( TransitionStatus newStatus )
 					break;
 				case PLANSTATUS_SEARCHANDDESTROY:
 					obj->setModelConditionState( MODELCONDITION_DOOR_3_CLOSING );
-					obj->getDrawable()->setAnimationLoopDuration( data->m_searchAndDestroyPlanAnimationFrames );
+					if( obj->getDrawable() )
+						obj->getDrawable()->setAnimationLoopDuration( data->m_searchAndDestroyPlanAnimationFrames );
 					m_nextReadyFrame = now + data->m_searchAndDestroyPlanAnimationFrames;
-					if( m_searchAndDestroyUnpack.getEventName().isNotEmpty() )
+					if( m_searchAndDestroyPack.getEventName().isNotEmpty() )
 					{
 						m_searchAndDestroyPack.setObjectID( obj->getID() );
 						m_searchAndDestroyPack.setPlayingHandle( TheLogicAudio->addAudioEvent( &m_searchAndDestroyPack ) );
@@ -760,7 +788,7 @@ void BattlePlanUpdate::setBattlePlan( BattlePlanStatus plan )
 				player->changeBattlePlan( PLANSTATUS_HOLDTHELINE, -1, m_bonuses );
 
 				//Remove building health bonuses
-				if( data->m_strategyCenterHoldTheLineMaxHealthScalar != 1.0f )
+				if( data->m_strategyCenterHoldTheLineMaxHealthScalar != 1.0f && data->m_strategyCenterHoldTheLineMaxHealthScalar > 0.0f )
 				{
 					BodyModuleInterface *body = obj->getBodyModule();
 					body->setMaxHealth( body->getMaxHealth() * 1.0f / data->m_strategyCenterHoldTheLineMaxHealthScalar, data->m_strategyCenterHoldTheLineMaxHealthChangeType );
@@ -773,7 +801,7 @@ void BattlePlanUpdate::setBattlePlan( BattlePlanStatus plan )
 				player->changeBattlePlan( PLANSTATUS_SEARCHANDDESTROY, -1, m_bonuses );
 
 				//Remove sight range bonus
-				if( data->m_strategyCenterSearchAndDestroySightRangeScalar != 1.0f )
+				if( data->m_strategyCenterSearchAndDestroySightRangeScalar > 0.0f )
 				{
 					obj->setVisionRange( obj->getVisionRange() * 1.0f / data->m_strategyCenterSearchAndDestroySightRangeScalar );
 					obj->setShroudClearingRange( obj->getShroudClearingRange() * 1.0f / data->m_strategyCenterSearchAndDestroySightRangeScalar );
@@ -819,7 +847,7 @@ void BattlePlanUpdate::setBattlePlan( BattlePlanStatus plan )
 
 			case PLANSTATUS_HOLDTHELINE:
 				//Add building health bonuses
-				if( data->m_strategyCenterHoldTheLineMaxHealthScalar )
+				if( data->m_strategyCenterHoldTheLineMaxHealthScalar > 0.0f )
 				{
 					BodyModuleInterface *body = obj->getBodyModule();
 					body->setMaxHealth( body->getMaxHealth() * data->m_strategyCenterHoldTheLineMaxHealthScalar, data->m_strategyCenterHoldTheLineMaxHealthChangeType );
@@ -834,7 +862,7 @@ void BattlePlanUpdate::setBattlePlan( BattlePlanStatus plan )
 				break;
 			case PLANSTATUS_SEARCHANDDESTROY:
 				//Add sight range bonus
-				if( data->m_strategyCenterSearchAndDestroySightRangeScalar != 1.0f )
+				if( data->m_strategyCenterSearchAndDestroySightRangeScalar > 0.0f )
 				{
 					obj->setVisionRange( obj->getVisionRange() * data->m_strategyCenterSearchAndDestroySightRangeScalar );
 					obj->setShroudClearingRange( obj->getShroudClearingRange() * data->m_strategyCenterSearchAndDestroySightRangeScalar );
@@ -945,5 +973,13 @@ void BattlePlanUpdate::loadPostProcess( void )
 
 	// extend base class
 	UpdateModule::loadPostProcess();
+
+	// sounds are not part of a saved game
+	if( m_status == TRANSITIONSTATUS_ACTIVE && m_currentPlan == PLANSTATUS_SEARCHANDDESTROY
+			&& m_searchAndDestroyIdle.getEventName().isNotEmpty() )
+	{
+		m_searchAndDestroyIdle.setObjectID( getObject()->getID() );
+		m_searchAndDestroyIdle.setPlayingHandle( TheLogicAudio->addAudioEvent( &m_searchAndDestroyIdle ) );
+	}
 
 }  // end loadPostProcess

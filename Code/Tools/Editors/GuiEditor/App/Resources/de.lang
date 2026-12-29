@@ -255,3 +255,4 @@ A scene of the game under the layout, to see it as in the game.	Eine Spielszene 
 Background picture	Hintergrundbild
 Pictures (*.png *.jpg *.jpeg *.bmp *.tga)	Bilder (*.png *.jpg *.jpeg *.bmp *.tga)
 No background picture	Kein Hintergrundbild
+The preview needs X11: under Wayland it runs through XWayland, which is not available here.	Die Vorschau braucht X11: Unter Wayland läuft sie über XWayland, das hier nicht verfügbar ist.

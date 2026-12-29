@@ -230,16 +230,8 @@ void ArchiveFileSystem::noteSkippedEntries(const AsciiString &modPath, const Arc
 // The version mod.txt gives a mod at this path (empty without one).
 static std::string modVersion(const AsciiString &modPath)
 {
-	std::string path = modPath.str();
-	while (!path.empty() && (path.back() == '\\' || path.back() == '/'))
-		path.pop_back();
-	const std::size_t slash = path.find_last_of("\\/");
-	const std::string folder = slash == std::string::npos ? std::string(".") : path.substr(0, slash + 1);
-	const std::string name = path.substr(slash == std::string::npos ? 0 : slash + 1);
-	for (const ::Engine::ModInfo &info : ::Engine::scanModFolder(folder))
-		if (_stricmp(info.name.c_str(), name.c_str()) == 0)
-			return info.version;
-	return std::string();
+	::Engine::ModInfo info;
+	return ::Engine::readModInfo(modPath.str(), info) ? info.version : std::string();
 }
 
 // Longest mod list in the game options; LAN announcements carry them in one packet.

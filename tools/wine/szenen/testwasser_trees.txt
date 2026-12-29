@@ -1,0 +1,27 @@
+# Trees and fences at the water of TestWasser (tools/wine/testdaten): what reflections see through the holes of a texture.
+# On the cliff above the sea and at its foot, and on the far bank of the river.
+unit 1 TestTree 794 330 0
+unit 1 TestTree 796 356 37
+unit 1 TestTree 789 382 74
+unit 1 TestTree 794 408 111
+unit 1 TestTree 812 434 148
+unit 1 TestTree 838 460 5
+unit 1 TestTree 843 486 42
+unit 1 TestTree 838 512 79
+unit 1 TestTree 832 538 116
+unit 1 TestTree 834 564 153
+unit 1 TestTree 848 590 10
+unit 1 TestTree 844 616 47
+unit 1 TestFence 768 400 0
+unit 1 TestFence 802 448 0
+unit 1 TestFence 817 496 0
+unit 1 TestFence 811 544 0
+unit 1 TestTree 189 623 50
+unit 1 TestTree 205 637 50
+unit 1 TestTree 234 655 100
+unit 1 TestTree 254 662 100
+unit 1 TestTree 285 670 150
+unit 1 TestTree 307 672 150
+unit 1 TestFence 197 630 131
+unit 1 TestFence 244 658 109
+unit 1 TestFence 296 671 95

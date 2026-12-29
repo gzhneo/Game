@@ -83,32 +83,53 @@ void RenderCore::Set_Skin_Bones(const float* rows, unsigned count)
 // as for any draw. Particles cast no shadow-map shadow (not recorded).
 //
 // With RENDER_EFFECT_PARTICLE_LIGHT, smoke and dust (not additive particles) take the light of the time of day
-// relative to the afternoon (Set_Particle_Lighting) and the dynamic lights of cbTerrainLights; with
+// relative to the afternoon (Set_Particle_Lighting), the dynamic lights of cbTerrainLights and those of the light pass
+// (cbParticleLights, b13); rtsmoke adds rays to the sun (PARTICLE_RAYQUERY). With
 // RENDER_EFFECT_PARTICLE_GROUND, billboards are kept above the terrain (height field t11).
 
 static const unsigned PA_MAX_PER_DRAW = UP_RING_BYTES / sizeof(RenderParticleInstance);
 
-bool RenderCore::Pa_Ensure_Resources()
+WW3DVertexShaderHandle RenderCore::Pa_Create_Vertex_Shader(const GPU_SHADER_MACRO* macros, const char* profile)
 {
-	if (M->pa_failed || !M->device) return false;
-	if (M->pa_vs && M->pa_layout && M->pa_cb && M->pa_table_cb) return true;
-	Pa_Release_Resources();
+	WW3DVertexShaderHandle shader = nullptr;
 	unsigned length = 0;
 	char* source = Load_Shader_Source("particles.vs.hlsl", &length);
 	GpuBlob* code = nullptr;
-	if (source && SUCCEEDED(Compile_FFP_Shader(source, length, "particles.vs.hlsl", nullptr, "vs_4_0", &code)) && code) {
+	if (source && SUCCEEDED(Compile_FFP_Shader(source, length, "particles.vs.hlsl", macros, profile, &code)) && code) {
 		WW3DVertexShaderObject* obj = W3DNEW WW3DVertexShaderObject;
 		::ZeroMemory(obj, sizeof(*obj));
 		obj->refcount = 1;
 		obj->bytecode = code;
 		if (SUCCEEDED(M->device->CreateVertexShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, &obj->shader))) {
-			M->pa_vs = obj;
+			shader = obj;
 			code = nullptr;
 		}
 		else delete obj;
 	}
 	if (code) code->Release();
 	delete[] source;
+	return shader;
+}
+
+bool RenderCore::Pa_Ensure_Ray_Shader()
+{
+	if (M->pa_ray_vs) return true;
+	if (M->pa_ray_failed) return false;
+	static const GPU_SHADER_MACRO macros[] = { { "PARTICLE_RAYQUERY", "1" }, { nullptr, nullptr } };
+	M->pa_ray_vs = Pa_Create_Vertex_Shader(macros, "vs_5_0");
+	if (!M->pa_ray_vs) {
+		M->pa_ray_failed = true;
+		WWDEBUG_SAY(("Shadows: particles.vs.hlsl with PARTICLE_RAYQUERY does not compile, smoke stays out of the sun shadows\n"));
+	}
+	return M->pa_ray_vs != nullptr;
+}
+
+bool RenderCore::Pa_Ensure_Resources()
+{
+	if (M->pa_failed || !M->device) return false;
+	if (M->pa_vs && M->pa_layout && M->pa_cb && M->pa_table_cb && M->pl_cb) return true;
+	Pa_Release_Resources();
+	M->pa_vs = Pa_Create_Vertex_Shader(nullptr, "vs_4_0");
 	if (M->pa_vs) {
 		static_assert(sizeof(RenderParticleInstance) == 24, "instance layout below");
 		GPU_INPUT_ELEMENT_DESC el[3] = {
@@ -122,7 +143,8 @@ bool RenderCore::Pa_Ensure_Resources()
 	}
 	M->pa_cb = Create_Constant_Buffer(M->device, sizeof(FFPParticleCB));
 	M->pa_table_cb = Create_Constant_Buffer(M->device, sizeof(FFPParticleTableCB));
-	if (!M->pa_vs || !M->pa_layout || !M->pa_cb || !M->pa_table_cb) {
+	M->pl_cb = Create_Constant_Buffer(M->device, sizeof(FFPParticleLightsCB));
+	if (!M->pa_vs || !M->pa_layout || !M->pa_cb || !M->pa_table_cb || !M->pl_cb) {
 		WWDEBUG_SAY(("Render: particles.vs.hlsl or its resources unavailable, particles stay on the CPU\n"));
 		Pa_Release_Resources();
 		M->pa_failed = true;
@@ -135,9 +157,13 @@ bool RenderCore::Pa_Ensure_Resources()
 void RenderCore::Pa_Release_Resources()
 {
 	if (M->pa_vs) { Release_Resource(M->pa_vs); M->pa_vs = nullptr; }
+	if (M->pa_ray_vs) { Release_Resource(M->pa_ray_vs); M->pa_ray_vs = nullptr; }
+	M->pa_ray_failed = false;
 	Gpu_Release(M->pa_layout);
 	Gpu_Release(M->pa_cb);
 	Gpu_Release(M->pa_table_cb);
+	Gpu_Release(M->pl_cb);
+	M->pl_dirty = true;
 	M->pa_table_dirty = true;
 	::memset(&M->pa_cb_data, 0xFF, sizeof(M->pa_cb_data));		// no valid upload yet
 }
@@ -173,7 +199,8 @@ bool RenderCore::Mi_Capture(unsigned type, int base_vertex, unsigned min_index, 
 							  unsigned start_index, unsigned index_count)
 {
 	// Only the plain uber shader: custom vertex shaders, skins, terrain and particle modes draw as they are.
-	if (M->vertex_shader || M->sk_count > 0 || M->td_mode || M->tl_mode || M->pa_mode || M->pa_terrain || !M->context) {
+	// Draws that are only recorded as casters are not collected either: the collected ones are drawn.
+	if (M->sh_caster_only || M->vertex_shader || M->sk_count > 0 || M->td_mode || M->tl_mode || M->pa_mode || M->pa_terrain || !M->context) {
 		Mi_Flush();
 		return false;
 	}
@@ -320,6 +347,37 @@ void RenderCore::Set_Particle_Tables(const float* rotation, const float* ground)
 	M->pa_table_dirty = true;
 }
 
+void RenderCore::Pa_Take_Lights(const unsigned* source, unsigned count)
+{
+	FFPParticleLightsCB& cb = M->pl_cb_data;
+	Fx_Set_Float4(cb.info, (float)count, RenderDevice::Get_Effect_Settings().lights, 0.0f, 0.0f);
+	for (unsigned i = 0; i < count; ++i) {
+		const RenderDynamicLight& l = M->dl_lights[source[i]];
+		const float length2 = l.ax * l.ax + l.ay * l.ay + l.az * l.az;
+		Fx_Set_Float4(cb.pos[i], l.x, l.y, l.z, l.radius);
+		Fx_Set_Float4(cb.color[i], l.r, l.g, l.b, 0.0f);
+		Fx_Set_Float4(cb.axis[i], l.ax, l.ay, l.az, (length2 > 0.0f) ? 1.0f / length2 : 0.0f);
+	}
+	M->pl_frame = M->fx_frame + 1;
+	M->pl_dirty = true;
+}
+
+void RenderCore::Pa_Update_Lights(bool terrain)
+{
+	FFPParticleLightsCB& cb = M->pl_cb_data;
+	FFPFloat4 sun, shadow;
+	Fx_Set_Float4(sun, M->sh_sun[0], M->sh_sun[1], M->sh_sun[2], M->sh_depth_range);
+	Fx_Set_Float4(shadow, M->sh_shadow_color[0], M->sh_shadow_color[1], M->sh_shadow_color[2], terrain ? 1.0f : 0.0f);
+	if (::memcmp(&sun, &cb.sun, sizeof(sun)) != 0 || ::memcmp(&shadow, &cb.shadow, sizeof(shadow)) != 0) {
+		cb.sun = sun;
+		cb.shadow = shadow;
+		M->pl_dirty = true;
+	}
+	if (!M->pl_dirty) return;
+	Upload_Constant_Buffer(M->context, M->pl_cb, &cb, sizeof(cb));
+	M->pl_dirty = false;
+}
+
 bool RenderCore::Pa_Prepare(const RenderParticleSetup& setup)
 {
 	if (!M->context || !Ensure_Draw_Resources() || !Pa_Ensure_Resources()) return false;
@@ -334,11 +392,38 @@ bool RenderCore::Pa_Prepare(const RenderParticleSetup& setup)
 	const bool want_light = setup.lit && (fx.flags & RENDER_EFFECT_PARTICLE_LIGHT) && fx.particle_light > 0.0f;
 	const bool want_ground = setup.billboard && (fx.flags & RENDER_EFFECT_PARTICLE_GROUND);
 	const bool terrain = (want_light || want_ground) && Tl_Ensure_Buffer();
+	// The lights and the ray traced scene belong to the scene of this frame, not to a reflection.
+	const bool scene_light = want_light && !M->current_render_target;
+	const bool glow = scene_light && !fx.no_smoke_lights && M->pl_frame == M->fx_frame + 1;
+	const bool rays = scene_light && M->sr_valid && M->rt_top && M->pa_ray_vs && Rt_Smoke_Wanted();
+	if (glow || rays) Pa_Update_Lights(terrain);
 	FFPParticleCB cb;
 	Fx_Set_Float4(cb.flags, setup.billboard ? 1.0f : 0.0f, want_light ? 1.0f : 0.0f, (want_ground && terrain) ? 1.0f : 0.0f,
 		(want_light && terrain) ? 1.0f : 0.0f);
 	Fx_Set_Float4(cb.uv01, setup.uv[0][0], setup.uv[0][1], setup.uv[1][0], setup.uv[1][1]);
 	Fx_Set_Float4(cb.uv23, setup.uv[2][0], setup.uv[2][1], setup.uv[3][0], setup.uv[3][1]);
+	// Smoke and dust (lit billboards) as several smaller quads per particle; additive and ground aligned ones keep one.
+	unsigned children = 1;
+	if (setup.billboard && setup.lit && fx.gpu_smoke > 0.0f) {
+		const float s = (fx.gpu_smoke > 2.0f) ? 2.0f : fx.gpu_smoke;
+		children = 1 + static_cast<unsigned>(2.0f * s + 0.5f);
+	}
+	M->pa_children = children;
+	Fx_Set_Float4(cb.smoke, static_cast<float>(children), 0.55f, (children > 1) ? 1.5f / static_cast<float>(children) : 1.0f, glow ? 1.0f : 0.0f);
+	::ZeroMemory(cb.cloud, sizeof(cb.cloud));
+	const bool clouds = want_light && M->cf_active;
+	if (clouds) {
+		static_assert(sizeof(cb.cloud) == sizeof(M->cf_data), "four vectors");
+		::memcpy(cb.cloud, &M->cf_data, sizeof(cb.cloud));
+		c->VSSetShaderResources(RENDER_SLOT_T_CLOUDS, 1, &M->cf_noise_srv);
+		number_of_API_calls++;
+	}
+	// Sun shadows on smoke and dust.
+	::ZeroMemory(&cb.worldToLight, sizeof(cb.worldToLight));
+	::ZeroMemory(&cb.smokeField, sizeof(cb.smokeField));
+	::ZeroMemory(&cb.shadeColor, sizeof(cb.shadeColor));
+	::ZeroMemory(&cb.shadeMap, sizeof(cb.shadeMap));
+	if (setup.lit) Ss_Bind_Particles(cb);
 	if (M->pa_light_valid)
 		Fx_Set_Float4(cb.light, M->pa_light[0], M->pa_light[1], M->pa_light[2], fx.particle_light);
 	else
@@ -349,9 +434,12 @@ bool RenderCore::Pa_Prepare(const RenderParticleSetup& setup)
 	}
 	GpuBuffer* cbs[2] = { M->pa_cb, M->pa_table_cb };
 	c->VSSetConstantBuffers(RENDER_SLOT_CB_PARTICLE, 2, cbs);	// particle, table
-	number_of_API_calls++;
+	c->VSSetConstantBuffers(RENDER_SLOT_CB_PARTICLE_LIGHTS, 1, &M->pl_cb);
+	number_of_API_calls += 2;
+	if (rays) M->device->Ray_Tracing()->SetAccelerationStructure(M->rt_top);
 
 	M->pa_mode = true;
+	M->pa_rays = rays;
 	M->pa_terrain = terrain;
 	const bool ready = Prepare_Draw(WW3D_PT_TRIANGLELIST);
 	M->pa_mode = false;
@@ -392,6 +480,7 @@ void RenderCore::Draw_Particles(const RenderParticleInstance* particles, unsigne
 	if (!particles || !count) return;
 	Ud_Draw_Args("particles", count, 0, 0);
 	if (!Pa_Prepare(setup)) return;
+	Ss_Collect(particles, count, setup);
 	GpuContext* c = M->context;
 	for (unsigned first = 0; first < count; first += PA_MAX_PER_DRAW) {
 		const unsigned n = (count - first < PA_MAX_PER_DRAW) ? count - first : PA_MAX_PER_DRAW;
@@ -399,10 +488,12 @@ void RenderCore::Draw_Particles(const RenderParticleInstance* particles, unsigne
 		if (!Pa_Write_Ring(particles + first, n * static_cast<unsigned>(sizeof(RenderParticleInstance)), &offset)) break;
 		UINT s = static_cast<UINT>(sizeof(RenderParticleInstance)), o = offset;
 		c->IASetVertexBuffers(0, 1, &M->up_ring, &s, &o);
-		c->DrawInstanced(6, n, 0, 0);
+		c->DrawInstanced(6 * M->pa_children, n, 0, 0);
 		number_of_API_calls += 2;
 		M->pa_stat_draws += 1.0;
 		M->pa_stat_particles += (double)n;
+		M->pa_stat_quads += (double)n * (double)(M->pa_children - 1);
+		if (M->pa_rays) M->pl_stat_rays += (double)n * (double)M->pa_children;
 	}
 	// The engine's stream is bound again by the next Set_Vertex_Buffer (RenderDevice marks it changed).
 	M->stream_vb = nullptr;
@@ -415,6 +506,7 @@ bool RenderCore::Upload_Particle_Batch(const RenderParticleInstance* particles, 
 	if (!particles || !count || count > PA_MAX_PER_DRAW || !M->context || !Ensure_Draw_Resources()) return false;
 	unsigned offset = 0;
 	if (!Pa_Write_Ring(particles, count * static_cast<unsigned>(sizeof(RenderParticleInstance)), &offset)) return false;
+	Ss_Keep_Batch(particles, count);
 	M->pa_batch_offset = offset;
 	M->pa_batch_count = count;
 	return true;
@@ -425,12 +517,15 @@ void RenderCore::Draw_Particle_Batch(unsigned first, unsigned count, const Rende
 	if (!count || first + count > M->pa_batch_count) return;
 	Ud_Draw_Args("particles", count, first, 0);
 	if (!Pa_Prepare(setup)) return;
+	Ss_Collect_Batch(first, count, setup);
 	UINT s = static_cast<UINT>(sizeof(RenderParticleInstance)), o = M->pa_batch_offset;
 	M->context->IASetVertexBuffers(0, 1, &M->up_ring, &s, &o);
-	M->context->DrawInstanced(6, count, 0, first);
+	M->context->DrawInstanced(6 * M->pa_children, count, 0, first);
 	number_of_API_calls += 2;
 	M->pa_stat_draws += 1.0;
 	M->pa_stat_particles += (double)count;
+	M->pa_stat_quads += (double)count * (double)(M->pa_children - 1);
+	if (M->pa_rays) M->pl_stat_rays += (double)count * (double)M->pa_children;
 	M->stream_vb = nullptr;
 }
 
@@ -544,6 +639,7 @@ void RenderCore::Scene_3D_Done(int x, int y, int width, int height)
 	// HDR: the tone curve into 8 bits comes first, the post-processing then works on the 8-bit image.
 	M->fx_glow_from_hdr = false;
 	if (Hdr_Active()) {
+		if (M->taa_jittered) Taa_Effects_Mask(M->scene_srv);
 		Fx_Hdr_Bloom_Down();
 		Fx_Scene_To_8Bit_Target();
 	}

@@ -188,7 +188,7 @@ void DynamicMeshModel::Render(RenderInfoClass & rinfo)
 	** one texture channel, and the diffuse color channel (color0). If it does not contain all
 	** these components, the code will fail.
 	*/
-	DynamicVBAccessClass dynamic_vb(buffer_type,dynamic_fvf_type,static_cast<unsigned short>(DynamicMeshVNum));
+	DynamicVBAccessClass dynamic_vb(buffer_type,dynamic_fvf_type,static_cast<unsigned>(DynamicMeshVNum));
 	const FVFInfoClass &fvf_info = dynamic_vb.FVF_Info();
 	
 	{ // scope for lock
@@ -231,7 +231,7 @@ void DynamicMeshModel::Render(RenderInfoClass & rinfo)
 	/*
 	** Write index data to index buffers
 	*/
-	DynamicIBAccessClass dynamic_ib(static_cast<unsigned short>(buffer_type),static_cast<unsigned short>(DynamicMeshPNum * 3));
+	DynamicIBAccessClass dynamic_ib(static_cast<unsigned>(buffer_type),static_cast<unsigned>(DynamicMeshPNum * 3));
 	const TriIndex *tris = Get_Polygon_Array();
 
 	{ // scope for lock
@@ -331,10 +331,10 @@ void DynamicMeshModel::Render(RenderInfoClass & rinfo)
 		// If no texture, shader or material arrays for this pass just draw and go to next pass
 		if (!texture_array0 && !texture_array1 && !material_array && !shader_array) {
 			if (buffer_type==BUFFER_TYPE_DYNAMIC_SORTING) {
-				SortingRendererClass::Insert_Triangles(sphere,0, static_cast<unsigned short>(DynamicMeshPNum), 0, static_cast<unsigned short>(DynamicMeshVNum));
+				SortingRendererClass::Insert_Triangles(sphere,0, static_cast<unsigned>(DynamicMeshPNum), 0, static_cast<unsigned>(DynamicMeshVNum));
 			}
 			else {
-				RenderDevice::Draw_Triangles(0, static_cast<unsigned short>(DynamicMeshPNum), 0, static_cast<unsigned short>(DynamicMeshVNum));
+				RenderDevice::Draw_Triangles(0, static_cast<unsigned>(DynamicMeshPNum), 0, static_cast<unsigned>(DynamicMeshVNum));
 			}
 			continue;
 		}

@@ -102,6 +102,13 @@ protected:
 	/// The building chosen from the build list may be started now (the command layer of the new AI holds back consumers
 	/// when the energy would not suffice). The classic AI always says yes.
 	virtual Bool allowBaseBuilding( const ThingTemplate * ) { return TRUE; }
+	/// The same check with the site the build list entry would be built at.
+	virtual Bool allowBaseBuildingAt( const ThingTemplate *t, const Coord3D * ) { return allowBaseBuilding( t ); }
+	/// This open entry of the build list has to wait, the loop goes on with the next one. The classic AI skips none.
+	virtual Bool skipsBuildListEntry( const ThingTemplate * ) { return FALSE; }
+	/// Money the team building keeps back for a purchase of the command layer of the new AI (a war factory under the late
+	/// pressure). The classic AI keeps none back.
+	virtual Int classicReserve( void ) const { return 0; }
 	virtual void processTeamBuilding( void ) override;		///< do team-building behaviors
 
 protected:

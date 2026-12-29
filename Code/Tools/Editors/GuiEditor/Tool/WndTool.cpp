@@ -24,6 +24,13 @@
 namespace
 {
 
+// UTF-8; path::string() throws under Windows for names outside the ANSI code page.
+std::string pathText(const std::filesystem::path &path)
+{
+	const std::u8string text = path.u8string();
+	return std::string(text.begin(), text.end());
+}
+
 std::vector<std::filesystem::path> layoutFiles(const char *arg)
 {
 	std::vector<std::filesystem::path> out;
@@ -33,7 +40,7 @@ std::vector<std::filesystem::path> layoutFiles(const char *arg)
 	{
 		for (const auto &e : std::filesystem::recursive_directory_iterator(p, ec))
 		{
-			std::string ext = e.path().extension().string();
+			std::string ext = pathText(e.path().extension());
 			for (char &c : ext)
 				c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
 			if (e.is_regular_file(ec) && ext == ".wnd")
@@ -94,21 +101,21 @@ int main(int argc, char **argv)
 			std::string text;
 			if (!readFile(path, text))
 			{
-				std::printf("%s: cannot be read\n", path.string().c_str());
+				std::printf("%s: cannot be read\n", pathText(path).c_str());
 				++failed;
 				continue;
 			}
 			const WndModel::Layout layout = WndModel::read(text);
 			if (mode == Mode::Dump)
 			{
-				std::printf("%s\n", path.string().c_str());
+				std::printf("%s\n", pathText(path).c_str());
 				dump(layout);
 			}
 			else if (mode == Mode::Roundtrip)
 			{
 				if (WndModel::write(layout) != text)
 				{
-					std::printf("%s: written differently\n", path.string().c_str());
+					std::printf("%s: written differently\n", pathText(path).c_str());
 					++failed;
 				}
 			}
@@ -118,7 +125,7 @@ int main(int argc, char **argv)
 				{
 					const bool error = p.severity == WndModel::Problem::Severity::Error;
 					(error ? errors : warnings)++;
-					std::printf("%s: %s%s%s%s\n", path.string().c_str(), error ? "error: " : "warning: ", p.window.c_str(),
+					std::printf("%s: %s%s%s%s\n", pathText(path).c_str(), error ? "error: " : "warning: ", p.window.c_str(),
 						p.window.empty() ? "" : ": ", p.text.c_str());
 				}
 			}

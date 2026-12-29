@@ -1,7 +1,7 @@
-# Tournament Tundra (beide Spiele): Nacht, verschneiter Boden (die Karte hat kein map.ini, also fallen keine Flocken),
-# verschneiter Boden und Wasser. Das Fenster liegt
-# nach der Aufbauphase, wenn Einheiten unterwegs sind. Kartenrelativ, Winkel in Grad.
-# frame   x      y      zoom      drehung  neigung
+# Tournament Tundra (both games): night, snowy ground (the map has no map.ini, so no flakes fall),
+# snowy ground and water. The window lies
+# after the build-up phase, when units are on the move. Map-relative, angles in degrees.
+# frame   x      y      zoom      rotation  pitch
 3600      0.50   0.50   standard  0        standard
 3900      0.20   0.25   standard  0        standard
 4200      0.80   0.25   standard  45       standard

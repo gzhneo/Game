@@ -1,7 +1,7 @@
-# Im Fenster mit Zeichnen: Skirmish mit -testAids (tools/lecksuche setzt den Schalter): Seitenleiste auf und
-# zu, Anzeige, alle Logik-Testhilfen, Zeitraffer bis x8 und zurueck, EA-Diagnosekuerzel, alle Feinde
-# vernichten, Sieg ueber die Testhilfe (EA-Kuerzel, Anzeigen und Tageszeitwechsel zeichnen nur im Fenster). Drei Partien, Wachstum ueber die dritte (die Seitenleiste wird je
-# Partie neu aufgebaut).
+# In a window with drawing: skirmish with -testAids (tools/lecksuche sets the switch): open and close
+# the side bar, display, all logic test aids, time lapse up to x8 and back, EA diagnostic shortcuts, destroy all
+# enemies, victory through the test aid (EA shortcuts, displays and time-of-day change only draw in a window). Three games, growth over the third (the side bar is
+# game rebuilt).
 mainMenu
 clickIf MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonSkirmish
@@ -10,7 +10,7 @@ select SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate0 3
 select SkirmishGameOptionsMenu.wnd:ComboBoxPlayer1 2
 select SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate1 1
 wait 10
-# Partie 1
+# Game 1
 click SkirmishGameOptionsMenu.wnd:ButtonStart
 game
 wait 300
@@ -44,9 +44,9 @@ testAid menu
 wait 30
 testAid menu
 wait 30
-# viermal je Partie: die Leiste ist am Ende jeder Partie im selben Zustand (sonst misst wachstum den Zustand)
+# four times per game: the bar is in the same state at the end of every game (otherwise growth measures the state)
 testAid menu
-# EA-Diagnosekuerzel (nur Debug; Meta-Namen wie in CommandMapDebug.ini)
+# EA diagnostic shortcuts (debug only; meta names as in CommandMapDebug.ini)
 meta DEMO_TOGGLE_DEBUG_STATS
 wait 30
 meta DEMO_TOGGLE_DEBUG_STATS
@@ -112,7 +112,7 @@ noGame
 click ScoreScreen.wnd:ButtonOk
 window SkirmishGameOptionsMenu.wnd:ButtonStart
 wait 60
-# Partie 2
+# Game 2
 click SkirmishGameOptionsMenu.wnd:ButtonStart
 game
 wait 300
@@ -146,9 +146,9 @@ testAid menu
 wait 30
 testAid menu
 wait 30
-# viermal je Partie: die Leiste ist am Ende jeder Partie im selben Zustand (sonst misst wachstum den Zustand)
+# four times per game: the bar is in the same state at the end of every game (otherwise growth measures the state)
 testAid menu
-# EA-Diagnosekuerzel (nur Debug; Meta-Namen wie in CommandMapDebug.ini)
+# EA diagnostic shortcuts (debug only; meta names as in CommandMapDebug.ini)
 meta DEMO_TOGGLE_DEBUG_STATS
 wait 30
 meta DEMO_TOGGLE_DEBUG_STATS
@@ -215,7 +215,7 @@ click ScoreScreen.wnd:ButtonOk
 window SkirmishGameOptionsMenu.wnd:ButtonStart
 wait 60
 checkpoint
-# Partie 3
+# Game 3
 click SkirmishGameOptionsMenu.wnd:ButtonStart
 game
 wait 300
@@ -249,9 +249,9 @@ testAid menu
 wait 30
 testAid menu
 wait 30
-# viermal je Partie: die Leiste ist am Ende jeder Partie im selben Zustand (sonst misst wachstum den Zustand)
+# four times per game: the bar is in the same state at the end of every game (otherwise growth measures the state)
 testAid menu
-# EA-Diagnosekuerzel (nur Debug; Meta-Namen wie in CommandMapDebug.ini)
+# EA diagnostic shortcuts (debug only; meta names as in CommandMapDebug.ini)
 meta DEMO_TOGGLE_DEBUG_STATS
 wait 30
 meta DEMO_TOGGLE_DEBUG_STATS
@@ -317,7 +317,7 @@ noGame
 click ScoreScreen.wnd:ButtonOk
 window SkirmishGameOptionsMenu.wnd:ButtonStart
 wait 60
-growth partie3
+growth game3
 click SkirmishGameOptionsMenu.wnd:ButtonBack
 mainMenu
 wait 60

@@ -1,5 +1,5 @@
-# LAN-Partie mit mehreren Instanzen, Gastgeber (Instanz 1): Spiel eroeffnen, auf die Beitretenden warten,
-# starten, 900 Logik-Frames spielen, ueber das Spielmenue verlassen. {WARTE} = Wartezeit auf die Beitretenden.
+# LAN game with several instances, host (instance 1): open a game, wait for the joiners,
+# start, play 900 logic frames, leave through the game menu. {WARTE} = wait time for the joiners.
 mainMenu
 click MainMenu.wnd:ButtonMultiplayer
 click MainMenu.wnd:ButtonNetwork
@@ -7,7 +7,7 @@ window LanLobbyMenu.wnd:ButtonHost
 wait 60
 click LanLobbyMenu.wnd:ButtonHost
 window LanGameOptionsMenu.wnd:ButtonStart
-{KARTE}warte {WARTE}
+{KARTE}wait {WARTE}
 click LanGameOptionsMenu.wnd:ButtonStart 9000
 game 2000000
 logic 900

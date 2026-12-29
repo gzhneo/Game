@@ -124,6 +124,13 @@ namespace
 				writeSocket(w, m.socket);
 				w.endpoint(m.observed);
 				break;
+			case TreffType::CHALLENGE:
+				w.text(m.room, MAX_ROOM);
+				w.bytes(m.cookie, sizeof(m.cookie));
+				break;
+			case TreffType::REGISTER_PROVEN:
+				w.bytes(m.cookie, sizeof(m.cookie));
+				[[fallthrough]];
 			case TreffType::REGISTER:
 				w.u32(m.protocol);
 				w.text(m.room, MAX_ROOM);
@@ -199,6 +206,9 @@ namespace
 			case TreffType::RELAY_OPENED:
 				w.u64(m.relayId);
 				break;
+			case TreffType::RELAY_BIND_PROVEN:
+				w.bytes(m.cookie, sizeof(m.cookie));
+				[[fallthrough]];
 			case TreffType::RELAY_BIND:
 				w.u64(m.relayId);
 				w.u32(m.identity);
@@ -233,6 +243,13 @@ namespace
 				m.socket = readSocket(r);
 				m.observed = r.endpoint();
 				break;
+			case TreffType::CHALLENGE:
+				m.room = r.text(MAX_ROOM);
+				r.bytes(m.cookie, sizeof(m.cookie));
+				break;
+			case TreffType::REGISTER_PROVEN:
+				r.bytes(m.cookie, sizeof(m.cookie));
+				[[fallthrough]];
 			case TreffType::REGISTER:
 				m.protocol = r.u32();
 				m.room = r.text(MAX_ROOM);
@@ -320,6 +337,9 @@ namespace
 			case TreffType::RELAY_OPENED:
 				m.relayId = r.u64();
 				break;
+			case TreffType::RELAY_BIND_PROVEN:
+				r.bytes(m.cookie, sizeof(m.cookie));
+				[[fallthrough]];
 			case TreffType::RELAY_BIND:
 				m.relayId = r.u64();
 				m.identity = r.u32();
@@ -348,7 +368,7 @@ namespace
 
 	bool isKnownType(std::uint8_t type)
 	{
-		return type >= static_cast<std::uint8_t>(TreffType::OBSERVE) && type <= static_cast<std::uint8_t>(TreffType::REFUSED);
+		return type >= static_cast<std::uint8_t>(TreffType::OBSERVE) && type <= static_cast<std::uint8_t>(TreffType::RELAY_BIND_PROVEN);
 	}
 }
 
@@ -406,6 +426,31 @@ void padTreffRequest(TreffMessage &message, std::size_t minSize)
 		const std::size_t missing = minSize - size;
 		message.padding = static_cast<std::uint16_t>(missing > TREFF_MAX_PADDING ? TREFF_MAX_PADDING : missing);
 	}
+}
+
+std::uint32_t treffLookupProof(const std::string &fingerprint)
+{
+	std::uint8_t hash[4];
+	crypto_blake2b(hash, sizeof(hash), reinterpret_cast<const std::uint8_t *>(fingerprint.data()), fingerprint.size());
+	std::uint32_t proof = 0;
+	for (std::uint8_t b : hash)
+		proof = (proof << 8) | b;
+	return proof | 0x80000000u;
+}
+
+bool isReachableEndpoint(const WireEndpoint &endpoint, bool allowLoopback)
+{
+	if (!endpoint.isSet() || endpoint.port == 0)
+		return false;
+	const std::uint8_t *a = endpoint.address;
+	if (endpoint.family == 4)
+		return a[0] != 0 && a[0] < 224 && (a[0] != 127 || allowLoopback);
+	if (a[0] == 0xFF)
+		return false;
+	bool zero = true;
+	for (int i = 0; i < 15; ++i)
+		zero = zero && a[i] == 0;
+	return !zero || (a[15] == 1 && allowLoopback);
 }
 
 void relayTokenHash(const std::uint8_t token[16], std::uint8_t out[16])

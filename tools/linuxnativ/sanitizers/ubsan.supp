@@ -1,0 +1,12 @@
+# Copyright (C) 2026 GZH Neo
+# Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
+# (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
+# Suppressions of the UndefinedBehaviorSanitizer for the native game: <check>:<file or function pattern>.
+# Only for third-party libraries and for findings that are recorded and not yet fixed, each with its reason.
+
+# DXC comes as a prebuilt library without type information that matches the one of the program.
+vptr:vulkandxc.cpp
+
+# Recorded and not fixed: the end marker of an intrusive list is converted to the element type before it is
+# checked.
+vptr:LISTNODE.H

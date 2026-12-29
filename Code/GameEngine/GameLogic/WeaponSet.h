@@ -239,6 +239,12 @@ public:
 	UnsignedInt getMostPercentReadyToFireAnyWeapon() const;
 	inline UnsignedInt getNthCommandSourceMask( WeaponSlotType n ) const { return m_curWeaponTemplateSet ? m_curWeaponTemplateSet->getNthCommandSourceMask( n ) : NULL; } 
 
+	/// May a command from this source choose the weapon in this slot?
+	Bool isSlotAllowed( WeaponSlotType n, CommandSourceType cmdSource ) const
+	{
+		return (getNthCommandSourceMask( n ) & ((1 << cmdSource) | CMD_DEFAULT_SWITCH_WEAPON)) != 0;
+	}
+
 	Bool setWeaponLock( WeaponSlotType weaponSlot, WeaponLockType lockType );
 	void releaseWeaponLock(WeaponLockType lockType);
 	Bool isSharedReloadTime() const;

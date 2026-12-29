@@ -39,6 +39,9 @@
 #include <unordered_set>
 #include <vector>
 #include "rendercore_internal.h"
+#if !defined(_WIN32)
+#include "renderwindow.h"
+#endif
 
 // ==================================================================================================
 // 5. Resources
@@ -459,7 +462,8 @@ HRESULT RenderCore::Lock_Surface(WW3DSurfaceHandle surface, WW3DLockedRect* out,
 	if (rect) {
 		const HRESULT hr = Lock_Surface(surface, out, nullptr, flags);
 		if (SUCCEEDED(hr))
-			Offset_Locked_Rect(out, rect, Device_Format_To_WW3DFormat(Gpu_Format_To_Device_Format(surface->gpu_format)));
+			// Main memory holds the logical format, whose pixels may be smaller than those on the GPU.
+			Offset_Locked_Rect(out, rect, Device_Format_To_WW3DFormat(surface->cpu ? surface->cpu_format : Gpu_Format_To_Device_Format(surface->gpu_format)));
 		return hr;
 	}
 
@@ -790,22 +794,26 @@ HRESULT RenderCore::Lock_Vertex_Buffer(WW3DVertexBufferHandle vb, unsigned offse
 {
 	// Preserve ranges that recorded shadow casters still need.
 	if (M->sh_count && vb) Sh_Before_Write(vb, offset, size, (flags & WW3D_LOCK_DISCARD) != 0, false);
+	if (M->rt_cache && vb) Rt_Buffer_Written(vb->gpu);
 	return Lock_Buffer_Object(M->context, vb, offset, size, data, flags);
 }
 
 HRESULT RenderCore::Unlock_Vertex_Buffer(WW3DVertexBufferHandle vb)
 {
+	if (M->rt_cache && vb) Rt_Buffer_Written(vb->gpu);
 	return Unlock_Buffer_Object(M->context, vb, "vb");
 }
 
 HRESULT RenderCore::Lock_Index_Buffer(WW3DIndexBufferHandle ib, unsigned offset, unsigned size, void** data, unsigned flags)
 {
 	if (M->sh_count && ib) Sh_Before_Write(ib, offset, size, (flags & WW3D_LOCK_DISCARD) != 0, true);
+	if (M->rt_cache && ib) Rt_Buffer_Written(ib->gpu);
 	return Lock_Buffer_Object(M->context, ib, offset, size, data, flags);
 }
 
 HRESULT RenderCore::Unlock_Index_Buffer(WW3DIndexBufferHandle ib)
 {
+	if (M->rt_cache && ib) Rt_Buffer_Written(ib->gpu);
 	return Unlock_Buffer_Object(M->context, ib, "ib");
 }
 
@@ -824,6 +832,8 @@ void RenderCore::Release_Resource(WW3DTextureHandle texture)
 	}
 	for (unsigned l = 0; l < WW3DTextureObject::MAX_CPU_LEVELS; ++l) delete[] texture->cpu[l];
 	Gpu_Release(texture->staging);
+	Gpu_Release(texture->dsv);
+	Gpu_Release(texture->depth);
 	Gpu_Release(texture->rtv);
 	Gpu_Release(texture->srv);
 	Gpu_Release(texture->gpu);
@@ -868,7 +878,8 @@ void RenderCore::Release_Resource(WW3DPixelShaderHandle shader)
 	if (shader->detail_variant) Release_Resource(shader->detail_variant);
 	for (int i = 0; i < 2; ++i) if (shader->rock_variant[i]) Release_Resource(shader->rock_variant[i]);
 	for (int i = 0; i < 4; ++i) if (shader->normal_variant[i]) Release_Resource(shader->normal_variant[i]);
-	for (int i = 0; i < 8; ++i) if (shader->light_variant[i]) Release_Resource(shader->light_variant[i]);
+	for (int i = 0; i < 32; ++i) if (shader->light_variant[i]) Release_Resource(shader->light_variant[i]);
+	for (int i = 0; i < 4; ++i) if (shader->shadow_variant[i]) Release_Resource(shader->shadow_variant[i]);
 	delete shader;
 }
 
@@ -902,6 +913,7 @@ static void Release_Buffer_Object(WW3DBufferCommon* b)
 // contents of the static ones again. Dynamic buffers are written anew every time they are used.
 void RenderCore::Restore_Buffer_Contents()
 {
+	Rt_Release_Resources();		// the structures were built from buffers of the lost device
 	if (!s_live_buffers) return;
 	for (WW3DBufferCommon* b : *s_live_buffers) {
 		b->mapped = false;
@@ -917,12 +929,14 @@ void RenderCore::Restore_Buffer_Contents()
 void RenderCore::Release_Resource(WW3DVertexBufferHandle vb)
 {
 	if (vb && vb->refcount == 1 && M->sh_count) Sh_Before_Write(vb, 0, 0, true, false);
+	if (vb && vb->refcount == 1 && M->rt_cache) Rt_Buffer_Written(vb->gpu);
 	Release_Buffer_Object(vb);
 }
 
 void RenderCore::Release_Resource(WW3DIndexBufferHandle ib)
 {
 	if (ib && ib->refcount == 1 && M->sh_count) Sh_Before_Write(ib, 0, 0, true, true);
+	if (ib && ib->refcount == 1 && M->rt_cache) Rt_Buffer_Written(ib->gpu);
 	Release_Buffer_Object(ib);
 }
 
@@ -1205,7 +1219,10 @@ HRESULT RenderCore::Set_Render_Target_Surfaces(WW3DSurfaceHandle render_target, 
 		dsv = depth_stencil->dsv;
 	}
 	else {
-		if (!render_target->dsv) {
+		WW3DTextureObject* owner = render_target->level == 0 ? render_target->owner : nullptr;
+		GpuTexture2D*& depth = owner ? owner->depth : render_target->depth;
+		GpuDepthStencilView*& depth_view = owner ? owner->dsv : render_target->dsv;
+		if (!depth_view) {
 			GPU_TEXTURE2D_DESC dd;
 			::ZeroMemory(&dd, sizeof(dd));
 			dd.Width            = render_target->width;
@@ -1216,10 +1233,11 @@ HRESULT RenderCore::Set_Render_Target_Surfaces(WW3DSurfaceHandle render_target, 
 			dd.SampleDesc.Count = 1;
 			dd.Usage            = GPU_USAGE_DEFAULT;
 			dd.BindFlags        = GPU_BIND_DEPTH_STENCIL;
-			if (SUCCEEDED(M->device->CreateTexture2D(&dd, nullptr, &render_target->depth)))
-				M->device->CreateDepthStencilView(render_target->depth, nullptr, &render_target->dsv);
+			Gpu_Release(depth);
+			if (SUCCEEDED(M->device->CreateTexture2D(&dd, nullptr, &depth)))
+				M->device->CreateDepthStencilView(depth, nullptr, &depth_view);
 		}
-		dsv = render_target->dsv;
+		dsv = depth_view;
 	}
 
 	M->context->OMSetRenderTargets(1, &rtv, dsv);
@@ -1316,6 +1334,7 @@ unsigned __int64 RenderCore::Get_Free_Texture_RAM()
 // page), otherwise in the ANSI code page.
 static FILE* Open_Narrow_For_Write(const char* path)
 {
+#if defined(_WIN32)
 	bool high = false;
 	for (const char* c = path; *c; ++c) high |= static_cast<unsigned char>(*c) > 127;
 	if (high) {
@@ -1323,6 +1342,7 @@ static FILE* Open_Narrow_For_Write(const char* path)
 		if (::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, MAX_PATH) > 0)
 			return _wfopen(wide, L"wb");
 	}
+#endif
 	return fopen(path, "wb");
 }
 
@@ -1396,7 +1416,11 @@ BOOL RenderCore::Show_Cursor(BOOL show)
 {
 	const BOOL was_visible = M->cursor_visible ? TRUE : FALSE;
 	M->cursor_visible = (show != FALSE);
+#if defined(_WIN32)
 	::SetCursor(M->cursor_visible ? static_cast<HCURSOR>(M->cursor) : nullptr);
+#else
+	if (RenderWindowSystem* system = Render_Window_System()) system->Set_Cursor(M->cursor_visible ? M->cursor : nullptr);
+#endif
 	return was_visible;
 }
 
@@ -1411,8 +1435,9 @@ HRESULT RenderCore::Set_Cursor_Properties(unsigned hot_x, unsigned hot_y, WW3DSu
 	// Cursor images are .tga textures; the engine never loads those compressed
 	// (TextureLoader: "No compressed destination format if reading from targa"), so this
 	// is always a 32 bit format. Anything else is an error and is reported.
-	if (bitmap->gpu_format != GPU_FORMAT_B8G8R8A8_UNORM &&
-		bitmap->gpu_format != GPU_FORMAT_B8G8R8X8_UNORM) {
+	if ((bitmap->gpu_format != GPU_FORMAT_B8G8R8A8_UNORM &&
+		bitmap->gpu_format != GPU_FORMAT_B8G8R8X8_UNORM) ||
+		(bitmap->cpu && Get_Bytes_Per_Pixel(Device_Format_To_WW3DFormat(bitmap->cpu_format)) != 4)) {
 		Log_Missing("mouse cursor in a format other than B8G8R8A8");
 		return static_cast<HRESULT>(WW3D_ERR_INVALIDCALL);
 	}
@@ -1453,6 +1478,7 @@ HRESULT RenderCore::Set_Cursor_Properties(unsigned hot_x, unsigned hot_y, WW3DSu
 		pitch  = mapped.RowPitch;
 	}
 
+#if defined(_WIN32)
 	// Colour image as a top-down 32 bit DIB (negative height). Windows uses the alpha
 	// channel when the colour image has 32 bits; the mask must still exist.
 	BITMAPINFO bi;
@@ -1508,6 +1534,29 @@ HRESULT RenderCore::Set_Cursor_Properties(unsigned hot_x, unsigned hot_y, WW3DSu
 	if (M->cursor) ::DestroyIcon(static_cast<HICON>(M->cursor));
 	M->cursor = icon;
 	if (M->cursor_visible) ::SetCursor(static_cast<HCURSOR>(M->cursor));
+#else
+	// The window system takes the pixels themselves: B G R A, rows from the top.
+	std::vector<unsigned char> image(static_cast<size_t>(width) * height * 4);
+	for (unsigned row = 0; row < height; ++row) {
+		::memcpy(image.data() + static_cast<size_t>(row) * width * 4, pixels + static_cast<size_t>(row) * pitch, static_cast<size_t>(width) * 4);
+	}
+	// X8 formats have no usable alpha channel -- make everything opaque.
+	if (bitmap->gpu_format == GPU_FORMAT_B8G8R8X8_UNORM) {
+		for (size_t i = 0; i < static_cast<size_t>(width) * height; ++i) image[i * 4 + 3] = 0xFF;
+	}
+	if (staging) {
+		M->context->Unmap(staging, 0);
+		staging->Release();
+	}
+
+	RenderWindowSystem* system = Render_Window_System();
+	void* cursor = system ? system->Create_Cursor(image.data(), width, height, width * 4, hot_x, hot_y) : nullptr;
+	if (!cursor) return static_cast<HRESULT>(WW3D_ERR_INVALIDCALL);
+
+	if (M->cursor) system->Destroy_Cursor(M->cursor);
+	M->cursor = cursor;
+	if (M->cursor_visible) system->Set_Cursor(M->cursor);
+#endif
 	return static_cast<HRESULT>(WW3D_OK);
 }
 

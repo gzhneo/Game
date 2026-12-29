@@ -109,13 +109,13 @@ bool checkOne(const fs::path &path)
 	LoadedMap loaded = loadMap(path);
 	if (!loaded.result.ok())
 	{
-		std::printf("FAIL  %s: %s\n", path.string().c_str(), loaded.result.error.c_str());
+		std::printf("FAIL  %s: %s\n", pathText(path).c_str(), loaded.result.error.c_str());
 		return false;
 	}
 	WriteResult written = writeMap(loaded.result.map);
 	if (!written.ok())
 	{
-		std::printf("FAIL  %s: write: %s\n", path.string().c_str(), written.error.c_str());
+		std::printf("FAIL  %s: write: %s\n", pathText(path).c_str(), written.error.c_str());
 		printWarnings(loaded.result);
 		return false;
 	}
@@ -126,11 +126,11 @@ bool checkOne(const fs::path &path)
 		// Pack with the compression the file has, to compare the encoder too.
 		if (!pack(written.bytes, loaded.compression, packed, error))
 		{
-			std::printf("FAIL  %s: pack: %s\n", path.string().c_str(), error.c_str());
+			std::printf("FAIL  %s: pack: %s\n", pathText(path).c_str(), error.c_str());
 			return false;
 		}
 		const bool sameFile = packed == loaded.fileBytes;
-		std::printf("%s  %s%s\n", sameFile ? "OK  " : "DATA", path.string().c_str(),
+		std::printf("%s  %s%s\n", sameFile ? "OK  " : "DATA", pathText(path).c_str(),
 			sameFile ? "" : " (chunk data identical, packed file differs)");
 		printWarnings(loaded.result);
 		return true;
@@ -148,9 +148,9 @@ bool checkOne(const fs::path &path)
 			onlyUpgraded = false;
 	}
 	if (onlyUpgraded)
-		std::printf("UPGR  %s (older chunk versions, written in the newest; content read back unchanged)\n", path.string().c_str());
+		std::printf("UPGR  %s (older chunk versions, written in the newest; content read back unchanged)\n", pathText(path).c_str());
 	else
-		std::printf("DIFF  %s: chunk data differs at offset %zu (%zu vs %zu bytes)%s\n", path.string().c_str(),
+		std::printf("DIFF  %s: chunk data differs at offset %zu (%zu vs %zu bytes)%s\n", pathText(path).c_str(),
 			firstDifference(written.bytes, loaded.chunkBytes), written.bytes.size(), loaded.chunkBytes.size(),
 			!again.ok() ? ", written map not readable" : (sameMap ? "" : ", content differs after reading back"));
 	for (const std::string &d : differing)

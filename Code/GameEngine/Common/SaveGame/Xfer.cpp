@@ -36,6 +36,7 @@
 #include "Common/GameState.h"
 #include "Common/Xfer.h"
 #include "Common/BitFlagsIO.h"
+#include "Engine/Utf16.h"
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
@@ -201,7 +202,9 @@ void Xfer::xferMarkerLabel( AsciiString asciiStringData )
 void Xfer::xferUnicodeString( UnicodeString *unicodeStringData )
 {
 
-	xferImplementation( (void *)unicodeStringData->str(), sizeof( WideChar ) * unicodeStringData->getLength() );
+	// UTF-16 code units, whatever the width of WideChar
+	const Engine::Utf16::WideText text( unicodeStringData->str(), static_cast<size_t>( unicodeStringData->getLength() ) );
+	xferImplementation( const_cast<void *>( text.bytes() ), static_cast<Int>( text.byteSize() ) );
 
 }  // end xferUnicodeString
 

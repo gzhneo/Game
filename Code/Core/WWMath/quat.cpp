@@ -413,7 +413,7 @@ Quaternion Cached_Slerp(const Quaternion & p,const Quaternion & q,float alpha,Sl
 	} else {
 
 		// normal slerp!
-		oo_sin_t = 1.0f / slerpinfo->Theta;
+		oo_sin_t = 1.0f / slerpinfo->SinT;
 		beta = WWMath::Sin(slerpinfo->Theta - alpha*slerpinfo->Theta) * oo_sin_t;
 		alpha = WWMath::Sin(alpha*slerpinfo->Theta) * oo_sin_t;
 	}
@@ -445,7 +445,7 @@ void Cached_Slerp(const Quaternion & p,const Quaternion & q,float alpha,SlerpInf
 	} else {
 
 		// normal slerp!
-		oo_sin_t = 1.0f / slerpinfo->Theta;
+		oo_sin_t = 1.0f / slerpinfo->SinT;
 		beta = WWMath::Sin(slerpinfo->Theta - alpha*slerpinfo->Theta) * oo_sin_t;
 		alpha = WWMath::Sin(alpha*slerpinfo->Theta) * oo_sin_t;
 	}

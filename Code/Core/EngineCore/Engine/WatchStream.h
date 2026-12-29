@@ -103,6 +103,7 @@ private:
 
 	std::uint32_t m_received = 0;
 	std::map<std::uint32_t, std::vector<std::uint8_t>> m_early;	///< by offset, all beyond m_received
+	std::size_t m_earlyBytes = 0;	///< sum of m_early
 	std::uint32_t m_playable = 0;
 	WatchMark m_latest;
 	std::vector<WatchMark> m_pending;

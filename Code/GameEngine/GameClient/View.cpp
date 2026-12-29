@@ -37,6 +37,7 @@
 #include "GameNetwork/GameInfo.h"
 #include "Common/Recorder.h"
 #include "formatinto.h"
+#include "LogicMath/LogicMath.h"
 
 UnsignedInt View::m_idNext = 1;
 
@@ -201,7 +202,7 @@ Real View::getOverlayZoom( void )
 	if( normalMax <= 0.0f || cameraHeight <= 0.0f || height <= normalMax )
 		return zoom;
 	const Real zoomAtNormal = zoom - (height - normalMax) / cameraHeight;
-	Real grow = static_cast<Real>(pow( height / normalMax, 0.6 ));
+	Real grow = static_cast<Real>(LogicMath::pow( height / normalMax, 0.6 ));
 	const Real MAX_GROW = 1.0f / 0.7f;
 	if( grow > MAX_GROW )
 		grow = MAX_GROW;

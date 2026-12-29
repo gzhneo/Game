@@ -11,7 +11,11 @@
 // copy and the screen space effects keep the projection without offset. At the start of the post-processing
 // (Fx_Scene_3D_Done) Fx_Run_TAA blends the frame into a history (two targets of the scene size, used in turn) and
 // copies the result back into the scene (taa.ps.hlsl); bloom, sharpening, grading and dithering follow on the
-// smoothed image. Without its effect nothing here runs and the projection stays as the engine set it.
+// smoothed image. Short bright effects (tracers, sparks, muzzle flashes) would show only a tenth of their brightness in
+// their first frame: Scene_Effects_Begin copies the scene before they are drawn, Taa_Effects_Mask compares it with the
+// finished scene, and the blend takes more of the new frame there. With HDR the bloom comes from the scene before the
+// smoothing; Taa_Smooth_Bloom gives its finest level a history of its own. Without RENDER_EFFECT_TAA nothing here runs
+// and the projection stays as the engine set it.
 
 #include "renderobjects.h"
 #include "rendercore.h"
@@ -27,10 +31,21 @@ struct TaaCB
 {
 	WW3DMatrixRaw	reproj;
 	FFPFloat4		params;
+	FFPFloat4		effects;
 };
 
 static const unsigned TAA_PHASES   = 8;
 static const float    TAA_NEW_WEIGHT = 0.1f;		///< share of the new frame in the history
+// Where effects brighten the scene: a short flash has no time to build up in the history. The high share is for effects
+// that were not there in the previous frame; lasting ones keep most of the smoothing.
+static const float    TAA_FLASH_WEIGHT = 0.8f;
+static const float    TAA_EFFECT_WEIGHT = 0.15f;
+// Bloom level: share of the new frame where the glow lasts, where it is new and where it has ended. A beam about a pixel
+// wide is hit by a different number of pixels in every jitter phase, and its halo would pulse with them.
+static const float    TAA_BLOOM_WEIGHT = 0.2f;
+static const float    TAA_BLOOM_NEW_WEIGHT = 1.0f;
+static const float    TAA_BLOOM_OFF_WEIGHT = 0.4f;
+static const unsigned TAA_PASSES = 4;
 
 static float Taa_Halton(unsigned index, unsigned base)
 {
@@ -131,9 +146,29 @@ const WW3DMatrixRaw& RenderCore::Taa_Jitter_Projection()
 	return M->taa_projection;
 }
 
-bool RenderCore::Taa_Ensure_Resources()
+bool RenderCore::Taa_Ensure_Shaders()
 {
 	if (M->taa_failed || !M->device) return false;
+	if (!M->taa_cb) M->taa_cb = Create_Constant_Buffer(M->device, sizeof(TaaCB));
+	for (unsigned pass = 0; pass < TAA_PASSES; ++pass) {
+		if (M->taa_ps[pass]) continue;
+		char value[2] = { (char)('0' + pass), 0 };
+		GPU_SHADER_MACRO macros[2];
+		macros[0].Name = "TAA_PASS"; macros[0].Definition = value;
+		macros[1].Name = nullptr;    macros[1].Definition = nullptr;
+		M->taa_ps[pass] = Fx_Create_Pixel_Shader(M->device, "taa.ps.hlsl", macros);
+		if (!M->taa_ps[pass]) {
+			WWDEBUG_SAY(("D3D11 effects: taa.ps.hlsl (pass %u) does not compile, TAA off\n", pass));
+			M->taa_failed = true;
+			return false;
+		}
+	}
+	return M->taa_cb != nullptr;
+}
+
+bool RenderCore::Taa_Ensure_Resources()
+{
+	if (!Taa_Ensure_Shaders()) return false;
 	if (M->taa_tex[0] && (M->taa_format != M->scene_format || M->taa_width != M->scene_width || M->taa_height != M->scene_height))
 		Taa_Release_Targets();
 	if (!M->taa_tex[0]) {
@@ -157,21 +192,134 @@ bool RenderCore::Taa_Ensure_Resources()
 		M->taa_height = M->scene_height;
 		M->taa_valid = false;
 	}
-	if (!M->taa_cb) M->taa_cb = Create_Constant_Buffer(M->device, sizeof(TaaCB));
-	for (unsigned pass = 0; pass < 2; ++pass) {
-		if (M->taa_ps[pass]) continue;
-		char value[2] = { (char)('0' + pass), 0 };
-		GPU_SHADER_MACRO macros[2];
-		macros[0].Name = "TAA_PASS"; macros[0].Definition = value;
-		macros[1].Name = nullptr;    macros[1].Definition = nullptr;
-		M->taa_ps[pass] = Fx_Create_Pixel_Shader(M->device, "taa.ps.hlsl", macros);
-		if (!M->taa_ps[pass]) {
-			WWDEBUG_SAY(("D3D11 effects: taa.ps.hlsl (pass %u) does not compile, TAA off\n", pass));
-			M->taa_failed = true;
-			return false;
+	return true;
+}
+
+// Copy of the scene before the effects and the two masks. Apart from the history, whose format is that of the scene after
+// the tone curve; the copy has the format before it.
+bool RenderCore::Taa_Ensure_Effects_Targets()
+{
+	if (M->taa_base_tex && (M->taa_base_format != M->scene_format || M->taa_base_width != M->scene_width || M->taa_base_height != M->scene_height))
+		Taa_Release_Effects_Targets();
+	if (M->taa_base_tex) return true;
+	GPU_TEXTURE2D_DESC td;
+	::ZeroMemory(&td, sizeof(td));
+	td.Width = M->scene_width; td.Height = M->scene_height; td.MipLevels = 1; td.ArraySize = 1;
+	td.Format = M->scene_format;
+	td.SampleDesc.Count = 1;
+	td.Usage = GPU_USAGE_DEFAULT;
+	td.BindFlags = GPU_BIND_SHADER_RESOURCE;
+	bool ok = SUCCEEDED(M->device->CreateTexture2D(&td, nullptr, &M->taa_base_tex)) &&
+		SUCCEEDED(M->device->CreateShaderResourceView(M->taa_base_tex, nullptr, &M->taa_base_srv));
+	td.Format = GPU_FORMAT_R8_UNORM;
+	td.BindFlags = GPU_BIND_RENDER_TARGET | GPU_BIND_SHADER_RESOURCE;
+	for (int i = 0; i < 2 && ok; ++i) {
+		ok = SUCCEEDED(M->device->CreateTexture2D(&td, nullptr, &M->taa_mask_tex[i])) &&
+			SUCCEEDED(M->device->CreateRenderTargetView(M->taa_mask_tex[i], nullptr, &M->taa_mask_rtv[i])) &&
+			SUCCEEDED(M->device->CreateShaderResourceView(M->taa_mask_tex[i], nullptr, &M->taa_mask_srv[i]));
+	}
+	if (!ok) {
+		Taa_Release_Effects_Targets();
+		return false;
+	}
+	M->taa_base_format = M->scene_format;
+	M->taa_base_width = M->scene_width;
+	M->taa_base_height = M->scene_height;
+	return true;
+}
+
+void RenderCore::Taa_Release_Effects_Targets()
+{
+	Gpu_Release(M->taa_base_srv);
+	Gpu_Release(M->taa_base_tex);
+	M->taa_base_frame = 0;
+	for (int i = 0; i < 2; ++i) {
+		Gpu_Release(M->taa_mask_srv[i]);
+		Gpu_Release(M->taa_mask_rtv[i]);
+		Gpu_Release(M->taa_mask_tex[i]);
+		M->taa_mask_frame[i] = 0;
+		Gpu_Release(M->taa_bloom_srv[i]);
+		Gpu_Release(M->taa_bloom_rtv[i]);
+		Gpu_Release(M->taa_bloom_tex[i]);
+		M->taa_bloom_frame[i] = 0;
+	}
+}
+
+void RenderCore::Scene_Effects_Begin()
+{
+	// Only in the scene pass that is smoothed (the jittered one, after its Scene_Opaque_Done) and once per frame.
+	if (!M->taa_in_scene || !M->context || !M->fx_vs || M->current_render_target || M->fx_opaque_frame != M->fx_frame + 1 ||
+		M->taa_base_frame == M->fx_frame + 1 || !Taa_Ensure_Effects_Targets()) return;
+	if (M->sample_count > 1) M->context->ResolveSubresource(M->taa_base_tex, 0, M->scene_color, 0, M->scene_format);
+	else M->context->CopyResource(M->taa_base_tex, M->scene_color);
+	++number_of_API_calls;
+	M->taa_base_frame = M->fx_frame + 1;
+}
+
+// Pass 2 of taa.ps.hlsl. `scene` has the format of the copy: with HDR this runs before the tone curve (Scene_3D_Done).
+void RenderCore::Taa_Effects_Mask(GpuShaderResourceView* scene)
+{
+	const unsigned cur = M->taa_index;
+	if (!scene || M->taa_base_frame != M->fx_frame + 1 || M->taa_mask_frame[cur] == M->fx_frame + 1 || !Taa_Ensure_Shaders()) return;
+	WW3DViewport vp;
+	vp.X = 0;  vp.Y = 0;  vp.Width = M->scene_width;  vp.Height = M->scene_height;  vp.MinZ = 0.0f;  vp.MaxZ = 1.0f;
+	GpuContext* c = M->context;
+	c->PSSetShaderResources(2, 1, &M->taa_base_srv);
+	Fx_Full_Screen_Pass(M->taa_mask_rtv[cur], vp, M->taa_ps[2], scene, nullptr, M->fx_blend_all);
+	GpuShaderResourceView* null_srv = nullptr;
+	c->PSSetShaderResources(2, 1, &null_srv);
+	number_of_API_calls += 2;
+	Fx_Restore_Bindings();
+	M->taa_mask_frame[cur] = M->fx_frame + 1;
+}
+
+// Pass 3 of taa.ps.hlsl, between the bloom prefilter and the coarser levels. Runs before Fx_Run_TAA of this frame, so
+// taa_prev_view_proj and taa_frame still belong to the previous one.
+void RenderCore::Taa_Smooth_Bloom()
+{
+	const unsigned cur = M->taa_index, prev = cur ^ 1u;
+	if (!M->fx_depth_valid || !M->fx_depth_handle || !Taa_Ensure_Shaders()) return;
+	if (!M->taa_bloom_tex[0]) {
+		GPU_TEXTURE2D_DESC td;
+		::ZeroMemory(&td, sizeof(td));
+		td.Width = M->fx_glow_w[0]; td.Height = M->fx_glow_h[0]; td.MipLevels = 1; td.ArraySize = 1;
+		td.Format = GPU_FORMAT_R11G11B10_FLOAT;		// that of the bloom levels
+		td.SampleDesc.Count = 1;
+		td.Usage = GPU_USAGE_DEFAULT;
+		td.BindFlags = GPU_BIND_RENDER_TARGET | GPU_BIND_SHADER_RESOURCE;
+		for (int i = 0; i < 2; ++i) {
+			if (FAILED(M->device->CreateTexture2D(&td, nullptr, &M->taa_bloom_tex[i])) ||
+				FAILED(M->device->CreateRenderTargetView(M->taa_bloom_tex[i], nullptr, &M->taa_bloom_rtv[i])) ||
+				FAILED(M->device->CreateShaderResourceView(M->taa_bloom_tex[i], nullptr, &M->taa_bloom_srv[i]))) {
+				Taa_Release_Effects_Targets();
+				return;
+			}
+			M->taa_bloom_frame[i] = 0;
 		}
 	}
-	return M->taa_cb != nullptr;
+	TaaCB cb;
+	::ZeroMemory(&cb, sizeof(cb));
+	WW3DMatrixRaw inv_view;
+	const bool history = M->taa_valid && M->taa_frame == M->fx_frame && M->taa_bloom_frame[prev] == M->fx_frame &&
+		Taa_Affine_Inverse(M->fx_view, inv_view);
+	if (history) Mat_Multiply(inv_view, M->taa_prev_view_proj, cb.reproj);
+	Fx_Set_Float4(cb.params, TAA_BLOOM_WEIGHT, history ? 1.0f : 0.0f, (float)M->scene_width, (float)M->scene_height);
+	Fx_Set_Float4(cb.effects, TAA_BLOOM_NEW_WEIGHT, TAA_BLOOM_OFF_WEIGHT, 0.0f, 0.0f);
+	Upload_Constant_Buffer(M->context, M->taa_cb, &cb, sizeof(cb));
+
+	// e_source holds the size of level 0 from the prefilter.
+	WW3DViewport vp;
+	vp.X = 0;  vp.Y = 0;  vp.Width = M->fx_glow_w[0];  vp.Height = M->fx_glow_h[0];  vp.MinZ = 0.0f;  vp.MaxZ = 1.0f;
+	GpuContext* c = M->context;
+	c->PSSetConstantBuffers(RENDER_SLOT_CB_TAA, 1, &M->taa_cb);
+	c->PSSetShaderResources(2, 1, &M->taa_bloom_srv[prev]);
+	Fx_Full_Screen_Pass(M->taa_bloom_rtv[cur], vp, M->taa_ps[3], M->fx_glow_srv[0], M->fx_depth_handle->srv, M->fx_blend_copy);
+	GpuShaderResourceView* null_srv = nullptr;
+	c->PSSetShaderResources(2, 1, &null_srv);
+	// The coarser levels are added into level 0 later, so the history stays a texture of its own.
+	c->CopyResource(M->fx_glow_tex[0], M->taa_bloom_tex[cur]);
+	number_of_API_calls += 4;
+	M->taa_bloom_frame[cur] = M->fx_frame + 1;
 }
 
 void RenderCore::Fx_Run_TAA(int x0, int y0, int x1, int y1)
@@ -194,6 +342,7 @@ void RenderCore::Fx_Run_TAA(int x0, int y0, int x1, int y1)
 		M->context->ResolveSubresource(M->resolve_target, 0, M->scene_color, 0, M->scene_format);
 		source = M->fx_resolve_srv;
 	}
+	Taa_Effects_Mask(source);		// with HDR already done
 
 	// Camera space of this frame -> clip space of the previous frame, both from the depth copy (the scene camera, without
 	// jitter); by now the engine may have set another projection for the overlays.
@@ -207,6 +356,10 @@ void RenderCore::Fx_Run_TAA(int x0, int y0, int x1, int y1)
 	float px, py;
 	Taa_Jitter_Pixels(M->fx_frame - M->taa_phase_base, &px, &py);
 	Fx_Set_Float4(cb.params, TAA_NEW_WEIGHT, history ? 1.0f : 0.0f, px, py);
+	const unsigned cur = M->taa_index, prev = cur ^ 1u;
+	const bool mask = M->taa_mask_frame[cur] == M->fx_frame + 1;
+	const bool mask_before = M->taa_mask_frame[prev] == M->fx_frame;
+	Fx_Set_Float4(cb.effects, mask ? TAA_FLASH_WEIGHT : TAA_NEW_WEIGHT, mask ? TAA_EFFECT_WEIGHT : TAA_NEW_WEIGHT, mask_before ? 1.0f : 0.0f, 0.0f);
 	Upload_Constant_Buffer(M->context, M->taa_cb, &cb, sizeof(cb));
 
 	FFPEffectsCB& ecb = M->fx_cb_data;
@@ -219,16 +372,16 @@ void RenderCore::Fx_Run_TAA(int x0, int y0, int x1, int y1)
 	Fx_Upload_Constants();
 
 	GpuContext* c = M->context;
-	const unsigned cur = M->taa_index, prev = cur ^ 1u;
 	WW3DViewport vp;
 	vp.X = (unsigned)x0;  vp.Y = (unsigned)y0;  vp.Width = (unsigned)(x1 - x0);  vp.Height = (unsigned)(y1 - y0);
 	vp.MinZ = 0.0f;  vp.MaxZ = 1.0f;
 	Fx_Unbind_Scene_Copies();
 	c->PSSetConstantBuffers(RENDER_SLOT_CB_TAA, 1, &M->taa_cb);
-	c->PSSetShaderResources(2, 1, &M->taa_srv[prev]);
+	GpuShaderResourceView* inputs[3] = { M->taa_srv[prev], M->taa_mask_srv[cur], M->taa_mask_srv[prev] };
+	c->PSSetShaderResources(2, 3, inputs);
 	Fx_Full_Screen_Pass(M->taa_rtv[cur], vp, M->taa_ps[0], source, M->fx_depth_handle->srv, M->fx_blend_copy);
-	GpuShaderResourceView* null_srv = nullptr;
-	c->PSSetShaderResources(2, 1, &null_srv);
+	GpuShaderResourceView* null_srv[3] = { nullptr, nullptr, nullptr };
+	c->PSSetShaderResources(2, 3, null_srv);
 	Fx_Full_Screen_Pass(M->scene_rtv, vp, M->taa_ps[1], M->taa_srv[cur], nullptr, M->fx_blend_copy);
 	number_of_API_calls += 4;
 	Fx_Restore_Bindings();
@@ -254,7 +407,8 @@ void RenderCore::Taa_Release_Targets()
 void RenderCore::Taa_Release_Resources()
 {
 	Taa_Release_Targets();
-	for (int i = 0; i < 2; ++i) Gpu_Release(M->taa_ps[i]);
+	Taa_Release_Effects_Targets();
+	for (unsigned i = 0; i < TAA_PASSES; ++i) Gpu_Release(M->taa_ps[i]);
 	Gpu_Release(M->taa_cb);
 	M->taa_failed = false;
 }

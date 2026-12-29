@@ -77,6 +77,7 @@
 #include "Common/CRCDebug.h"
 
 #include <algorithm>
+#include "LogicMath/LogicMath.h"
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
@@ -366,7 +367,7 @@ public:
 			}
 
 
-			Real orient = atan2( moveToPos.y - startPos.y, moveToPos.x - startPos.x);
+			Real orient = LogicMath::atan2f( moveToPos.y - startPos.y, moveToPos.x - startPos.x);
 			if( m_data.m_distToTarget > 0 )
 			{
 				const Real SLOP = 1.5f;
@@ -1116,7 +1117,7 @@ protected:
 
 				objUp->applyForce(&force);
 				if (m_orientInForceDirection)
-					orientation = atan2(force.y, force.x);
+					orientation = LogicMath::atan2f(force.y, force.x);
 
 			}
 		}
@@ -1204,7 +1205,7 @@ protected:
 				objUp->applyForce(&force);
 				if (m_orientInForceDirection)
 				{
-					orientation = atan2(force.y, force.x);
+					orientation = LogicMath::atan2f(force.y, force.x);
 				}
 				DUMPREAL(orientation);
 				objUp->setAngles(orientation, 0, 0);
@@ -1354,11 +1355,8 @@ protected:
 			if (m_nameAreObjects)
 				tmpl = TheThingFactory->findTemplate(m_names[pick]);
 			else
-			{	//this is using the generic debris type so it's probably safe to
-				//remove if requested by the GameLOD manager.
-				if (TheGameLODManager->isDebrisSkipped())
-					continue;
-
+			{
+				// Debris are logic objects, so their number must not depend on the frame rate of this computer.
 				tmpl = debrisTemplate;
 			}
 			DEBUG_ASSERTCRASH(tmpl, ("Object %s not found\n",m_names[pick].str()));

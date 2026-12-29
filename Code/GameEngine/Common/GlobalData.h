@@ -34,6 +34,7 @@
 #define _GLOBALDATA_H_
 
 #include "Common/GameCommon.h"	// ensure we get DUMP_PERF_STATS, or not
+#include "Common/AIPartSwitches.h"
 #include "Common/AsciiString.h"
 #include "Common/GameType.h"
 #include "Common/GameMemory.h"
@@ -57,7 +58,7 @@ enum AIDebugOptions : int;	// Explicit underlying type so the forward declaratio
 const Int MAX_GLOBAL_LIGHTS	= 3;
 
 /// Parts of the new AI that -aiOff can switch off, to measure each part on its own.
-enum AIPart : UnsignedInt
+enum AIPart : UnsignedInt64
 {
 	AI_PART_FORECAST_RETREAT	= 0x001,	///< -aiOff forecast: retreat when the planner forecasts a lost fight
 	AI_PART_CONFIRM						= 0x002,	///< -aiOff confirm: that retreat only after several plans and losses
@@ -87,11 +88,39 @@ enum AIPart : UnsignedInt
 	AI_PART_MIX								= 0x40000,	///< -aiOff mix: the next unit is chosen by cost and counter score, not by the gap to the wanted role shares
 	AI_PART_MEMORY_MIX				= 0x20000,	///< -aiOff memorymix: the enemy mix of the counters counts seen units only
 	AI_PART_ENERGY						= 0x10000,	///< -aiOff energy: power plants before the consumer that would tip the energy balance
-	AI_PART_UNKNOWN						= 0x80000000	///< a name -aiOff did not know
+	AI_PART_TIER							= 0x10000000,	///< -aiOff tier: Brutal+ and Brutal++ run as plain Brutal
+	AI_PART_LATE_PRESSURE			= 0x20000000,	///< -aiOff latepressure: no extra war factories, deeper queues and smaller waves after minute 20
+	AI_PART_PASS_LISTS				= 0x40000000,	///< -aiOff passlists: every query walks the whole object list instead of the lists filled once per frame
+	AI_PART_UNKNOWN						= 0x80000000,	///< a name -aiOff did not know
+	AI_PART_WORKERS						= 0x100000000ULL,	///< -aiOff workers: keep two to five dozers or workers and replace lost ones at once, in any producing building
+	AI_PART_HEADQUARTERS			= 0x200000000ULL,	///< -aiOff headquarters: a lost command center is rebuilt before all other own priority builds, at a safe site
+	AI_PART_GUARD							= 0x400000000ULL,	///< -aiOff guard: hurt or threatened workers fall back, free defenders attack the attacker, far sites wait for quiet
+	AI_PART_POWER_NEED				= 0x1000000000ULL,	///< -aiOff powerneed: power plants only up to the usual margin; a consumer that needs more waits and holds up the build list
+	AI_PART_ECHELONS					= 0x2000000000ULL,	///< -aiOff echelons: an attack goes to its target in one move instead of marching together leg by leg
+	AI_PART_REGROUP						= 0x4000000000ULL,	///< -aiOff regroup: reinforcements follow one by one, a broken-off force is released on the spot, hurt units are not repaired
+	AI_PART_POWERS						= 0x8000000000ULL,	///< -aiOff powers: superweapons and general powers go off only when the skirmish scripts ask, with one common waiting time
+	AI_PART_OWN_SUPERWEAPON		= 0x10000000000ULL,	///< -aiOff ownsuperweapon: superweapon buildings only where the skirmish scripts order them
+	AI_PART_AIR								= 0x20000000000ULL,	///< -aiOff air: aircraft only as the skirmish scripts order and lead them
+	AI_PART_COMBINED					= 0x40000000000ULL,	///< -aiOff combined: powers, jets, the wave behind and allies strike on their own, not together with the assault
+	AI_PART_RESCOUT						= 0x80000000000ULL,	///< -aiOff rescout: scouting ends when every start position was seen once
+	AI_PART_SKILLS						= 0x100000000000ULL,	///< -aiOff skills: one of the science lists of the side at random
+	AI_PART_BATTLE_PLANS			= 0x200000000000ULL,	///< -aiOff battleplans: only the skirmish scripts choose a battle plan
+	AI_PART_SQUAD_SIZE				= 0x400000000000ULL,	///< -aiOff squadsize: an attack squad is sized for the known defenders at the target only, whatever the attack must be worth
+	AI_PART_FUND_RELEASE			= 0x800000000000ULL,	///< -aiOff fundrelease: money put aside for a superweapon or airfield stays put aside while neither can be ordered
+	AI_PART_REINFORCEMENTS		= 0x1000000000000ULL,	///< -aiOff reinforcements (off by default): the size and the start of an attack count enemies that may come to help the target
+	AI_PART_OUTLOOK						= 0x2000000000000ULL,	///< -aiOff outlook (off by default): an attack is judged by the enemies in memory only, as if there were no others
+	AI_PART_OPENINGS					= 0x4000000000000ULL,	///< -aiOff openings (off by default): no counterattack after a beaten wave, no turn to weakly held outposts
+	AI_PART_FINISH						= 0x8000000000000ULL,	///< -aiOff finish: a far superior army attacks as usual (reserve, squad size, pauses, retreat), no search for the last buildings
+	AI_PART_SITE_SUPPORT			= 0x10000000000000ULL,	///< -aiOff sitesupport: the forecast of a running attack counts only the attack force itself, not the own and allied units next to it
+	AI_PART_COMMIT						= 0x20000000000000ULL,	///< -aiOn commit: an attack leaves only a part of the usual reserve at home while no enemy is near the base (off by default)
+	AI_PART_PARKED						= 0x40000000000000ULL,	///< -aiOff parked: aircraft standing on the ground count as flying defenders, which only anti-air weapons can fight
+	AI_PART_GUARDS						= 0x80000000000000ULL,	///< -aiOff guards: units on guard that a script team gave back stay on guard for good
+	AI_PART_SELLOFF						= 0x800000000ULL	///< -aiOff selloff: the skirmish scripts may sell every building although the AI still has a factory or combat units
 };
 
 /// Off unless -aiOn names them: they did not raise the win rate.
-constexpr UnsignedInt AI_PARTS_OFF_BY_DEFAULT = AI_PART_FACTORIES | AI_PART_EARLY_PRODUCTION | AI_PART_EARLY_ATTACK | AI_PART_RELEASE;
+constexpr UnsignedInt64 AI_PARTS_OFF_BY_DEFAULT = AI_PART_FACTORIES | AI_PART_EARLY_PRODUCTION | AI_PART_EARLY_ATTACK | AI_PART_RELEASE
+	| AI_PART_REINFORCEMENTS | AI_PART_OUTLOOK | AI_PART_OPENINGS | AI_PART_COMMIT;
 
 //-------------------------------------------------------------------------------------------------
 /** Global data container class
@@ -132,12 +161,26 @@ public:
 	/// sets bit 24; "gtao" sets bit 25; "taa" sets bit 26; "terrainlight" (also "bodenlicht") sets bit 27; "flatsnow[=x]"
 	/// (also "schneeflach") sets bit 29 and the share of snow on flat ground (0..1); "modellight" (also "modelllicht") sets
 	/// bit 30; "heightfog[=x]" (also "hoehennebel") and "sunshafts[=x]" (also "lichtstrahlen") set bit 31 and their
-	/// strength (0..2, 1 without a value).
+	/// strength (0..2, 1 without a value). "gpusmoke[=x]" (also "gpurauch") sets no bit, only the smoke density (0..2, 0 = off).
+	/// "rockmantle[=x]" (also "felsmantel") sets no bit, only the displacement of the rock mantle (0..2, 0 = off).
+	/// "rtshadows[=n]" sets no bit either, only the rays per pixel of ray traced shadows (1..8, 1 without a value, 0 = off).
+	/// "rtlights[=n]" likewise: the number of dynamic lights with a ray traced shadow (1..32, 8 without a value, 0 = off).
+	/// "rtrock[=n]": the same for the ray traced light of the rock mantle (1..4, 2 without a value, 0 = off).
+	/// "rtreflections" likewise sets no bit: ray traced reflections on water (1 = on).
+	/// "rtsmoke[=0..1]" likewise: smoke and dust in ray traced sun shadows (1 without a value, 0 = off).
+	/// "beamglow[=x]", "shockwave[=x]" and "embers[=x]" likewise: strength (0..2, 1 without a value, 0 = off) of the hot core
+	/// and halo of laser beams, of the distortion ring of large explosions and of the glow of fresh scorch marks.
+	/// "clouds[=x]", "groundmist[=x]" and "snowfall[=x]" set no bit, only their strength (0..2, 1 without a value, 0 = off).
+	/// "skylight[=x]", "smokeshadows[=x]", "snowcover[=x]" and "snowtracks[=x]" set no bit, only their strength (0..2, 1 without a value, 0 = off).
 	static Bool parseRenderEffects( const char *list, UnsignedInt *flags, Real *sharpen, Int *msaa, UnsignedInt base = 0, Int *shadowMapSize = nullptr,
 		Real *shadowTerrain = nullptr, Real *terrainDetail = nullptr, Real *terrainRock = nullptr,
 		Real *bloom = nullptr, Real *heat = nullptr, Real *haze = nullptr, Real *lights = nullptr, Real *particleLight = nullptr,
 		Real *terrainNormal = nullptr, Real *terrainTess = nullptr, Real *rockTess = nullptr, Real *shadowSoft = nullptr,
-		Real *flatSnow = nullptr, Real *heightFog = nullptr, Real *sunShafts = nullptr );
+		Real *flatSnow = nullptr, Real *heightFog = nullptr, Real *sunShafts = nullptr, Real *gpuSmoke = nullptr, Int *rtShadows = nullptr,
+		Int *rtLights = nullptr, Int *rtReflections = nullptr, Int *rtSmoke = nullptr,
+		Real *beamGlow = nullptr, Real *shockWave = nullptr, Real *embers = nullptr,
+		Real *clouds = nullptr, Real *groundMist = nullptr, Real *snowfall = nullptr, Real *skyLight = nullptr, Real *smokeShadows = nullptr,
+		Real *snowCover = nullptr, Real *snowTracks = nullptr, Real *rockMantle = nullptr, Int *rtRock = nullptr );
 	// Maps the brightness slider position 0..100 to gamma 0.6..2.0 (50 = 1.0), like the options menu.
 	static Real clampMaxZoomFactor( Real factor );	///< limit of Camera.MaxZoomFactor and -maxZoom, notes a clamped value in the logs
 	static Real gammaFromSlider( Int val );
@@ -188,6 +231,7 @@ public:
 	Bool m_drawEntireTerrain;
 	_TerrainLOD m_terrainLOD;
 	Bool m_enableDynamicLOD;
+	Bool m_noDynamicLOD;				///< -noDynamicLOD: off whatever the detail level and the options say
 	Bool m_enableStaticLOD;
 	Int m_terrainLODTargetTimeMS;
 	Bool m_useAlternateMouse;
@@ -264,7 +308,7 @@ public:
 
 	Real m_downwindAngle;
 	Real m_skyBoxPositionZ;
-	Real m_drawSkyBox;
+	Bool m_drawSkyBox;
 	Real m_skyBoxScale;
 	Real m_cameraPitch;
 	Real m_cameraYaw;
@@ -373,9 +417,13 @@ public:
 	Int m_autoSkirmishGraceMinutes;					///< -graceTime N: start protection of the auto skirmish in minutes
 	Bool m_autoSkirmishSuperweaponLimit;		///< -superweaponLimit: the auto skirmish limits superweapons
 	Int m_autoSkirmishStartingCash;					///< -startMoney N: starting cash of the auto skirmish (0 = default)
+	AsciiString m_autoSkirmishSide;					///< -skirmishSide: player template of every AI slot of the auto skirmish (empty = random)
+	AsciiString m_sceneFile;									///< -sceneFile: units placed at the start of the auto skirmish (exercise scenes)
 	AsciiString m_autoSkirmishSpec;					///< -skirmishAI as a per-slot list, e.g. "N1,N1,K2,K2"
 	Int m_aiStatsInterval;									///< -aiStats N: AISTAT every N logic frames, ends on victory (0 = off)
-	UnsignedInt m_aiPartsOff;								///< AIPart bits switched off: AI_PARTS_OFF_BY_DEFAULT, plus -aiOff, minus -aiOn (not stored in replays)
+	AIPartSwitches m_aiParts;								///< AIPart bits switched off, for all and per slot: AI_PARTS_OFF_BY_DEFAULT, plus -aiOff, minus -aiOn (not stored in replays)
+	Bool m_trafficSteering;								///< ground units drive around others in their way (-traffic steer)
+	Bool m_trafficWideGroups;							///< large groups move in as many columns as rows (-traffic wide)
 	Bool m_blockedDeadlockFix;							///< vehicles blocked by moving vehicles for seconds get a new path (off with -noDeadlockFix)
 	UnsignedInt m_blockedDeadlockFixFrame;			///< -deadlockFixFrom N: the fix applies from logic frame N on (keeps a replay in sync up to there)
 	AsciiString m_recordReplayFile;					///< -recordReplay: copy the recorded replay here at the end
@@ -448,6 +496,23 @@ public:
 	Real m_renderEffectFlatSnow;						///< Share of snow on flat ground (0..1)
 	Real m_renderEffectHeightFog;						///< Height fog density (0..2, 0 = off)
 	Real m_renderEffectSunShafts;						///< Sun shaft strength (0..2, 0 = off)
+	Real m_renderEffectGpuSmoke;						///< Children per smoke particle drawn by the vertex shader (0..2, 0 = off)
+	Int m_renderEffectRtShadows;						///< Rays per pixel of ray traced shadows (1..8, 0 = off)
+	Int m_renderEffectRtLights;							///< Dynamic lights with a ray traced shadow (1..32, 0 = off)
+	Int m_renderEffectRtReflections;					///< Ray traced reflections on water (0 = off, 1 = on)
+	Int m_renderEffectRtSmoke;							///< Smoke and dust in ray traced sun shadows (1 = on, 0 = off)
+	Real m_renderEffectBeamGlow;						///< Hot core and halo of laser beams (0..2, 0 = off)
+	Real m_renderEffectShockWave;						///< Distortion ring of large explosions (0..2, 0 = off)
+	Real m_renderEffectEmbers;							///< Glow of fresh scorch marks (0..2, 0 = off)
+	Real m_renderEffectClouds;							///< Cloud field over the map (0..2, 0 = off)
+	Real m_renderEffectGroundMist;						///< Mist near the ground (0..2, 0 = off)
+	Real m_renderEffectSnowCover;						///< Lying snow on objects and glitter on snow maps (0..2, 0 = off)
+	Real m_renderEffectSnowTracks;						///< Track marks of vehicles as ruts on snow ground (0..2, 0 = off)
+	Real m_renderEffectSmokeShadows;					///< Smoke casts and receives sun shadows (0..2, 0 = off, needs shadowmap)
+	Real m_renderEffectSkyLight;						///< Ray traced sky light with color bleeding (0..2, 0 = off, needs rtshadows)
+	Real m_renderEffectSnowfall;						///< Falling snow built by the vertex shader (0..2, 0 = off)
+	Int m_renderEffectRtRock;							///< Hemisphere rays per pixel of the ray traced light on the rock mantle (1..4, 0 = off)
+	Real m_renderEffectRockMantle;						///< Displacement of the rock mantle over steep terrain (0..2, 0 = off)
 	Real m_terrainTessMax;								///< Largest tessellation factor (-terrainTessMax, 1..64)
 	Real m_terrainTessPixels;							///< Target screen length of a tessellated edge piece (-terrainTessPixels, 2..64)
 	Int m_terrainTessProbe;								///< Crack probe: tessellated terrain green on red (-terrainTessProbe)
@@ -455,9 +520,13 @@ public:
 	UnsignedInt m_simulateDeviceLoss;				///< The n-th Present counts as a lost device (-simulateDeviceLoss, tests; 0 = off)
 	Bool m_noConstantBufferRing;						///< One DISCARD per constant buffer and draw instead of the ring (-noConstantBufferRing, comparisons)
 	Bool m_noMeshInstancing;						///< every mesh drawn on its own, no instanced draws (-noMeshInstancing, comparisons)
+	Bool m_rtSelfTest;								///< ask the device for ray tracing and run its self-test once (-rtSelfTest, tests)
 	Bool m_simThread;										///< logic tick on the simulation thread, main thread waits (-simThread)
 	Bool m_cpuParticles;							///< Particle quads built on the CPU as in EA's code (-cpuParticles, comparisons)
 	Bool m_cpuSkinning;								///< Skinned meshes deformed on the CPU as in EA's code (-cpuSkinning, comparisons)
+	Bool m_noWeaponLights;						///< Dynamic lights only from light pulses and particles, one per particle system (-noWeaponLights, comparisons)
+	Bool m_noSmokeLights;							///< Smoke and dust lit by light pulses only, not by the lights of the light pass (-noSmokeLights, comparisons)
+	Bool m_postLights;								///< Dynamic lights on the finished image instead of the light pass (-postLights, comparisons)
 	Bool m_cpuTerrainLights;							///< Terrain prelighting and dynamic lights on the CPU as in EA's code (-cpuTerrainLights, comparisons)
 	Bool m_renderEffectsFromCommandLine;
 	// Internal render resolution of the 3D scene. m_renderScale is the share in use: the detail level
@@ -780,8 +849,10 @@ private:
 																			override, and return it */
 
 
-	GlobalData(const GlobalData& that) { DEBUG_CRASH(("unimplemented")); }
-	GlobalData& operator=(const GlobalData& that) { DEBUG_CRASH(("unimplemented")); return *this; }
+	GlobalData(const GlobalData& that) = delete;
+	GlobalData& operator=(const GlobalData& that) = default;	///< for newOverride only: also copies the pointers m_weaponBonusSet and m_next
+	void takeUserAndRuntimeValues( const GlobalData &from );	///< what belongs to the user or the running program, not to a map
+	void limitMapValues( const GlobalData &from );	///< what a map must not change: sizes of buffers that outlive it, network
 
 };
 

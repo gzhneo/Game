@@ -56,6 +56,7 @@
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameClient/TerrainVisual.h"	
+#include "LogicMath/LogicMath.h"
 
 #define USE_DOZER 1	 
 
@@ -209,6 +210,9 @@ void AISkirmishPlayer::processBaseBuilding( void )
 				// player may not build (prerequisites missing) would be taken again and again and stop the rest
 				// of the list, also the building it waits for.
 				if (!isPriority && info->isBuildable() && m_player->canBuild( curPlan )) {
+					// An entry that has to wait must not stop the rest of the list.
+					if (skipsBuildListEntry( curPlan ))
+						continue;
 					bldgPlan = curPlan;
 					bldgInfo = info;
 					isPriority = true;
@@ -244,7 +248,7 @@ void AISkirmishPlayer::processBaseBuilding( void )
 			// check if this building has any "rebuilds" left
 			if (info->isBuildable())
 			{	
-				if (bldgPlan == nullptr) {
+				if (bldgPlan == nullptr && !skipsBuildListEntry( curPlan )) {
 					bldgPlan = curPlan;
 					bldgInfo = info;
 				}
@@ -257,7 +261,7 @@ void AISkirmishPlayer::processBaseBuilding( void )
 				DEBUG_LOG(("Forcing build of power plant.\n"));
 			}
 		}
-		if (bldgPlan && bldgInfo && !allowBaseBuilding(bldgPlan)) {
+		if (bldgPlan && bldgInfo && !allowBaseBuildingAt(bldgPlan, bldgInfo->getLocation())) {
 			bldgPlan = nullptr;
 			bldgInfo = nullptr;
 		}
@@ -339,6 +343,9 @@ void AISkirmishPlayer::onUnitProduced( Object *factory, Object *unit )
  */
 Bool AISkirmishPlayer::startTraining( WorkOrder *order, Bool busyOK, AsciiString teamName)
 {
+	const Int keep = classicReserve();
+	if (keep > 0 && m_player->getMoney()->countMoney() < static_cast<UnsignedInt>( order->m_thing->calcCostToBuild( m_player ) + keep ))
+		return FALSE;	// the money is kept for the war factory of the command layer
 	Object *factory = findFactory(order->m_thing, busyOK);
 	if( factory )
 	{
@@ -480,6 +487,13 @@ Int AISkirmishPlayer::getMyEnemyPlayerIndex(void) {
 	if (m_currentEnemy) {
 		return m_currentEnemy->getPlayerIndex();
 	}
+	// No enemy chosen yet: the first hostile human, never an allied one.
+	for (playerNdx=0; playerNdx<ThePlayerList->getPlayerCount(); playerNdx++) {
+		Player *curPlayer = ThePlayerList->getNthPlayer(playerNdx);
+		if (curPlayer->getPlayerType() == PLAYER_HUMAN && m_player->getRelationship(curPlayer->getDefaultTeam()) == ENEMIES) {
+			return playerNdx;
+		}
+	}
 	// For now, return first human player, as there should only be one. jba
 	for (playerNdx=0; playerNdx<ThePlayerList->getPlayerCount(); playerNdx++) {
 		if (ThePlayerList->getNthPlayer(playerNdx)->getPlayerType() == PLAYER_HUMAN) {
@@ -527,8 +541,8 @@ void AISkirmishPlayer::acquireEnemy(void)
 			// We don't want the ai's to gang up on one enemy.
 			Int k;
 			for (k=0; k<ThePlayerList->getPlayerCount(); k++) {
-				if (k==i) continue;  // don't count self.
 				Player *somePlayer = ThePlayerList->getNthPlayer(k);
+				if (somePlayer==m_player) continue;  // don't count self.
 				if (somePlayer->isSkirmishAIPlayer() && (somePlayer->getCurrentEnemy()==curPlayer)) {
 					// Some ai is already targeting this guy.  Add a distance penalty.
 					curDistSqr += (500*500);
@@ -549,6 +563,8 @@ void AISkirmishPlayer::acquireEnemy(void)
 	}
 	if (bestEnemy!=nullptr && (bestEnemy!=m_currentEnemy)) {
 		m_currentEnemy = bestEnemy;
+		// Conditions about <This Player's Enemy> cache their result until the object count changes.
+		TheScriptEngine->notifyOfObjectCreationOrDestruction();
 		AsciiString msg = TheNameKeyGenerator->keyToName(m_player->getPlayerNameKey());
 		msg.concat(" acquiring target enemy player: ");
 		msg.concat(TheNameKeyGenerator->keyToName(m_currentEnemy->getPlayerNameKey()));
@@ -688,8 +704,8 @@ void AISkirmishPlayer::buildAIBaseDefenseStructure(const AsciiString &thingName,
 		}
 
 		if (angle > PI/3) break;
-		Real s = sin(angle);
-		Real c = cos(angle);
+		Real s = LogicMath::sinf(angle);
+		Real c = LogicMath::cosf(angle);
 
 	  DEBUG_LOG(("buildAIBaseDefenseStructure -- Angle is %f sin %f, cos %f \n", 180*angle/PI, s, c));
 		DEBUG_LOG(("buildAIBaseDefenseStructure -- Offset is %f  %f, Final Position is %f, %f \n", 
@@ -1051,8 +1067,8 @@ void AISkirmishPlayer::adjustBuildList(BuildListInfo *list)
 	
 	angle += 3*PI/4;
 
-	Real s = sin(angle);
-	Real c = cos(angle);
+	Real s = LogicMath::sinf(angle);
+	Real c = LogicMath::cosf(angle);
 
 	cur = list;
 	while (cur) {
@@ -1198,18 +1214,29 @@ void AISkirmishPlayer::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info;
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: the current enemy (as player index) */
 // ------------------------------------------------------------------------------------------------
 void AISkirmishPlayer::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
 	// xfer base class info
 	AIPlayer::xfer( xfer );
+
+	// The enemy decides who is attacked and where units gather; it is only re-chosen when it becomes invalid,
+	// so a loaded game must keep it.
+	if( version >= 2 )
+	{
+		Int enemyIndex = m_currentEnemy ? m_currentEnemy->getPlayerIndex() : -1;
+		xfer->xferInt( &enemyIndex );
+		if( xfer->getXferMode() == XFER_LOAD )
+			m_currentEnemy = enemyIndex >= 0 ? ThePlayerList->getNthPlayer( enemyIndex ) : nullptr;
+	}
 
 	// front base defense
 	xfer->xferInt( &m_curFrontBaseDefense );

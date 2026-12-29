@@ -65,7 +65,6 @@
 #include "W3DDevice/GameClient/W3DShroud.h"
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/W3DCustomScene.h"
-#include "W3DDevice/GameClient/W3DSmudge.h"
 #include "GameClient/View.h"
 #include "GameClient/CommandXlat.h"
 #include "GameClient/Display.h"
@@ -123,19 +122,16 @@ class ScreenDefaultFilter : public W3DFilterInterface
 {
 public:
 	virtual Int init(void) override;			///<perform any one time initialization and validation
-	virtual Bool preRender(Bool &skipRender, CustomScenePassModes &scenePassMode) override; ///< Set up at start of render.  Only applies to screen filter shaders.
-	virtual Bool postRender(enum FilterModes mode, Coord2D &scrollDelta,Bool &doExtraRender) override; ///< Called after render.  Only applies to screen filter shaders.
 	virtual Bool setup(enum FilterModes mode) override {return true;} ///< Called when the filter is started, one time before the first prerender.
 protected:
-	virtual Int set(enum FilterModes mode) override;		///<setup shader for the specified rendering pass.
-	virtual void reset(void) override;		///<do any custom resetting necessary to bring W3D in sync.
+	virtual Int set(enum FilterModes mode) override {return true;}		///<setup shader for the specified rendering pass.
+	virtual void reset(void) override {}		///<do any custom resetting necessary to bring W3D in sync.
 };
 
 ScreenDefaultFilter screenDefaultFilter;
 
-///Default filter that just renders screen to off-screen texture and then copies it the the screen.
-///Useful because we added some full-time unit effects (microwave tank smudge) to Generals MD that need access
-///to the background as a texture.  This filter makes that texture always available for these effects.
+///Default filter, active when no other is. It never redirects: the renderer's effects (shadow maps, ambient
+///occlusion, terrain detail, multisampling, ...) work only in the scene target. The heat haze samples a copy.
 W3DFilterInterface *ScreenDefaultFilterList[]=
 {
 	&screenDefaultFilter,
@@ -144,94 +140,9 @@ W3DFilterInterface *ScreenDefaultFilterList[]=
 
 Int ScreenDefaultFilter::init(void)
 {
-	if (!W3DShaderManager::canRenderToTexture()) {
-		// Have to be able to render to texture.
-		return FALSE;
-	}
-
 	W3DFilters[FT_VIEW_DEFAULT]=&screenDefaultFilter;
 
 	return TRUE;
-}
-
-Bool ScreenDefaultFilter::preRender(Bool &skipRender, CustomScenePassModes &scenePassMode)
-{
-	//Right now this filter is only used for smudges, so don't bother if none are present.
-	if (TheSmudgeManager)
-	{	if ((static_cast<W3DSmudgeManager *>(TheSmudgeManager))->getSmudgeCountLastFrame() == 0)
-			return FALSE;
-	}
-	W3DShaderManager::startRenderToTexture();
-	return true;
-}
-
-Bool ScreenDefaultFilter::postRender(enum FilterModes mode, Coord2D &scrollDelta,Bool &doExtraRender)
-{
-	WW3DTextureHandle tex =	W3DShaderManager::endRenderToTexture();
-	DEBUG_ASSERTCRASH(tex, ("Require rendered texture."));
-	if (!tex) return false;
-	if (!set(mode)) return false;
-
-	// Screen-space quad drawn with RenderDevice::Draw_Screen_Quad_UP.
-	struct _TRANS_LIT_TEX_VERTEX {
-		Vector3 p;	// pixel coordinates
-		DWORD color;   // diffuse color
-		float	u;
-		float	v;
-	} v[4];
-
-	Int xpos, ypos, width, height;
-
-	RenderDevice::Set_Device_Texture(0,tex);	//previously rendered frame inside this texture
-	TheTacticalView->getOrigin(&xpos,&ypos);
-	width=TheTacticalView->getWidth();
-	height=TheTacticalView->getHeight();
-
-	//bottom right
-	v[0].p = Vector3( static_cast<float>(xpos+width), static_cast<float>(ypos+height), 0.0f );
-	v[0].u = static_cast<Real>(xpos+width)/static_cast<Real>(TheDisplay->getWidth());	v[0].v = static_cast<Real>(ypos+height)/static_cast<Real>(TheDisplay->getHeight());
-	//top right
-	v[1].p = Vector3( static_cast<float>(xpos+width), static_cast<float>(ypos), 0.0f );
-	v[1].u = static_cast<Real>(xpos+width)/static_cast<Real>(TheDisplay->getWidth());	v[1].v = static_cast<Real>(ypos)/static_cast<Real>(TheDisplay->getHeight());
-	//bottom left
-	v[2].p = Vector3(  static_cast<float>(xpos), static_cast<float>(ypos+height), 0.0f );
-	v[2].u = static_cast<Real>(xpos)/static_cast<Real>(TheDisplay->getWidth());	v[2].v = static_cast<Real>(ypos+height)/static_cast<Real>(TheDisplay->getHeight());
-	//top left
-	v[3].p = Vector3(  static_cast<float>(xpos),  static_cast<float>(ypos), 0.0f );
-	v[3].u = static_cast<Real>(xpos)/static_cast<Real>(TheDisplay->getWidth());	v[3].v = static_cast<Real>(ypos)/static_cast<Real>(TheDisplay->getHeight());
-	v[0].color = 0xffffffff;
-	v[1].color = 0xffffffff;
-	v[2].color = 0xffffffff;
-	v[3].color = 0xffffffff;
-
-	//draw polygons like this is very inefficient but for only 2 triangles, it's
-	//not worth bothering with index/vertex buffers.
-	RenderDevice::Draw_Screen_Quad_UP(v, sizeof(_TRANS_LIT_TEX_VERTEX), WW3D_FVF_XYZ | WW3D_FVF_DIFFUSE | WW3D_FVF_TEX1);
-
-	reset();
-	return true;
-}
-
-Int ScreenDefaultFilter::set(enum FilterModes mode)
-{
-	VertexMaterialClass *vmat=VertexMaterialClass::Get_Preset(VertexMaterialClass::PRELIT_DIFFUSE);
-	RenderDevice::Set_Material(vmat);
-	REF_PTR_RELEASE(vmat);	//no need to keep a reference since it's a preset.
-	RenderDevice::Set_Shader(ShaderClass::_PresetOpaqueShader);
-	RenderDevice::Set_Texture(0,nullptr);
-	RenderDevice::Apply_Render_State_Changes();	//force update of view and projection matrices
-
-	RenderDevice::Set_Render_State(WW3D_RS_ZFUNC,WW3D_CMP_ALWAYS);
-	RenderDevice::Set_Render_State(WW3D_RS_ZWRITEENABLE,FALSE);
-	RenderDevice::Apply_Render_State_Changes();	//force update of view and projection matrices
-
-	return true;
-}
-
-void ScreenDefaultFilter::reset(void)
-{
-	RenderDevice::Set_Device_Texture(0,nullptr);	//previously rendered frame inside this texture
-	RenderDevice::Invalidate_Cached_Render_States();
 }
 
 /*=========  ScreenBWFilter	=============================================================*/
@@ -302,7 +213,7 @@ Bool ScreenBWFilter::postRender(enum FilterModes mode, Coord2D &scrollDelta,Bool
 	RenderDevice::Set_Device_Texture(0,tex);	//previously rendered frame inside this texture
 	TheTacticalView->getOrigin(&xpos,&ypos);
 	width=TheTacticalView->getWidth();
-	height=TheTacticalView->getHeight();
+	height=TheTacticalView->getViewportHeight();
 
 	//bottom right
 	v[0].p = Vector3( static_cast<float>(xpos+width), static_cast<float>(ypos+height), 0.0f );
@@ -595,17 +506,15 @@ Bool ScreenCrossFadeFilter::postRender(enum FilterModes mode, Coord2D &scrollDel
 
 	TheTacticalView->getOrigin(&xpos,&ypos);
 	width=TheTacticalView->getWidth();
-	height=TheTacticalView->getHeight();
+	height=TheTacticalView->getViewportHeight();
 
-/*	Real radius = (1.0f-m_curFadeValue);
-	if (radius <= 0)
-		radius = 0.01f;
-	radius = 25.0f-radius*24.75f;
-*/
+	// The circle stays centered on the logical view, the rows below it continue the mask.
+	const Real bottomV = 0.5f-radius + 2.0f*radius*static_cast<Real>(height)/static_cast<Real>(TheTacticalView->getHeight());
+
 	//bottom right
 	v[0].p = Vector3( static_cast<float>(xpos+width), static_cast<float>(ypos+height), 0.0f );
 	v[0].u = static_cast<Real>(xpos+width)/static_cast<Real>(TheDisplay->getWidth());	v[0].v = static_cast<Real>(ypos+height)/static_cast<Real>(TheDisplay->getHeight());
-	v[0].u1 = 0.5f+radius;	v[0].v1 = 0.5f+radius;
+	v[0].u1 = 0.5f+radius;	v[0].v1 = bottomV;
 	//top right
 	v[1].p = Vector3( static_cast<float>(xpos+width), static_cast<float>(ypos), 0.0f );
 	v[1].u = static_cast<Real>(xpos+width)/static_cast<Real>(TheDisplay->getWidth());	v[1].v = static_cast<Real>(ypos)/static_cast<Real>(TheDisplay->getHeight());
@@ -613,7 +522,7 @@ Bool ScreenCrossFadeFilter::postRender(enum FilterModes mode, Coord2D &scrollDel
 	//bottom left
 	v[2].p = Vector3(  static_cast<float>(xpos), static_cast<float>(ypos+height), 0.0f );
 	v[2].u = static_cast<Real>(xpos)/static_cast<Real>(TheDisplay->getWidth());	v[2].v = static_cast<Real>(ypos+height)/static_cast<Real>(TheDisplay->getHeight());
-	v[2].u1 = 0.5f-radius;	v[2].v1 = 0.5f+radius;
+	v[2].u1 = 0.5f-radius;	v[2].v1 = bottomV;
 	//top left
 	v[3].p = Vector3(  static_cast<float>(xpos),  static_cast<float>(ypos), 0.0f );
 	v[3].u = static_cast<Real>(xpos)/static_cast<Real>(TheDisplay->getWidth());	v[3].v = static_cast<Real>(ypos)/static_cast<Real>(TheDisplay->getHeight());
@@ -747,7 +656,7 @@ Bool ScreenMotionBlurFilter::postRender(enum FilterModes mode, Coord2D &scrollDe
 	RenderDevice::Set_Device_Texture(0,tex);	//previously rendered frame inside this texture
 	TheTacticalView->getOrigin(&xpos,&ypos);
 	width=TheTacticalView->getWidth();
-	height=TheTacticalView->getHeight();
+	height=TheTacticalView->getViewportHeight();
 
 	//bottom right
 	v[0].p = Vector3( static_cast<float>(xpos+width), static_cast<float>(ypos+height), 0.0f );
@@ -797,8 +706,11 @@ Bool ScreenMotionBlurFilter::postRender(enum FilterModes mode, Coord2D &scrollDe
 		m_priorDelta = scrollDelta;
 	} else if (mode == FM_VIEW_MB_END_PAN_ALPHA) {
 		Real len = sqrt(m_priorDelta.x*m_priorDelta.x + m_priorDelta.y*m_priorDelta.y);
-		center.x += 0.5f * (m_priorDelta.x/len);
-		center.y -= 0.5f * (m_priorDelta.y/len);
+		if (len > 0.0f)	// the pan may have ended standing still
+		{
+			center.x += 0.5f * (m_priorDelta.x/len);
+			center.y -= 0.5f * (m_priorDelta.y/len);
+		}
 		m_decrement = false;
 		if (!GameClient_IsRenderOnlyFrame())	// counts once per logic tick
 			m_maxCount--;
@@ -2367,7 +2279,7 @@ void W3DShaderManager::drawViewport(Int color)
 
 	TheTacticalView->getOrigin(&xpos,&ypos);
 	width=TheTacticalView->getWidth();
-	height=TheTacticalView->getHeight();
+	height=TheTacticalView->getViewportHeight();
 
 	//bottom right
 	v[0].p = Vector3( static_cast<float>(xpos+width), static_cast<float>(ypos+height), 0.0f );

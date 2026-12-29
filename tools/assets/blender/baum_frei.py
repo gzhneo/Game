@@ -1,33 +1,33 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Freie Bäume und Büsche aus CC0-Scans: Massenauftrag (baeume_frei.json) für viele Schnittstellennamen aus wenigen
-# Grundtypen. Liest keine EA-Datei: Namen der Modelle und Texturen sind Schnittstelle und stehen im
-# Auftrag (Vorlage aus der Bestandsliste von baum_bestand.py, Befehl "auftrag"), Größe nach eigener Höhentabelle
-# (Meter x Spielmaßstab 6,5), Farbe aus dem Scan bzw. echten Herbstblättern (ambientCG), Gerüst nach w3d_geruest.py.
+# Free trees and bushes from CC0 scans: bulk job (baeume_frei.json) for many interface names from a few
+# base types. Reads no EA file: names of the models and textures are interface and are in the
+# job (template from the stock list of baum_bestand.py, command "auftrag"), size from an own height table
+# (metres x game scale 6.5), colour from the scan or real autumn leaves (ambientCG), skeleton per w3d_geruest.py.
 #
-# Zero Hour zeichnet Bäume über den Baum-Puffer (W3DTreeBuffer): ein Netz je Art, Textur aus der INI (TextureName). Gibt es
-# unter Art\Textures die Datei <TextureName ohne Endung>_tree.dds, nimmt der Puffer diese eigene Textur samt ihrer
-# Mip-Kette statt des Kachelblocks im Baum-Atlas. Generals (und Zero-Hour-Objekte über W3DModelDraw wie GenericTree) lesen
-# die Textur aus dem Modell -- das Modell nennt dieselbe Datei. Damit gehört zu jeder TGA-Schnittstelle genau eine
-# eigene Textur, und alle Modelle, die diese TGA in der INI nutzen, legen ihre UV auf deren Aufteilung.
+# Zero Hour draws trees through the tree buffer (W3DTreeBuffer): one mesh per kind, texture from the INI (TextureName). If under
+# Art\Textures the file <TextureName without extension>_tree.dds exists, the buffer takes this own texture with its
+# mip chain instead of the tile block in the tree atlas. Generals (and Zero Hour objects through W3DModelDraw like GenericTree) read
+# the texture from the model -- the model names the same file. So every TGA interface has exactly one
+# own texture, and all models that use this TGA in the INI put their UV on its layout.
 #
-# Ablauf je Textur:  blattsatz (nur Herbst) -> render (Blender) -> textur -> modell -> paket;  pruefen; packen
-#   python baum_frei.py auftrag <bestand.json> --familie=ptdogwod [--grundtyp=A] [--aus=<vorlage.json>]
-#                                                     Vorlage für den Auftrag: je TGA die Modelle, Objekte, Instanzen
-#   python baum_frei.py jahreszeit <bestand.json> [--schwelle=0.5]   Sommer/Herbst je Textur aus Name und Kartenverwendung
-#   python baum_frei.py blattsatz <quelle>_<ton>...   Herbst: Blattplätze des Scan-Atlas mit echten Herbstblättern füllen
-#   (Texturen, Modelle, Pakete je Farbvariante: --variante=gruen|rotorange|gelb, Ordner arbeit/varianten/<variante>)
-#   python baum_frei.py render <bild>...              (ruft Blender) Seitenbilder, Aufsicht, Kronenscheibe
-#   python baum_frei.py wachsen <quelle>...           (ruft Blender) Quelle ohne Scan mit baum_wachsen.py erzeugen
-#   python baum_frei.py bauen <textur>... [--schritte=render,textur,modell,paket]   (Vorgabe: alle; render nur, wenn es fehlt)
-#   python baum_frei.py pruefen [<textur>...]         Gerüst (w3d_geruest.soll), Texturname, Eckenbudget, Feuerpunkt
-#   python baum_frei.py packen <ziel.big> [<textur>...] --stufe=sd|hd|uhd
-#   python baum_frei.py ablegen <ordner> [<textur>...] [--stufe=hd]   Paket als Ordner für ProjectData\\Inhalt mit texturpaket.txt
-#                                                     (vorher bauen ... --schritte=paket --stufen=hd)
-#   python baum_frei.py vorschau [<textur>...]        Übersichtsbild der Texturen (arbeit/vorschau.png)
-#   python baum_frei.py ansicht <ziel> [<textur>...]  (ruft Blender) fertige Modelle in einer Reihe, schräg von oben und nah
-#   blender --background --factory-startup --python baum_frei.py -- render <bild>   (Blender-Teil von "render")
+# Flow per texture:  blattsatz (autumn only) -> render (Blender) -> textur -> modell -> paket;  pruefen; packen
+#   python baum_frei.py auftrag <bestand.json> --familie=ptdogwod [--grundtyp=A] [--aus=<template.json>]
+#                                                     template for the job: per TGA the models, objects, instances
+#   python baum_frei.py jahreszeit <bestand.json> [--schwelle=0.5]   summer/autumn per texture from name and map use
+#   python baum_frei.py blattsatz <source>_<tone>...   autumn: fill the leaf places of the scan atlas with real autumn leaves
+#   (textures, models, packages per colour variant: `--variante=gruen|rotorange|gelb`, folder `arbeit/varianten/<variant>`)
+#   python baum_frei.py render <image>...              (calls Blender) side images, top view, crown disc
+#   python baum_frei.py wachsen <source>...           (calls Blender) generate a source without a scan with baum_wachsen.py
+#   python baum_frei.py bauen <texture>... [--schritte=render,textur,modell,paket]   (default: all; render only if missing)
+#   python baum_frei.py pruefen [<texture>...]         skeleton (w3d_geruest.soll), texture name, vertex budget, fire point
+#   python baum_frei.py packen <target.big> [<texture>...] --stufe=sd|hd|uhd
+#   python baum_frei.py ablegen <folder> [<texture>...] [--stufe=hd]   package as a folder for ProjectData\\Inhalt with texturpaket.txt
+#                                                     (build first ... --schritte=paket --stufen=hd)
+#   python baum_frei.py vorschau [<texture>...]        overview image of the textures (arbeit/vorschau.png)
+#   python baum_frei.py ansicht <target> [<texture>...]  (calls Blender) finished models in a row, obliquely from above and close
+#   blender --background --factory-startup --python baum_frei.py -- render <image>   (Blender part of "render")
 import glob
 import json
 import math
@@ -40,9 +40,9 @@ sys.path.insert(0, os.path.join(HIER, '..'))
 sys.path.insert(0, HIER)
 AUFTRAG_DATEI = os.environ.get('BAEUME_AUFTRAG', os.path.join(HIER, 'baeume_frei.json'))
 BLENDER = os.environ.get('BLENDER', 'blender')
-EIGEN = '_tree'              # Schnittstelle der Engine: <TextureName ohne Endung>_tree.dds
-ALPHA_REF = 96               # Alphatest-Schwelle der Engine (0x60, shader.cpp)
-MAX_ECKEN = 60               # Budget des Baum-Puffers je Baum (wie EA)
+EIGEN = '_tree'              # engine interface: <TextureName without extension>_tree.dds
+ALPHA_REF = 96               # alpha test threshold of the engine (0x60, shader.cpp)
+MAX_ECKEN = 60               # budget of the tree buffer per tree (like EA)
 
 try:
     import bpy  # noqa: F401
@@ -52,7 +52,7 @@ except ImportError:
 
 A = json.load(open(AUFTRAG_DATEI, encoding='utf-8'))
 V = A['vorgaben']
-# Pfade außerhalb des Repos; andere Rechner setzen sie über die Umgebung
+# paths outside the repo; other machines set them through the environment
 for _k, _e in (('arbeit', 'BAEUME_ARBEIT'), ('modelle', 'BAEUME_MODELLE'), ('texconv', 'BAEUME_TEXCONV')):
     if os.environ.get(_e):
         V[_k] = os.environ[_e]
@@ -61,20 +61,20 @@ import pfade  # noqa: E402
 for _k in ('arbeit', 'modelle', 'texconv'):
     if _k in V:
         V[_k] = pfade.unter_werkzeuge(V[_k])
-# Verbrannte Fassungen (_B, Generals und Palmen): eine Textur mit "b_fassung" bekommt die Textur <Stamm>_B (Farbe verkohlt,
-# Laub in Flecken weg, Schwelle "verbrannt" der Vorgaben) und je Modell ohne "ohne_b" das Modell <Modell>_B mit derselben Form
+# Burnt versions (_B, Generals and palms): a texture with "b_fassung" gets the texture <stem>_B (charred colour,
+# foliage gone in patches, threshold "verbrannt" of the defaults) and per model without "ohne_b" the model <model>_B with the same shape
 for _s, _t in list(A['texturen'].items()):
     if _t.get('b_fassung'):
         _b = {k: v for k, v in _t.items() if k not in ('b_fassung', 'schnee')}
         _b['verbrannt'] = float(V.get('verbrannt', 0.6))
-        _b['modelle'] = {m + '_B': dict(v, _objekte=v.get('_objekte', '') + ' (verbrannt)')
+        _b['modelle'] = {m + '_B': dict(v, _objekte=v.get('_objekte', '') + ' (burnt)')
                          for m, v in _t['modelle'].items() if not v.get('ohne_b')}
         A['texturen'][_s + '_B'] = _b
 
-# Stufen für paket/ablegen (--stufen=sd,hd); Vorgabe alle des Auftrags
+# Levels for paket/ablegen (--stufen=sd,hd); default all of the job
 STUFEN = list(V['stufen'])
 
-# Farbvariante (Auftrag "varianten"): welcher Ton für Sommer- und für Herbstbäume; über --variante=<name> oder BAEUME_VARIANTE
+# Colour variant (job "varianten"): which tone for summer and for autumn trees; through --variante=<name> or BAEUME_VARIANTE
 VARIANTE = os.environ.get('BAEUME_VARIANTE', V.get('variante', 'gruen'))
 
 
@@ -87,13 +87,13 @@ def arbeit(*teile):
 
 
 def arbeit_v(*teile):
-    """Arbeitsordner der Farbvariante (Texturen, Modelle, Pakete)."""
+    """Work folder of the colour variant (textures, models, packages)."""
     return os.path.join(V['arbeit'], 'varianten', VARIANTE, *teile)
 
 
 def bild_cfg(bild):
-    """Bild = <Basis>_<Ton>: Basis = Quelle und Blickwinkel (Auftrag "basen"), Ton = Laub (Auftrag "toene"; ohne Blattsatz
-    das Laub des Scans, sonst Blattsatz <Quelle>_<Ton> aus echten Herbstblättern)."""
+    """Image = <base>_<tone>: base = source and view angle (job "basen"), tone = foliage (job "toene"; without a leaf set
+    the foliage of the scan, otherwise leaf set <source>_<tone> of real autumn leaves)."""
     basis, ton = bild.rsplit('_', 1)
     b = dict(A['basen'][basis])
     if A['toene'].get(ton):
@@ -114,16 +114,16 @@ def modelle_pfad(*teile):
 
 
 def textur_datei(stamm):
-    """Name der eigenen Textur (ohne Endung) zur TGA-Schnittstelle <stamm>.tga."""
+    """Name of the own texture (without extension) for the TGA interface <`stamm`>.tga."""
     return stamm + EIGEN
 
 
 # ------------------------------------------------------------------------------------------------
-# Auftrag: Vorlage aus der Bestandsliste (nur Namen)
+# Job: template from the stock list (names only)
 # ------------------------------------------------------------------------------------------------
 def auftrag(bestand, familie, grundtyp):
-    """Alle Objekte, deren Baum-Puffer-TGA zur Familie gehört, nach TGA gruppiert: je TGA die Modelle beider Spiele, die
-    ihre UV darauf legen (Zero Hour über den Puffer, Generals über das Modell), mit Objektnamen und Instanzen."""
+    """All objects whose tree buffer TGA belongs to the family, grouped by TGA: per TGA the models of both games that
+    put their UV on it (Zero Hour through the buffer, Generals through the model), with object names and instances."""
     b = json.load(open(bestand, encoding='utf-8'))
     tex, modell_zu = {}, {}
 
@@ -139,8 +139,8 @@ def auftrag(bestand, familie, grundtyp):
         if spiel not in mm['spiele']:
             mm['spiele'].append(spiel)
 
-    # Zuerst die Baum-Puffer-Objekte (die TGA der INI bestimmt die Gruppe), dann Objekte über W3DModelDraw (Generals,
-    # GenericTree) beim Modell gleichen Namens, sonst bei der Textur ihres Modells
+    # First the tree buffer objects (the INI's TGA determines the group), then objects through W3DModelDraw (Generals,
+    # GenericTree) with the model of the same name, otherwise with the texture of their model
     rest = []
     for spiel, e in b.items():
         for o in e['objekte'].values():
@@ -169,9 +169,9 @@ def auftrag(bestand, familie, grundtyp):
 
 
 def jahreszeit(bestand, schwelle):
-    """Sommer oder Herbst je TGA-Schnittstelle aus Name und Verwendung (nur Namen und Kartenlisten, keine Pixel): Namen mit
-    'Fall' sind Herbst; sonst Herbst, wenn mindestens `schwelle` der Zero-Hour-Instanzen der Modelle auf Karten stehen, die
-    auch Herbsteichen tragen (Herbstwälder). Ergebnis für das Feld "jahreszeit" im Auftrag."""
+    """Summer or autumn per TGA interface from name and use (names and map lists only, no pixels): names with
+    'Fall' are autumn; otherwise autumn if at least `schwelle` of the Zero Hour instances of the models are on maps that
+    also carry autumn oaks (autumn forests). Result for the field "jahreszeit" in the job."""
     b = json.load(open(bestand, encoding='utf-8'))
     karten = b['ZH']['karten']
     zaehl, herbst = {}, {}
@@ -186,15 +186,15 @@ def jahreszeit(bestand, schwelle):
         hn = sum(herbst.get(o, 0) for o in objekte)
         anteil = hn / n if n else 0.0
         js = 'herbst' if 'fall' in stamm.lower() or anteil >= schwelle else 'sommer'
-        print('%-12s %-7s Anteil auf Herbstkarten %3.0f %% (%d Instanzen; im Auftrag: %s)' % (
+        print('%-12s %-7s share on autumn maps %3.0f %% (%d instances; in the job: %s)' % (
             stamm, js, 100 * anteil, n, t.get('jahreszeit', '-')))
 
 
 # ------------------------------------------------------------------------------------------------
-# Blattsatz (Herbst): echte Herbstblätter in die Blattplätze des Scan-Atlas
+# Leaf set (autumn): real autumn leaves into the leaf places of the scan atlas
 # ------------------------------------------------------------------------------------------------
 def _flecken(maske, min_anteil):
-    """Zusammenhängende Flecken einer Maske: [(Ausschnitt y0, x0, y1, x1, Fläche, Winkel der Hauptachse)]."""
+    """Connected blobs of a mask: [(section y0, x0, y1, x1, area, angle of the main axis)]."""
     import numpy as np
     from scipy import ndimage
     lab, n = ndimage.label(maske)
@@ -213,9 +213,9 @@ def _flecken(maske, min_anteil):
 
 
 def blattsatz(name):
-    """Der Blattatlas des Scans (eine Fläche je Blatt) behält Aufteilung und UV; in jeden Blattplatz kommt ein ganzes Blatt
-    aus den ambientCG-Sätzen (Farbe und Deckkraft), auf die Lage des Platzes gedreht und eingepasst. So trägt der
-    gerenderte Baum echte Herbstblätter, nicht umgefärbte Sommerblätter."""
+    """The leaf atlas of the scan (one area per leaf) keeps layout and UV; every leaf place gets a whole leaf
+    from the ambientCG sets (colour and opacity), rotated to the position of the place and fitted. So the
+    rendered tree carries real autumn leaves, not recoloured summer leaves."""
     import numpy as np
     from PIL import Image
     import colorsys
@@ -233,7 +233,7 @@ def blattsatz(name):
         for y0, x0, y1, x1, fl, winkel, i, lab in _flecken(oa > 127, 0.002):
             stueck = rgba[y0:y1, x0:x1].copy()
             stueck[..., 3] = np.where(lab[y0:y1, x0:x1] == i, stueck[..., 3], 0)
-            # Auswahl nach dem eigenen Farbton des Blatts (Rot/Orange, Gelb): ganze echte Blätter, nichts umgefärbt
+            # selection by the own hue of the leaf (red/orange, yellow): whole real leaves, nothing recoloured
             sicht = stueck[..., 3] > 127
             mrgb = stueck[..., :3][sicht].mean(0) / 255
             hue, sat, _v = colorsys.rgb_to_hsv(*mrgb)
@@ -242,19 +242,19 @@ def blattsatz(name):
                 continue
             if sat < float(cfg.get('saettigung_min', 0)):
                 continue
-            # Hauptachse senkrecht stellen (Bildwinkel y nach unten: Drehung gegen den Uhrzeigersinn um 90 + Winkel)
+            # set the main axis vertical (image angle y downwards: counter-clockwise rotation by 90 + angle)
             blatt = Image.fromarray(stueck, 'RGBA').rotate(90 + winkel, resample=Image.BICUBIC, expand=True)
             blatt = blatt.crop(blatt.getbbox())
             blaetter.append((satz, blatt))
     if not blaetter:
-        raise SystemExit('%s: keine Blätter in %s' % (name, cfg['saetze']))
+        raise SystemExit('%s: no leaves in %s' % (name, cfg['saetze']))
     w, h = farbe.size
     neu = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     schritt = int(cfg.get('schritt', 3))
     for k, (y0, x0, y1, x1, fl, winkel, _i, _lab) in enumerate(plaetze):
         satz, blatt = blaetter[(k * schritt + int(cfg.get('versatz', 0))) % len(blaetter)]
-        # auf die Lage des Platzes drehen; bei rundlichen Blättern (Ahorn) ist die Hauptachse unsicher -- die Lage, die den
-        # Platz besser füllt, gewinnt
+        # rotate to the position of the place; for roundish leaves (maple) the main axis is uncertain -- the position that fills the
+        # place better wins
         best = None
         for zusatz in (0, 90):
             b = blatt.rotate(-winkel - 90 + zusatz, resample=Image.BICUBIC, expand=True)
@@ -271,11 +271,11 @@ def blattsatz(name):
     os.makedirs(ziel, exist_ok=True)
     Image.fromarray(np.clip(rgb * 255 + 0.5, 0, 255).astype(np.uint8), 'RGB').save(os.path.join(ziel, 'farbe.png'))
     Image.fromarray((rgba[..., 3] * 255 + 0.5).astype(np.uint8), 'L').save(os.path.join(ziel, 'deckkraft.png'))
-    log('BLATTSATZ', name, '%d Plätze, %d Blätter aus %s' % (len(plaetze), len(blaetter), ', '.join(cfg['saetze'])))
+    log('BLATTSATZ', name, '%d places, %d leaves from %s' % (len(plaetze), len(blaetter), ', '.join(cfg['saetze'])))
 
 
 def _farbe_fortsetzen(rgb, sicht, schritte=16):
-    """Farbe in die transparenten Pixel fortsetzen (Mip-Stufen und Filtern ziehen sonst dunkle Säume)."""
+    """Continue colour into the transparent pixels (mip levels and filtering otherwise pull in dark fringes)."""
     import numpy as np
     rgb = rgb.copy()
     sicht = sicht.copy()
@@ -296,7 +296,7 @@ def _farbe_fortsetzen(rgb, sicht, schritte=16):
 
 
 # ------------------------------------------------------------------------------------------------
-# Render (Blender): Seitenbilder je Azimut, Aufsicht der ganzen Krone, Aufsicht einer Kronenscheibe
+# Render (Blender): side images per azimuth, top view of the whole crown, top view of a crown disc
 # ------------------------------------------------------------------------------------------------
 def render_blender(bild):
     import bpy
@@ -326,7 +326,7 @@ def render_blender(bild):
                 nd.image = bpy.data.images.load(os.path.join(bs, 'deckkraft.png'))
                 nd.image.colorspace_settings.name = 'Non-Color'
             elif 'leaves_' in p and cfg.get('blatt_glatt', True):
-                # Normalen und Rauheit des Sommerblatts passen nicht auf die neuen Blätter: neutral lassen
+                # normals and roughness of the summer leaf do not fit the new leaves: leave neutral
                 for l in list(nd.outputs[0].links):
                     mat.node_tree.links.remove(l)
     ziel = arbeit('bilder', bild)
@@ -348,7 +348,7 @@ def render_blender(bild):
         m = (co[:, 2] >= a) & (co[:, 2] < b)
         profil.append(float(np.percentile(r[m], 97)) if m.sum() > 20 else 0.0)
     r_max = max(profil)
-    log('SCAN', bild, 'Höhe %.2f Mitte %.2f %.2f r_max %.2f' % (hoehe, mitte[0], mitte[1], r_max))
+    log('SCAN', bild, 'height %.2f centre %.2f %.2f r_max %.2f' % (hoehe, mitte[0], mitte[1], r_max))
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
     sc.cycles.device = 'CPU'
@@ -359,7 +359,7 @@ def render_blender(bild):
     sc.view_settings.look = 'None'
     sc.render.image_settings.file_format = 'PNG'
     sc.render.image_settings.color_mode = 'RGBA'
-    # Licht drehinvariant (jeder Baum der Karte steht anders gedreht): Himmel und Sonne von oben
+    # light rotation-invariant (every tree on the map is rotated differently): sky and sun from above
     welt = bpy.data.worlds.new('himmel')
     welt.use_nodes = True
     welt.node_tree.nodes['Background'].inputs['Color'].default_value = (0.85, 0.9, 1.0, 1)
@@ -384,7 +384,7 @@ def render_blender(bild):
         cam.data.ortho_scale = max(breite, hoch)
         cam.location = ort
         if oben:
-            cam.rotation_euler = (0.0, 0.0, 0.0)      # senkrecht nach unten, Bild rechts = +X, Bild oben = +Y
+            cam.rotation_euler = (0.0, 0.0, 0.0)      # vertically downwards, image right = +X, image top = +Y
         else:
             cam.rotation_euler = (Vector(ziel_pkt) - Vector(ort)).to_track_quat('-Z', 'Y').to_euler()
         cam.data.clip_start, cam.data.clip_end = clip or (0.01, 1000)
@@ -399,7 +399,7 @@ def render_blender(bild):
         log('BILD', bild, name, sc.render.resolution_x, 'x', sc.render.resolution_y)
 
     if gt['form'] == 'wedel':
-        # Palme: je Wedelobjekt (flach, Fuß bei y = 0, Spitze nach +y) eine Aufsicht wedel_a, wedel_b, ...
+        # palm: per frond object (flat, foot at y = 0, tip towards +y) a top view wedel_a, wedel_b, ...
         for i, name in enumerate(q['wedel_objekte']):
             wo = bpy.data.objects[name]
             for o in bpy.data.objects:
@@ -414,15 +414,15 @@ def render_blender(bild):
         return
 
     zm = z0 + hoehe / 2
-    # Seitenbilder seite_a, seite_b, ... aus den Azimuten des Bildes (andere Azimute = anderer Umriss derselben Quelle)
+    # side images seite_a, seite_b, ... from the azimuths of the image (other azimuths = other outline of the same source)
     for i, az in enumerate(cfg.get('azimute', gt.get('azimute', [0, 90]))):
         w = math.radians(az)
         d = Vector((math.sin(w), -math.cos(w), 0)) * 100
         kamera('seite_' + 'abcd'[i], (mitte[0] + d.x, mitte[1] + d.y, zm), (mitte[0], mitte[1], zm), 2 * r_max * 1.04,
                hoehe)
         info['bilder']['seite_' + 'abcd'[i]]['azimut'] = az
-    # Aufsichten auf die Krone selbst ausgerichtet (Scans stehen oft schief: die Krone sitzt neben dem Stammfuß);
-    # Mitte und halbe Kantenlänge relativ zum Stammfuß stehen in bilder.json, die Netze legen Kuppel und Schichten dorthin
+    # top views aligned to the crown itself (scans often stand crooked: the crown sits beside the trunk foot);
+    # centre and half edge length relative to the trunk foot are in bilder.json, the meshes put dome and layers there
     ob = z1 + 5
 
     def aufsicht(name, von, bis):
@@ -430,7 +430,7 @@ def render_blender(bild):
         lo, hi = np.percentile(teil, 1, axis=0), np.percentile(teil, 99, axis=0)
         c = (lo + hi) / 2
         halb = float(max(hi - lo)) / 2 * 1.04
-        # die Aufsichten belegen in der Textur oft nur einen kleinen Bereich ('aufsicht_aufl': Anteil der Renderauflösung)
+        # the top views often occupy only a small area in the texture ('aufsicht_aufl': share of the render resolution)
         kamera(name, (c[0], c[1], ob), (c[0], c[1], z0), 2 * halb, 2 * halb,
                clip=(ob - (z0 + bis * hoehe), ob - (z0 + von * hoehe)), oben=True,
                aufl_faktor=float(gt.get('aufsicht_aufl', 1.0)))
@@ -445,9 +445,9 @@ def render_blender(bild):
 
 
 def normalen_bilder(baum, kameras, ziel, info):
-    """Zweite Aufnahme je Kamera mit der Höhenkomponente der Normalen statt der Farbe (Emission z * 0,5 + 0,5, Deckkraft
-    der Zweigkarten bleibt): daraus legt die Textur Schnee auf die nach oben weisenden Zweige (Fassungen _s, _s2).
-    Cycles dreht die Normale abgewandter Flächen zur Kamera."""
+    """Second capture per camera with the height component of the normals instead of the colour (emission z * 0.5 + 0.5, opacity
+    of the twig cards stays): from it the texture puts snow on the upward-pointing twigs (versions _s, _s2).
+    Cycles turns the normal of faces facing away towards the camera."""
     import bpy
     sc = bpy.context.scene
     sc.world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.0
@@ -492,13 +492,13 @@ def normalen_bilder(baum, kameras, ziel, info):
 
 
 def blaetter_vergroessern(baum, material, faktor):
-    """Dichtere Krone: jedes Blatt (zusammenhängende Fläche des Blattmaterials) um seinen eigenen Mittelpunkt vergrößern.
-    Äste, Stamm und Lage der Blätter bleiben; die Krone wirkt geschlossener, ohne zu einem Klumpen zu werden."""
+    """Denser crown: enlarge every leaf (connected area of the leaf material) about its own centre.
+    Branches, trunk and position of the leaves stay; the crown looks more closed without becoming a lump."""
     import numpy as np
     me = baum.data
     idx = [i for i, m in enumerate(me.materials) if m and m.name == material]
     if not idx:
-        raise SystemExit('Blattmaterial %s fehlt' % material)
+        raise SystemExit('leaf material %s missing' % material)
     npoly, nloop, nv = len(me.polygons), len(me.loops), len(me.vertices)
     pm = np.empty(npoly, np.int64); me.polygons.foreach_get('material_index', pm)
     ls = np.empty(npoly, np.int64); me.polygons.foreach_get('loop_start', ls)
@@ -527,11 +527,11 @@ def blaetter_vergroessern(baum, material, faktor):
     co[ecken] = mitte[inv] + (co[ecken] - mitte[inv]) * faktor
     me.vertices.foreach_set('co', co.ravel())
     me.update()
-    log('BLAETTER', material, '%d Blätter um Faktor %.2f vergrößert' % (len(anz), faktor))
+    log('BLAETTER', material, '%d leaves enlarged by factor %.2f' % (len(anz), faktor))
 
 
 def wachsen(name):
-    """Quelle ohne Scan: baum_wachsen.py erzeugt die Blender-Datei aus den Parametern der Quelle ("wachsen")."""
+    """Source without a scan: baum_wachsen.py generates the Blender file from the parameters of the source ("wachsen")."""
     q = A['quellen'][name]
     p = dict(q['wachsen'])
     p['_modelle'] = V['modelle']
@@ -545,7 +545,7 @@ def wachsen(name):
         if z.startswith(('BAUM', 'Traceback', '  File', 'Error')) or 'Error:' in z:
             print('   ', z)
     if r.returncode != 0 or 'Traceback' in r.stderr + r.stdout:
-        raise SystemExit('Wachsen fehlgeschlagen: ' + name)
+        raise SystemExit('Growing failed: ' + name)
 
 
 def render(bilder):
@@ -562,22 +562,22 @@ def render(bilder):
             if z.startswith(('BAUM', 'Traceback', '  File', 'Error', 'ERROR')) or 'Error:' in z:
                 print('   ', z)
         if r.returncode != 0 or 'Traceback' in r.stderr + r.stdout:
-            raise SystemExit('Render fehlgeschlagen: ' + bild)
+            raise SystemExit('Render failed: ' + bild)
 
 
 # ------------------------------------------------------------------------------------------------
-# Textur: Bereiche des Grundtyps aus den Bildern, Farbe, Alpha hart
+# Texture: areas of the base type from the images, colour, alpha hard
 # ------------------------------------------------------------------------------------------------
 def tcfg(stamm):
-    """Auftrag einer Textur in der aktuellen Farbvariante: Sommerbäume nehmen den Sommerton, Herbstbäume reihum die Herbsttöne
-    der Variante (Index "ton"); die Jahreszeit je Textur steht im Auftrag (abgeleitet mit dem Befehl "jahreszeit")."""
+    """Job of a texture in the current colour variant: summer trees take the summer tone, autumn trees in turn the autumn tones
+    of the variant (index "ton"); the season per texture is in the job (derived with the command "jahreszeit")."""
     t = dict(A['texturen'][stamm])
     t['gt'] = A['grundtypen'][t['grundtyp']]
     toene = A['varianten'][VARIANTE][t.get('jahreszeit', 'sommer')]
     t['ton'] = toene[int(t.get('ton', 0)) % len(toene)]
     t['bild'] = t['basis'] + '_' + t['ton']
     if A['toene'].get(t['ton']):
-        t.pop('farbe', None)          # echte Herbstblätter: keine Farbpalette
+        t.pop('farbe', None)          # real autumn leaves: no colour palette
     return t
 
 
@@ -587,8 +587,8 @@ def bereich_px(rect, n):
 
 
 def kegel(t, gt):
-    """Stauchung der Krone über der Höhe t (0..1): ab 'kegel_ab' läuft sie linear auf 'kegel_spitze' zu (Nadelbäume: die
-    Scans haben walzenförmige Kronen, aus der Spielsicht liest sich ein Kegel als Nadelbaum). Ohne 'kegel_ab' keine."""
+    """Squash of the crown over the height t (0..1): from 'kegel_ab' it tapers linearly to 'kegel_spitze' (conifers: the
+    scans have cylindrical crowns, from the game view a cone reads as a conifer). Without 'kegel_ab' none."""
     if 'kegel_ab' not in gt:
         return 1.0
     ab, spitze = float(gt['kegel_ab']), float(gt.get('kegel_spitze', 0.06))
@@ -598,7 +598,7 @@ def kegel(t, gt):
 
 
 def _kegel_stauchen(teil, gt):
-    """Seitenbild zeilenweise zur Mitte stauchen (Kegel); die Zweige bleiben Zweige."""
+    """Squash the side image row by row towards the centre (cone); the twigs stay twigs."""
     import numpy as np
     h, w = teil.shape[:2]
     xs = np.arange(w) + 0.5 - w / 2
@@ -612,7 +612,7 @@ def _kegel_stauchen(teil, gt):
 
 
 def _rinde(datei, w, h):
-    """Rindenstreifen w x h aus der Rindentextur des Scans, senkrecht gekachelt."""
+    """Bark strips w x h from the bark texture of the scan, tiled vertically."""
     import numpy as np
     from PIL import Image
     rinde = Image.open(datei).convert('RGB')
@@ -630,7 +630,7 @@ def textur(stamm):
     info = json.load(open(arbeit('bilder', t['bild'], 'bilder.json')))
     n = max(V['stufen'].values())
     atlas = np.zeros((n, n, 4), np.float32)
-    nz = np.full((n, n), -1.0, np.float32)            # Höhenkomponente der Normalen (Schnee), -1 = keine
+    nz = np.full((n, n), -1.0, np.float32)            # height component of the normals (snow), -1 = none
     rinde = np.zeros((n, n), bool)
     schnee_bereiche = []
     for bname, b in gt['bereiche'].items():
@@ -643,7 +643,7 @@ def textur(stamm):
             continue
         bi = info['bilder'][b['bild']]
         a = np.asarray(Image.open(bi['datei']).convert('RGBA'), np.float32) / 255
-        vm = np.concatenate([a[..., :3] * a[..., 3:], a[..., 3:]], 2)      # vormultipliziert verkleinern
+        vm = np.concatenate([a[..., :3] * a[..., 3:], a[..., 3:]], 2)      # shrink premultiplied
         klein = np.stack([np.asarray(Image.fromarray(vm[..., c]).resize((x1 - x0, y1 - y0), Image.LANCZOS))
                           for c in range(4)], 2)
         klein = np.clip(klein, 0, 1)
@@ -661,8 +661,8 @@ def textur(stamm):
     rgb = np.where(alpha[..., None] > 1e-4, atlas[..., :3] / np.maximum(alpha[..., None], 1e-4), 0)
     sicht = (alpha >= float(V.get('alpha_schwelle', 0.5))) & ~rinde
     stamm_rgb = rgb[rinde].copy()
-    # Farbe: Laub je Kanal auf Mittel/Streuung des Auftrags ziehen, nur zum Anteil "anteil" (fotografischer Eindruck:
-    # der Scan behält seine eigene Streuung); ohne "farbziel" bleibt die Scanfarbe (Herbstblätter)
+    # colour: pull foliage per channel to the mean/spread of the job, only to the share "anteil" (photographic impression:
+    # the scan keeps its own spread); without "farbziel" the scan colour stays (autumn leaves)
     fz = t.get('farbziel') or (A['farben'][t['farbe']] if t.get('farbe') else None)
     if fz:
         m, s = rgb[sicht].mean(0), rgb[sicht].std(0)
@@ -670,12 +670,12 @@ def textur(stamm):
         neu = (rgb - m) * np.where(s > 1e-4, sz / np.maximum(s, 1e-4), 1) + mz
         anteil = float(t.get('anteil', 1.0))
         rgb = anteil * neu + (1 - anteil) * rgb
-        log('FARBE', stamm, 'Scan %s / %s -> Ziel %s / %s Anteil %.2f' % (np.round(m, 3), np.round(s, 3), mz, sz, anteil))
-    # Helligkeit: die Bilder sind drehinvariant von oben beleuchtet, die Seiten liegen im Himmelslicht und wirken im Spiel
-    # (Licht je Ecke dazu) zu dunkel. Mittlere Leuchtdichte des Sichtbaren mindestens auf ein festes Ziel anheben,
-    # Farbverhältnisse bleiben; hellere Bilder (Herbstlaub) bleiben unverändert.
-    # Herbstlaub mit eigenem, niedrigerem Ziel und begrenztem Faktor: rote Blätter haben wenig Leuchtdichte, voll angehoben
-    # würden sie rosa und die Stämme weiß.
+        log('FARBE', stamm, 'scan %s / %s -> target %s / %s share %.2f' % (np.round(m, 3), np.round(s, 3), mz, sz, anteil))
+    # brightness: the images are lit rotation-invariantly from above, the sides lie in sky light and look too dark in the game
+    # (light per vertex added). Raise the mean luminance of the visible part at least to a fixed target,
+    # colour ratios stay; lighter images (autumn foliage) stay unchanged.
+    # Autumn foliage with its own, lower target and limited factor: red leaves have little luminance, raised fully
+    # they would turn pink and the trunks white.
     herbst = bool(A['toene'].get(t['ton']))
     ziel = V.get('hell_ziel_herbst') if herbst else t['gt'].get('hell_ziel', V.get('hell_ziel'))
     if ziel:
@@ -684,13 +684,13 @@ def textur(stamm):
         rgb = rgb * f
         log('HELL', stamm, 'Leuchtdichte %.3f -> %.3f' % (l, l * f))
     rgb = rgb * float(t.get('helligkeit', 1.0))
-    # Kräftigere Farbe (Sättigung um die Leuchtdichte je Pixel gestreckt); die Spielsicht zeigt Bäume klein und im Kartenlicht
+    # stronger colour (saturation stretched around the luminance per pixel); the game view shows trees small and in map light
     s = float(t.get('saettigung', V.get('saettigung', 1.0)))
     if s != 1.0:
         l = (rgb @ np.array([0.2126, 0.7152, 0.0722]))[..., None]
         rgb = l + (rgb - l) * s
-    # Zielwerte statt Faktoren (Angleichung an gemessene Mittelwerte): mittlere Leuchtdichte und mittlere HSV-Sättigung
-    # des Sichtbaren; die Sättigung wird um die Leuchtdichte je Pixel gestreckt, daher in wenigen Schritten eingeregelt
+    # target values instead of factors (matching to measured means): mean luminance and mean HSV saturation
+    # of the visible part; the saturation is stretched around the luminance per pixel, so it is adjusted in a few steps
     gewicht = np.array([0.2126, 0.7152, 0.0722])
     if t.get('ziel_saettigung'):
         for _ in range(4):
@@ -703,7 +703,7 @@ def textur(stamm):
         rgb = rgb * (float(t['ziel_leuchtdichte']) / max(l, 1e-3))
     if t.get('ziel_saettigung') or t.get('ziel_leuchtdichte'):
         c = np.clip(rgb[sicht], 0, 1)
-        log('ZIEL', stamm, 'Leuchtdichte %.3f Sättigung %.3f' % (float((c @ gewicht).mean()),
+        log('ZIEL', stamm, 'luminance %.3f saturation %.3f' % (float((c @ gewicht).mean()),
                                                                 float(((c.max(1) - c.min(1)) / np.maximum(c.max(1), 1e-4)).mean())))
     if rinde.any():
         rz = A['farben'].get(gt.get('rinde_farbe', ''))
@@ -711,8 +711,8 @@ def textur(stamm):
             m, s = stamm_rgb.mean(0), stamm_rgb.std(0)
             stamm_rgb = (stamm_rgb - m) * np.where(s > 1e-4, np.array(rz['streuung']) / np.maximum(s, 1e-4), 1) + rz['mittel']
         rgb[rinde] = stamm_rgb
-    # Schnee auf die nach oben weisenden, hellen Zweige, in Flecken: Wertung aus Normale, Helligkeit und weichem Rauschen;
-    # je Bereich deckt Schnee den Anteil 'schnee' x Faktor (Aufsichten mehr als Seiten) der sichtbaren Pixel
+    # snow on the upward-pointing, light twigs, in patches: score from normal, brightness and soft noise;
+    # per area snow covers the share 'schnee' x factor (top views more than sides) of the visible pixels
     if t.get('schnee'):
         menge = float(t['schnee'])
         l = rgb @ np.array([0.2126, 0.7152, 0.0722])
@@ -733,8 +733,8 @@ def textur(stamm):
         weiss = np.array(V.get('schnee_farbe', [0.9, 0.93, 0.97]))
         schatten = (0.7 + 0.2 * np.clip(nz, 0, 1) + 0.1 * np.clip(l / max(float(l[sicht].mean()), 1e-3), 0, 1.5))[..., None]
         rgb = rgb * (1 - m[..., None]) + weiss * schatten * m[..., None]
-        log('SCHNEE', stamm, 'Menge %.2f Anteil %.2f' % (menge, float(m[sicht].mean())))
-    # Verbrannte Fassung (_B): verkohlt -- dunkel und entsättigt, das Laub in Flecken weggebrannt
+        log('SCHNEE', stamm, 'amount %.2f share %.2f' % (menge, float(m[sicht].mean())))
+    # burnt version (_B): charred -- dark and desaturated, the foliage burnt away in patches
     if t.get('verbrannt'):
         l = (rgb @ np.array([0.2126, 0.7152, 0.0722]))[..., None]
         rgb = (l + (rgb - l) * 0.15) * 0.35
@@ -742,11 +742,11 @@ def textur(stamm):
         loch = np.asarray(Image.fromarray(rng.random((n // 32, n // 32)).astype(np.float32)).resize((n, n), Image.BICUBIC))
         loch = loch > float(t['verbrannt'])
         sicht = sicht & loch
-        log('VERBRANNT', stamm, 'Laub übrig %.2f' % float(sicht.mean()))
+        log('VERBRANNT', stamm, 'foliage left %.2f' % float(sicht.mean()))
     deck = sicht | rinde
     rgb = _farbe_fortsetzen(np.clip(rgb, 0, 1), deck, 24)
-    # Deckkraft: 'weich' (Vorgabe) behält die geglättete Kante des Renders und legt die Kontur auf die Alphatest-Schwelle
-    # der Engine; bilinear gefiltert folgt der Alphatest dann der Kontur unter einem Texel statt Treppen. 'hart': 0/255.
+    # opacity: 'weich' (default) keeps the smoothed edge of the render and puts the contour on the alpha test threshold
+    # of the engine; with bilinear filtering the alpha test then follows the contour below a texel instead of stairs. 'hart': 0/255.
     if V.get('alpha', 'weich') == 'weich':
         weich = np.clip(alpha - float(V.get('alpha_schwelle', 0.5)) + ALPHA_REF / 255.0, 0, 1)
         if t.get('verbrannt'):
@@ -762,7 +762,7 @@ def textur(stamm):
     for stufe, groesse in V['stufen'].items():
         im = Image.fromarray(rgba, 'RGBA')
         if groesse != n:
-            # Farbe und Deckkraft getrennt: Deckkraft mit Abdeckung erhalten (wie build_mips)
+            # colour and opacity separately: keep opacity with coverage (as build_mips)
             rgb_k = im.convert('RGB').resize((groesse, groesse), Image.LANCZOS)
             a_k = np.asarray(im.getchannel('A').resize((groesse, groesse), Image.BOX), np.float32)
             if V.get('alpha', 'weich') == 'weich':
@@ -773,11 +773,11 @@ def textur(stamm):
                 a_k = Image.fromarray(np.where(a_k >= max(1.0, schwelle), 255, 0).astype(np.uint8), 'L')
             im = Image.merge('RGBA', (*rgb_k.split(), a_k))
         im.save(os.path.join(ziel, '%s_%s.png' % (stamm, stufe)))
-    log('TEXTUR', stamm, 'Bild', t['bild'], 'Abdeckung %.2f' % sicht.mean(), 'Stufen', V['stufen'])
+    log('TEXTUR', stamm, 'Bild', t['bild'], 'coverage %.2f' % sicht.mean(), 'Stufen', V['stufen'])
 
 
 # ------------------------------------------------------------------------------------------------
-# Modell: Netze der Formen (Kugelkrone, Busch), Gerüst nach w3d_geruest.py
+# Model: meshes of the shapes (sphere crown, bush), skeleton per w3d_geruest.py
 # ------------------------------------------------------------------------------------------------
 class Netz:
     def __init__(self, bereiche):
@@ -788,7 +788,7 @@ class Netz:
         u0, v0, u1, v1 = self.bereiche[b]['rect']
         if spiegeln:
             u = 1 - u
-        # einen halben Texel der Größten Stufe einrücken: der Rand des Bereichs grenzt an den Nachbarn
+        # inset by half a texel of the largest level: the edge of the area borders on the neighbour
         e = 0.5 / max(V['stufen'].values())
         return (u0 + e + (u1 - u0 - 2 * e) * u, v0 + e + (v1 - v0 - 2 * e) * v)
 
@@ -800,9 +800,9 @@ class Netz:
 
 
 def form_kugel(h, r, info, gt, v):
-    """Laubkrone breit (Grundtyp A): senkrechte Karten mit Seitenbildern (Umriss, Stamm), eine Kuppel aus der Aufsicht der
-    ganzen Krone (Mitte oben, Rand tiefer -- von schräg oben liest sich die Krone rund) und gefaltete waagrechte Schichten
-    aus der Kronenscheibe (Fülle zwischen Kuppel und Karten). Fuß im Ursprung, Höhe h, Kronenhalbmesser r."""
+    """Broad leaf crown (base type A): vertical cards with side images (outline, trunk), a dome from the top view of the
+    whole crown (centre top, edge lower -- from obliquely above the crown reads as round) and folded horizontal layers
+    from the crown disc (fill between dome and cards). Foot at the origin, height h, crown radius r."""
     g = Netz(gt['bereiche'])
     karten = v.get('karten', ['seite_a', 'seite_b', 'seite_a'])
     spiegel = v.get('spiegel', [False, False, True])
@@ -814,20 +814,20 @@ def form_kugel(h, r, info, gt, v):
         p = [(-dx, -dy, 0.0), (dx, dy, 0.0), (dx, dy, h), (-dx, -dy, h)]
         sp = spiegel[k % len(spiegel)]
         g.quad(p, [g.uv_in(bname, 0, 0, sp), g.uv_in(bname, 1, 0, sp), g.uv_in(bname, 1, 1, sp), g.uv_in(bname, 0, 1, sp)])
-    # Maßstab Scan -> Spiel; die Aufsichten sind auf die Krone ausgerichtet (Mitte relativ zum Stammfuß)
+    # scale scan -> game; the top views are aligned to the crown (centre relative to the trunk foot)
     s_xy = r / info['r_max']
     dc, ds = math.cos(dreh), math.sin(dreh)
 
     def aufsicht(name):
         b = info['bilder'][name]
         mx, my = b['mitte'][0] * s_xy, b['mitte'][1] * s_xy
-        # das Netz wird um dreh gedreht; die Bildachsen drehen mit (UV aus den ungedrehten Koordinaten)
+        # the mesh is rotated by `dreh`; the image axes rotate with it (UV from the unrotated coordinates)
         return mx, my, b['halb'] * s_xy
 
     def drehen(x, y):
         return (dc * x - ds * y, ds * x + dc * y)
 
-    # Kuppel (wahlweise, kuppel_ecken 0 = keine): Mitte und Ring; UV = Lage in der Aufsicht
+    # dome (optional, kuppel_ecken 0 = none): centre and ring; UV = position in the top view
     nring = int(v.get('kuppel_ecken', 8))
     zo, zr = h * float(v.get('kuppel_oben', 0.93)), h * float(v.get('kuppel_rand', 0.58))
     mx, my, ho = aufsicht('oben')
@@ -844,8 +844,8 @@ def form_kugel(h, r, info, gt, v):
         g.uv.append(g.uv_in('oben', 0.5 + 0.5 * x / ho, 0.5 + 0.5 * y / ho))
     for j in range(nring):
         g.dreiecke.append((i0, i0 + 1 + j, i0 + 1 + (j + 1) % nring))
-    # Schichten aus der Kronenscheibe: gefaltete Rauten (First oben, Spitzen hängen), je Schicht gedreht; die Raute
-    # ist so groß, dass ihr Inkreis-Quadrat den Bildrahmen trägt
+    # layers from the crown disc: folded diamonds (ridge on top, tips hang), rotated per layer; the diamond
+    # is so large that its inscribed square carries the image frame
     for i, schicht in enumerate(v.get('schichten', [0.42, 0.62])):
         t, bname = (schicht, 'scheibe') if not isinstance(schicht, list) else schicht
         sx, sy, hs = aufsicht(bname)
@@ -854,8 +854,8 @@ def form_kugel(h, r, info, gt, v):
         w = math.radians(45 * i + 20)
         c, s = math.cos(w), math.sin(w)
         z = t * h
-        # Ecken der Raute (rechts, vorn, links, hinten) auf die Ecken des Bildrahmens: das Bild liegt um 45 Grad gedreht
-        # genau im Quadrat der Raute
+        # corners of the diamond (right, front, left, back) onto the corners of the image frame: the image lies rotated by 45 degrees
+        # exactly in the square of the diamond
         p = []
         for (x, y, dz) in ((e, 0, -hg), (0, e, 0), (-e, 0, -hg), (0, -e, 0)):
             p.append((*drehen(sx + c * x - s * y, sy + s * x + c * y), z + dz))
@@ -868,9 +868,9 @@ def form_kugel(h, r, info, gt, v):
 
 
 def form_busch(h, r, info, gt, v):
-    """Busch: gekreuzte senkrechte Karten (Vorgabe: Aufsicht der Krone als dichter Laubballen; 'busch_bilder' = andere
-    Bilder reihum, etwa die Seitenbilder eines Buschscans) und eine waagrechte Karte obenauf ('busch_deckel' bei
-    'busch_deckel_hoehe'); Fuß leicht im Boden."""
+    """Bush: crossed vertical cards (default: top view of the crown as a dense ball of foliage; 'busch_bilder' = other
+    images in turn, for example the side images of a bush scan) and a horizontal card on top ('busch_deckel' at
+    'busch_deckel_hoehe'); foot slightly in the ground."""
     g = Netz(gt['bereiche'])
     n = int(v.get('busch_karten', 3))
     bilder = v.get('busch_bilder', ['oben'])
@@ -892,9 +892,9 @@ def form_busch(h, r, info, gt, v):
 
 
 def form_kegel(h, r, info, gt, v):
-    """Nadelbaum (Grundtyp C): gekreuzte senkrechte Karten mit den Seitenbildern (Umriss), gefaltete Rauten-Schichten
-    übereinander (unten aus der Kronenscheibe, oben aus der Aufsicht der oberen Krone), je Schicht so groß wie die Krone
-    des Scans in dieser Höhe mal Kegel, und ein Stamm als vierseitige Pyramide mit Rinde. Fuß im Ursprung."""
+    """Conifer (base type C): crossed vertical cards with the side images (outline), folded diamond layers
+    on top of each other (bottom from the crown disc, top from the top view of the upper crown), each layer as large as the crown
+    of the scan at this height times cone, and a trunk as a four-sided pyramid with bark. Foot at the origin."""
     g = Netz(gt['bereiche'])
     karten = v.get('karten', ['seite_a', 'seite_b'])
     spiegel = v.get('spiegel', [False, False, True])
@@ -939,8 +939,8 @@ def form_kegel(h, r, info, gt, v):
 
 
 def form_wedel(h, r, info, gt, v):
-    """Palme (Grundtyp D, Modell über W3DModelDraw): geneigter Stamm als Röhre mit Rinde, oben Wedel als gebogene Streifen
-    (drei Abschnitte), die das Bild eines einzelnen Wedels tragen (wedel_a, wedel_b im Wechsel). r = Wedellänge."""
+    """Palm (base type D, model through W3DModelDraw): inclined trunk as a tube with bark, on top fronds as bent strips
+    (three sections) that carry the image of a single frond (wedel_a, wedel_b alternately). r = frond length."""
     g = Netz(gt['bereiche'])
     dreh = math.radians(float(v.get('drehung', 0)))
     neig = math.radians(float(v.get('neigung', 8)))
@@ -987,7 +987,7 @@ def form_wedel(h, r, info, gt, v):
 
 
 def form_stumpf(h, r, info, gt, v):
-    """Baumstumpf: vierseitiger Kegelstumpf aus Rinde mit waagrechter Schnittfläche (dort sitzt der Feuerpunkt)."""
+    """Tree stump: four-sided truncated cone of bark with a horizontal cut face (the fire point sits there)."""
     g = Netz(gt['bereiche'])
     oben = r * 0.8
     ring = [(math.cos(math.radians(45 + 90 * k)), math.sin(math.radians(45 + 90 * k))) for k in range(4)]
@@ -1004,7 +1004,7 @@ FORMEN = {'kugel': form_kugel, 'busch': form_busch, 'kegel': form_kegel, 'stumpf
 
 
 def normalen(ecken, h, aussen):
-    """Weiche, drehinvariante Beleuchtung je Ecke: nach oben und etwas nach außen (Kugel um die Kronenmitte)."""
+    """Soft, rotation-invariant lighting per vertex: upwards and somewhat outwards (sphere around the crown centre)."""
     out = []
     for x, y, z in ecken:
         l = math.hypot(x, y)
@@ -1025,10 +1025,10 @@ def modell(stamm):
         v.update(m.get('form', {}))
         form = m.get('form_art', t['gt']['form'])
         h = float(m['hoehe_m']) * massstab
-        # Kronenbreite aus den Proportionen des Scans, mal Faktor des Grundtyps und des Modells (Scans haben oft sehr
-        # ausladende Kronen; im Wald der Karte stünden sie sonst als geschlossenes Dach)
+        # crown width from the proportions of the scan, times the factor of the base type and of the model (scans often have very
+        # spreading crowns; in the forest of the map they would otherwise stand as a closed roof)
         r = h * info['r_max'] / info['hoehe'] * float(t['gt'].get('breite', 1.0)) * float(m.get('breite', 1.0))
-        # junge Scans sind sehr breit; der Grundtyp begrenzt das Verhältnis Halbmesser zu Höhe
+        # young scans are very broad; the base type limits the ratio radius to height
         r = min(r, h * float(t['gt'].get('breite_max', 9.0)) * float(m.get('breite', 1.0)))
         if form == 'wedel':
             r = float(m.get('wedel_m', t['gt'].get('wedel_m', 3.5))) * massstab
@@ -1037,7 +1037,7 @@ def modell(stamm):
         g = FORMEN[form](h, r, info, t['gt'], v)
 
         def ohne_minus_null(werte):
-            # -0.0 + 0.0 = 0.0: die Prüfung baut aus der Datei neu und rechnet dabei Knochenversatz + Ecke
+            # -0.0 + 0.0 = 0.0: the check rebuilds from the file and computes bone offset + vertex
             return [tuple(float(c) + 0.0 for c in p) for p in werte]
         ecken = ohne_minus_null(g.ecken)
         geo = {'ecken': ecken, 'normalen': ohne_minus_null(normalen(ecken, h, float(v.get('normale_aussen', 0.45)))),
@@ -1045,11 +1045,11 @@ def modell(stamm):
         ziel = arbeit_v('export', name.upper() + '.w3d')
         os.makedirs(os.path.dirname(ziel), exist_ok=True)
         open(ziel, 'wb').write(w3d_geruest.baum(name, geo, textur_datei(stamm) + '.tga'))
-        log('MODELL %s %s %d Ecken %d Dreiecke Höhe %.1f Halbmesser %.1f' % (name, form, len(g.ecken), len(g.dreiecke), h, r))
+        log('MODELL %s %s %d vertices %d triangles height %.1f radius %.1f' % (name, form, len(g.ecken), len(g.dreiecke), h, r))
 
 
 def paket(stamm):
-    """Einträge je Stufe: Modelle und die eigene Textur (SD DXT5, HD/UHD BC7, Mip-Kette mit erhaltener Abdeckung)."""
+    """Entries per level: models and the own texture (SD DXT5, HD/UHD BC7, mip chain with preserved coverage)."""
     import numpy as np
     from PIL import Image
     from build_texture_tiers import build_mips, encode_bc7, encode_dds
@@ -1081,11 +1081,11 @@ def pruefen(staemme):
             g = w3d_geruest.geometrie(daten)[0]
             budget = int(t['gt'].get('max_ecken', MAX_ECKEN))
             if len(g['ecken']) > budget:
-                fehler.append('%d Ecken > Budget %d' % (len(g['ecken']), budget))
+                fehler.append('%d vertices > budget %d' % (len(g['ecken']), budget))
             f = w3d_geruest.feuerpunkt(g['ecken'], g['dreiecke'])
             hoehe = max(p[2] for p in g['ecken'])
-            print('== %-14s %-14s %s  %2d Ecken %2d Dreiecke  AFLAME01 bei %.0f %% der Höhe %.1f' % (
-                name, stamm, 'bestanden' if not fehler else 'NICHT bestanden', len(g['ecken']), len(g['dreiecke']),
+            print('== %-14s %-14s %s  %2d vertices %2d triangles  AFLAME01 at %.0f %% of the height %.1f' % (
+                name, stamm, 'passed' if not fehler else 'NOT passed', len(g['ecken']), len(g['dreiecke']),
                 100 * f[2] / hoehe, hoehe))
             for x in fehler:
                 print('   ', x)
@@ -1101,11 +1101,11 @@ def packen(ziel, staemme, stufe):
             eintr.append((archivname, open(datei, 'rb').read()))
     os.makedirs(os.path.dirname(os.path.abspath(ziel)), exist_ok=True)
     write_big(ziel, eintr)
-    print('geschrieben', ziel, len(eintr), 'Einträge', sum(len(d) for _, d in eintr), 'Bytes')
+    print('written', ziel, len(eintr), 'entries', sum(len(d) for _, d in eintr), 'Bytes')
 
 
 def vorschau(staemme):
-    """Übersicht: je Textur die HD-Fassung auf Grau (arbeit/vorschau.png)."""
+    """Overview: per texture the HD version on grey (arbeit/vorschau.png)."""
     from PIL import Image
     k = 384
     bild = Image.new('RGB', (k * min(4, len(staemme)), k * ((len(staemme) + 3) // 4)), (40, 40, 40))
@@ -1119,9 +1119,9 @@ def vorschau(staemme):
 
 
 def ansicht(staemme, ziel):
-    """Ansichtsbild der fertigen Modelle (ohne Spiel): alle Modelle der Texturen in einer Reihe auf grünem Boden, Sonne
-    schräg, Kamera schräg von oben wie die Spielsicht und näher (<ziel>_weit.png, <ziel>_nah.png). Zeigt Netz, UV, Alphatest
-    und Farbe; das Licht je Ecke und der Nebel der Engine fehlen."""
+    """View image of the finished models (without the game): all models of the textures in a row on green ground, sun
+    oblique, camera obliquely from above like the game view and closer (<target>_weit.png, <target>_nah.png). Shows mesh, UV, alpha test
+    and colour; the light per vertex and the fog of the engine are missing."""
     import w3d_geruest
     spec = []
     for stamm in staemme:
@@ -1137,7 +1137,7 @@ def ansicht(staemme, ziel):
                         'ansicht', datei], capture_output=True, text=True, encoding='utf-8', errors='replace')
     if r.returncode != 0 or 'Traceback' in r.stderr + r.stdout:
         print(r.stdout[-3000:], r.stderr[-3000:])
-        raise SystemExit('Ansicht fehlgeschlagen')
+        raise SystemExit('View failed')
     print('Ansicht', ziel + '_weit.png', ziel + '_nah.png')
 
 
@@ -1213,9 +1213,9 @@ def ansicht_blender(datei):
 
 
 def ablegen(ziel, staemme, stufe='hd'):
-    """Paket als Ordner für ProjectData\\Inhalt (wie Data/FreieStrassen): Modelle unter Art/W3D, die eigenen Texturen nur in
-    der höchsten Stufe unter Art/Textures, dazu texturpaket.txt (Kopf mit der Stufe, je Textur Pfad und SD-Größe; die Engine
-    lässt in kleineren Stufen Mip-Stufen aus). Setzt 'paket' für diese Stufe voraus."""
+    """Package as a folder for ProjectData\\Inhalt (like Data/FreieStrassen): models under Art/W3D, the own textures only in
+    the highest level under Art/Textures, plus texturpaket.txt (head with the level, per texture path and SD size; the engine
+    leaves out mip levels in smaller levels). Requires 'paket' for this level."""
     import shutil
     zeilen = ['TEXTUREPACK 1 ' + stufe.upper(),
               '; free trees and plants (baum_frei.py), textures in %s size, sizes are the SD tier' % stufe.upper()]
@@ -1231,13 +1231,13 @@ def ablegen(ziel, staemme, stufe='hd'):
                 zeilen.append('%s %d %d' % (archivname, sd, sd))
     with open(os.path.join(ziel, 'texturpaket.txt'), 'w', encoding='ascii', newline='\r\n') as f:
         f.write('\n'.join(zeilen) + '\n')
-    print('abgelegt', ziel, n, 'Dateien,', len(zeilen) - 2, 'Texturen im Manifest')
+    print('stored', ziel, n, 'files,', len(zeilen) - 2, 'textures in the manifest')
 
 
 def bauen(staemme, schritte):
     for stamm in staemme:
         t = tcfg(stamm)
-        # 'alle': rendern nur, wenn das Bild fehlt; ausdrücklich 'render': immer neu
+        # 'alle': render only if the image is missing; explicitly 'render': always anew
         fehlt = not os.path.exists(arbeit('bilder', t['bild'], 'bilder.json'))
         if (schritte == 'alle' and fehlt) or 'render' in schritte.split(','):
             render([t['bild']])
@@ -1289,4 +1289,4 @@ if __name__ == '__main__':
     elif befehl == 'ansicht':
         ansicht(rest[1:] or alle, rest[0])
     else:
-        sys.exit('unbekannter Befehl: ' + befehl)
+        sys.exit('unknown command: ' + befehl)

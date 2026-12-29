@@ -1,22 +1,23 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Ablaufsteuerung für die CC0-Naturobjekte: Blender-Schritte je Objekt, Prüfung gegen
-# die eigene Gerüst-Vorschrift (w3d_geruest.py), Ablage im Repo und Testarchiv. Liest keine EA-Datei; der Vergleich mit
-# den EA-Modellen steht getrennt in natur_messen.py.
+# Flow control for the CC0 nature objects: Blender steps per object, check against
+# the own skeleton recipe (w3d_geruest.py), storing in the repo and test archive. Reads no EA file; the comparison with
+# the EA models is separate in natur_messen.py.
 #
-#   python natur_bauen.py bauen  <objekt>... [--schritte vorbereiten,backen,textur,export,ansicht] [--k=v ...]
-#                                (Bäume: sprites,textur,modell,paket,ansicht; --k=v überschreibt Werte des Auftrags)
-#   python natur_bauen.py pruefen <objekt>... [--ordner=<dir>]   Sollwerte: Namen der INIs, Gerüst nach Vorschrift
-#                                (Standard: die Exporte im Arbeitsordner; Data/Natur/Art/W3D mit --ordner=repo)
-#   python natur_bauen.py ablegen <objekt>...   SD-Fassung (Modelle, Texturen) nach Data/Natur/Art (nach pruefen)
-#   python natur_bauen.py packen <ziel.big> <objekt>... [--stufe=sd|hd|uhd]   (Texturen der Stufe unter dem
-#                                Namen der SD-Textur: je Stufe ein eigenes -mod-Archiv)
+#   python natur_bauen.py bauen  <object>... [--schritte vorbereiten,backen,textur,export,ansicht] [--k=v ...]
+#                                (trees: sprites,textur,modell,paket,ansicht; --k=v overrides values of the job)
+#   python natur_bauen.py pruefen <object>... [--ordner=<dir>]   target values: names of the INIs, skeleton by recipe
+#                                (default: the exports in the work folder; Data/Natur/Art/W3D with --ordner=repo)
+#   python natur_bauen.py normalkarten <object>...   only the SD normal maps (<texture>_nrm.dds) to Data/Natur/Art
+#   python natur_bauen.py ablegen <object>...   SD version (models, textures) to Data/Natur/Art (after pruefen)
+#   python natur_bauen.py packen <target.big> <object>... [--stufe=sd|hd|uhd]   (textures of the level under the
+#                                name of the SD texture: one own -mod archive per level)
 #
-# Objekte stehen in natur_objekte.json. Requisiten laufen über objekt_ersetzen.py, Objekte mit "art": "baum" über
-# baum_ersetzen.py. Das Testarchiv lädt das Spiel mit -mod <ordner des .big> (nur ein Archiv je Ordner, -mod lädt
-# rekursiv). Texturen: PNG -> DDS mit Mip-Kette (DXT1, mit Alpha DXT5); Einträge aus <arbeit>/<objekt>/paket.json
-# (Bäume: TGA für den Baum-Atlas) werden unverändert übernommen.
+# Objects are in natur_objekte.json. Props run through objekt_ersetzen.py, objects with "art": "baum" through
+# baum_ersetzen.py. The game loads the test archive with -mod <folder of the .big> (only one archive per folder, -mod loads
+# recursively). Textures: PNG -> DDS with mip chain (DXT1, with alpha DXT5); entries from <arbeit>/<object>/paket.json
+# (trees: TGA for the tree atlas) are taken over unchanged.
 import json
 import os
 import subprocess
@@ -56,7 +57,7 @@ def blender(skript, *args):
         if z.startswith(('OBJEKT', 'BAUM', 'Traceback', '  File', 'Error', 'ERROR')) or 'Error:' in z:
             print('   ', z)
     if r.returncode != 0 or 'Traceback' in r.stderr + r.stdout:
-        raise SystemExit('Blender-Schritt fehlgeschlagen: %s %s' % (skript, ' '.join(args)))
+        raise SystemExit('Blender step failed: %s %s' % (skript, ' '.join(args)))
 
 
 def bauen(objekte, schritte, extra):
@@ -68,7 +69,7 @@ def bauen(objekte, schritte, extra):
                 if s in ('textur', 'modell', 'paket'):
                     r = subprocess.run([sys.executable, os.path.join(HIER, 'baum_ersetzen.py'), s, AUFTRAG, o] + extra)
                     if r.returncode:
-                        raise SystemExit('Schritt %s fehlgeschlagen' % s)
+                        raise SystemExit('Step %s failed' % s)
                 else:
                     blender('baum_ersetzen.py', s, AUFTRAG, o, *extra)
             continue
@@ -93,29 +94,29 @@ def modelle(o):
 
 
 def pruefen(objekte, ordner=None):
-    """Jede Datei gegen die Vorschrift: Namen wie in der INI, Gerüst bytegleich dem Neubau aus ihrer eigenen Geometrie,
-    Textur des Auftrags. Gibt True zurück, wenn alle bestehen."""
+    """Every file against the recipe: names as in the INI, skeleton byte-identical to the rebuild from its own geometry,
+    texture of the job. Returns True if all pass."""
     ok = True
     for o in objekte:
         art = 'baum' if cfg(o).get('art') == 'baum' else 'requisit'
         for modell, export, textur in modelle(o):
             datei = os.path.join(ordner, modell + '.W3D') if ordner else export
             fehler = w3d_geruest.soll(open(datei, 'rb').read(), modell, art, textur)
-            print('== %-14s %-8s %s' % (modell, art, 'bestanden' if not fehler else 'NICHT bestanden'))
+            print('== %-14s %-8s %s' % (modell, art, 'passed' if not fehler else 'NOT passed'))
             for f in fehler:
                 print('   ', f)
             if art == 'baum' and not fehler:
                 g = w3d_geruest.geometrie(open(datei, 'rb').read())[0]
                 f = w3d_geruest.feuerpunkt(g['ecken'], g['dreiecke'])
                 hoehe = max(p[2] for p in g['ecken'])
-                print('    AFLAME01 bei (%.2f, %.2f, %.2f), %.0f %% der Höhe %.2f' % (f[0], f[1], f[2], 100 * f[2] / hoehe,
+                print('    AFLAME01 at (%.2f, %.2f, %.2f), %.0f %% of the height %.2f' % (f[0], f[1], f[2], 100 * f[2] / hoehe,
                                                                                  hoehe))
             ok &= not fehler
     return ok
 
 
 def ablegen(objekte):
-    """SD-Fassung (Modelle, DDS, Atlas-TGA) unter ihrem Archivpfad nach Data/Natur kopieren."""
+    """Copy the SD version (models, DDS, atlas TGA) under its archive path to Data/Natur."""
     wurzel = os.path.dirname(os.path.dirname(REPO_W3D))
     for name, daten in eintraege(objekte, 'sd'):
         ziel = os.path.join(wurzel, *name.split('\\'))
@@ -124,8 +125,31 @@ def ablegen(objekte):
         print('abgelegt', ziel, len(daten))
 
 
+def normalkarten(c, o, t, endung=''):
+    """[(archive path, bytes)] of the normal map next to the texture t (<name>_nrm.dds, read by the engine's per-pixel
+    model light); empty without the baked image."""
+    nrm = os.path.join(c['arbeit'], o, 'textur', t + '_nrm' + endung + '.png')
+    if not os.path.exists(nrm):
+        return []
+    bild = np.asarray(Image.open(nrm).convert('RGBA')).copy()
+    return [('Art\\Textures\\%s_nrm.dds' % t.lower(), encode_dds(build_mips(bild, 'DXT1', 'none'), 'DXT1'))]
+
+
+def ablegen_normalkarten(objekte):
+    """Only the SD normal maps to Data/Natur (the models and colour textures stay as they are)."""
+    wurzel = os.path.dirname(os.path.dirname(REPO_W3D))
+    for o in objekte:
+        c = cfg(o)
+        for t in [c['textur']] + [f['textur'] for f in c.get('fassungen', {}).values()]:
+            for name, daten in normalkarten(c, o, t):
+                ziel = os.path.join(wurzel, *name.split('\\'))
+                os.makedirs(os.path.dirname(ziel), exist_ok=True)
+                open(ziel, 'wb').write(daten)
+                print('abgelegt', ziel, len(daten))
+
+
 def eintraege(objekte, stufe='sd'):
-    """[(Archivpfad, Bytes)] der Stufe: Modelle und Texturen unter dem Namen der SD-Textur."""
+    """[(archive path, bytes)] of the level: models and textures under the name of the SD texture."""
     endung = '' if stufe == 'sd' else '_' + stufe
     eintr = []
     for o in objekte:
@@ -144,6 +168,7 @@ def eintraege(objekte, stufe='sd'):
             fourcc = 'DXT5' if alpha else 'DXT1'
             eintr.append(('Art\\Textures\\%s.dds' % t.lower(), encode_dds(build_mips(bild, fourcc, 'binary' if alpha
                                                                                       else 'none'), fourcc)))
+            eintr += normalkarten(c, o, t, endung)
     return eintr
 
 
@@ -167,6 +192,8 @@ if __name__ == '__main__':
             optionen.remove(a)
     if befehl == 'bauen':
         bauen(rest, schritte, optionen)
+    elif befehl == 'normalkarten':
+        ablegen_normalkarten(rest)
     elif befehl == 'pruefen':
         ordner = None
         for a in optionen:
@@ -183,4 +210,4 @@ if __name__ == '__main__':
                 stufe = a.split('=', 1)[1]
         packen(rest[0], rest[1:], stufe)
     else:
-        sys.exit('unbekannter Befehl: ' + befehl)
+        sys.exit('unknown command: ' + befehl)

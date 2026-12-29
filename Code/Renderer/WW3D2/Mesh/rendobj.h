@@ -84,7 +84,9 @@ class StringClass;
 template<class T> class DynamicVectorClass;
 
 // "unreferenced formal parameter" 
+#if defined(_MSC_VER)
 #pragma warning(disable : 4100)
+#endif
 
 #ifdef DEFINE_W3DANIMMODE_NAMES
 static const char* TheAnimModeNames[] =
@@ -501,6 +503,8 @@ public:
 	void								Set_Is_Self_Shadowed()														{ Bits|=IS_SELF_SHADOWED; }
 	void								Unset_Is_Self_Shadowed()													{ Bits&=~IS_SELF_SHADOWED; }
 	int								Is_Self_Shadowed() const													{ return (Bits&IS_SELF_SHADOWED); }
+	void								Set_Takes_Snow(bool on)														{ if (on) { Bits |= TAKES_SNOW; } else { Bits &= ~TAKES_SNOW; } }	// copies keep it
+	bool								Takes_Snow() const															{ return (Bits & TAKES_SNOW) != 0; }
 
 	///////////////////////////////////////////////////////////////////////////////////////////////////////////////
 	// Persistant object save-load interface
@@ -540,6 +544,7 @@ protected:
 		IS_ALPHA = 0x00040000,	// added for Generals so we can default these meshes not to cast shadows. -MW
 		IS_ADDITIVE = 0x00100000,	//added for Generals so we quickly determine what type of blending is on the mesh. -MW
 		IS_SELF_SHADOWED =			0x00080000,			// the mesh is self shadowed
+		TAKES_SNOW =					0x00200000,			// lying snow is drawn on it (snow maps, no snow version of the model)
 		IS_CHEATER =            0x00100000,// the new cheat spy code uses these bits, since nothing else now does
 		IS_REALLY_VISIBLE =			IS_VISIBLE | IS_NOT_HIDDEN | IS_NOT_ANIMATION_HIDDEN,
       IS_NOT_HIDDEN_AT_ALL =     IS_NOT_HIDDEN | IS_NOT_ANIMATION_HIDDEN,

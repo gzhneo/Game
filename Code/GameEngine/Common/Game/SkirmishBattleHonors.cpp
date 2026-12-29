@@ -44,6 +44,11 @@
 #include "Common/QuotedPrintable.h"
 #include "Common/MultiplayerSettings.h"
 #include "GameClient/MapUtil.h"
+#include "Engine/UserDataFiles.h"
+
+#include <algorithm>
+#include <string>
+#include <string_view>
 
 //-----------------------------------------------------------------------------
 // DEFINES ////////////////////////////////////////////////////////////////////
@@ -80,22 +85,22 @@
 
 namespace
 {
-// Reads "key = value" lines; lines without '=' or with an empty key or value are skipped.
-Bool readPreferenceFile(const AsciiString &path, Engine::PreferenceValues &into)
-{
-	FILE *fp = fopen(path.str(), "r");
-	if (fp == nullptr)
-		return false;
+using Engine::UserDataFiles::ReadResult;
 
-	char buf[2048];
+// Reads "key = value" lines; lines without '=' or with an empty key or value are skipped.
+ReadResult readPreferenceFile(const AsciiString &path, Engine::PreferenceValues &into)
+{
+	std::string text;
+	const ReadResult result = Engine::UserDataFiles::readExisting(Engine::pathFromNarrow(path.str()), text);
 	std::string key, value;
-	while( fgets( buf, sizeof(buf), fp ) != nullptr )
+	for (size_t start = 0; start < text.size(); )
 	{
-		if (Engine::parsePreferenceLine(buf, key, value))
+		const size_t end = std::min(text.find('\n', start), text.size());
+		if (Engine::parsePreferenceLine(std::string_view(text).substr(start, end - start), key, value))
 			into[key] = value;
+		start = end + 1;
 	}
-	fclose(fp);
-	return true;
+	return result;
 }
 }
 
@@ -103,7 +108,7 @@ SkirmishBattleHonors::SkirmishBattleHonors()
 {
 	m_filename = TheGlobalData->getPath_UserData();
 	m_filename.concat("SkirmishStats.ini");
-	readPreferenceFile(m_filename, m_values);
+	m_unreadable = readPreferenceFile(m_filename, m_values) == ReadResult::Failed;
 	m_loaded = m_values;
 }
 
@@ -122,17 +127,24 @@ Bool SkirmishBattleHonors::write()
 	if (TheGlobalData && TheGlobalData->m_netLocalInstance > 0)
 		return false;
 
+	// The values counted up from nothing then; writing them would replace the real ones.
+	if (m_unreadable)
+		return false;
+
 	// Several instances can be alive at once: write only what this one changed, on top of the file.
 	Engine::PreferenceValues merged;
-	readPreferenceFile(m_filename, merged);
+	const ReadResult result = readPreferenceFile(m_filename, merged);
+	if (result == ReadResult::Failed)
+		return false;
+	if (result == ReadResult::Missing)
+		merged = m_loaded;
 	Engine::mergePreferenceChanges(m_loaded, m_values, merged);
 
-	FILE *fp = fopen(m_filename.str(), "w");
-	if (fp == nullptr)
+	std::string text;
+	for (const auto &entry : merged)
+		text += entry.first + " = " + entry.second + "\r\n";
+	if (!Engine::UserDataFiles::writeAtomically(Engine::pathFromNarrow(m_filename.str()), text))
 		return false;
-	for (Engine::PreferenceValues::const_iterator it = merged.begin(); it != merged.end(); ++it)
-		fprintf(fp, "%s = %s\n", it->first.c_str(), it->second.c_str());
-	fclose(fp);
 	m_values = merged;
 	m_loaded = merged;
 	return true;

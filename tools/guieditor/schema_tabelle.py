@@ -2,16 +2,16 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Erzeugt die Tabelle der Layout-Schemata des GUI-Editors (Code/Tools/Editors/GuiEditor/Core/WndSchemeTable.h).
+"""Generates the table of layout schemes of the GUI editor (Code/Tools/Editors/GuiEditor/Core/WndSchemeTable.h).
 
-Ein Schema des alten GUIEdit (.ls) hat je Zustand (StateIdentifier in GUIEdit/Include/Properties.h) ein Bild,
-eine Farbe und eine Randfarbe. LayoutScheme::applyPropertyTablesToWindow (GUIEdit/Source/LayoutScheme.cpp)
-setzt sie je Fenstertyp mit den Gadget-Funktionen der Engine (GameClient/Gadget*.h), die in Index n der
-Zeichendaten eines Fensters oder eines seiner Teile schreiben. Das Skript liest alle drei Quellen und schreibt,
-welcher Zustand bei welchem Fenstertyp in welches .wnd-Feld (wie Save.cpp es nennt) und welchen Index geht.
+A scheme of the old GUIEdit (.ls) has, per state (StateIdentifier in GUIEdit/Include/Properties.h), an image,
+a colour and a border colour. LayoutScheme::applyPropertyTablesToWindow (GUIEdit/Source/LayoutScheme.cpp)
+sets them per window type with the engine's gadget functions (GameClient/Gadget*.h), which write to index n of the
+draw data of a window or one of its parts. The script reads all three sources and writes
+which state goes into which .wnd field (as Save.cpp names it) and which index for which window type.
 
-Aufruf: python3 tools/guieditor/schema_tabelle.py [--pruefen]
-  --pruefen  nur vergleichen, Rueckgabewert 1, wenn die Tabelle nicht mehr zum Code passt
+Usage: python3 tools/guieditor/schema_tabelle.py [--pruefen]
+  --pruefen  only compare, exit code 1 if the table no longer matches the code
 """
 import os
 import re
@@ -54,7 +54,7 @@ TAG = 'GUIEdit_Letzter_Stand'
 
 
 def read(path):
-    """Die Datei; die Quellen des alten GUIEdit kommen aus dem Tag, seit der Ordner entfernt ist."""
+    """The file; the sources of the old GUIEdit come from the tag, since the folder is removed."""
     if os.path.exists(path):
         with open(path, encoding='latin-1') as f:
             return f.read()
@@ -62,7 +62,7 @@ def read(path):
     try:
         data = subprocess.run(['git', '-C', ROOT, 'show', '%s:%s' % (TAG, rel)], check=True, capture_output=True).stdout
     except (OSError, subprocess.CalledProcessError):
-        sys.exit('%s fehlt; die Quellen von GUIEdit liegen im Tag %s (git fetch origin tag %s)' % (rel, TAG, TAG))
+        sys.exit('%s missing; the sources of GUIEdit are in tag %s (git fetch origin tag %s)' % (rel, TAG, TAG))
     return data.decode('latin-1').replace('\r\n', '\n')
 
 
@@ -255,12 +255,12 @@ def main():
     if '--pruefen' in sys.argv:
         current = read(OUT) if os.path.exists(OUT) else ''
         same = current == text
-        print('Schema-Tabelle %s (%d Zustaende, %d Eintraege)' % ('aktuell' if same else 'VERALTET', len(names), len(rows)))
+        print('Scheme table %s (%d states, %d entries)' % ('up to date' if same else 'OUTDATED', len(names), len(rows)))
         return 0 if same else 1
     with open(OUT, 'w', encoding='latin-1', newline='') as f:
         f.write(text)
     used = {r[1] for r in rows}
-    print('%d Zustaende, %d Eintraege, %d Zustaende ohne Ziel: %s' % (len(names), len(rows), len(names) - len(used),
+    print('%d states, %d entries, %d states without target: %s' % (len(names), len(rows), len(names) - len(used),
           ', '.join(n for i, n in enumerate(names) if i not in used)))
     return 0
 

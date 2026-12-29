@@ -54,6 +54,7 @@
 #include "W3DDevice/GameClient/W3DStatusCircle.h"
 #include "W3DDevice/GameClient/W3DScene.h"
 #include "W3DDevice/GameClient/W3DShadow.h"
+#include "W3DDevice/GameClient/W3DWater.h"
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "WW3D2/Effects/part_emt.h"
 #include "WW3D2/Animation/hanim.h"
@@ -138,7 +139,9 @@ void W3DGameClient::addScorch(const Coord3D *pos, Real radius, Scorches type)
 	{
 		Vector3 loc(pos->x, pos->y, pos->z);
 		TheTerrainRenderObject->addScorch(loc, radius, type);
+		TheTerrainRenderObject->addEmber(loc, radius, type);
 	}
+	WaterRenderObjClass::addRipple(pos, 2.0f * radius);
 }
 
 //-------------------------------------------------------------------------------------------------

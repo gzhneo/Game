@@ -39,20 +39,9 @@ std::string lower(std::string_view s)
 	return out;
 }
 
-// Windows-1252 characters 0x80-0x9F; the rest of the code page is Latin-1.
-const char16_t CP1252_HIGH[32] = {0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D, 0x017D, 0x008F,
-	0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178};
-
 std::string cp1252ToUtf8(std::string_view s)
 {
-	std::u16string w;
-	w.reserve(s.size());
-	for (const char c : s)
-	{
-		const auto b = static_cast<unsigned char>(c);
-		w.push_back(b >= 0x80 && b < 0xA0 ? CP1252_HIGH[b - 0x80] : static_cast<char16_t>(b));
-	}
-	return toUtf8(w);
+	return toUtf8(fromCodePage1252(s));
 }
 
 bool csvNeedsQuotes(const std::string &s)
@@ -129,6 +118,14 @@ std::string Sheet::text(int row, int column) const
 		break;
 	}
 	return {};
+}
+
+std::string Sheet::shownText(int row, int column) const
+{
+	const Cell *c = get(row, column);
+	if (c && c->kind == Cell::Kind::Number && !c->text.empty())
+		return c->text;
+	return text(row, column);
 }
 
 int Sheet::integer(int row, int column, int fallback) const

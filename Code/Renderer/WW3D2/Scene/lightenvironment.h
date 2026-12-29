@@ -95,6 +95,8 @@ public:
 	void					Add_Fill_Light(void);
 	void					Calculate_Fill_Light(void);
 	void					Set_Fill_Intensity(float intensity)			{ FillIntensity = intensity; }
+	void					Set_Snow_Cover(bool on)							{ SnowCover = on; }	///< the object takes lying snow
+	bool					Get_Snow_Cover(void) const						{ return SnowCover; }
 
 	/*
 	** Accessors 
@@ -178,6 +180,7 @@ protected:
 
 	InputLightStruct 	FillLight;						// Used to store the calculated fill light
 	float					FillIntensity;					// Used to determine how strong the fill light should be
+	bool					SnowCover;
 };
 
 

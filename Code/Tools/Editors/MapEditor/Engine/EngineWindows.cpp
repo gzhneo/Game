@@ -466,7 +466,13 @@ void syncDisplaySize()
 	MapEditorEngine::viewSize(width, height);
 	if (s_display && width > 0 && height > 0 && (s_display->getWidth() != static_cast<UnsignedInt>(width)
 		|| s_display->getHeight() != static_cast<UnsignedInt>(height)))
+	{
 		s_display->setSize(width, height);
+		// The fonts of the header templates follow the display size, as the game sets them on a change of
+		// resolution; they were first made before there was a display.
+		if (TheHeaderTemplateManager)
+			TheHeaderTemplateManager->headerNotifyResolutionChange();
+	}
 }
 
 } // namespace

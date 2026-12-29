@@ -42,7 +42,7 @@ constexpr char VIDEO_EXT[] = "bik";		// "bik": FFmpeg's libavformat/libavcodec d
 //===================================================================================================
 FFmpegVideoStream::FFmpegVideoStream() :
 	m_file(nullptr), m_videoFrame(nullptr), m_audioFrame(nullptr), m_packet(nullptr),
-	m_swsCtx(nullptr), m_swrCtx(nullptr), m_swsSrcFormat(AV_PIX_FMT_NONE),
+	m_swsCtx(nullptr), m_swrCtx(nullptr), m_swrInChannels(0), m_swrInFormat(-1), m_swrInRate(0), m_swsSrcFormat(AV_PIX_FMT_NONE),
 	m_audioVoice(nullptr), m_audioSampleRate(0),
 	m_frameIndex(-1), m_frameCount(0), m_frameTimeMS(33), m_startTimeMS(0),
 	m_endOfStream(false), m_haveVideoFrame(false), m_wrapped(false), m_cannotRewind(false), m_audioFailed(false)
@@ -86,6 +86,14 @@ Bool FFmpegVideoStream::decodeNextVideoFrame( void )
 
 	for ( ;; )
 	{
+		// One packet can hold several pictures, and the decoder takes no new packet before they are fetched.
+		if ( avcodec_receive_frame( videoCtx, m_videoFrame ) == 0 )
+		{
+			m_frameIndex++;
+			m_haveVideoFrame = true;
+			return true;
+		}
+
 		Int readResult = av_read_frame( fmtCtx, m_packet );
 		if ( readResult < 0 )
 		{
@@ -104,20 +112,9 @@ Bool FFmpegVideoStream::decodeNextVideoFrame( void )
 
 		if ( m_packet->stream_index == videoStreamIdx )
 		{
-			Int sendResult = avcodec_send_packet( videoCtx, m_packet );
+			// A damaged packet is skipped; the picture, if there is one, is fetched at the start of the loop.
+			avcodec_send_packet( videoCtx, m_packet );
 			av_packet_unref( m_packet );
-			if ( sendResult < 0 )
-				continue;
-
-			Int recvResult = avcodec_receive_frame( videoCtx, m_videoFrame );
-			if ( recvResult == 0 )
-			{
-				m_frameIndex++;
-				m_haveVideoFrame = true;
-				return true;
-			}
-			// AVERROR(EAGAIN): decoder needs more packets before it can produce a frame -- keep pumping.
-			continue;
 		}
 		else if ( audioStreamIdx >= 0 && m_packet->stream_index == audioStreamIdx )
 		{
@@ -199,15 +196,23 @@ void FFmpegVideoStream::feedAudioFrame( AVFrame *frame )
 	ensureAudioVoice();
 	if ( !m_audioVoice )
 		return;
+	m_audioVoice->SetVolume( TheAudio->getVolume( AudioAffect_Speech ) );	// may change while the film runs
 	freePlayedAudioBuffers();
 
-	if ( !m_swrCtx )
+	// The voice keeps the format it was created with; frames of any other format are converted to it.
+	XAUDIO2_VOICE_DETAILS voice;
+	m_audioVoice->GetVoiceDetails( &voice );
+	const Int channels = static_cast<Int>(voice.InputChannels);
+
+	if ( !m_swrCtx || frame->ch_layout.nb_channels != m_swrInChannels || frame->format != m_swrInFormat
+		|| frame->sample_rate != m_swrInRate )
 	{
+		swr_free( &m_swrCtx );
 		AVChannelLayout outLayout;
-		av_channel_layout_default( &outLayout, frame->ch_layout.nb_channels );
+		av_channel_layout_default( &outLayout, channels );
 
 		Int result = swr_alloc_set_opts2( &m_swrCtx,
-			&outLayout, AV_SAMPLE_FMT_S16, frame->sample_rate,
+			&outLayout, AV_SAMPLE_FMT_S16, static_cast<int>(voice.InputSampleRate),
 			&frame->ch_layout, static_cast<enum AVSampleFormat>(frame->format), frame->sample_rate,
 			0, nullptr );
 		av_channel_layout_uninit( &outLayout );
@@ -219,13 +224,15 @@ void FFmpegVideoStream::feedAudioFrame( AVFrame *frame )
 			m_audioFailed = true;
 			return;
 		}
+		m_swrInChannels = frame->ch_layout.nb_channels;
+		m_swrInFormat = frame->format;
+		m_swrInRate = frame->sample_rate;
 	}
 
 	Int outSamples = swr_get_out_samples( m_swrCtx, frame->nb_samples );
 	if ( outSamples <= 0 )
 		return;
 
-	Int channels = frame->ch_layout.nb_channels;
 	Int bytesPerSample = av_get_bytes_per_sample( AV_SAMPLE_FMT_S16 );
 	auto pcmBuffer = std::make_unique<UnsignedByte[]>(outSamples * channels * bytesPerSample);
 	UnsignedByte *outPlanes[1] = { pcmBuffer.get() };
@@ -376,40 +383,6 @@ Int FFmpegVideoStream::frameIndex( void )
 Int FFmpegVideoStream::frameCount( void )
 {
 	return m_frameCount;
-}
-
-void FFmpegVideoStream::frameGoto( Int index )
-{
-	if ( !m_file || index < 0 )
-		return;
-	if ( index >= m_frameCount )
-		index = m_frameCount - 1;
-
-	AVFormatContext *fmtCtx = m_file->getFormatContext();
-	Int videoStreamIdx = m_file->getVideoStreamIndex();
-	AVStream *stream = fmtCtx->streams[videoStreamIdx];
-
-	AVRational msTimeBase = { 1, 1000 };
-	Int64 targetTs = av_rescale_q( static_cast<Int64>(index) * m_frameTimeMS, msTimeBase, stream->time_base );
-
-	if ( av_seek_frame( fmtCtx, videoStreamIdx, targetTs, AVSEEK_FLAG_BACKWARD ) >= 0 )
-	{
-		avcodec_flush_buffers( m_file->getVideoCodecContext() );
-		m_frameIndex = -1;
-		m_haveVideoFrame = false;
-		m_endOfStream = false;
-
-		// Containers only seek to keyframes -- decode forward (discarding output) to reach the
-		// exact requested frame. Bounded so a pathological seek can't hang the game.
-		Int guard = m_frameCount + 16;
-		while ( m_frameIndex < index && guard-- > 0 )
-		{
-			if ( !decodeNextVideoFrame() )
-				break;
-		}
-	}
-
-	m_startTimeMS = GetTickCount() - static_cast<UnsignedInt>(m_frameIndex < 0 ? 0 : m_frameIndex) * m_frameTimeMS;
 }
 
 Int FFmpegVideoStream::width( void )

@@ -72,8 +72,9 @@ public:
 	Bool reachable( Int slot ) const { return valid(slot) && m_members[slot].link.direct(); }
 	Bool relayed( Int slot ) const { return valid(slot) && m_members[slot].link.relayed(); }
 
-	/// Probes what is due; `relayUsed` hears of each player that goes through the relay from now on.
-	void probe( UnsignedInt now, const std::function<void( Int slot )> &relayUsed );
+	/// Probes what is due; `relayUsed` hears of each player that goes through the relay from now on. Slots
+	/// `wanted` refuses are left alone.
+	void probe( UnsignedInt now, const std::function<void( Int slot )> &relayUsed, const std::function<Bool( Int slot )> &wanted = nullptr );
 	/// A probe of a player on our game socket: answered where it came from.
 	void answerProbe( const ::Engine::SessionMessage &probe, const Transport::RawDatagram &datagram );
 	/// The answer to one of our probes: the direct way works.
@@ -90,6 +91,8 @@ public:
 	UnsignedInt relayBindTag( void ) const { return m_relayBindTag; }
 	/// Binds (and keeps binding) our game socket to the relay session.
 	void bindRelay( UnsignedInt now );
+	/// The server wants to see that we receive at our address: binds again with its cookie.
+	void relayChallenged( const ::Engine::TreffMessage &challenge, const ::Engine::NetAddress &from, UnsignedInt now );
 	/// The server's answer to our binding; the game socket sends through the relay from now on.
 	/// Returns the endpoint the server saw, unset if the answer is not ours.
 	::Engine::WireEndpoint relayBoundAnswer( const ::Engine::TreffMessage &answer, const ::Engine::NetAddress &from, UnsignedInt now );
@@ -107,6 +110,9 @@ private:
 	Bool m_relayBound = FALSE;
 	UnsignedInt m_nextRelayBind = 0;
 	UnsignedInt m_relayBindTag = 0;
+	Bool m_hasRelayCookie = FALSE;
+	UnsignedByte m_relayCookie[16] = {};
+	UnsignedInt m_nextRelayChallenge = 0;
 };
 
 } // namespace Lobby

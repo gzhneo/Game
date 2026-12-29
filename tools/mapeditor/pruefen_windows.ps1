@@ -3,35 +3,35 @@
   Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
   (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
 
-  Pruefung des neuen Karteneditors unter Windows,
-  Ergebnis in EINER Berichtsdatei (Markdown) fuer die Cloud-Sitzung, die kein Windows hat.
+  Check of the new map editor under Windows,
+  result in ONE report file (Markdown) for the cloud session that has no Windows.
 
-  Ablauf (jeder Schritt laeuft weiter, auch wenn ein frueherer fehlschlaegt):
-    1. Stand: Branch, Commit, ungesicherte Aenderungen, Werkzeuge
-    2. Bau: MapEditorModel, MapTool, MapEditorTests in Debug und Release (MSVC /W4 /WX);
-       fehlt der Build-Ordner, wird er mit dem Preset x64-debug angelegt
-    3. ctest -R MapEditorTests (Debug und Release)
-    4. Karten suchen: lose Karten in den Asset-Ordnern und im Benutzerordner beider Spiele, dazu alle
-       Karten aus den .big-Archiven (nur gelesen, Kopien unter render-out)
-    5. MapTool check ueber alle gefundenen Karten: lesen, schreiben, vergleichen (Release)
-    6. MapTool info fuer je eine Karte pro Quelle (Stichprobe fuer den Bericht)
+  Procedure (every step continues even if an earlier one fails):
+    1. State: branch, commit, uncommitted changes, tools
+    2. Build: MapEditorModel, MapTool, MapEditorTests in debug and release (MSVC /W4 /WX);
+       if the build folder is missing, it is created with the preset x64-debug
+    3. ctest -R MapEditorTests (debug and release)
+    4. Find maps: loose maps in the asset folders and in the user folder of both games, plus all
+       maps from the .big archives (read only, copies under render-out)
+    5. MapTool check over all maps found: read, write, compare (release)
+    6. MapTool info for one map per source (sample for the report)
 
-  Aufruf (im Repo-Ordner):
+  Call (in the repo folder):
     tools\mapeditor\pruefen_windows.cmd
     powershell -ExecutionPolicy Bypass -File tools\mapeditor\pruefen_windows.ps1
     powershell -ExecutionPolicy Bypass -File tools\mapeditor\pruefen_windows.ps1 -OhneBau
     powershell -ExecutionPolicy Bypass -File tools\mapeditor\pruefen_windows.ps1 -Karten D:\meine\karten
 
-  Startet kein Spiel und kein Fenster. Die EA-Installation und die Asset-Ordner werden nur gelesen.
-  Der Build-Ordner wird mitbenutzt (Standard build-x64): nicht gleichzeitig mit einer anderen
-  Sitzung im selben Ordner bauen.
+  Starts no game and no window. The EA installation and the asset folders are only read.
+  The build folder is shared (default build-x64): do not build in the same folder at the same time
+  as another session.
 #>
 param(
 	[string]$BuildDir = "build-x64",
-	[switch]$OhneBau,                 # vorhandene Programme nehmen (Bericht vermerkt das)
-	[string[]]$Karten = @(),          # weitere Ordner mit .map oder .big
-	[string]$Generals = "",           # Asset-Ordner Generals (Vorgabe: aus CMakeCache.txt)
-	[string]$ZeroHour = "",           # Asset-Ordner Zero Hour (Vorgabe: aus CMakeCache.txt)
+	[switch]$OhneBau,                 # take existing programs (the report notes that)
+	[string[]]$Karten = @(),          # further folders with .map or .big
+	[string]$Generals = "",           # asset folder Generals (default: from CMakeCache.txt)
+	[string]$ZeroHour = "",           # asset folder Zero Hour (default: from CMakeCache.txt)
 	[string]$CMake = "",
 	[string]$Python = "python",
 	[string]$Bericht = ""
@@ -54,7 +54,7 @@ $script:Fehler = 0
 
 function Schreibe([string]$t) { $script:BerichtZeilen.Add($t) }
 function Ergebnis([string]$schritt, [bool]$ok, [string]$kurz) {
-	$z = if ($ok) { "OK" } else { "FEHLER" }
+	$z = if ($ok) { "OK" } else { "ERROR" }
 	if (-not $ok) { $script:Fehler++ }
 	$script:Uebersicht.Add("| $schritt | $z | $kurz |")
 	Write-Host ("[{0}] {1}: {2}" -f $z, $schritt, $kurz)
@@ -67,7 +67,7 @@ function Block([string]$titel, $inhalt, [int]$max = 80) {
 	Schreibe '```'
 	if ($liste.Count -gt $max) {
 		foreach ($z in $liste[0..($max - 1)]) { Schreibe ([string]$z) }
-		Schreibe "... ($($liste.Count - $max) weitere Zeilen, vollstaendig in $Out)"
+		Schreibe "... ($($liste.Count - $max) more lines, complete in $Out)"
 	} else {
 		foreach ($z in $liste) { Schreibe ([string]$z) }
 	}
@@ -88,7 +88,7 @@ function CacheWert([string]$name) {
 }
 
 # ----------------------------------------------------------------------------------------------
-# Werkzeuge
+# Tools
 if ($CMake -eq "") {
 	$c = Get-Command cmake -ErrorAction SilentlyContinue
 	if ($c) { $CMake = $c.Source }
@@ -103,8 +103,8 @@ Schreibe ""
 Schreibe "- Branch: ``$((git rev-parse --abbrev-ref HEAD) 2>$null)``"
 Schreibe "- Commit: ``$((git log -1 --format='%h %s') 2>$null)``"
 $offen = @(git status --porcelain 2>$null)
-Schreibe "- Ungesicherte Aenderungen: $($offen.Count)"
-Schreibe "- Build-Ordner: ``$BuildDir``"
+Schreibe "- Uncommitted changes: $($offen.Count)"
+Schreibe "- Build folder: ``$BuildDir``"
 Schreibe "- CMake: $CMake ($((& $CMake --version 2>$null | Select-Object -First 1)))"
 Schreibe "- Python: $((& $Python --version 2>&1 | Select-Object -First 1))"
 if ($offen.Count -gt 0) { Block "git status" $offen 40 }
@@ -116,17 +116,17 @@ Schreibe "## Bau"
 $bauOk = @{ Debug = $true; Release = $true }
 if ($OhneBau) {
 	Schreibe ""
-	Schreibe "Bau uebersprungen (-OhneBau): getestet werden die vorhandenen Programme."
+	Schreibe "Build skipped (-OhneBau): the existing programs are tested."
 } else {
 	if (-not (Test-Path (Join-Path $Build "CMakeCache.txt"))) {
 		$r = Lauf "configure" $CMake @("--preset", "x64-debug", "-B", $Build)
-		Ergebnis "Konfigurieren" ($r.rc -eq 0) "Preset x64-debug nach $BuildDir, Exit $($r.rc)"
-		if ($r.rc -ne 0) { Block "Konfigurieren (Ende)" (Get-Content $r.log -Tail 40) }
+		Ergebnis "Configure" ($r.rc -eq 0) "Preset x64-debug to $BuildDir, exit $($r.rc)"
+		if ($r.rc -ne 0) { Block "Configure (end)" (Get-Content $r.log -Tail 40) }
 	} else {
-		# Neu konfigurieren, damit die neuen CMakeLists (MapEditor) sicher gelesen sind.
+		# Configure again so that the new CMakeLists (MapEditor) are certainly read.
 		$r = Lauf "configure" $CMake @("-S", $Root, "-B", $Build)
-		Ergebnis "Konfigurieren" ($r.rc -eq 0) "$BuildDir, Exit $($r.rc)"
-		if ($r.rc -ne 0) { Block "Konfigurieren (Ende)" (Get-Content $r.log -Tail 40) }
+		Ergebnis "Configure" ($r.rc -eq 0) "$BuildDir, exit $($r.rc)"
+		if ($r.rc -ne 0) { Block "Configure (end)" (Get-Content $r.log -Tail 40) }
 	}
 	foreach ($k in @("Debug", "Release")) {
 		$t0 = Get-Date
@@ -134,9 +134,9 @@ if ($OhneBau) {
 		$bauOk[$k] = ($r.rc -eq 0)
 		$warn = @(Select-String -Path $r.log -Pattern "warning C\d+|warning LNK\d+" | ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique)
 		$fehl = @(Select-String -Path $r.log -Pattern "error C\d+|error LNK\d+|fatal error|error MSB" | ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique)
-		Ergebnis "Bau $k" $bauOk[$k] ("Exit {0}, {1} Warnungen, {2} Fehler, {3:N0} s" -f $r.rc, $warn.Count, $fehl.Count, ((Get-Date) - $t0).TotalSeconds)
-		if ($fehl.Count -gt 0) { Block "Fehler $k" $fehl 60 }
-		if ($warn.Count -gt 0) { Block "Warnungen $k" $warn 60 }
+		Ergebnis "Build $k" $bauOk[$k] ("Exit {0}, {1} warnings, {2} errors, {3:N0} s" -f $r.rc, $warn.Count, $fehl.Count, ((Get-Date) - $t0).TotalSeconds)
+		if ($fehl.Count -gt 0) { Block "Errors $k" $fehl 60 }
+		if ($warn.Count -gt 0) { Block "Warnings $k" $warn 60 }
 		if ($r.rc -ne 0 -and $fehl.Count -eq 0) { Block "Bau $k (Ende)" (Get-Content $r.log -Tail 40) }
 	}
 }
@@ -146,19 +146,19 @@ if ($OhneBau) {
 Schreibe ""
 Schreibe "## MapEditorTests"
 foreach ($k in @("Debug", "Release")) {
-	if (-not $bauOk[$k]) { Ergebnis "ctest $k" $false "uebersprungen, Bau fehlgeschlagen"; continue }
-	if (-not (Test-Path $CTest)) { Ergebnis "ctest $k" $false "ctest.exe nicht gefunden neben $CMake"; continue }
+	if (-not $bauOk[$k]) { Ergebnis "ctest $k" $false "skipped, build failed"; continue }
+	if (-not (Test-Path $CTest)) { Ergebnis "ctest $k" $false "ctest.exe not found next to $CMake"; continue }
 	$r = Lauf "ctest_$k" $CTest @("--test-dir", $Build, "-C", $k, "-R", "MapEditorTests", "-V")
 	$zeilen = @(Get-Content $r.log)
 	$summe = ($zeilen | Select-String -Pattern "checks, \d+ failures" | Select-Object -Last 1)
-	$kurz = if ($summe) { $summe.Line.Trim() } else { "keine Summenzeile" }
+	$kurz = if ($summe) { $summe.Line.Trim() } else { "no summary line" }
 	$ok = ($r.rc -eq 0) -and ($zeilen | Select-String -Pattern "tests passed" -Quiet)
 	Ergebnis "ctest $k" $ok "Exit $($r.rc), $kurz"
 	if (-not $ok) { Block "ctest $k" $zeilen 120 }
 }
 
 # ----------------------------------------------------------------------------------------------
-# 4. Karten suchen
+# 4. Find maps
 Schreibe ""
 Schreibe "## Karten"
 Schreibe ""
@@ -168,7 +168,7 @@ $dokumente = [Environment]::GetFolderPath("MyDocuments")
 $quellen = New-Object System.Collections.Generic.List[object]
 function Quelle([string]$name, [string]$pfad) {
 	if ($pfad -ne "" -and (Test-Path $pfad)) { $script:quellen.Add(@{ name = $name; pfad = (Resolve-Path $pfad).Path }) }
-	Schreibe ("- {0}: ``{1}`` {2}" -f $name, $pfad, $(if ($pfad -ne "" -and (Test-Path $pfad)) { "" } else { "(nicht vorhanden)" }))
+	Schreibe ("- {0}: ``{1}`` {2}" -f $name, $pfad, $(if ($pfad -ne "" -and (Test-Path $pfad)) { "" } else { "(not present)" }))
 }
 Quelle "Generals-Assets" $Generals
 Quelle "ZeroHour-Assets" $ZeroHour
@@ -180,15 +180,15 @@ if ($dokumente -ne "") {
 	Quelle "ZeroHour-Benutzerkarten-EA" (Join-Path $dokumente "Command and Conquer Generals Zero Hour Data\Maps")
 }
 $i = 0
-foreach ($k in $Karten) { $i++; Quelle "Zusatz$i" $k }
+foreach ($k in $Karten) { $i++; Quelle "Extra$i" $k }
 
 $kartenOrdner = Join-Path $Out "karten"
 $pruefListe = New-Object System.Collections.Generic.List[object]
 foreach ($q in $quellen) {
-	# Lose Karten direkt pruefen (nur gelesen).
+	# Check loose maps directly (read only).
 	$lose = @(Get-ChildItem -Path $q.pfad -Recurse -Filter *.map -File -ErrorAction SilentlyContinue)
 	if ($lose.Count -gt 0) { $pruefListe.Add(@{ name = "$($q.name) (lose)"; pfad = $q.pfad; anzahl = $lose.Count }) }
-	# Karten aus .big-Archiven in eine Kopie.
+	# Maps from .big archives into a copy.
 	$ziel = Join-Path $kartenOrdner $q.name
 	$r = Lauf "big_$($q.name)" $Python @((Join-Path $PSScriptRoot "big_maps.py"), $ziel, $q.pfad)
 	$n = @(Get-ChildItem -Path $ziel -Recurse -Filter *.map -File -ErrorAction SilentlyContinue).Count
@@ -202,26 +202,26 @@ foreach ($p in $pruefListe) { Schreibe "| $($p.name) | $($p.anzahl) |" }
 # Sum by hand: Measure-Object -Property does not read hashtable keys in Windows PowerShell 5.1.
 $gesamt = 0
 foreach ($p in $pruefListe) { $gesamt += [int]$p.anzahl }
-Ergebnis "Karten gefunden" ($gesamt -gt 0) "$gesamt Karten aus $($pruefListe.Count) Quellen"
+Ergebnis "Maps found" ($gesamt -gt 0) "$gesamt maps from $($pruefListe.Count) sources"
 
 # ----------------------------------------------------------------------------------------------
 # 5. MapTool check
 Schreibe ""
 Schreibe "## Rundlauf (MapTool check)"
 Schreibe ""
-Schreibe "OK = Datei gleich; DATA = Chunk-Daten gleich, nur die gepackte Datei anders; UPGR = aeltere"
-Schreibe "Abschnittsversionen in der neuesten geschrieben, Inhalt nach dem Zuruecklesen gleich; DIFF = Chunk-Daten"
-Schreibe "anders; FAIL = nicht lesbar oder nicht schreibbar."
+Schreibe "OK = file equal; DATA = chunk data equal, only the packed file differs; UPGR = older"
+Schreibe "section versions written in the newest one, content equal after reading back; DIFF = chunk data"
+Schreibe "different; FAIL = not readable or not writable."
 $konfig = if ($bauOk["Release"]) { "Release" } else { "Debug" }
 $mapTool = Get-ChildItem -Path $Build -Recurse -Filter MapTool.exe -File -ErrorAction SilentlyContinue |
 	Where-Object { $_.Directory.Name -eq $konfig } | Select-Object -First 1
 if (-not $mapTool) {
-	Ergebnis "MapTool check" $false "MapTool.exe ($konfig) nicht gefunden"
+	Ergebnis "MapTool check" $false "MapTool.exe ($konfig) not found"
 } else {
 	Schreibe ""
 	Schreibe "Programm: ``$($mapTool.FullName)``"
 	Schreibe ""
-	Schreibe "| Quelle | Karten | OK | DATA | UPGR | DIFF | FAIL | Warnungen | Zeit |"
+	Schreibe "| Source | Maps | OK | DATA | UPGR | DIFF | FAIL | Warnings | Time |"
 	Schreibe "|---|---|---|---|---|---|---|---|---|"
 	$status = @("OK", "DATA", "UPGR", "DIFF", "FAIL")
 	$auffaellig = New-Object System.Collections.Generic.List[string]
@@ -261,18 +261,18 @@ if (-not $mapTool) {
 	Ergebnis "MapTool check" $ok ("{0} OK, {1} DATA, {2} UPGR, {3} DIFF, {4} FAIL" -f $summen.OK, $summen.DATA, $summen.UPGR, $summen.DIFF, $summen.FAIL)
 	if ($hochstufungen.Count -gt 0) {
 		Schreibe ""
-		Schreibe "Hochstufungen (Karten je Art; UPGR heisst: nur solche Abschnitte weichen ab, Inhalt nach dem Zuruecklesen gleich):"
+		Schreibe "Upgrades (maps per kind; UPGR means: only such sections differ, content equal after reading back):"
 		Schreibe ""
 		Schreibe "| Art | Karten |"
 		Schreibe "|---|---|"
 		foreach ($art in ($hochstufungen.Keys | Sort-Object)) { Schreibe "| $art | $($hochstufungen[$art]) |" }
 	}
-	if ($auffaellig.Count -gt 0) { Block "DATA, DIFF, FAIL mit Einzelheiten; Warnungen" $auffaellig 400 }
+	if ($auffaellig.Count -gt 0) { Block "DATA, DIFF, FAIL with details; warnings" $auffaellig 400 }
 
 	# ------------------------------------------------------------------------------------------
-	# 6. Stichprobe
+	# 6. Sample
 	Schreibe ""
-	Schreibe "## Stichprobe (MapTool info)"
+	Schreibe "## Sample (MapTool info)"
 	foreach ($p in $pruefListe) {
 		$karte = Get-ChildItem -Path $p.pfad -Recurse -Filter *.map -File -ErrorAction SilentlyContinue | Select-Object -First 1
 		if (-not $karte) { continue }
@@ -282,21 +282,21 @@ if (-not $mapTool) {
 }
 
 # ----------------------------------------------------------------------------------------------
-# Bericht
+# Report
 $dauer = "{0:N0} s" -f ((Get-Date) - $Start).TotalSeconds
 $kopf = New-Object System.Collections.Generic.List[string]
-$kopf.Add("# Pruefbericht Karteneditor (Windows) $Stempel")
+$kopf.Add("# Test report of the map editor (Windows) $Stempel")
 $kopf.Add("")
-$kopf.Add("Ergebnis: **$(if ($script:Fehler -eq 0) { 'bestanden' } else { "$($script:Fehler) Schritt(e) mit Fehler" })**, Dauer $dauer.")
-$kopf.Add("Protokolle: ``$Out``")
+$kopf.Add("Result: **$(if ($script:Fehler -eq 0) { 'passed' } else { "$($script:Fehler) step(s) with errors" })**, Duration $dauer.")
+$kopf.Add("Logs: ``$Out``")
 $kopf.Add("")
-$kopf.Add("| Schritt | Ergebnis | Kurz |")
+$kopf.Add("| Step | Result | Short |")
 $kopf.Add("|---|---|---|")
 foreach ($z in $script:Uebersicht) { $kopf.Add($z) }
 $kopf.Add("")
 $alles = $kopf + $script:BerichtZeilen
 [System.IO.File]::WriteAllLines($Bericht, [string[]]$alles, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host ""
-Write-Host "Bericht: $Bericht"
-Write-Host "Bitte den Inhalt dieser Datei in die Sitzung kopieren."
+Write-Host "Report: $Bericht"
+Write-Host "Please copy the content of this file into the session."
 if ($script:Fehler -eq 0) { exit 0 } else { exit 1 }

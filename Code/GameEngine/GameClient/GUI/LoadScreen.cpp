@@ -1321,7 +1321,7 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
 		else if (pt->getName() == "FactionChina")
 			portrait = TheMappedImageCollection->findImageByName("SNFactionLogoLg_China");
 		else
-			DEBUG_ASSERTCRASH(nullptr, ("Unexpected player template"));
+			DEBUG_ASSERTCRASH(false, ("Unexpected player template"));
 
 		localName = pt->getDisplayName();
 	}

@@ -80,6 +80,7 @@ void WatchReceiver::reset()
 	m_latest = WatchMark();
 	m_pending.clear();
 	m_early.clear();
+	m_earlyBytes = 0;
 }
 
 std::size_t WatchReceiver::accept(std::uint32_t offset, const std::uint8_t *data, std::size_t size, std::vector<std::uint8_t> &out)
@@ -92,8 +93,12 @@ std::size_t WatchReceiver::accept(std::uint32_t offset, const std::uint8_t *data
 	if (offset > m_received)
 	{
 		// behind a lost chunk: keep it if it is near and new
-		if (end - m_received <= MAX_EARLY_BYTES && m_early.find(offset) == m_early.end())
-			m_early.emplace(offset, std::vector<std::uint8_t>(data, data + size));
+		// (overlapping chunks could hold far more than the range, so the bytes are limited as well)
+		if (end - m_received <= MAX_EARLY_BYTES && m_earlyBytes + size <= MAX_EARLY_BYTES
+			&& m_early.emplace(offset, std::vector<std::uint8_t>(data, data + size)).second)
+		{
+			m_earlyBytes += size;
+		}
 		return 0;
 	}
 	const std::uint32_t before = m_received;
@@ -105,6 +110,7 @@ std::size_t WatchReceiver::accept(std::uint32_t offset, const std::uint8_t *data
 		const std::vector<std::uint8_t> chunk = std::move(first->second);
 		const std::uint32_t at = first->first;
 		m_early.erase(first);
+		m_earlyBytes -= chunk.size();
 		if (at + chunk.size() > m_received)
 			append(at, chunk.data(), chunk.size(), out);
 	}

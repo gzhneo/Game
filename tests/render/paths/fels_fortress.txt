@@ -1,6 +1,6 @@
-# Fels-Tessellation: Fortress Avalanche -- je Ort Standardansicht, nah (0,35), ganz nah (0,2) und nah mit flacher Kamera (Neigung 15).
-# Orte aus tools/render/map_hang.py (steilste Flaechen); ein Bild alle 120 Logik-Frames.
-# frame   x      y      zoom       drehung   neigung
+# Rock tessellation: Fortress Avalanche -- per place default view, close (0.35), very close (0.2) and close with a flat camera (pitch 15).
+# Places from tools/render/map_hang.py (steepest areas); one image every 120 logic frames.
+# frame   x      y      zoom       rotation   pitch
 0         0.458  0.542  standard   0         standard
 120       0.458  0.542  standard   0         standard
 121       0.458  0.542  0.35       0         standard

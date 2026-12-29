@@ -95,6 +95,7 @@ W3DTankDraw::W3DTankDraw( Thing *thing, const ModuleData* moduleData )
 		m_treads[i].m_robj = nullptr;
 
 	m_treadCount=0;
+	m_treadSerial=0;
 	//Assume all things face along x axis when created.
 	m_lastDirection.x=1.0f;
 	m_lastDirection.y=0.0f;
@@ -105,8 +106,20 @@ W3DTankDraw::W3DTankDraw( Thing *thing, const ModuleData* moduleData )
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+// The manager deletes a system whose template has a limited lifetime.
+void W3DTankDraw::forgetExpiredEmitters( void )
+{
+	if (m_treadDebrisLeft && TheParticleSystemManager->findParticleSystem(m_treadDebrisLeftID) != m_treadDebrisLeft)
+		m_treadDebrisLeft = nullptr;
+	if (m_treadDebrisRight && TheParticleSystemManager->findParticleSystem(m_treadDebrisRightID) != m_treadDebrisRight)
+		m_treadDebrisRight = nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
 void W3DTankDraw::tossEmitters( void )
 {
+	forgetExpiredEmitters();
 	if (m_treadDebrisLeft)
 	{
 		m_treadDebrisLeft->attachToObject(nullptr);
@@ -132,6 +145,7 @@ void W3DTankDraw::createEmitters( void )
 		if (sysTemplate)
 		{
 			m_treadDebrisLeft = TheParticleSystemManager->createParticleSystem( sysTemplate );
+			m_treadDebrisLeftID = m_treadDebrisLeft->getSystemID();
 			m_treadDebrisLeft->attachToDrawable(getDrawable());
 			// important: mark it as do-not-save, since we'll just re-create it when we reload.
 			m_treadDebrisLeft->setSaveable(FALSE);
@@ -146,6 +160,7 @@ void W3DTankDraw::createEmitters( void )
 		if (sysTemplate)
 		{
 			m_treadDebrisRight = TheParticleSystemManager->createParticleSystem( sysTemplate );
+			m_treadDebrisRightID = m_treadDebrisRight->getSystemID();
 			m_treadDebrisRight->attachToDrawable(getDrawable());
 			// important: mark it as do-not-save, since we'll just re-create it when we reload.
 			m_treadDebrisRight->setSaveable(FALSE);
@@ -174,6 +189,7 @@ void W3DTankDraw::startMoveDebris( void )
 {
 	if (getDrawable()->isDrawableEffectivelyHidden())
 		return;
+	forgetExpiredEmitters();
 	if (m_treadDebrisLeft)
     m_treadDebrisLeft->start();
 	if (m_treadDebrisRight)
@@ -187,6 +203,7 @@ void W3DTankDraw::startMoveDebris( void )
  */
 void W3DTankDraw::stopMoveDebris( void )
 {
+	forgetExpiredEmitters();
   if (m_treadDebrisLeft)
   	m_treadDebrisLeft->stop();
   if (m_treadDebrisRight)
@@ -271,6 +288,7 @@ void W3DTankDraw::updateTreadObjects(void)
 							m_treads[m_treadCount].m_type = TreadType::TREAD_MIDDLE;	//default type
 							subObj->Set_User_Data(&m_treads[m_treadCount].m_materialSettings);	//tell W3D about custom material settings
 							m_treads[m_treadCount].m_materialSettings.customUVOffset=Vector2(0,0);
+							m_treads[m_treadCount].m_scroll = TreadScroll();
 							switch (meshName[6])	//check next character after 'TREADS'
 							{
 								case 'L':
@@ -314,6 +332,9 @@ void W3DTankDraw::doDrawModule(const Matrix3D* transformMtx)
 	if (getRenderObject() != m_prevRenderObj) {
 		updateTreadObjects();
 	}
+	m_treadSerial = TheGameClient->getTickSerial();
+	for (Int i=0; i<m_treadCount; i++)
+		m_treads[i].m_scroll.beginTick(m_treads[i].m_materialSettings);
 
 	// get object from logic
 	Object *obj = getDrawable()->getObject();
@@ -349,15 +370,18 @@ void W3DTankDraw::doDrawModule(const Matrix3D* transformMtx)
 	if (velMult.z > 1.0f)
 		velMult.z = 1.0f;
 
-	m_treadDebrisLeft->setVelocityMultiplier( &velMult );
-	m_treadDebrisRight->setVelocityMultiplier( &velMult );
-
-	m_treadDebrisLeft->setBurstCountMultiplier( velMult.z );
-	m_treadDebrisRight->setBurstCountMultiplier( velMult.z );
+	for (ParticleSystem *debris : { m_treadDebrisLeft, m_treadDebrisRight })
+	{
+		if (debris)
+		{
+			debris->setVelocityMultiplier( &velMult );
+			debris->setBurstCountMultiplier( velMult.z );
+		}
+	}
 
 	//Update movement of treads
 	// tread UV and turning advance only in the tick (otherwise too fast in render-only frames)
-	if (m_treadCount && !GameClient_IsRenderOnlyFrame())
+	if (m_treadCount && obj->getAIUpdateInterface() && !GameClient_IsRenderOnlyFrame())
 	{
 		PhysicsTurningType turn=physics->getTurning();
 		Real offset_u;
@@ -401,6 +425,24 @@ void W3DTankDraw::doDrawModule(const Matrix3D* transformMtx)
 	}
 
 	W3DModelDraw::doDrawModule(transformMtx);
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DTankDraw::showInterpolated(const Matrix3D* transformMtx, Real alpha)
+{
+	W3DModelDraw::showInterpolated(transformMtx, alpha);
+	if (m_treadSerial == TheGameClient->getTickSerial())
+		for (Int i=0; i<m_treadCount; i++)
+			m_treads[i].m_scroll.showInterpolated(m_treads[i].m_materialSettings, alpha);
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DTankDraw::endInterpolated()
+{
+	if (m_treadSerial == TheGameClient->getTickSerial())
+		for (Int i=0; i<m_treadCount; i++)
+			m_treads[i].m_scroll.endInterpolated(m_treads[i].m_materialSettings);
+	W3DModelDraw::endInterpolated();
 }
 
 // ------------------------------------------------------------------------------------------------

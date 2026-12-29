@@ -3,33 +3,33 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Kartenskripte statisch gegen die Skriptvorlagen pruefen (Angleichung Phase 5, Scheibe B1, 2026-09-19).
+"""Statically check map scripts against the script templates (alignment phase 5, slice B1, 2026-09-19).
 
-Hintergrund: Generals bekommt die Zero-Hour-Fassung von
-ScriptEngine/ScriptActions/ScriptConditions/Scripts. Eine Kartenskriptzeile bricht dann leise, wenn
-  (a) ihre Aktions-/Bedingungsnummer in Zero Hour etwas anderes bedeutet, ihre Parameterzahl nach dem
-      Heilen alter Dateien (Scripts.cpp) nicht zur ZH-Vorlage passt (-> NO_OP bzw. CONDITION_FALSE) oder
-      ihre gespeicherten Parametertypen nicht zur ZH-Vorlage passen, oder
-  (b) die Implementierung der Aktion/Bedingung sich zwischen den Baeumen unterscheidet (Rumpf im
-      executeAction-/evaluateCondition-Zweig samt aufgerufener Funktionen aus ScriptActions.cpp,
-      ScriptConditions.cpp und ScriptEngine.cpp, normalisiert: ohne Kommentare und Leerraum,
+Background: Generals gets the Zero Hour version of
+ScriptEngine/ScriptActions/ScriptConditions/Scripts. A map script line then breaks silently if
+  (a) its action/condition number means something else in Zero Hour, its parameter count after
+      healing old files (Scripts.cpp) does not match the ZH template (-> NO_OP or CONDITION_FALSE) or
+      its stored parameter types do not match the ZH template, or
+  (b) the implementation of the action/condition differs between the trees (body in the
+      executeAction/evaluateCondition branch together with called functions from ScriptActions.cpp,
+      ScriptConditions.cpp and ScriptEngine.cpp, normalised: without comments and whitespace,
       NULL/nullptr, TRUE/true).
 
-Gelesen werden nur Daten (nichts wird geschrieben):
-  - alle Karten aus maps.big (RefPack-Entpacker aus tools/render/map_props.py),
-  - Data/Scripts/SkirmishScripts.scb und MultiplayerScripts.scb der Generals-Daten,
-  - Scripts.h, ScriptEngine.cpp, ScriptActions.cpp, ScriptConditions.cpp beider Baeume (Arbeitskopie oder
-    per --gen-ref/--zh-ref aus einem git-Stand, z. B. --gen-ref 4a606ff25 fuer Generals vor B1).
+Only data is read (nothing is written):
+  - all maps from maps.big (RefPack unpacker from tools/render/map_props.py),
+  - Data/Scripts/SkirmishScripts.scb and MultiplayerScripts.scb of the Generals data,
+  - Scripts.h, ScriptEngine.cpp, ScriptActions.cpp, ScriptConditions.cpp of both trees (working copy or
+    from a git state via --gen-ref/--zh-ref, e.g. --gen-ref 4a606ff25 for Generals before B1).
 
-Aufruf:
-  python tools/determinism/check_map_scripts.py                      Bericht (a) und (b) fuer die Generals-Daten
-  python tools/determinism/check_map_scripts.py --gen-ref 4a606ff25  Generals-Quellen aus git (Stand vor B1)
-  python tools/determinism/check_map_scripts.py --usage              zusaetzlich jede benutzte Aktion/Bedingung
-  python tools/determinism/check_map_scripts.py --map usa01 --dump   alle Skriptzeilen einer Karte ausgeben
-  python tools/determinism/check_map_scripts.py --find TEAM_PARTIAL_USE_COMMANDBUTTON   Fundstellen mit Parametern
-  python tools/determinism/check_map_scripts.py --zh-data            dieselbe Pruefung mit den ZH-Daten (MapsZH.big)
+Usage:
+  python tools/determinism/check_map_scripts.py                      report (a) and (b) for the Generals data
+  python tools/determinism/check_map_scripts.py --gen-ref 4a606ff25  Generals sources from git (state before B1)
+  python tools/determinism/check_map_scripts.py --usage              additionally every used action/condition
+  python tools/determinism/check_map_scripts.py --map usa01 --dump   print all script lines of a map
+  python tools/determinism/check_map_scripts.py --find TEAM_PARTIAL_USE_COMMANDBUTTON   places of use with parameters
+  python tools/determinism/check_map_scripts.py --zh-data            the same check with the ZH data (MapsZH.big)
 
-Rueckgabe 0; 1 nur, wenn es Faelle (a) gibt.
+Return value 0; 1 only if there are cases (a).
 """
 import argparse
 import collections
@@ -46,7 +46,7 @@ import map_props  # noqa: E402  (RefPack, BIG-Archiv)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import pfade  # noqa: E402
-# Muster: ScriptEngine.cpp und ScriptActions.cpp sind zerlegt, ihre Teile heissen ScriptEngine*.cpp usw.
+# Pattern: ScriptEngine.cpp and ScriptActions.cpp are split up, their parts are named ScriptEngine*.cpp etc.
 SRC = {
     "scripts_h": "GameEngine/GameLogic/Scripts.h",
     "engine": "GameEngine/GameLogic/ScriptEngine/ScriptEngine*.cpp",
@@ -61,11 +61,11 @@ MISSIONS = (["training01"] + ["usa%02d" % i for i in range(1, 9)] + ["gla01", "g
                "gc_nukegeneral", "gc_stealth", "gc_superweaponsgeneral", "gc_tankgeneral"])
 
 
-# --- Quellen -------------------------------------------------------------------------------------
+# --- Sources -------------------------------------------------------------------------------------
 
 def read_source(tree, rel, ref):
-    """Datei(en) als Latin-1-Text (CP1252 bytegenau), aus der Arbeitskopie oder aus git. Ein Muster mit '*'
-    liest alle passenden Dateien des Ordners, sortiert und hintereinander."""
+    """File(s) as Latin-1 text (CP1252 byte-exact), from the working copy or from git. A pattern with '*'
+    reads all matching files of the folder, sorted and one after another."""
     if "*" in rel:
         ordner, muster = rel.rsplit("/", 1)
         path = f"{tree}/Code/{ordner}"
@@ -90,7 +90,7 @@ def read_source(tree, rel, ref):
 
 
 def strip_comments(text):
-    """Kommentare entfernen, Zeichenketten unangetastet lassen."""
+    """Remove comments, leave strings untouched."""
     out, i, n = [], 0, len(text)
     while i < n:
         c = text[i]
@@ -126,8 +126,8 @@ def parse_enum(text, name):
 
 
 def parse_templates(text):
-    """Vorlagen aus ScriptEngine::init: {('A'|'C', NAME): (Parameterzahl, [Typen])}. Spaetere Zuweisungen
-    ueberschreiben fruehere wie zur Laufzeit (CAMERA_FADE_MULTIPLY steht in Zero Hour zweimal)."""
+    """Templates from ScriptEngine::init: {('A'|'C', NAME): (parameter count, [types])}. Later assignments
+    override earlier ones as at run time (CAMERA_FADE_MULTIPLY appears twice in Zero Hour)."""
     t = strip_comments(text)
     tmpl, cur = {}, None
     ui = {}
@@ -150,7 +150,7 @@ def parse_templates(text):
 
 
 def split_functions(text):
-    """Funktionsdefinitionen auf oberster Ebene: {kurzer Name: [normalisierter Rumpf, ...]}."""
+    """Function definitions at the top level: {short name: [normalised body, ...]}."""
     t = strip_comments(text)
     t = "\n".join(l for l in t.split("\n") if not l.lstrip().startswith("#"))
     funcs = collections.defaultdict(list)
@@ -189,9 +189,9 @@ def norm(code):
 
 
 def switch_cases(funcs, fnames, prefix):
-    """Zweige der switch-Anweisungen in den genannten Funktionen: {Name: Code}. Aufeinanderfolgende Marken teilen
-    den Code. Aktionen: ScriptEngine::executeActions (Flags, Zaehler, Zeitgeber ...) vor
-    ScriptActions::executeAction; Bedingungen: ScriptEngine::evaluateCondition vor ScriptConditions::evaluateCondition."""
+    """Branches of the switch statements in the named functions: {name: code}. Consecutive labels share
+    the code. Actions: ScriptEngine::executeActions (flags, counters, timers ...) before
+    ScriptActions::executeAction; conditions: ScriptEngine::evaluateCondition before ScriptConditions::evaluateCondition."""
     cases = {}
     for fname in fnames:
         for _, body in funcs[fname]:
@@ -200,7 +200,7 @@ def switch_cases(funcs, fnames, prefix):
             for k in range(1, len(parts), 2):
                 pending.append(parts[k])
                 code = parts[k + 1]
-                # die schliessenden Klammern von switch und Funktion hinter dem letzten Zweig nicht mitvergleichen
+                # do not compare the closing braces of the switch and the function behind the last branch
                 while code.rstrip().endswith("}"):
                     code = code.rstrip()[:-1]
                 code = code.rstrip() + "\n"
@@ -214,14 +214,14 @@ def switch_cases(funcs, fnames, prefix):
 CALL = re.compile(r"(?:(TheScriptEngine)\s*->\s*|(?<![\w.>:])(?:\w+::)?)(\w+)\s*\(")
 
 
-# Nicht verfolgt: Sprachwoerter und die Verteiler selbst (CALL_SUBROUTINE ruft ueber executeScript wieder jede
-# Bedingung und Aktion auf -- deren Unterschiede stehen bei der jeweiligen Aktion/Bedingung).
+# Not followed: language words and the dispatchers themselves (CALL_SUBROUTINE calls every
+# condition and action again through executeScript -- their differences are listed at the respective action/condition).
 STOP = {"if", "for", "while", "switch", "return", "sizeof", "evaluateCondition", "evaluateConditions",
         "executeAction", "executeActions", "executeScript", "executeScripts", "update"}
 
 
 def closure(code, funcs):
-    """Transitiv aufgerufene Funktionen dieser drei Dateien (unqualifiziert, Klasse:: oder TheScriptEngine->)."""
+    """Transitively called functions of these three files (unqualified, Class:: or TheScriptEngine->)."""
     seen, todo = set(), [code]
     while todo:
         c = todo.pop()
@@ -250,7 +250,7 @@ class Tree:
         self.condition_cases = switch_cases(self.funcs, ("evaluateCondition",), "Condition")
 
     def impl(self, kind, name):
-        """(Zweig, {Funktion: Rumpf}) normalisiert; None, wenn es keinen Zweig gibt."""
+        """(branch, {function: body}) normalised; None if there is no branch."""
         cases = self.action_cases if kind == "A" else self.condition_cases
         if name not in cases:
             return None
@@ -258,7 +258,7 @@ class Tree:
         return norm(code), {f: norm("".join(s + b for s, b in self.funcs[f])) for f in closure(code, self.funcs)}
 
     def raw(self, kind, name):
-        """Zweig und aufgerufene Funktionen als lesbarer Text (fuer --diff)."""
+        """Branch and called functions as readable text (for --diff)."""
         cases = self.action_cases if kind == "A" else self.condition_cases
         code = cases.get(name, "")
         out = [f"// Zweig {name}", code.strip()]
@@ -291,7 +291,7 @@ class Reader:
         return self.names.get(self.i32() >> 8, "?")
 
     def dict(self):
-        """DataChunkInput::readDict: Anzahl, dann je Paar Schluessel/Typ und Wert."""
+        """DataChunkInput::readDict: count, then per pair key/type and value."""
         n, = struct.unpack_from("<H", self.d, self.p); self.p += 2
         for _ in range(n):
             typ = self.i32() & 0xFF
@@ -304,7 +304,7 @@ class Reader:
             elif typ == 4:
                 ln, = struct.unpack_from("<H", self.d, self.p); self.p += 2 + 2 * ln
             else:
-                raise ValueError(f"unbekannter Woerterbuchtyp {typ}")
+                raise ValueError(f"unknown dictionary type {typ}")
 
     def chunks(self, end):
         while self.p + 10 <= end:
@@ -319,9 +319,9 @@ ScriptLine = collections.namedtuple("ScriptLine", "source script kind ftype ver 
 
 
 def parse_script_file(data, source):
-    """Alle Aktionen/Bedingungen einer Karte oder .scb: Liste von ScriptLine (Typnummer wie gespeichert)."""
+    """All actions/conditions of a map or .scb: list of ScriptLine (type number as stored)."""
     if data[:4] != b"CkMp":
-        raise ValueError(f"{source}: kein CkMp-Kopf")
+        raise ValueError(f"{source}: no CkMp header")
     p = 4
     cnt, = struct.unpack_from("<I", data, p); p += 4
     names = {}
@@ -359,14 +359,14 @@ def parse_script_file(data, source):
                         key = r.namekey() if v2 >= 4 else None
                         out.append(ScriptLine(source, name, "C", t, v2, key, params(e2)))
                         if r.p != e2:
-                            raise ValueError(f"{source}/{name}: Bedingung nicht bis zum Ende gelesen")
+                            raise ValueError(f"{source}/{name}: condition not read to the end")
             elif nm in ("ScriptAction", "ScriptActionFalse"):
                 t = r.i32()
                 key = r.namekey() if cver >= 2 else None
                 out.append(ScriptLine(source, name, "A" if nm == "ScriptAction" else "F", t, cver, key,
                                       params(cend)))
                 if r.p != cend:
-                    raise ValueError(f"{source}/{name}: Aktion nicht bis zum Ende gelesen")
+                    raise ValueError(f"{source}/{name}: action not read to the end")
 
     def container(end):
         for nm, ver, cend in r.chunks(end):
@@ -380,8 +380,8 @@ def parse_script_file(data, source):
             elif nm in ("ScriptList", "PlayerScriptsList"):
                 container(cend)
 
-    # .scb: PlayerScriptsList oben. Karten: im Chunk SidesList hinter den Seiten (Woerterbuch und Bauliste je
-    # Seite) und den Teams (SidesList::ParseSidesDataChunk).
+    # .scb: PlayerScriptsList at the top. Maps: in the SidesList chunk behind the sides (dictionary and build list per
+    # side) and the teams (SidesList::ParseSidesDataChunk).
     for nm, ver, end in r.chunks(len(data)):
         if nm == "PlayerScriptsList":
             container(end)
@@ -399,20 +399,20 @@ def parse_script_file(data, source):
                     r.dict()
             container(end)
             if r.p != end:
-                raise ValueError(f"{source}: SidesList nicht bis zum Ende gelesen")
+                raise ValueError(f"{source}: SidesList not read to the end")
     return out
 
 
-COORD3D = None  # wird aus Scripts.h gesetzt
+COORD3D = None  # set from Scripts.h
 
-# Hilfsfunktionen, deren Unterschied mit Generals-Daten nicht wirkt (geprueft 2026-09-19):
-# ZH loest "ThePlayer"/"teamThePlayer" nur in einer Generalsherausforderung (Kampagne mit m_isChallengeCampaign)
-# auf den lokalen Spieler auf; die Generals-Kampagnen sind keine. Ohne --all nicht als Unterschied gemeldet.
+# Helper functions whose difference has no effect with Generals data (checked 2026-09-19):
+# ZH resolves "ThePlayer"/"teamThePlayer" to the local player only in a Generals challenge (campaign with m_isChallengeCampaign);
+# the Generals campaigns are none. Not reported as a difference without --all.
 NEUTRAL = {"getTeamNamed", "getPlayerFromAsciiString", "getSkirmishEnemyPlayer"}
 
 
 def unpack(raw):
-    """RefPack ('EAR' + NUL) wie map_props, dazu zlib ('ZL1'..'ZL9', Woodcrest Circle)."""
+    """RefPack ('EAR' + NUL) like map_props, plus zlib ('ZL1'..'ZL9', Woodcrest Circle)."""
     if raw[:2] == b"ZL" and raw[3:4] == b"\0":
         import zlib
         return zlib.decompress(raw[8:])
@@ -420,7 +420,7 @@ def unpack(raw):
 
 
 def load_sources(data_dir, zh):
-    """(Quelle, Bytes) fuer alle Karten und .scb eines Datensatzes."""
+    """(source, bytes) for all maps and .scb of a data set."""
     big = os.path.join(data_dir, "MapsZH.big" if zh else "maps.big")
     f, ents = map_props.big_entries(big)
     for nm, off, size in ents:
@@ -434,7 +434,7 @@ def load_sources(data_dir, zh):
                 yield scb, unpack(fh.read())
 
 
-# --- Heilen alter Dateien (Scripts.cpp, Zero-Hour-Fassung) ---------------------------------------
+# --- Healing old files (Scripts.cpp, Zero Hour version) ---------------------------------------
 
 VER2_CONDITIONS = {"TEAM_INSIDE_AREA_PARTIALLY", "TEAM_INSIDE_AREA_ENTIRELY", "TEAM_OUTSIDE_AREA_ENTIRELY",
                    "TEAM_ENTERED_AREA_PARTIALLY", "TEAM_ENTERED_AREA_ENTIRELY", "TEAM_EXITED_AREA_ENTIRELY",
@@ -442,8 +442,8 @@ VER2_CONDITIONS = {"TEAM_INSIDE_AREA_PARTIALLY", "TEAM_INSIDE_AREA_ENTIRELY", "T
 
 
 def heal(line, name, pt):
-    """Parametertypen nach dem Heilen, wie ScriptAction::ParseAction/Condition::ParseConditionDataChunk (ZH).
-    Liefert (Name, [Typname])."""
+    """Parameter types after healing, like ScriptAction::ParseAction/Condition::ParseConditionDataChunk (ZH).
+    Returns (name, [type name])."""
     types = [pt[t] if 0 <= t < len(pt) else f"?{t}" for t, _ in line.params]
     n = len(types)
     if line.kind == "C":
@@ -481,7 +481,7 @@ def heal(line, name, pt):
 
 
 def check(gen, zh, lines):
-    """Faelle (a): [(Art, Quelle, Skript, Name, Text)]."""
+    """Cases (a): [(kind, source, script, name, text)]."""
     global COORD3D
     problems = []
     for ln in lines:
@@ -491,13 +491,13 @@ def check(gen, zh, lines):
         gname = genlist[ln.ftype] if 0 <= ln.ftype < len(genlist) else None
         zname = zhlist[ln.ftype] if 0 <= ln.ftype < len(zhlist) else None
         if ln.fnamekey is not None and ln.fnamekey != zname:
-            # ZH ordnet ueber den Namen neu zu; Generals-Karten schreiben keinen Namen (Version 1/3)
+            # ZH reassigns by name; Generals maps write no name (version 1/3)
             zname = ln.fnamekey if ln.fnamekey in zhlist else None
         if gname != zname:
             problems.append(("Nummer", ln, gname, f"Generals {gname}, Zero Hour {zname}"))
             continue
         if zname is None:
-            problems.append(("Nummer", ln, gname, "unbekannte Nummer"))
+            problems.append(("number", ln, gname, "unknown number"))
             continue
         hname, htypes = heal(ln, zname, zh.ptypes)
         if hname.endswith("/FLANK"):
@@ -506,46 +506,46 @@ def check(gen, zh, lines):
                 continue
         tn = zh.templates.get((kind, hname))
         if tn is None:
-            problems.append(("Vorlage", ln, zname, "keine ZH-Vorlage"))
+            problems.append(("template", ln, zname, "no ZH template"))
             continue
         if kind == "A" and zh.ui_names.get(hname, "") in ("", "(placeholder)"):
-            # ScriptAction::ParseAction meldet im Debug-Build "Invalid Script Action found"
-            problems.append(("Vorlage ohne Namen", ln, zname, "Debug-Meldung beim Laden"))
+            # ScriptAction::ParseAction reports "Invalid Script Action found" in the debug build
+            problems.append(("template without name", ln, zname, "debug message on loading"))
         if len(htypes) != tn[0]:
             problems.append(("Parameterzahl", ln, zname,
-                             f"{len(htypes)} statt {tn[0]} -> {'CONDITION_FALSE' if kind == 'C' else 'NO_OP'}"))
+                             f"{len(htypes)} instead of {tn[0]} -> {'CONDITION_FALSE' if kind == 'C' else 'NO_OP'}"))
             continue
-        # "?": die Vorlage nennt den Typ nicht (CAMERA_BW_MODE_END in beiden Baeumen), dann zaehlt nur die Anzahl
+        # "?": the template does not name the type (CAMERA_BW_MODE_END in both trees), then only the count matters
         bad = [(i, a, b) for i, (a, b) in enumerate(zip(htypes, tn[1])) if a != b and b != "?"]
         if bad:
             gt = gen.templates.get((kind, hname), (0, []))[1]
             new = [(i, a, b) for i, a, b in bad if i >= len(gt) or gt[i] != b]
-            problems.append(("Parametertyp" if new else "Parametertyp (schon Generals)", ln, zname,
-                             ", ".join(f"#{i} {a} statt {b}" for i, a, b in bad)))
+            problems.append(("parameter type" if new else "parameter type (already Generals)", ln, zname,
+                             ", ".join(f"#{i} {a} instead of {b}" for i, a, b in bad)))
     return problems
 
 
-# --- Bericht --------------------------------------------------------------------------------------
+# --- Report --------------------------------------------------------------------------------------
 
 def main():
     global COORD3D
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--gen-ref", help="Generals-Quellen aus diesem git-Stand statt der Arbeitskopie")
-    ap.add_argument("--zh-ref", help="Zero-Hour-Quellen aus diesem git-Stand statt der Arbeitskopie")
-    ap.add_argument("--zh-data", action="store_true", help="ZH-Daten (MapsZH.big, ZH-.scb) statt Generals")
-    ap.add_argument("--usage", action="store_true", help="jede benutzte Aktion/Bedingung mit Anzahl")
-    ap.add_argument("--map", help="nur diese Quelle (Kartenname oder .scb)")
-    ap.add_argument("--dump", action="store_true", help="alle Skriptzeilen ausgeben")
-    ap.add_argument("--find", help="Fundstellen einer Aktion/Bedingung (Name) mit Parametern")
-    ap.add_argument("--diff", help="Unterschied der Implementierung einer Aktion/Bedingung (Name) als unified diff")
-    ap.add_argument("--all", action="store_true", help="auch die als neutral bekannten Hilfsfunktionen (NEUTRAL)")
+    ap.add_argument("--gen-ref", help="Generals sources from this git state instead of the working copy")
+    ap.add_argument("--zh-ref", help="Zero Hour sources from this git state instead of the working copy")
+    ap.add_argument("--zh-data", action="store_true", help="ZH data (MapsZH.big, ZH .scb) instead of Generals")
+    ap.add_argument("--usage", action="store_true", help="every used action/condition with count")
+    ap.add_argument("--map", help="only this source (map name or .scb)")
+    ap.add_argument("--dump", action="store_true", help="print all script lines")
+    ap.add_argument("--find", help="places of use of an action/condition (name) with parameters")
+    ap.add_argument("--diff", help="difference of the implementation of an action/condition (name) as a unified diff")
+    ap.add_argument("--all", action="store_true", help="also the helper functions known to be neutral (NEUTRAL)")
     a = ap.parse_args()
 
     gen, zh = Tree("Generals", a.gen_ref), Tree("GeneralsMD", a.zh_ref)
     COORD3D = zh.ptypes.index("COORD3D")
     assert gen.ptypes.index("COORD3D") == COORD3D
 
-    # Nummern der Aufzaehlungen: ZH darf nur anhaengen
+    # numbers of the enumerations: ZH may only append
     if a.diff:
         import difflib
         kind = "A" if a.diff in gen.actions or a.diff in zh.actions else "C"
@@ -556,11 +556,11 @@ def main():
     print("== Aufzaehlungen")
     for label, g, z in (("ScriptActionType", gen.actions, zh.actions), ("ConditionType", gen.conditions, zh.conditions),
                         ("ParameterType", gen.ptypes, zh.ptypes)):
-        common = min(len(g), len(z)) - 1  # ohne NUM_ITEMS
+        common = min(len(g), len(z)) - 1  # without NUM_ITEMS
         diff = [(i, g[i], z[i]) for i in range(common) if g[i] != z[i]]
-        print(f"  {label}: Generals {len(g) - 1}, Zero Hour {len(z) - 1}, abweichende Nummern {len(diff)}"
+        print(f"  {label}: Generals {len(g) - 1}, Zero Hour {len(z) - 1}, differing numbers {len(diff)}"
               + ("" if not diff else ": " + ", ".join(f"{i} {x}/{y}" for i, x, y in diff[:10])))
-        print(f"    nur ZH: {', '.join(z[len(g) - 1:-1]) or '-'}")
+        print(f"    only ZH: {', '.join(z[len(g) - 1:-1]) or '-'}")
 
 
     data_dir = pfade.assets("zh" if a.zh_data else "generals")
@@ -574,7 +574,7 @@ def main():
     nA = sum(1 for ln in lines if ln.kind == "A")
     nF = sum(1 for ln in lines if ln.kind == "F")
     nC = sum(1 for ln in lines if ln.kind == "C")
-    print(f"\n== Daten: {len(sources)} Quellen, {nA} Aktionen, {nF} Sonst-Aktionen, {nC} Bedingungen")
+    print(f"\n== Data: {len(sources)} sources, {nA} actions, {nF} else actions, {nC} conditions")
 
     def lname(ln):
         lst = ref.conditions if ln.kind == "C" else ref.actions
@@ -591,7 +591,7 @@ def main():
         return ", ".join(out)
 
     if a.dump or a.find:
-        # --find zeigt jedes Skript, das die Aktion/Bedingung enthaelt, vollstaendig (C Bedingung, A Dann, F Sonst)
+        # --find shows every script that contains the action/condition, completely (C condition, A then, F else)
         hits = {(ln.source, ln.script) for ln in lines if a.find and lname(ln) == a.find}
         last = None
         for ln in lines:
@@ -606,7 +606,7 @@ def main():
 
     # (a)
     problems = check(gen, zh, lines) if not a.zh_data else check(zh, zh, lines)
-    print(f"\n== (a) Nummer, Parameterzahl oder -typ passt nicht zur ZH-Vorlage: {len(problems)}")
+    print(f"\n== (a) number, parameter count or type does not match the ZH template: {len(problems)}")
     agg = collections.Counter((p[0], p[2], p[3]) for p in problems)
     for (art, nm, txt), cnt in sorted(agg.items()):
         where = sorted({p[1].source for p in problems if (p[0], p[2], p[3]) == (art, nm, txt)})
@@ -616,7 +616,7 @@ def main():
     usage = collections.defaultdict(collections.Counter)
     for ln in lines:
         usage[("C" if ln.kind == "C" else "A", lname(ln))][ln.source] += 1
-    print("\n== (b) Implementierung unterscheidet sich (Generals gegen Zero Hour), in den Daten benutzt")
+    print("\n== (b) implementation differs (Generals against Zero Hour), used in the data")
     unused = []
     for (kind, nm) in sorted(set((k, n) for k, n in [(("A", x)) for x in gen.actions[:-1]]
                                  + [("C", x) for x in gen.conditions[:-1]])):
@@ -625,7 +625,7 @@ def main():
             continue
         what = []
         if gi is None or zi is None:
-            what.append("Zweig fehlt in " + ("Generals" if gi is None else "Zero Hour"))
+            what.append("branch missing in " + ("Generals" if gi is None else "Zero Hour"))
         else:
             if gi[0] != zi[0]:
                 what.append("Zweig")
@@ -640,19 +640,19 @@ def main():
             continue
         total = sum(use.values())
         missions = sum(v for s, v in use.items() if s in MISSIONS)
-        print(f"  {'Aktion' if kind == 'A' else 'Bedingung':9} {nm:45} {total:4}x (Missionen {missions:3})  "
-              f"anders: {', '.join(what)}")
+        print(f"  {'action' if kind == 'A' else 'condition':9} {nm:45} {total:4}x (missions {missions:3})  "
+              f"different: {', '.join(what)}")
         print("      " + ", ".join(f"{s} {v}" for s, v in sorted(use.items())))
-    print(f"\n  unbenutzt, aber verschieden: {len(unused)}")
+    print(f"\n  unused, but different: {len(unused)}")
     for u in unused:
         print("    " + u)
 
     if a.usage:
-        print("\n== Benutzung je Aktion/Bedingung")
+        print("\n== Use per action/condition")
         for (kind, nm), use in sorted(usage.items(), key=lambda kv: -sum(kv[1].values())):
-            print(f"  {kind} {nm:45} {sum(use.values()):5}  in {len(use)} Quellen")
-    # Rueckgabe 1 nur fuer neue Faelle (a); "schon Generals" heisst: die Generals-Vorlage passt ebenso wenig
-    return 1 if any("schon Generals" not in p[0] for p in problems) else 0
+            print(f"  {kind} {nm:45} {sum(use.values()):5}  in {len(use)} sources")
+    # return 1 only for new cases (a); "already Generals" means: the Generals template does not match either
+    return 1 if any("already Generals" not in p[0] for p in problems) else 0
 
 
 if __name__ == "__main__":

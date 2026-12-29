@@ -1,5 +1,5 @@
 # Strassen frei, Abziehbilder zh red rock
-# frame   x      y      zoom       drehung   neigung
+# frame   x      y      zoom       rotation   pitch
 # drycracks01, drycracks03
 60        0.213  0.077  0.30       0         standard
 120       0.213  0.077  0.30       0         standard

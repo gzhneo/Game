@@ -1,14 +1,14 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Vergleichsseite EA gegen CC0-Scan für die Naturobjekte -- lokal, nicht versioniert.
+# Comparison page EA against CC0 scan for the nature objects -- local, not versioned.
 #
-#   python tools/assets/blender/natur_vergleich.py <render-out/cc0-objekte> <arbeit>
+#   python tools/assets/blender/natur_vergleich.py <render-out/`cc0-objekte`> <work folder>
 #
-# Erwartet <render-out/cc0-objekte>/laeufe/<lauf>/{ea,neu}/shot_*.bmp (tools/render/run_render_test.py, EA ohne und neu
-# mit -mod) und die Blender-Ansichten in <arbeit>/<objekt>/ansicht/. Schreibt index.html (Umschalten EA/neu mit
-# Knopf oder Leertaste, nebeneinander, Lupe 2x/4x, Helligkeitsregler), bilder/ (JPG) und einzelbilder/ (Ausschnitte
-# je Fassung und nebeneinander).
+# Expects <render-out/`cc0-objekte`>/`laeufe`/<run>/{ea,neu}/shot_*.bmp (tools/render/run_render_test.py, EA without and new
+# with -mod) and the Blender views in <work folder>/<object>/ansicht/. Writes index.html (switching EA/new with
+# button or space bar, side by side, magnifier 2x/4x, brightness slider), bilder/ (JPG) and einzelbilder/ (sections
+# per version and side by side).
 import html
 import json
 import os
@@ -17,43 +17,43 @@ import sys
 from PIL import Image, ImageDraw
 
 WURZEL, ARBEIT = sys.argv[1], sys.argv[2]
-FASSUNGEN = [('ea', 'EA'), ('neu', 'CC0-Scan')]
-# Runde 2 (Auflösungsstufen): Spalten der Stufenvergleiche
-ALLE_SPALTEN = [('ea', 'EA SD'), ('neu', 'neu Runde 1 (SD 256²)'), ('neu_sd', 'neu SD 256²'), ('ea_hd', 'EA HD'),
-                ('neu_hd', 'neu HD 1024²'), ('neu_uhd', 'neu 2048² (Test unter HD)')]
-# (Name, Titel, Text, {Spalte: Ordner unter laeufe/})
+VERSIONS = [('ea', 'EA'), ('neu', 'CC0 scan')]
+# Round 2 (resolution levels): columns of the level comparisons
+ALLE_SPALTEN = [('ea', 'EA SD'), ('neu', 'new round 1 (SD 256²)'), ('neu_sd', 'new SD 256²'), ('ea_hd', 'EA HD'),
+                ('neu_hd', 'new HD 1024²'), ('neu_uhd', 'new 2048² (test below HD)')]
+# (name, title, text, {column: folder under laeufe/})
 STUFEN_LAEUFE = [
-    ('st_tl', 'Auflösungsstufen: Tournament Lake (1920x1080)',
-     'Fahrt cc0_natur.txt, je Stufe ein eigenes -mod-Archiv: SD mit -textureQuality sd, HD und der 2048er-Test mit '
-     '-textureQuality hd (EA-HD-Stufe Texturstufen\\HD darunter). Hauptvergleich: EA HD gegen neu HD. Kiefer: SD 256², '
-     'HD 1280² (ZHTS2), Test 2560² (ZHTS4). Felsen neu gepackt (UV-Nutzung 0,69 statt 0,43).',
+    ('st_tl', 'Resolution levels: Tournament Lake (1920x1080)',
+     'Path cc0_natur.txt, one own -mod archive per level: SD with -textureQuality sd, HD and the 2048 test with '
+     '-textureQuality hd (EA HD level Texturstufen\\HD below it). Main comparison: EA HD against new HD. Pine: SD 256², '
+     'HD 1280² (ZHTS2), test 2560² (ZHTS4). Rocks repacked (UV use 0.69 instead of 0.43).',
      {'ea': 'tl_natur/ea', 'neu_sd': 'tl_natur/neu2', 'ea_hd': 'hd_tl_natur/ea', 'neu_hd': 'hd_tl_natur/neu',
       'neu_uhd': 'hd_tl_natur/uhdtest'}),
-    ('st_shell', 'Auflösungsstufen: Shell-Map nah (1920x1080)',
-     'Fahrt cc0_shell.txt; Fass SD 128², HD 512², Test 1024²; Felsgruppe wie oben.',
+    ('st_shell', 'Resolution levels: shell map close (1920x1080)',
+     'Path cc0_shell.txt; drum SD 128², HD 512², test 1024²; rock group as above.',
      {'ea': 'shell_nah/ea', 'neu_sd': 'shell_nah/neu', 'ea_hd': 'hd_shell_nah/ea', 'neu_hd': 'hd_shell_nah/neu',
       'neu_uhd': 'hd_shell_nah/uhdtest'}),
 ]
 
 LAEUFE = [
-    ('tl_natur', 'Tournament Lake: Felsen und Kiefern',
-     'Replay e0zh-tournament-lake-3ai-seed2 (Zero Hour x64), Fahrt tests/render/paths/cc0_natur.txt: Felsgruppe '
-     '(Rocks1, Rocks3, RockClusterMedium01) in Spielsicht, näher, ganz nah und gedreht; Kiefernwald (TreePine, '
-     'TreePine2) ebenso, zuletzt flacher geneigt; zweite Felsgruppe.'),
-    ('tl_wind', 'Kiefern im Wind', 'Bilder alle 4 Frames bei nahem Zoom: der Wind lenkt die Kronen aus.'),
-    ('tl_start', 'Tournament Lake: Standardansicht beim Start',
-     'Skirmish Tournament Lake (3 KI, Seed 1), Frames 300 und 900, Standardkamera am Startpunkt.'),
-    ('shell', 'Shell-Map (Hauptmenü Zero Hour)',
-     'Hintergrundkarte des Hauptmenüs (ShellMapMD) mit Fässern (55GallonDrum) und Felsgruppen (RockClusterMedium01).'),
-    ('shell_nah', 'Shell-Map: Fässer und Felsen nah', 'Kamerafahrt tests/render/paths/cc0_shell.txt über der Shell-Map.'),
-    ('wald_spaet', 'Wälder später im Spiel',
-     'Replay e0zh-tournament-lake-3ai-seed2, Frames 3000 bis 12000 alle 300 Frames über zwei Wäldern zwischen den '
-     'Basen (Fahrt cc0_wald_spaet.txt) -- gesucht wurden umgefallene Kiefern; keine gefunden.'),
-    ('alpine', 'Alpine Assault (Generals): Kiefern und Felsen',
-     'Generals (GZHNeo.exe), Replay e0-alpine-assault-2ai-seed1, Fahrt cc0_alpine.txt: Kiefern (in Generals W3DModelDraw, Textur aus dem Modell) und Rocks1/Rocks3.'),
+    ('tl_natur', 'Tournament Lake: rocks and pines',
+     'Replay e0zh-tournament-lake-3ai-seed2 (Zero Hour x64), path tests/render/paths/cc0_natur.txt: rock group '
+     '(Rocks1, Rocks3, RockClusterMedium01) in game view, closer, very close and rotated; pine forest (TreePine, '
+     'TreePine2) likewise, finally tilted flatter; second rock group.'),
+    ('tl_wind', 'Pines in the wind', 'Images every 4 frames at close zoom: the wind deflects the crowns.'),
+    ('tl_start', 'Tournament Lake: default view at the start',
+     'Skirmish Tournament Lake (3 AI, seed 1), frames 300 and 900, default camera at the start point.'),
+    ('shell', 'Shell map (main menu Zero Hour)',
+     'Background map of the main menu (ShellMapMD) with drums (55GallonDrum) and rock groups (RockClusterMedium01).'),
+    ('shell_nah', 'Shell map: drums and rocks close', 'Camera path tests/render/paths/cc0_shell.txt over the shell map.'),
+    ('wald_spaet', 'Forests later in the game',
+     'Replay e0zh-tournament-lake-3ai-seed2, frames 3000 to 12000 every 300 frames over two forests between the '
+     'bases (path cc0_wald_spaet.txt) -- fallen pines were searched for; none found.'),
+    ('alpine', 'Alpine Assault (Generals): pines and rocks',
+     'Generals (GZHNeo.exe), replay e0-alpine-assault-2ai-seed1, path cc0_alpine.txt: pines (in Generals W3DModelDraw, texture from the model) and Rocks1/Rocks3.'),
 ]
 
-# Einzelbilder: (Name, Lauf, Frame, Ausschnitt x, y, b, h im 1920x1080-Bild, Beschreibung) -- Liste in einzelbilder.json
+# Single images: (name, run, frame, section x, y, w, h in the 1920x1080 image, description) -- list in einzelbilder.json
 EINZEL_DATEI = os.path.join(WURZEL, 'einzelbilder.json')
 
 BLENDER = [
@@ -81,7 +81,7 @@ def main():
     os.makedirs(os.path.join(WURZEL, 'einzelbilder'), exist_ok=True)
     teile = []
     for lauf, titel, text in LAEUFE:
-        ordner = {v: os.path.join(WURZEL, 'laeufe', lauf, v) for v, _ in FASSUNGEN}
+        ordner = {v: os.path.join(WURZEL, 'laeufe', lauf, v) for v, _ in VERSIONS}
         if not all(os.path.isdir(o) for o in ordner.values()):
             continue
         shots = sorted(f for f in os.listdir(ordner['neu']) if f.startswith('shot_') and f.endswith('.bmp'))
@@ -89,7 +89,7 @@ def main():
         for f in shots:
             stamm = '%s_%s' % (lauf, f[5:11])
             vs = {}
-            for v, _ in FASSUNGEN:
+            for v, _ in VERSIONS:
                 q = os.path.join(ordner[v], f)
                 if os.path.exists(q):
                     jpg(q, os.path.join(WURZEL, 'bilder', '%s_%s.jpg' % (stamm, v)))
@@ -127,11 +127,11 @@ def main():
             if os.path.exists(q):
                 b = bild(q)
                 w = b.size[0] // 2
-                # objekt_ersetzen.py ansicht: EA links, neu rechts in einem Bild
+                # objekt_ersetzen.py ansicht: EA left, new right in one image
                 for v, box in (('ea', (0, 0, w, b.size[1])), ('neu', (w, 0, 2 * w, b.size[1]))):
                     jpg(q, os.path.join(WURZEL, 'bilder', 'bl_%s_%s_%s.jpg' % (objekt, ansicht, v)), box)
-                vs = {v: 'bilder/bl_%s_%s_%s.jpg' % (objekt, ansicht, v) for v, _ in FASSUNGEN}
-                vs['neu_sd'] = vs.pop('neu')        # Blender-Ansichten zeigen den aktuellen Stand (Runde 2)
+                vs = {v: 'bilder/bl_%s_%s_%s.jpg' % (objekt, ansicht, v) for v, _ in VERSIONS}
+                vs['neu_sd'] = vs.pop('neu')        # Blender views show the current state (round 2)
                 if ansicht == 'schraeg':
                     for stufe in ('hd', 'uhd'):
                         if os.path.exists(os.path.join(WURZEL, 'bilder', 'bl_%s_schraeg_neu_%s.jpg' % (objekt, stufe))):
@@ -139,23 +139,23 @@ def main():
                 figs.append(('bl_%s_%s' % (objekt, ansicht), '%s, %s' % (unter, ansicht), vs))
     for ansicht in ('rts', 'seite'):
         vs = {}
-        for v, _ in FASSUNGEN:
+        for v, _ in VERSIONS:
             q = os.path.join(ARBEIT, 'PTPine01', 'ansicht', '%s_%s.png' % (v, ansicht))
             if os.path.exists(q):
                 jpg(q, os.path.join(WURZEL, 'bilder', 'bl_baum_%s_%s.jpg' % (ansicht, v)))
                 vs[v] = 'bilder/bl_baum_%s_%s.jpg' % (ansicht, v)
         if vs:
-            figs.append(('bl_baum_%s' % ansicht, 'Kiefer (PTPine01), Blender/Cycles, %s' % ansicht, vs))
+            figs.append(('bl_baum_%s' % ansicht, 'Pine (PTPine01), Blender/Cycles, %s' % ansicht, vs))
     if figs:
-        teile.append(('Modelle in Blender', 'Das exportierte W3D und das EA-Original, mit dem Add-on io_mesh_w3d geladen, '
-                      'ohne Spielbeleuchtung (Felsen und Fass: Workbench mit Texturfarbe; Kiefer: Cycles mit Alphatest '
-                      'und Sonne).', figs))
+        teile.append(('Models in Blender', 'The exported W3D and the EA original, loaded with the add-on io_mesh_w3d, '
+                      'without game lighting (rocks and drum: Workbench with texture colour; pine: Cycles with alpha test '
+                      'and sun).', figs))
     einzel = []
     for eintrag in (json.load(open(EINZEL_DATEI, encoding='utf-8')) if os.path.exists(EINZEL_DATEI) else []):
         name, lauf, frame, (x, y, b, h), txt = eintrag[:5]
-        # Runde 2: optional {Spalte: Ordner unter laeufe/} statt <lauf>/ea und <lauf>/neu
-        spalten = eintrag[5] if len(eintrag) > 5 else {v: lauf + '/' + v for v, _ in FASSUNGEN}
-        etiketten = dict(ALLE_SPALTEN) if len(eintrag) > 5 else dict(FASSUNGEN)
+        # round 2: optional {column: folder under laeufe/} instead of <run>/ea and <run>/neu
+        spalten = eintrag[5] if len(eintrag) > 5 else {v: lauf + '/' + v for v, _ in VERSIONS}
+        etiketten = dict(ALLE_SPALTEN) if len(eintrag) > 5 else dict(VERSIONS)
         bilder = []
         for v, o in spalten.items():
             etikett = etiketten[v]
@@ -204,32 +204,32 @@ body:not(.alle) .spalte.gewaehlt { display:block; }
 .einzel a { color:var(--ak); }
 input[type=range] { width:160px; }
 </style></head><body><main>
-<h1>CC0-Naturobjekte: EA gegen Poly-Haven-Scan</h1>
+<h1>CC0 nature objects: EA against Poly Haven scan</h1>
 <p class="mu">1920x1080, D3D11 mit fxaa, sharpen, softparticles, colorgrade, ssao,
-shadowmap=4096, Texturstufe SD, -gamma 50. EA und neu mit derselben Exe und demselben Replay bzw. Seed, neu mit
-<code>-mod &lt;GZH_WERKZEUGE&gt;/cc0/mod</code> (Felsen Rocks1/Rocks3/RockClusterMedium01, Kiefer TreePine/TreePine2,
-Fass 55GallonDrum). Die Szene ist Bild für Bild dieselbe; nur die Modelle unterscheiden sich.</p>
+shadowmap=4096, texture level SD, -gamma 50. EA and new with the same exe and the same replay or seed, new with
+<code>-mod &lt;GZH_WERKZEUGE&gt;/cc0/mod</code> (rocks Rocks1/Rocks3/RockClusterMedium01, pine TreePine/TreePine2,
+drum 55GallonDrum). The scene is the same image by image; only the models differ.</p>
 <div class="leiste">
-  __KNOEPFE__ <span class="mu">Leertaste: umschalten</span>
-  <button id="bAlle">nebeneinander</button>
+  __BUTTONS__ <span class="mu">Space: switch</span>
+  <button id="bAlle">side by side</button>
   <span class="mu">Lupe:</span><button data-z="0">aus</button><button data-z="2" class="an">2x</button><button data-z="4">4x</button>
-  <span class="mu">Helligkeit:</span><input id="hell" type="range" min="0.6" max="2" step="0.05" value="1"><span id="hellw" class="mu">1,00</span>
+  <span class="mu">Brightness:</span><input id="hell" type="range" min="0.6" max="2" step="0.05" value="1"><span id="hellw" class="mu">1.00</span>
 </div>
 __INHALT__
 <h2>Einzelbilder</h2>
-<p class="mu">1:1-Ausschnitte im Ordner <code>einzelbilder/</code>: je Fassung (<code>_ea</code>, <code>_neu</code>) und nebeneinander.</p>
+<p class="mu">1:1 sections in the folder <code>einzelbilder/</code>: per version (<code>_ea</code>, <code>_neu</code>) and side by side.</p>
 <ul class="einzel">__EINZEL__
 <li>Wind: <a href="einzelbilder/14_wind_ea.gif">14_wind_ea.gif</a>, <a href="einzelbilder/14_wind_neu.gif">14_wind_neu.gif</a>
--- Bildfolge alle 4 Frames (Fahrt cc0_baum.txt), die Kronen schwanken im Wind (Vertex-Shader Trees.vs)</li></ul>
+-- image sequence every 4 frames (path cc0_baum.txt), the crowns sway in the wind (vertex shader Trees.vs)</li></ul>
 </main>
 <script>
-const FASSUNGEN = __FASSUNGEN__;
-let fassung = 'neu_hd', zoom = 2;
-function setzen(f) {
-  fassung = f;
+const VERSIONS = __VERSIONS__;
+let version = 'neu_hd', zoom = 2;
+function choose(f) {
+  version = f;
   document.querySelectorAll('.spalte').forEach(s => s.classList.toggle('gewaehlt', s.dataset.f === f));
   document.querySelectorAll('button[data-f]').forEach(b => b.classList.toggle('an', b.dataset.f === f));
-  // Abbildungen ohne diese Fassung: die nächstliegende Spalte zeigen
+  // figures without this version: show the nearest column
   const ersatz = {neu_hd: ['neu_sd', 'neu'], neu_uhd: ['neu_hd', 'neu_sd', 'neu'], neu_sd: ['neu'], ea_hd: ['ea'], neu: ['neu_sd']};
   document.querySelectorAll('.reihe').forEach(r => {
     if (r.querySelector('.spalte.gewaehlt')) return;
@@ -237,10 +237,10 @@ function setzen(f) {
     const s = r.querySelector('.spalte'); if (s) s.classList.add('gewaehlt');
   });
 }
-document.querySelectorAll('button[data-f]').forEach(b => b.onclick = () => setzen(b.dataset.f));
+document.querySelectorAll('button[data-f]').forEach(b => b.onclick = () => choose(b.dataset.f));
 document.getElementById('bAlle').onclick = e => { document.body.classList.toggle('alle'); e.target.classList.toggle('an'); };
 document.addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault();
-  const i = FASSUNGEN.findIndex(x => x[0] === fassung); setzen(FASSUNGEN[(i + 1) % FASSUNGEN.length][0]); } });
+  const i = VERSIONS.findIndex(x => x[0] === version); choose(VERSIONS[(i + 1) % VERSIONS.length][0]); } });
 document.querySelectorAll('button[data-z]').forEach(b => b.onclick = () => {
   zoom = +b.dataset.z; document.querySelectorAll('button[data-z]').forEach(x => x.classList.toggle('an', x === b)); });
 const hell = document.getElementById('hell');
@@ -259,7 +259,7 @@ document.querySelectorAll('.bildrahmen').forEach(r => {
   });
   r.addEventListener('mouseleave', () => lupe.style.display = 'none');
 });
-setzen(fassung);
+choose(version);
 </script></body></html>
 '''
 
@@ -278,11 +278,11 @@ def schreibe_seite(teile, einzel):
             out.append('<figure><figcaption>%s</figcaption><div class="reihe">%s</div></figure>'
                        % (html.escape(unter), ''.join(spalten)))
     knoepfe = ''.join('<button data-f="%s">%s</button>' % (v, html.escape(e)) for v, e in ALLE_SPALTEN)
-    liste = '\n'.join('<li><a href="einzelbilder/%s_nebeneinander.png">%s</a> (einzeln: %s) -- %s</li>' % (
+    liste = '\n'.join('<li><a href="einzelbilder/%s_nebeneinander.png">%s</a> (single: %s) -- %s</li>' % (
         n, n, ', '.join('<a href="einzelbilder/%s_%s.png">%s</a>' % (n, v, v) for v in vs), html.escape(t))
         for n, t, vs in einzel)
     seite = (SEITE.replace('__INHALT__', '\n'.join(out)).replace('__EINZEL__', liste)
-             .replace('__KNOEPFE__', knoepfe).replace('__FASSUNGEN__', json.dumps(ALLE_SPALTEN)))
+             .replace('__BUTTONS__', knoepfe).replace('__VERSIONS__', json.dumps(ALLE_SPALTEN)))
     with open(os.path.join(WURZEL, 'index.html'), 'w', encoding='utf-8') as f:
         f.write(seite)
     print('geschrieben', os.path.join(WURZEL, 'index.html'), sum(len(t[2]) for t in teile), 'Vergleiche,',

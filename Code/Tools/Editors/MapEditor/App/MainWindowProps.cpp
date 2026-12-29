@@ -48,12 +48,6 @@ namespace
 
 // The team of neutral objects, as the game and the old WorldBuilder name it.
 
-std::string toUtf8(const QString &s)
-{
-	const QByteArray bytes = s.toUtf8();
-	return std::string(bytes.constData(), static_cast<std::size_t>(bytes.size()));
-}
-
 bool isWaypoint(const MapModel::MapObject &o)
 {
 	return o.properties.getInt("waypointID").has_value();
@@ -113,7 +107,7 @@ QString valueText(const MapModel::PropertyValue &value)
 		else if constexpr (std::is_same_v<V, float>)
 			return QString::number(static_cast<double>(v), 'g', 7);
 		else if constexpr (std::is_same_v<V, std::string>)
-			return utf8(v);
+			return latin(v);
 		else
 			return QString::fromStdU16String(v);
 	}, value);
@@ -143,7 +137,7 @@ std::optional<MapModel::PropertyValue> parseAs(const MapModel::PropertyValue &ty
 		return ok && std::isfinite(v) ? std::optional<MapModel::PropertyValue>(v) : std::nullopt;
 	}
 	case 3:
-		return MapModel::PropertyValue(toUtf8(text));
+		return MapModel::PropertyValue(ascii(text));
 	default:
 		return MapModel::PropertyValue(text.toStdU16String());
 	}
@@ -240,10 +234,10 @@ void MainWindow::addPropertyEditors(QVBoxLayout *box)
 
 		if (single)
 		{
-			auto *name = new QLineEdit(utf8(objects[0]->properties.getAscii("objectName").value_or("")));
+			auto *name = new QLineEdit(latin(objects[0]->properties.getAscii("objectName").value_or("")));
 			name->setPlaceholderText(T("none"));
 			connect(name, &QLineEdit::editingFinished, this, [this, name] {
-				const std::string text = toUtf8(name->text().trimmed());
+				const std::string text = ascii(name->text().trimmed());
 				// Scripts find objects by this name, so it must be unique.
 				const auto &list = *m_state.map->map().objects;
 				const std::int32_t self = m_state.map->selection.objects[0];
@@ -251,8 +245,8 @@ void MainWindow::addPropertyEditors(QVBoxLayout *box)
 				{
 					if (static_cast<std::int32_t>(i) != self && list[i].properties.getAscii("objectName") == text)
 					{
-						toast(T("The name %1 is already used.").arg(utf8(text)));
-						name->setText(utf8(list[static_cast<std::size_t>(self)].properties.getAscii("objectName").value_or("")));
+						toast(T("The name %1 is already used.").arg(latin(text)));
+						name->setText(latin(list[static_cast<std::size_t>(self)].properties.getAscii("objectName").value_or("")));
 						return;
 					}
 				}
@@ -274,13 +268,13 @@ void MainWindow::addPropertyEditors(QVBoxLayout *box)
 				{
 					const std::string teamName = team.getAscii("teamName").value_or("");
 					if (!teamName.empty() && teamName != NEUTRAL_TEAM)
-						combo->addItem(utf8(teamName), utf8(teamName));
+						combo->addItem(latin(teamName), latin(teamName));
 				}
 			}
 			if (!s.mixed)
 			{
 				const QString current = s.value && std::holds_alternative<std::string>(*s.value)
-					? utf8(std::get<std::string>(*s.value)) : QString::fromLatin1(NEUTRAL_TEAM);
+					? latin(std::get<std::string>(*s.value)) : QString::fromLatin1(NEUTRAL_TEAM);
 				int i = combo->findData(current);
 				if (i < 0)
 				{
@@ -292,7 +286,7 @@ void MainWindow::addPropertyEditors(QVBoxLayout *box)
 			connect(combo, &QComboBox::activated, this, [this, combo](int i) {
 				const QVariant choice = combo->itemData(i);
 				if (choice.isValid())
-					setSelectedProperty("originalOwner", MapModel::PropertyValue(toUtf8(choice.toString())), "Change team", false);
+					setSelectedProperty("originalOwner", MapModel::PropertyValue(ascii(choice.toString())), "Change team", false);
 			});
 			addRow(T("Team"), combo);
 		}
@@ -400,9 +394,9 @@ void MainWindow::addPropertyEditors(QVBoxLayout *box)
 		wgrid->setVerticalSpacing(6);
 		const MapModel::MapObject &w = *waypoints[0];
 		const auto textField = [&](int r, const QString &name, const std::string &key, bool unique) {
-			auto *edit = new QLineEdit(utf8(w.properties.getAscii(key).value_or("")));
+			auto *edit = new QLineEdit(latin(w.properties.getAscii(key).value_or("")));
 			connect(edit, &QLineEdit::editingFinished, this, [this, edit, key, unique] {
-				const std::string text = toUtf8(edit->text().trimmed());
+				const std::string text = ascii(edit->text().trimmed());
 				const auto &list = *m_state.map->map().objects;
 				const std::int32_t self = m_state.map->selection.objects[0];
 				if (unique)
@@ -412,8 +406,8 @@ void MainWindow::addPropertyEditors(QVBoxLayout *box)
 						taken = static_cast<std::int32_t>(i) != self && isWaypoint(list[i]) && list[i].properties.getAscii(key) == text;
 					if (taken)
 					{
-						toast(text.empty() ? T("A waypoint needs a name.") : T("The name %1 is already used.").arg(utf8(text)));
-						edit->setText(utf8(list[static_cast<std::size_t>(self)].properties.getAscii(key).value_or("")));
+						toast(text.empty() ? T("A waypoint needs a name.") : T("The name %1 is already used.").arg(latin(text)));
+						edit->setText(latin(list[static_cast<std::size_t>(self)].properties.getAscii(key).value_or("")));
 						return;
 					}
 				}
@@ -426,10 +420,10 @@ void MainWindow::addPropertyEditors(QVBoxLayout *box)
 		// Path labels and the direction belong to the whole connected path, as in the game's scripts.
 		const std::int32_t self = m_state.map->selection.objects[0];
 		const auto pathField = [&](int r, const QString &name, const std::string &key) {
-			auto *edit = new QLineEdit(utf8(w.properties.getAscii(key).value_or("")));
+			auto *edit = new QLineEdit(latin(w.properties.getAscii(key).value_or("")));
 			edit->setObjectName(QStringLiteral("PathLabel%1").arg(r));
 			connect(edit, &QLineEdit::editingFinished, this, [this, edit, key, self] {
-				const std::string text = toUtf8(edit->text().trimmed());
+				const std::string text = ascii(edit->text().trimmed());
 				runCommand(MapEditorCore::setPathProperty(m_state.map->map(), self, key,
 					text.empty() ? std::nullopt : std::optional<MapModel::PropertyValue>(text)));
 			});
@@ -466,7 +460,7 @@ void MainWindow::addPropertyEditors(QVBoxLayout *box)
 			}
 			const QChar arrow(out && in ? 0x2194 : (out ? 0x2192 : 0x2190));
 			auto *linkRow = new QHBoxLayout;
-			linkRow->addWidget(label(QString(arrow) + QLatin1Char(' ') + utf8(o.properties.getAscii("waypointName").value_or("")), "Secondary"), 1);
+			linkRow->addWidget(label(QString(arrow) + QLatin1Char(' ') + latin(o.properties.getAscii("waypointName").value_or("")), "Secondary"), 1);
 			auto *remove = new QPushButton(QStringLiteral("\u00d7"));
 			remove->setFixedWidth(28);
 			remove->setToolTip(T("Remove link"));
@@ -491,7 +485,7 @@ void MainWindow::addPropertyEditors(QVBoxLayout *box)
 		{
 			if (p.key == "editorIndex")
 				continue;
-			auto *item = new QTreeWidgetItem(props, {utf8(p.key), valueText(p.value)});
+			auto *item = new QTreeWidgetItem(props, {latin(p.key), valueText(p.value)});
 			item->setFlags(item->flags() | Qt::ItemIsEditable);
 		}
 		props->resizeColumnToContents(0);
@@ -505,7 +499,7 @@ void MainWindow::addPropertyEditors(QVBoxLayout *box)
 		connect(props, &QTreeWidget::itemChanged, this, [this, waypoint](QTreeWidgetItem *item, int column) {
 			if (column != 1 || !m_state.map || m_state.map->selection.objects.size() != 1)
 				return;
-			const std::string key = toUtf8(item->text(0));
+			const std::string key = ascii(item->text(0));
 			const auto &list = *m_state.map->map().objects;
 			const MapModel::MapObject &current = list[static_cast<std::size_t>(m_state.map->selection.objects[0])];
 			const MapModel::PropertyValue *old = current.properties.find(key);
@@ -528,7 +522,7 @@ void MainWindow::addPropertyEditors(QVBoxLayout *box)
 			const QTreeWidgetItem *item = props->currentItem();
 			if (!item)
 				return;
-			const std::string key = toUtf8(item->text(0));
+			const std::string key = ascii(item->text(0));
 			if (key == "waypointID")
 			{
 				toast(T("The waypoint ID cannot be removed."));
@@ -557,7 +551,7 @@ void MainWindow::addPropertyEditors(QVBoxLayout *box)
 		}
 		QStringList names;
 		for (const auto &[key, type] : knownTypes)
-			names << utf8(key);
+			names << latin(key);
 		auto *addGrid = new QGridLayout;
 		addGrid->setHorizontalSpacing(6);
 		addGrid->setVerticalSpacing(6);
@@ -582,12 +576,12 @@ void MainWindow::addPropertyEditors(QVBoxLayout *box)
 		connect(props, &QTreeWidget::currentItemChanged, remove, [remove](QTreeWidgetItem *current, QTreeWidgetItem *) { remove->setEnabled(current != nullptr); });
 		connect(remove, &QPushButton::clicked, this, removeCurrent);
 		connect(keyEdit, &QLineEdit::textChanged, typeBox, [typeBox, knownTypes](const QString &text) {
-			const auto known = knownTypes.find(toUtf8(text.trimmed()));
+			const auto known = knownTypes.find(ascii(text.trimmed()));
 			if (known != knownTypes.end())
 				typeBox->setCurrentIndex(static_cast<int>(known->second));
 		});
 		connect(add, &QPushButton::clicked, this, [this, keyEdit, typeBox, valueEdit, waypoint] {
-			const std::string key = toUtf8(keyEdit->text().trimmed());
+			const std::string key = ascii(keyEdit->text().trimmed());
 			const auto &list = *m_state.map->map().objects;
 			const MapModel::MapObject &current = list[static_cast<std::size_t>(m_state.map->selection.objects[0])];
 			if (key.empty() || key == "editorIndex")
@@ -597,7 +591,7 @@ void MainWindow::addPropertyEditors(QVBoxLayout *box)
 			}
 			if (current.properties.find(key))
 			{
-				toast(T("%1 is there already; double-click its value to change it.").arg(utf8(key)));
+				toast(T("%1 is there already; double-click its value to change it.").arg(latin(key)));
 				return;
 			}
 			// The chosen type as an example value, for parseAs.
@@ -606,7 +600,7 @@ void MainWindow::addPropertyEditors(QVBoxLayout *box)
 			const std::optional<MapModel::PropertyValue> value = parseAs(examples[std::clamp(typeBox->currentIndex(), 0, 4)], valueEdit->text());
 			if (!value)
 			{
-				toast(T("%1 is not a valid value for %2.").arg(valueEdit->text(), utf8(key)));
+				toast(T("%1 is not a valid value for %2.").arg(valueEdit->text(), latin(key)));
 				return;
 			}
 			setSelectedProperty(key, value, "Add property", waypoint);

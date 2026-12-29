@@ -59,7 +59,8 @@ public:
 	// virtual destructor prototype provided by memory pool declaration
 
 	void addProjectile( ObjectID sourceID, ObjectID newID, ObjectID victimID, const Coord3D *victimPos );	///< This projectile was just shot, so keep track of it.
-	void getAllPoints( Vector3 *points, Int *count );					///< unroll circlular array and write down all projectile positions
+	/// unroll circlular array and write down all projectile positions; interpolated: as the current frame shows them (drawing only)
+	void getAllPoints( Vector3 *points, Int *count, Bool interpolated );
 	void setPosition( const Coord3D *newPosition );						///< I need to exist at the place I want to draw since only (near) on screen Drawables get updated
 
 	virtual UpdateSleepTime update() override;

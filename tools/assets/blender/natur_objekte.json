@@ -1,5 +1,5 @@
 {
-  "_hinweis": "Auftrag für objekt_ersetzen.py, baum_ersetzen.py und natur_anordnen.py. Pfade außerhalb des Repos, relativ zu GZH_WERKZEUGE; Scans in <modelle> (tools/assets/cc0_laden.py). Liest keine EA-Datei: modell = Name, unter dem die INI das Modell lädt (Schnittstelle); anordnung = eigene Regel für Größe und Anordnung der Scan-Teile (Spielmaßstab 6,5 Einheiten je Meter mal Gestaltungsfaktor); lage = daraus mit natur_anordnen.py gerechnet (Mitte, Winkel, Maßstab); farbziel = eigene Palette, Mittel und Streuung je Kanal (sRGB 0..1); hoehe/kronen_halbmesser der Kiefer in Spieleinheiten.",
+  "_hinweis": "Job for objekt_ersetzen.py, baum_ersetzen.py and natur_anordnen.py. Paths outside the repo, relative to GZH_WERKZEUGE; scans in the models folder (tools/assets/cc0_laden.py). Reads no EA file: 'modell' = name under which the INI loads the model (interface); 'anordnung' = own rule for size and arrangement of the scan parts (game scale 6.5 units per metre times a design factor); 'lage' = computed from it with natur_anordnen.py (centre, angle, scale); 'farbziel' = own palette, mean and spread per channel (sRGB 0..1); 'hoehe'/'kronen_halbmesser' of the pine in game units.",
   "vorgaben": {
     "arbeit": "cc0/arbeit",
     "modelle": "cc0/modelle",
@@ -8,7 +8,7 @@
   },
   "objekte": {
     "PMRocks01": {
-      "_karten": "Rocks1: Tournament Lake 13, Alpine Assault 4 (beide Spiele, dieselbe Datei); 6 Steine",
+      "_karten": "Rocks1: Tournament Lake 13, Alpine Assault 4 (both games, same file); 6 rocks",
       "modell": "PMRocks01",
       "quelle": "rock_moss_set_01/rock_moss_set_01_4k.gltf",
       "anordnung": {"art": "haufen", "massstab": 3.9, "ueberlappung": 0.25, "startwinkel": 20},
@@ -27,7 +27,7 @@
       "farbziel": {"mittel": [0.42, 0.41, 0.35], "streuung": [0.12, 0.12, 0.11]}
     },
     "PMRocks03": {
-      "_karten": "Rocks3: Tournament Lake 8, Alpine Assault 4; 7 Steine",
+      "_karten": "Rocks3: Tournament Lake 8, Alpine Assault 4; 7 rocks",
       "modell": "PMRocks03",
       "quelle": "rock_moss_set_01/rock_moss_set_01_4k.gltf",
       "anordnung": {"art": "reihe", "massstab": 3.9, "ueberlappung": 0.3, "startwinkel": 15},
@@ -47,7 +47,7 @@
       "farbziel": {"mittel": [0.42, 0.41, 0.35], "streuung": [0.12, 0.12, 0.11]}
     },
     "PMmcluster": {
-      "_karten": "RockClusterMedium01: Tournament Lake 9, Shell-Map ZH 6; 3 Blöcke",
+      "_karten": "RockClusterMedium01: Tournament Lake 9, shell map ZH 6; 3 blocks",
       "modell": "PMmcluster",
       "quelle": "rock_moss_set_02/rock_moss_set_02_4k.gltf",
       "anordnung": {"art": "haufen", "massstab": 9.75, "ueberlappung": 0.3, "startwinkel": 200},
@@ -63,7 +63,7 @@
       "farbziel": {"mittel": [0.37, 0.34, 0.27], "streuung": [0.12, 0.11, 0.09]}
     },
     "PTPine01": {
-      "_karten": "TreePine (PTPine01): Tournament Lake 225, Alpine Assault 204; TreePine2 (PTPine01_hi, dieselbe TGA): Tournament Lake 162",
+      "_karten": "TreePine (PTPine01): Tournament Lake 225, Alpine Assault 204; TreePine2 (PTPine01_hi, same TGA): Tournament Lake 162",
       "art": "baum",
       "modell": "PTPine01",
       "quelle": "fir_tree_01/fir_tree_01_1k.blend",
@@ -89,7 +89,7 @@
       }
     },
     "PMgaldrum": {
-      "_karten": "55GallonDrum: Shell-Map ZH 9 (grünes 200-Liter-Fass)",
+      "_karten": "55GallonDrum: shell map ZH 9 (green 200-litre drum)",
       "modell": "PMgaldrum",
       "quelle": "barrel_03/barrel_03_2k.gltf",
       "anordnung": {"art": "einzeln", "massstab": 6.5, "startwinkel": 0},

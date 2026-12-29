@@ -543,7 +543,7 @@ void RingRenderObjClass::render_ring(RenderInfoClass & rinfo,const Vector3 & cen
 	const bool sort = (RingShader.Get_Dst_Blend_Func() != ShaderClass::DSTBLEND_ZERO) && (RingShader.Get_Alpha_Test() == ShaderClass::ALPHATEST_DISABLE) && (WW3D::Is_Sorting_Enabled());
 	const unsigned int buffer_type = sort ? BUFFER_TYPE_DYNAMIC_SORTING : BUFFER_TYPE_DYNAMIC_DEVICE;
 
-	DynamicVBAccessClass vb(buffer_type, dynamic_fvf_type, static_cast<unsigned short>(ring.Vertex_ct));
+	DynamicVBAccessClass vb(buffer_type, dynamic_fvf_type, static_cast<unsigned>(ring.Vertex_ct));
 	{
 		DynamicVBAccessClass::WriteLockClass Lock(&vb);
 		VertexFormatXYZNDUV2 *verts = Lock.Get_Formatted_Vertex_Array();
@@ -578,7 +578,7 @@ void RingRenderObjClass::render_ring(RenderInfoClass & rinfo,const Vector3 & cen
 		}		
 	}
 
-	DynamicIBAccessClass ib(static_cast<unsigned short>(buffer_type), static_cast<unsigned short>(ring.face_ct * 3));
+	DynamicIBAccessClass ib(static_cast<unsigned>(buffer_type), static_cast<unsigned>(ring.face_ct * 3));
 	{
 		DynamicIBAccessClass::WriteLockClass Lock(&ib);
 		unsigned short *mem=Lock.Get_Index_Array();
@@ -594,9 +594,9 @@ void RingRenderObjClass::render_ring(RenderInfoClass & rinfo,const Vector3 & cen
 	RenderDevice::Set_Index_Buffer(ib,0);
 	
 	if (sort) {
-		SortingRendererClass::Insert_Triangles(Get_Bounding_Sphere(), 0, static_cast<unsigned short>(ring.face_ct), 0, static_cast<unsigned short>(ring.Vertex_ct));
+		SortingRendererClass::Insert_Triangles(Get_Bounding_Sphere(), 0, static_cast<unsigned>(ring.face_ct), 0, static_cast<unsigned>(ring.Vertex_ct));
 	} else {
-		RenderDevice::Draw_Triangles(0, static_cast<unsigned short>(ring.face_ct), 0, static_cast<unsigned short>(ring.Vertex_ct));
+		RenderDevice::Draw_Triangles(0, static_cast<unsigned>(ring.face_ct), 0, static_cast<unsigned>(ring.Vertex_ct));
 	}
 
 } // render_ring

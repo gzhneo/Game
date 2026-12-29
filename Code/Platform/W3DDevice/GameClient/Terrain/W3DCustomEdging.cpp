@@ -127,8 +127,8 @@ void W3DCustomEdging::loadEdgingsInVertexAndIndexBuffers(WorldHeightMap *pMap, I
 	VertexFormatXYZDUV2 *vb;
 	UnsignedShort *ib;
 	// Lock the buffers.
-	DeviceIndexBufferClass::WriteLockClass lockIdxBuffer(m_indexEdging);
-	DeviceVertexBufferClass::WriteLockClass lockVtxBuffer(m_vertexEdging);
+	DeviceIndexBufferClass::WriteLockClass lockIdxBuffer(m_indexEdging, WW3D_LOCK_DISCARD);
+	DeviceVertexBufferClass::WriteLockClass lockVtxBuffer(m_vertexEdging, WW3D_LOCK_DISCARD);
 	vb=static_cast<VertexFormatXYZDUV2*>(lockVtxBuffer.Get_Vertex_Array());
 	ib = lockIdxBuffer.Get_Index_Array();
 
@@ -375,7 +375,7 @@ void W3DCustomEdging::drawEdging(WorldHeightMap *pMap, Int minX, Int maxX, Int m
 	RenderDevice::Set_Render_State(WW3D_RS_ALPHAREF,0x7B);
 	RenderDevice::Set_Render_State(WW3D_RS_ALPHAFUNC,WW3D_CMP_LESSEQUAL);	//pass pixels who's alpha is not zero
 	RenderDevice::Set_Render_State(WW3D_RS_ALPHATESTENABLE, true);	//test pixels if transparent(clipped) before rendering.
-	RenderDevice::Draw_Triangles(	static_cast<unsigned short>(m_curEdgingIndexOffset), static_cast<unsigned short>(m_curNumEdgingIndices/3), 0,	static_cast<unsigned short>(m_curNumEdgingVertices));
+	RenderDevice::Draw_Triangles(	static_cast<unsigned>(m_curEdgingIndexOffset), static_cast<unsigned>(m_curNumEdgingIndices/3), 0,	static_cast<unsigned>(m_curNumEdgingVertices));
 
 	RenderDevice::Set_Texture(0,edgeTex);
 	RenderDevice::Set_Texture(1, nullptr);
@@ -385,7 +385,7 @@ void W3DCustomEdging::drawEdging(WorldHeightMap *pMap, Int minX, Int maxX, Int m
 	RenderDevice::Set_Render_State(WW3D_RS_ALPHAREF,0x84);
 	RenderDevice::Set_Render_State(WW3D_RS_ALPHAFUNC,WW3D_CMP_GREATEREQUAL);	//pass pixels who's alpha is not zero
 	RenderDevice::Set_Render_State(WW3D_RS_ALPHATESTENABLE, true);	//test pixels if transparent(clipped) before rendering.
-	RenderDevice::Draw_Triangles(	static_cast<unsigned short>(m_curEdgingIndexOffset), static_cast<unsigned short>(m_curNumEdgingIndices/3), 0,	static_cast<unsigned short>(m_curNumEdgingVertices));
+	RenderDevice::Draw_Triangles(	static_cast<unsigned>(m_curEdgingIndexOffset), static_cast<unsigned>(m_curNumEdgingIndices/3), 0,	static_cast<unsigned>(m_curNumEdgingVertices));
 
 	RenderDevice::Set_Texture(1, nullptr);
 	if (cloudTexture) {
@@ -411,7 +411,7 @@ void W3DCustomEdging::drawEdging(WorldHeightMap *pMap, Int minX, Int maxX, Int m
 		RenderDevice::Set_Render_State(WW3D_RS_ALPHABLENDENABLE,true);
 		RenderDevice::Set_Render_State(WW3D_RS_SRCBLEND,WW3D_BLEND_DESTCOLOR);
 		RenderDevice::Set_Render_State(WW3D_RS_DESTBLEND,WW3D_BLEND_ZERO);
-		RenderDevice::Draw_Triangles(	static_cast<unsigned short>(m_curEdgingIndexOffset), static_cast<unsigned short>(m_curNumEdgingIndices/3), 0,	static_cast<unsigned short>(m_curNumEdgingVertices));
+		RenderDevice::Draw_Triangles(	static_cast<unsigned>(m_curEdgingIndexOffset), static_cast<unsigned>(m_curNumEdgingIndices/3), 0,	static_cast<unsigned>(m_curNumEdgingVertices));
 	}
 	if (noiseTexture) {
 		RenderDevice::Set_Texture(1, nullptr);
@@ -426,7 +426,7 @@ void W3DCustomEdging::drawEdging(WorldHeightMap *pMap, Int minX, Int maxX, Int m
 		RenderDevice::Set_Render_State(WW3D_RS_ALPHABLENDENABLE,true);
 		RenderDevice::Set_Render_State(WW3D_RS_SRCBLEND,WW3D_BLEND_DESTCOLOR);
 		RenderDevice::Set_Render_State(WW3D_RS_DESTBLEND,WW3D_BLEND_ZERO);
-		RenderDevice::Draw_Triangles(	static_cast<unsigned short>(m_curEdgingIndexOffset), static_cast<unsigned short>(m_curNumEdgingIndices/3), 0,	static_cast<unsigned short>(m_curNumEdgingVertices));
+		RenderDevice::Draw_Triangles(	static_cast<unsigned>(m_curEdgingIndexOffset), static_cast<unsigned>(m_curNumEdgingIndices/3), 0,	static_cast<unsigned>(m_curNumEdgingVertices));
 	}
 }
 

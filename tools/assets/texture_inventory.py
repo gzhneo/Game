@@ -2,24 +2,24 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Bestand der Texturen in den Spielarchiven.
+"""Stock of the textures in the game archives.
 
-Liest die .big-Archive eines Asset-Verzeichnisses nur lesend und gibt die Tabellen aus Abschnitt 2
-des Plans aus: Texturen je Archiv (Anzahl, Groesse, Formate, Kantenlaengen), nach Verwendung
-(Modell, Oberflaeche, Gelaende, Partikel, Kartenvorschau) und die Zero-Hour-Texturen, die nur in
-halber Aufloesung vorliegen, obwohl die Generals-Basisarchive die volle Fassung haben (2.3).
+Reads the .big archives of an asset folder read-only and prints the tables of section 2
+of the plan: textures per archive (count, size, formats, edge lengths), by use
+(model, interface, terrain, particle, map preview) and the Zero Hour textures that exist only at
+half resolution although the Generals base archives have the full version (2.3).
 
-Nur Python-Standardbibliothek. Das Modul wird auch von build_texture_tiers.py benutzt (BIG-Leser,
-wirksamer Bestand, Kopfdaten von DDS und TGA).
+Python standard library only. The module is also used by build_texture_tiers.py (BIG reader,
+effective stock, header data of DDS and TGA).
 
-Aufruf:
+Usage:
     python tools/assets/texture_inventory.py                    # Generals, GZH_ASSETS_GENERALS
-    python tools/assets/texture_inventory.py --game zh          # Zero Hour samt ZH_Generals
+    python tools/assets/texture_inventory.py --game zh          # Zero Hour with ZH_Generals
     python tools/assets/texture_inventory.py --game zh --json bestand.json
 
-Ladereihenfolge wie im Spiel (Win32BIGFileSystem::init): alle *.big unterhalb des Verzeichnisses,
-rekursiv, ohne Ruecksicht auf Gross-/Kleinschreibung sortiert, der erste Treffer einer Datei gewinnt.
-Der Ordner Texturstufen (HD-12) wird wie im Spiel ausgelassen.
+Load order as in the game (Win32BIGFileSystem::init): all *.big below the folder,
+recursive, sorted without regard to case, the first hit of a file wins.
+The folder Texturstufen (HD-12) is skipped as in the game.
 """
 import argparse
 import json
@@ -34,23 +34,23 @@ import pfade  # noqa: E402
 
 
 def default_dir(game):
-    """Asset-Kopie des Spiels aus GZH_ASSETS_GENERALS bzw. GZH_ASSETS_ZH."""
-    return pfade.assets(game, hinweis="oder --dir")
-TIER_DIR = "texturstufen"	# HD-12: wird von der rekursiven Suche ausgenommen (Phase 2)
+    """Asset copy of the game from GZH_ASSETS_GENERALS or GZH_ASSETS_ZH."""
+    return pfade.assets(game, hinweis="or --dir")
+TIER_DIR = "texturstufen"	# HD-12: excluded from the recursive search (phase 2)
 MB = 1024.0 * 1024.0
 
 
 # --- BIG-Archiv -----------------------------------------------------------------------------------
-# "BIGF", u32LE Gesamtgroesse, u32BE Anzahl, u32BE Ende des Verzeichnisses, dann je Eintrag
-# u32BE Offset, u32BE Groesse, NUL-terminierter Name (Pfadtrenner Backslash).
+# "BIGF", u32LE total size, u32BE count, u32BE end of the directory, then per entry
+# u32BE offset, u32BE size, NUL-terminated name (path separator backslash).
 class BigArchive:
     def __init__(self, path):
         self.path = path
-        self.entries = {}	# kleingeschriebener Name -> (Offset, Groesse, Originalname)
+        self.entries = {}	# lower-case name -> (offset, size, original name)
         with open(path, "rb") as f:
             head = f.read(16)
             if head[:4] not in (b"BIGF", b"BIG4"):
-                raise ValueError(f"{path}: kein BIG-Archiv")
+                raise ValueError(f"{path}: not a BIG archive")
             num, dir_end = struct.unpack(">II", head[8:16])
             directory = f.read(max(dir_end, 16) + 4096)
         pos = 0
@@ -76,7 +76,7 @@ class BigArchive:
 
 
 def find_archives(root):
-    """*.big unterhalb von root in der Reihenfolge des Spiels (relativ, sortiert ohne Gross-/Klein)."""
+    """*.big below root in the order of the game (relative, sorted without case)."""
     found = []
     for dirpath, dirnames, filenames in os.walk(root):
         rel_dir = os.path.relpath(dirpath, root)
@@ -90,7 +90,7 @@ def find_archives(root):
 
 
 def effective_files(root, archives=None):
-    """Name (klein, Backslash) -> (Archiv-Pfad relativ, BigArchive). Erster Treffer gewinnt."""
+    """Name (lower case, backslash) -> (archive path relative, BigArchive). First hit wins."""
     result = {}
     opened = {}
     for rel in archives if archives is not None else find_archives(root):
@@ -104,7 +104,7 @@ def effective_files(root, archives=None):
 
 # --- Kopfdaten ------------------------------------------------------------------------------------
 def texture_header(data, name):
-    """(Format, Breite, Hoehe, Mip-Stufen) aus den ersten 128 Bytes einer DDS- oder TGA-Datei."""
+    """(format, width, height, mip levels) from the first 128 bytes of a DDS or TGA file."""
     if name.endswith(".dds"):
         if len(data) < 128 or data[:4] != b"DDS ":
             return ("DDS?", 0, 0, 0)
@@ -127,15 +127,15 @@ def texture_header(data, name):
 
 
 def bytes_per_texel(fmt):
-    """Speicher je Texel so, wie die Engine die Textur heute laedt (Abschnitt 6.1)."""
+    """Memory per texel as the engine loads the texture today (section 6.1)."""
     if fmt == "DXT1":
         return 0.5
     if fmt in ("DXT2", "DXT3", "DXT4", "DXT5"):
         return 1.0
-    return 4.0	# TGA und unkomprimiertes DDS werden als 32 Bit geladen
+    return 4.0	# TGA and uncompressed DDS are loaded as 32 bit
 
 
-# --- Zuordnung nach Verwendung ------------------------------------------------------------------------
+# --- Mapping by use ------------------------------------------------------------------------
 def read_ini_texts(files, prefix):
     for name, (rel, big) in files.items():
         if name.startswith(prefix) and name.endswith(".ini"):
@@ -164,7 +164,7 @@ def base_name(name):
 
 
 def classify(name, ui, particles):
-    """Art einer Textur: Oberflaeche, Gelaende, Partikel, Vorschau, Lokalisiert, Modell."""
+    """Kind of a texture: `Oberflaeche`, `Gelaende`, `Partikel`, `Vorschau`, `Lokalisiert`, `Modell`."""
     stem = base_name(name)
     fn = name.rsplit("\\", 1)[-1]
     if name.startswith("art\\terrain\\"):
@@ -198,7 +198,7 @@ def inventory(root, game):
             "name": name, "archive": rel, "format": fmt, "width": w, "height": h, "mips": mips,
             "size": big.entries[name][1], "kind": classify(name, ui, particles),
         })
-    # alle Texturen je Archiv, auch verdeckte (fuer Tabelle 2.1)
+    # all textures per archive, also hidden ones (for table 2.1)
     per_archive = {}
     for rel, big in opened.items():
         items = []
@@ -223,10 +223,10 @@ def inventory(root, game):
     return records, per_archive, halved
 
 
-# --- Ausgabe --------------------------------------------------------------------------------------
+# --- Output --------------------------------------------------------------------------------------
 def print_tables(records, per_archive, halved):
-    print("## Texturen je Archiv (alle, auch verdeckte)\n")
-    print("| Archiv | Texturen | MB | Formate | Kantenlaengen (groessere Kante) |")
+    print("## Textures per archive (all, also hidden)\n")
+    print("| Archive | Textures | MB | Formats | Edge lengths (larger edge) |")
     print("|---|---|---|---|---|")
     for rel, items in sorted(per_archive.items(), key=lambda kv: kv[0].lower()):
         fmts = Counter(i[1] for i in items)
@@ -235,8 +235,8 @@ def print_tables(records, per_archive, halved):
         print(f"| `{rel}` | {len(items)} | {mb:.1f} | "
               + ", ".join(f"{k} {v}" for k, v in fmts.most_common()) + " | "
               + ", ".join(f"{k}: {v}" for k, v in sorted(edges.items())) + " |")
-    print("\n## Wirksamer Bestand nach Verwendung\n")
-    print("| Art | Anzahl | MB Datei | Mio. Texel | Speicher wie geladen (MB, mit Mips) | Formate |")
+    print("\n## Effective stock by use\n")
+    print("| Kind | Count | MB file | Mtexels | Memory as loaded (MB, with mips) | Formats |")
     print("|---|---|---|---|---|---|")
     by_kind = defaultdict(list)
     for r in records:
@@ -251,22 +251,22 @@ def print_tables(records, per_archive, halved):
         total[0] += len(rs); total[1] += size; total[2] += texel; total[3] += mem
         print(f"| {kind} | {len(rs)} | {size / MB:.1f} | {texel / 1e6:.1f} | {mem / MB:.0f} | "
               + ", ".join(f"{k} {v}" for k, v in fmts.most_common(4)) + " |")
-    print(f"| **Summe** | **{total[0]}** | **{total[1] / MB:.1f}** | **{total[2] / 1e6:.1f}** | **{total[3] / MB:.0f}** | |")
+    print(f"| **Sum** | **{total[0]}** | **{total[1] / MB:.1f}** | **{total[2] / 1e6:.1f}** | **{total[3] / MB:.0f}** | |")
     if halved:
-        print(f"\n## Zero Hour: {len(halved)} Texturen in halber Aufloesung (Generals-Fassung doppelt so gross)\n")
+        print(f"\n## Zero Hour: {len(halved)} textures at half resolution (Generals version twice as large)\n")
         fmts = Counter(h["format"] for h in halved)
-        print("Formate: " + ", ".join(f"{k} {v}" for k, v in fmts.most_common()))
+        print("Formats: " + ", ".join(f"{k} {v}" for k, v in fmts.most_common()))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--game", choices=("generals", "zh"), default="generals")
-    ap.add_argument("--dir", help="Asset-Verzeichnis (Standard je Spiel)")
-    ap.add_argument("--json", help="Bestand zusaetzlich als JSON schreiben")
+    ap.add_argument("--dir", help="asset folder (default per game)")
+    ap.add_argument("--json", help="also write the stock as JSON")
     a = ap.parse_args()
     root = a.dir or default_dir(a.game)
     if not os.path.isdir(root):
-        raise SystemExit(f"Asset-Verzeichnis fehlt: {root}")
+        raise SystemExit(f"Asset folder missing: {root}")
     records, per_archive, halved = inventory(root, a.game)
     print(f"# Texturbestand {a.game} ({root})\n")
     print("Archive in Ladereihenfolge: " + ", ".join(f"`{r}`" for r in find_archives(root)) + "\n")

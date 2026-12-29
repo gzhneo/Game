@@ -209,7 +209,7 @@ LineSegClass::Find_Intersection
 		}
 
 		if (fraction2 != nullptr) {
-			(*fraction2) = length2 / Length;
+			(*fraction2) = length2 / other_line.Length;
 		}
 		
 		retval = true;

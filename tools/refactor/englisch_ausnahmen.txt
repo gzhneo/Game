@@ -1,0 +1,14 @@
+# Files with German text on purpose (path or folder prefix, one per line): German game texts used as test data,
+# names of the German EA archives, tools whose job is German text (word lists, the generator of the German interface
+# names document, the replay analysis that writes a German report, the Babylon spreadsheet test with German translation test data).
+#
+tools/refactor/englisch_im_werkzeug.py
+tools/refactor/englisch_ausnahmen.txt
+tools/refactor/englisch_woerter.txt
+tools/inhalt/schnittstellen.py
+tools/refactor/nummern_im_text.py
+tools/refactor/texte_im_code.py
+tools/babylon/office_test.sh
+tools/babylon/rundlauf.py
+tools/refactor/texte_schluessel.txt
+tools/replay/spielanalyse.py

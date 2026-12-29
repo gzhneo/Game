@@ -493,6 +493,7 @@ Priority on failure	Priorität bei Misserfolg
 Priority on success	Priorität bei Erfolg
 Production condition	Baubedingung
 Production priority	Baupriorität
+All files (*)	Alle Dateien (*)
 Programs (*.exe);;All files (*)	Programme (*.exe);;Alle Dateien (*)
 PROPERTIES	EIGENSCHAFTEN
 Props	Requisiten
@@ -655,7 +656,9 @@ The 3D view is not available: MapEditorEngine.dll could not be loaded (error %1)
 The 3D view is not available: MapEditorEngine.dll does not match this editor.	Die 3D-Ansicht ist nicht verfügbar: MapEditorEngine.dll passt nicht zu diesem Editor.
 The 3D view is running for %1. Switching the game needs a restart of the editor.	Die 3D-Ansicht läuft für %1. Für einen Spielwechsel muss der Editor neu starten.
 The 3D view needs the game data of %1: the folder with its .big archives, or the asset copy of the build.	Die 3D-Ansicht braucht die Spieldaten von %1: den Ordner mit den .big-Archiven oder die Asset-Kopie des Builds.
-The 3D view needs Windows.	Die 3D-Ansicht braucht Windows.
+The 3D view needs X11: under Wayland it runs through XWayland, which is not available here.	Die 3D-Ansicht braucht X11: Unter Wayland läuft sie über XWayland, das hier nicht verfügbar ist.
+The 3D view is not available: libMapEditorEngine.so could not be loaded (%1).	Die 3D-Ansicht ist nicht verfügbar: libMapEditorEngine.so ließ sich nicht laden (%1).
+The 3D view is not available: libMapEditorEngine.so does not match this editor.	Die 3D-Ansicht ist nicht verfügbar: libMapEditorEngine.so passt nicht zu diesem Editor.
 The accent colour shows the selected game. Opening a map from a game's folder selects the game.	Die Akzentfarbe zeigt das gewählte Spiel. Eine Karte aus dem Ordner eines Spiels wählt beim Öffnen dieses Spiel.
 The active layer cannot be hidden.	Die aktive Ebene lässt sich nicht ausblenden.
 The AI may recruit its units	Die KI darf seine Einheiten einziehen
@@ -860,6 +863,7 @@ Ambient colour	Umgebungsfarbe
 Diffuse colour	Streulichtfarbe
 Full brightness up to	Volle Helligkeit bis
 Dark from	Dunkel ab
+The table of aligned cliffs is full: the remaining cells stay unaligned. Remove the alignment first and align fewer cliffs.	Die Tabelle der ausgerichteten Klippen ist voll: Die übrigen Zellen bleiben, wie sie sind. Zuerst die Ausrichtung entfernen und weniger Klippen ausrichten.
 %1 cliffs aligned	%1 Klippen ausgerichtet
 Align all cliffs	Alle Klippen ausrichten
 Click a steep slope: the texture there is laid along the slope instead of being stretched down it, over the whole connected cliff of that texture.	Auf einen steilen Hang klicken: die Textur wird dort am Hang entlang gelegt statt herunter gezogen, über die ganze zusammenhängende Klippe dieser Textur.

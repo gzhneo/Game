@@ -109,7 +109,7 @@ void FireWeaponPower::doSpecialPower( UnsignedInt commandOptions )
 	AIUpdateInterface *ai = self->getAI();
 	if( ai )
 	{
-		ai->aiAttackPosition( nullptr, data->m_maxShotsToFire, CMD_FROM_AI );
+		ai->aiAttackPosition( self->getPosition(), data->m_maxShotsToFire, CMD_FROM_AI );
 
 		//Order any turrets to attack as well.
 		for( Int i = 0; i < MAX_TURRETS; i++ )

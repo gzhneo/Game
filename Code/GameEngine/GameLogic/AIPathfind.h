@@ -32,6 +32,8 @@
 #ifndef _PATHFIND_H_
 #define _PATHFIND_H_												 
 
+#include <memory>
+#include <vector>
 #include "Common/GameType.h"
 #include "Common/GameMemory.h"
 #include "Common/Snapshot.h"
@@ -152,7 +154,7 @@ public:
 	Path();
 	
 	PathNode *getFirstNode( void ) { return m_path; }
-	PathNode *getLastNode( void ) { return m_pathTail; }
+	PathNode *getLastNode( void ) const { return m_pathTail; }
 
 	void updateLastNode( const Coord3D *pos );
 
@@ -206,56 +208,14 @@ protected:
 // Fits in 4 bits for now
 enum {MAX_WALL_PIECES = 128};
 
-class PathfindCellInfo
-{
-	friend class PathfindCell;
-	friend class PathfindOpenList;
-public:
-	static void allocateCellInfos(void);
-	static void releaseCellInfos(void);
-
-	static PathfindCellInfo * getACellInfo(PathfindCell *cell, const ICoord2D &pos);
-	static void releaseACellInfo(PathfindCellInfo *theInfo);
-
-protected:
-	static PathfindCellInfo *s_infoArray;
-	static PathfindCellInfo *s_firstFree;							///< 
-
-
-	PathfindCellInfo *m_nextOpen, *m_prevOpen;						///< for A* "closed" list; the open list is PathfindOpenList
-
-	PathfindCellInfo *m_pathParent;												///< "parent" cell from pathfinder
-	PathfindCell *m_cell;															///< Cell this info belongs to currently.
-
-	UnsignedShort m_totalCost, m_costSoFar;	///< cost estimates for A* search
-
-	/// have to include cell's coordinates, since cells are often accessed via pointer only
-	ICoord2D m_pos;
-	
-	ObjectID m_goalUnitID; ///< The objectID of the ground unit whose goal this is.
-	ObjectID m_posUnitID;  ///< The objectID of the ground unit that is occupying this cell.
-	ObjectID m_goalAircraftID; ///< The objectID of the aircraft whose goal this is.
-
-	ObjectID m_obstacleID;	///< the object ID who overlaps this cell
-	
-	UnsignedInt m_isFree:1;
-	UnsignedInt m_blockedByAlly:1;///< True if this cell is blocked by an allied unit.
-	UnsignedInt m_obstacleIsFence:1;///< True if occupied by a fence.
-	UnsignedInt m_obstacleIsTransparent:1;///< True if obstacle is transparent (undefined if obstacleid is invalid)
-	/// @todo Do we need both mark values in this cell?  Can't store a single value and compare it?
-	UnsignedInt m_open:1;													///< place for marking this cell as on the open list
-	UnsignedInt m_closed:1;												///< place for marking this cell as on the closed list
-	// Position in the open-list heap, valid only while m_open.
-	// Shares the bitfield word with the flags above, so the struct does not grow.
-	UnsignedInt m_heapIndex:16;
-	UnsignedInt m_lineMemo;		///< line-of-sight step into this cell: generation << 1 | blocked; 0 = none
-};
+class PathfindContext;
 
 /**
  * This represents one cell in the pathfinding grid.
  * These cells categorize the world into idealized cellular states,
  * and are also used for efficient A* pathfinding.
- * @todo Optimize memory usage of pathfind grid.
+ * The cell holds what lies on the map: terrain, obstacle and the units that stand on it or head for it. What a search
+ * notes about a cell (costs, parent, open and closed list) is in PathfindContext.
  */
 class PathfindCell
 {
@@ -285,91 +245,39 @@ public:
 	void reset( );
 
 	PathfindCell(void);
-	~PathfindCell(void);
 
-	Bool setTypeAsObstacle( Object *obstacle, Bool isFence, const ICoord2D &pos );				///< flag this cell as an obstacle, from the given one
+	Bool setTypeAsObstacle( Object *obstacle, Bool isFence );				///< flag this cell as an obstacle, from the given one
 	Bool removeObstacle( Object *obstacle );				///< unflag this cell as an obstacle, from the given one
 	void setType( CellType type );	///< set the cell type
 	CellType getType( void ) const { return static_cast<CellType>(m_type); }				///< get the cell type
 	CellFlags getFlags( void ) const { return static_cast<CellFlags>(m_flags); }				///< get the cell type
+	/// Whether a unit, an aircraft or an obstacle has claimed the cell. Such cells do not count for the limits of a search,
+	/// which would otherwise give up earlier the more units stand around.
+	inline Bool isClaimed(void) const {return m_flags != NO_UNITS || m_aircraftGoal || m_obstacleID != INVALID_ID;}
 	Bool isAircraftGoal( void) const {return m_aircraftGoal != 0;}
 
 	Bool isObstaclePresent( ObjectID objID ) const;					///< return true if the given object ID is registered as an obstacle in this cell
 
-	Bool isObstacleTransparent( ) const{return m_info?m_info->m_obstacleIsTransparent:false; }					///< return true if the obstacle in the cell is KINDOF_CAN_SEE_THROUGHT_STRUCTURE
+	Bool isObstacleTransparent( ) const{return m_obstacleIsTransparent; }					///< return true if the obstacle in the cell is KINDOF_CAN_SEE_THROUGHT_STRUCTURE
 
-	Bool isObstacleFence( void ) const {return m_info?m_info->m_obstacleIsFence:false; }///< return true if the given obstacle in the cell is a fence.
+	Bool isObstacleFence( void ) const {return m_obstacleIsFence; }///< return true if the given obstacle in the cell is a fence.
 
-	/// Return estimated cost from given cell to reach goal cell
-	UnsignedInt costToGoal( PathfindCell *goal );
-
-	UnsignedInt costToHierGoal( PathfindCell *goal );
-
-	UnsignedInt costSoFar( PathfindCell *parent );
-
-	/// put self on "closed" list, return new list
-	PathfindCell *putOnClosedList( PathfindCell *list );		
-
-	/// remove self from "closed" list
-	PathfindCell *removeFromClosedList( PathfindCell *list );	
-
-	/// remove all cells from closed list.
-	static Int releaseClosedList( PathfindCell *list );	
-
-	inline PathfindCell *getNextOpen(void) {return m_info->m_nextOpen?m_info->m_nextOpen->m_cell:nullptr;}
-
-	inline UnsignedShort getXIndex(void) const {return static_cast<UnsignedShort>(m_info->m_pos.x);}
-	inline UnsignedShort getYIndex(void) const {return static_cast<UnsignedShort>(m_info->m_pos.y);}
-
-	inline Bool isBlockedByAlly(void) const {return m_info->m_blockedByAlly;}
-	inline void setBlockedByAlly(Bool blocked)  {m_info->m_blockedByAlly = (blocked!=0);}
-
-	inline Bool getOpen(void) const {return m_info->m_open;}
-	inline Bool getClosed(void) const {return m_info->m_closed;}
-	inline UnsignedInt getCostSoFar(void) const {return m_info->m_costSoFar;}
-	inline UnsignedInt getTotalCost(void) const {return m_info->m_totalCost;}
-
-	inline void setCostSoFar(UnsignedInt cost) { if( m_info ) m_info->m_costSoFar = static_cast<UnsignedShort>(cost);}
-	inline void setTotalCost(UnsignedInt cost) { if( m_info ) m_info->m_totalCost = static_cast<UnsignedShort>(cost);}
-
-	void setParentCell(PathfindCell* parent);
-	void clearParentCell(void);
-	void setParentCellHierarchical(PathfindCell* parent);
-	inline PathfindCell* getParentCell(void) const {return m_info ? m_info->m_pathParent ? m_info->m_pathParent->m_cell : nullptr : nullptr;}
-
-	Bool startPathfind( PathfindCell *goalCell ); 
 	Bool getPinched(void) const {return m_pinched;}
 	void setPinched(Bool pinch) {m_pinched = pinch;	}
 
-	Bool allocateInfo(const ICoord2D &pos);
-	void releaseInfo(void);
-	Bool hasInfo(void) const {return m_info!=nullptr;}
 	/// Save game: replace the unit markings (goal, position, aircraft goal) without the checks of the setters
-	void friend_setUnitMarks(ObjectID goalUnit, ObjectID posUnit, ObjectID goalAircraft, Int flags, const ICoord2D &pos);
-	/// Remembered result of the fixed checks of a line-of-sight step into this cell (Pathfinder::lineStepBlocked);
-	/// only valid for the generation it was stored with, and only with an info.
-	Bool getLineMemo(UnsignedInt generation, Bool &blocked) const
-	{
-		if (m_info == nullptr || (m_info->m_lineMemo >> 1) != generation)
-			return false;
-		blocked = (m_info->m_lineMemo & 1) != 0;
-		return true;
-	}
-	void setLineMemo(UnsignedInt generation, Bool blocked)
-	{
-		if (m_info)
-			m_info->m_lineMemo = (generation << 1) | (blocked ? 1u : 0u);
-	}
+	void friend_setUnitMarks(ObjectID goalUnit, ObjectID posUnit, ObjectID goalAircraft, Int flags);
+	enum { ZONE_BITS = 14, MAX_ZONE = (1 << ZONE_BITS) - 1 };
 	zoneStorageType getZone(void) const {return m_zone;}
 	void setZone(zoneStorageType zone) {m_zone = zone;}
-	void setGoalUnit(ObjectID unit, const ICoord2D &pos );
-	void setGoalAircraft(ObjectID unit, const ICoord2D &pos );
-	void setPosUnit(ObjectID unit, const ICoord2D &pos );
-	inline ObjectID getGoalUnit(void) const {ObjectID id = m_info?m_info->m_goalUnitID:INVALID_ID; return id;}
-	inline ObjectID getGoalAircraft(void) const {ObjectID id = m_info?m_info->m_goalAircraftID:INVALID_ID; return id;}
-	inline ObjectID getPosUnit(void) const {ObjectID id = m_info?m_info->m_posUnitID:INVALID_ID; return id;}	
+	void setGoalUnit(ObjectID unit);
+	void setGoalAircraft(ObjectID unit);
+	void setPosUnit(ObjectID unit);
+	ObjectID getGoalUnit(void) const {return m_goalUnitID;}
+	ObjectID getGoalAircraft(void) const {return m_goalAircraftID;}
+	ObjectID getPosUnit(void) const {return m_posUnitID;}
 
-	inline ObjectID getObstacleID(void) const {ObjectID id = m_info?m_info->m_obstacleID:INVALID_ID; return id;}
+	ObjectID getObstacleID(void) const {return m_obstacleID;}
 
 	void setLayer( PathfindLayerEnum layer ) { m_layer = layer; }	///< set the cell layer
 	PathfindLayerEnum getLayer( void ) const { return static_cast<PathfindLayerEnum>(m_layer); }				///< get the cell layer
@@ -378,56 +286,277 @@ public:
 	PathfindLayerEnum getConnectLayer( void ) const { return static_cast<PathfindLayerEnum>(m_connectsToLayer); }				///< get the cell layer connect id
 
 private:
-	friend class PathfindOpenList;
-	PathfindCellInfo *m_info;
-	zoneStorageType m_zone:14;			///< Zone. Each zone is a set of adjacent terrain type.  If from & to in the same zone, you can successfully pathfind.  If not,
+	friend class PathfindContext;
+	void clearObstacle(void);
+
+	// What every step of a search reads comes first.
+	UnsignedInt m_index;		///< number of the cell in PathfindContext
+	ObjectID m_posUnitID;  ///< The objectID of the ground unit that is occupying this cell.
+	zoneStorageType m_zone:ZONE_BITS;			///< Zone. Each zone is a set of adjacent terrain type.  If from & to in the same zone, you can successfully pathfind.  If not,
 														// you still may be able to if you can cross multiple terrain types.
 	UnsignedShort m_aircraftGoal:1; //< This is an aircraft goal cell.
 	UnsignedShort m_pinched:1; //< This cell is surrounded by obstacle cells.
 	UnsignedByte m_type:4;			///< what type of cell terrain this is.  
 	UnsignedByte m_flags:4;			///< what type of units are in or moving through this cell.
 	UnsignedByte m_connectsToLayer:4;	///< This cell can pathfind onto this layer, if > LAYER_TOP.
-  UnsignedByte m_layer:4;					 ///< Layer of this cell.
+	UnsignedByte m_layer:4;					 ///< Layer of this cell.
+	ObjectID m_goalUnitID; ///< The objectID of the ground unit whose goal this is.
+	ObjectID m_goalAircraftID; ///< The objectID of the aircraft whose goal this is.
+	ObjectID m_obstacleID;	///< the object ID who overlaps this cell
+	UnsignedByte m_obstacleIsFence:1;///< True if occupied by a fence.
+	UnsignedByte m_obstacleIsTransparent:1;///< True if obstacle is transparent
 };
 
 using PathfindCellP = PathfindCell *;
 
+enum PathfindSearchKind { SEARCH_PATH, SEARCH_CLOSEST, SEARCH_ATTACK, SEARCH_SAFE, SEARCH_PATCH, SEARCH_COST,
+	SEARCH_GROUND, SEARCH_HIERARCHICAL, SEARCH_MOVE_AWAY, SEARCH_KINDS };
+
+/// What the searches of a context count. Statistics (not saved, not in the CRC), except for the number of cells: it
+/// also counts towards the cell budget per tick.
+struct PathfindCounters
+{
+	struct Search
+	{
+		UnsignedInt searches = 0;
+		double cells = 0.0;
+		double ms = 0.0;
+		double maxMs = 0.0;
+	};
+	Search search[SEARCH_KINDS];				///< outermost searches only
+	UnsignedInt depth = 0;							///< nesting of searches
+	double cells = 0.0;									///< cells released from the lists after searches
+	double lineCalls = 0.0;							///< line of sight towards the goal, one per expansion
+	double lineSteps = 0.0;
+	double lineAborts = 0.0;
+	UnsignedInt exhausted = 0;					///< requests for a node while none was left
+	UnsignedInt pathFailed = 0;					///< failed searches of findPath, and those of them that ran out of nodes
+	UnsignedInt pathFailedExhausted = 0;
+
+	void add( const PathfindCounters &from );
+};
+
 /**
- * Open list of the A* search as an indexed binary heap.
- * The key is (cost at insertion, running insertion number), so cells of equal cost come out in
- * insertion order (FIFO). Path results depend on this order and must stay deterministic.
- * Storage: one fixed array with a 64-bit key per slot, allocated once in the constructor;
- * a search allocates nothing. The open list is part of neither the CRC nor the save game.
+ * What a search notes about the cells, apart from the map itself: a fixed supply of nodes, which cell has which node,
+ * and the open and closed lists. A second context allows a second search on the same map at the same time.
+ *
+ * A cell "has info" while it holds a node. A search stops when no node is left. After each search all nodes are free
+ * again, so its result depends only on the map and its arguments, not on the context or on earlier searches.
+ *
+ * The open list is an indexed binary heap. The key is (cost at insertion, running insertion number), so cells of
+ * equal cost come out in insertion order (FIFO). Path results depend on this order and must stay deterministic.
+ * Nothing here is part of the CRC or the save game.
  */
-class PathfindOpenList
+class PathfindContext
 {
 public:
-	PathfindOpenList( void );
-	~PathfindOpenList( void );
+	PathfindContext( void );
 
-	inline Bool isEmpty( void ) const { return m_count == 0; }
-	PathfindCell *getHead( void ) const;							///< cheapest cell, NULL if empty
-	void initWithStartCell( PathfindCell *startCell );	///< drop any previous content and start with the start cell
-	void insert( PathfindCell *cell );								///< insert in cost order, behind cells of equal cost
-	void remove( PathfindCell *cell );								///< remove from anywhere in the list
-	Int releaseAll( void );														///< release all cells in ascending key order
-	void clearWithoutRelease( void ) { m_count = 0; m_nextSeq = 0; }	///< forget the content without releasing the cells
+	enum { NODE_COUNT = 30000 };
 
-	inline Int getCount( void ) const { return m_count; }
-	PathfindCell *getCellAt( Int ndx ) const;					///< heap order, not sorted (debug display only)
+	enum : UnsignedShort { NO_NODE = NODE_COUNT };		///< also the number of an empty node that stands for "no info"
+	enum : UnsignedInt { NO_CELL = 0xFFFFFFFFu };
+
+	/// What a search notes about one cell.
+	struct Node
+	{
+		Bool isListed( void ) const { return (open | closed) != 0; }
+
+		/// Remembered result of the fixed checks of a line-of-sight step into this cell (Pathfinder::lineStepBlocked);
+		/// only valid for the generation it was stored with.
+		Bool getLineMemo( UnsignedInt generation, Bool &blocked ) const
+		{
+			if ((lineMemo >> 1) != generation)
+				return false;
+			blocked = (lineMemo & 1) != 0;
+			return true;
+		}
+		void setLineMemo( UnsignedInt generation, Bool blocked ) { lineMemo = (generation << 1) | (blocked ? 1u : 0u); }
+
+		UnsignedInt cell;							///< number of the cell that holds the node or held it last
+		UnsignedInt lineMemo;					///< line-of-sight step into this cell: generation << 1 | blocked; 0 = none
+		UnsignedInt totalCost, costSoFar;	///< cost estimates for A* search, at most MAX_COST
+		UnsignedShort heapIndex;			///< position in the open list, valid only while open
+		UnsignedShort parent;					///< node of the "parent" cell from pathfinder; next free node while free
+		UnsignedShort next, prev;			///< links of the closed list
+		Short x, y;										///< position given when the cell got its info
+		UnsignedByte open;						///< bytes, not bits: compilers pack bits after the shorts differently
+		UnsignedByte closed;
+		UnsignedByte blockedByAlly;		///< True if this cell is blocked by an allied unit.
+	};
+
+	static_assert(sizeof(Node) == 32, "addressed by a shift, two to a cache line");
+
+	/// The node of a cell, valid until the cell gets or loses its info; an empty one that must not be changed if the cell
+	/// has none. Loops that need several values of a cell look it up once.
+	Node &node( const PathfindCell *cell ) { return m_nodes[nodeOf(cell)]; }
+	const Node &node( const PathfindCell *cell ) const { return m_nodes[nodeOf(cell)]; }
+	Bool isEmpty( const Node &n ) const { return &n == &m_nodes[NO_NODE]; }
+
+	void clear( void );																		///< forget all cells
+	void addCells( PathfindCell *cells, Int count );			///< number the cells of a new grid or layer
+	void shareCells( const PathfindContext &from );				///< work on the same map as another context, which must outlive this one
+
+	/// The context the searches of this thread use; null: that of the pathfinder.
+	static PathfindContext *getActive( void );
+	class Activate
+	{
+	public:
+		explicit Activate( PathfindContext &context );
+		~Activate();
+		Activate( const Activate & ) = delete;
+		Activate &operator=( const Activate & ) = delete;
+	private:
+		PathfindContext *m_previous;
+	};
+
+	PathfindCounters &counters( void ) { return m_counters; }
+	const PathfindCounters &counters( void ) const { return m_counters; }
+
+	Bool hasInfo( const PathfindCell *cell ) const { return m_nodeOf[cell->m_index] != NO_NODE; }
+	Bool allocateInfo( PathfindCell *cell, const ICoord2D &pos );	///< false if no node is left
+	void releaseInfo( PathfindCell *cell );								///< does nothing while the cell is on a list
+	void reclaimAll( void );															///< at the end of a search; the lists must be empty
+
+	// All of the following need a cell with info.
+	UnsignedShort getX( const PathfindCell *cell ) const { return static_cast<UnsignedShort>(node(cell).x); }
+	UnsignedShort getY( const PathfindCell *cell ) const { return static_cast<UnsignedShort>(node(cell).y); }
+	Bool isOpen( const PathfindCell *cell ) const { return node(cell).open != 0; }
+	Bool isClosed( const PathfindCell *cell ) const { return node(cell).closed != 0; }
+	Bool isListed( const PathfindCell *cell ) const 	///< also without info
+	{
+		const Bool listed = (m_nodeOf[cell->m_index] & LISTED) != 0;
+		DEBUG_ASSERTCRASH(listed == node(cell).isListed(), ("The mark does not match the node."));
+		return listed;
+	}
+	Bool isBlockedByAlly( const PathfindCell *cell ) const { return node(cell).blockedByAlly != 0; }
+	void setBlockedByAlly( const PathfindCell *cell, Bool blocked ) { node(cell).blockedByAlly = blocked ? 1 : 0; }
+
+	UnsignedInt getCostSoFar( const PathfindCell *cell ) const { return node(cell).costSoFar; }
+	UnsignedInt getTotalCost( const PathfindCell *cell ) const { return node(cell).totalCost; }
+	/// Highest cost the key of the open list can hold. Costs stop there: if they wrapped around, a detour would look
+	/// cheap, and two cells could end up as each other's parent.
+	static constexpr UnsignedInt COST_BITS = 24, MAX_COST = (1u << COST_BITS) - 1;
+	static UnsignedInt clampCost( UnsignedInt cost ) { return cost < MAX_COST ? cost : MAX_COST; }
+	void setCostSoFar( const PathfindCell *cell, UnsignedInt cost ) { node(cell).costSoFar = clampCost(cost); }
+	void setTotalCost( const PathfindCell *cell, UnsignedInt cost ) { node(cell).totalCost = clampCost(cost); }
+
+	UnsignedInt costToGoal( const PathfindCell *cell, const PathfindCell *goal ) const;	///< estimated cost to reach the goal cell
+	UnsignedInt costToHierGoal( const PathfindCell *cell, const PathfindCell *goal ) const;
+
+	/// What the cost of a step depends on at the parent cell; the same for all neighbors.
+	struct StepOrigin
+	{
+		Int x, y;
+		Int costSoFar;
+		Bool hasPrevious;		///< false for the first cell of the path
+		ICoord2D direction;	///< from the parent to the cell before it
+	};
+	StepOrigin getStepOrigin( const PathfindCell *parent ) const;
+	static UnsignedInt stepCost( const PathfindCell *cell, const Node &n, const StepOrigin &origin );	///< cost so far when coming from the origin
+	UnsignedInt costFromParent( const PathfindCell *cell, const PathfindCell *parent ) const { return stepCost(cell, node(cell), getStepOrigin(parent)); }
+
+	PathfindCell *getParent( const PathfindCell *cell ) const { return cellAt(node(cell).parent); }	///< also without info
+	void setParent( const PathfindCell *cell, const PathfindCell *parent ) { setParent(node(cell), parent); }
+	void setParent( Node &n, const PathfindCell *parent );		///< parent is a neighbor or on another layer
+	void setParentHierarchical( const PathfindCell *cell, const PathfindCell *parent ) { node(cell).parent = nodeOf(parent); }
+	void clearParent( const PathfindCell *cell ) { node(cell).parent = NO_NODE; }
+
+	void startWith( PathfindCell *startCell, const PathfindCell *goalCell );	///< reset the values of the start cell and mark it open; goalCell may be null
+	Bool listsAreEmpty( void ) const { return m_heap.empty() && m_closed == NO_NODE; }
+	Int releaseLists( void );															///< empty both lists and release their cells; returns their number
+
+	Bool openIsEmpty( void ) const { return m_heap.empty(); }
+	PathfindCell *getOpenHead( void ) const { return m_heap.empty() ? nullptr : cellAt(static_cast<UnsignedShort>(m_heap[0])); }	///< cheapest cell, null if empty; the node number is the lowest 16 bits of the key
+	void initOpen( PathfindCell *startCell );							///< drop any previous content and start with the start cell
+	void insertOpen( PathfindCell *cell );								///< insert in cost order, behind cells of equal cost
+	void removeOpen( PathfindCell *cell );								///< remove from anywhere in the list
+	Int getOpenCount( void ) const { return static_cast<Int>(m_heap.size()); }
+	PathfindCell *getOpenAt( Int ndx ) const;							///< heap order, not sorted (debug display only)
+
+	void dropClosed( void ) { m_closed = NO_NODE; }				///< forget the list without releasing its cells
+	void insertClosed( PathfindCell *cell );
+	void removeClosed( PathfindCell *cell );
+	PathfindCell *getFirstClosed( void ) const { return cellAt(m_closed); }
+	PathfindCell *getNextClosed( const PathfindCell *cell ) const { return cellAt(node(cell).next); }
+
+	Bool isTunneling( void ) const { return m_isTunneling; }		///< true if the search started in an obstacle
+	void setTunneling( Bool tunneling ) { m_isTunneling = tunneling; }
+	ObjectID getIgnoreObstacleID( void ) const { return m_ignoreObstacleID; }
+	void setIgnoreObstacleID( ObjectID id ) { m_ignoreObstacleID = id; }
+	Bool isSearchedInVain( void ) const { return m_searchedInVain; }		///< the last findPath examined cells and found no way
+	void setSearchedInVain( Bool inVain ) { m_searchedInVain = inVain; }
+
+	// Zone blocks the search may enter, set by the hierarchical search. All cells are given in map coordinates.
+	void setBlockExtent( const ICoord2D &extent );				///< sets all blocks passable
+	void setAllPassable( Bool passable );
+	void setPassable( Int cellX, Int cellY, Bool passable );
+	Bool isPassable( Int cellX, Int cellY ) const;
+	Bool clipIsPassable( Int cellX, Int cellY ) const;		///< false off the map
+	void setBlockPassable( Int block, Bool passable ) { m_passable[block] = passable != 0; }	///< block: x * extent.y + y
+	Bool isBlockPassable( Int block ) const { return m_passable[block] != 0; }
+
+	// The fixed checks of a line-of-sight step depend only on the search and on map state that does not change
+	// during a search; their result is remembered per cell for one generation. A new generation starts after
+	// every search and whenever what the checks depend on changes.
+	struct LineMemoContext
+	{
+		const Object *obj = nullptr;
+		ObjectID objID = INVALID_ID;
+		Int radius = 0;
+		Bool centerInCell = FALSE;
+		Bool isHuman = FALSE;
+		Bool isCrusher = FALSE;
+		LocomotorSurfaceTypeMask surfaces = 0;
+		ObjectID ignoreObstacleID = INVALID_ID;
+		IRegion2D logicalExtent{};
+		Bool sameAs(const LineMemoContext &o) const
+		{
+			return obj == o.obj && objID == o.objID && radius == o.radius && centerInCell == o.centerInCell
+				&& isHuman == o.isHuman && isCrusher == o.isCrusher && surfaces == o.surfaces
+				&& ignoreObstacleID == o.ignoreObstacleID
+				&& logicalExtent.lo.x == o.logicalExtent.lo.x && logicalExtent.lo.y == o.logicalExtent.lo.y
+				&& logicalExtent.hi.x == o.logicalExtent.hi.x && logicalExtent.hi.y == o.logicalExtent.hi.y;
+		}
+	};
+	void useLineMemoFor( const LineMemoContext &what );
+	void nextLineMemoGeneration( void );
+	UnsignedInt getLineMemoGeneration( void ) const { return m_lineMemoGeneration; }
 
 private:
-	PathfindOpenList( const PathfindOpenList & );
-	PathfindOpenList &operator=( const PathfindOpenList & );
+	// The highest bit of an entry of m_nodeOf repeats whether the node is on a list: most neighbors a search looks at are,
+	// and this way their nodes need not be read.
+	static constexpr UnsignedShort LISTED = 0x8000;
+	static_assert(NO_NODE < LISTED, "node numbers and the mark share an entry");
+	UnsignedShort nodeOf( const PathfindCell *cell ) const { return static_cast<UnsignedShort>(m_nodeOf[cell->m_index] & (LISTED - 1)); }
+	/// Call after every change of open or closed.
+	void updateListed( const Node &n ) { m_nodeOf[n.cell] = static_cast<UnsignedShort>((m_nodeOf[n.cell] & (LISTED - 1)) | (n.isListed() ? LISTED : 0)); }
 
-	static inline PathfindCellInfo *infoOfKey( UnsignedInt64 key );
-	void push( PathfindCellInfo *info );
-	void siftUp( Int ndx );
-	void siftDown( Int ndx );
+	PathfindCell *cellAt( UnsignedShort ndx ) const { return ndx == NO_NODE ? nullptr : m_cellTable[m_nodes[ndx].cell]; }
 
-	UnsignedInt64 *m_heap;	///< key: cost (16 bit) | insertion number (32 bit) | cell info index (16 bit)
-	Int m_count;
-	UnsignedInt m_nextSeq;
+	void push( UnsignedShort ndx );
+	void release( UnsignedShort ndx );
+	void siftUp( size_t ndx );
+	void siftDown( size_t ndx );
+
+	std::vector<Node> m_nodes;						///< NODE_COUNT nodes and the empty one
+	std::vector<UnsignedShort> m_nodeOf;	///< node of each cell, with the mark LISTED
+	std::vector<PathfindCell *> m_cells;	///< the cells in the order of their numbers; empty if shared
+	PathfindCell *const *m_cellTable = nullptr;	///< own or shared cells
+	std::vector<UnsignedInt64> m_heap;		///< open list: cost, insertion number, node number
+	UnsignedInt m_nextSeq;								///< insertion number of the next cell in the open list
+	UnsignedShort m_closed;								///< first node of the closed list
+	UnsignedShort m_used;									///< nodes handed out so far in this search
+	UnsignedShort m_firstFree;						///< first of the nodes given back
+	PathfindCounters m_counters;
+
+	Bool m_isTunneling;
+	Bool m_searchedInVain = FALSE;
+	ObjectID m_ignoreObstacleID;
+	std::vector<UnsignedByte> m_passable;	///< by zone block
+	ICoord2D m_blockExtent;
+	LineMemoContext m_lineMemoContext;
+	UnsignedInt m_lineMemoGeneration;
 };
 
 
@@ -453,6 +582,7 @@ public:
 	Bool isUnused(void); // True if it doesn't contain a bridge.
 	Bool isDestroyed(void) {return m_destroyed;} // True if it has been destroyed.
 	PathfindCell *getCell(Int x, Int y);
+	void addCellsTo(PathfindContext &context) {if (m_blockOfMapCells) context.addCells(m_blockOfMapCells, m_width*m_height);}
 	PathfindCell *friend_getCellAtIndex(Int i, Int j) {return (m_layerCells && i>=0 && i<m_width && j>=0 && j<m_height) ? &m_layerCells[i][j] : nullptr;}
 	Int friend_getWidth(void) const {return m_layerCells ? m_width : 0;}
 	Int friend_getHeight(void) const {return m_layerCells ? m_height : 0;}
@@ -516,14 +646,10 @@ public:
 	void blockCalculateZones(	PathfindCell **map, PathfindLayer layers[], const IRegion2D &bounds);	///< Does zone calculations.  
 	zoneStorageType getEffectiveZone(LocomotorSurfaceTypeMask acceptableSurfaces, Bool crusher, zoneStorageType zone) const;
 
-	void clearMarkedPassable(void) {m_markedPassable = false;}
-	Bool isPassable(void) {return m_markedPassable;}
-	void setPassable(Bool pass) {m_markedPassable = pass;}
-
 	Bool getInteractsWithBridge(void) const {return m_interactsWithBridge;}
 	void setInteractsWithBridge(Bool interacts) {m_interactsWithBridge = interacts;}
 
-	void xferZones(Xfer *xfer);	///< save game: the zones and equivalency tables of this block
+	void xferZones(Xfer *xfer, Bool &passable);	///< save game: the zones and equivalency tables of this block; passable: its flag in PathfindContext
 
 protected:
 	void allocateZones(void);
@@ -543,7 +669,6 @@ protected:
 	zoneStorageType *m_groundRubbleZones;
 	zoneStorageType *m_crusherZones;
 	Bool					m_interactsWithBridge;
-	Bool					m_markedPassable;
 };
 using ZoneBlockP = ZoneBlock *;
 
@@ -582,16 +707,10 @@ public:
 	zoneStorageType getBlockZone(LocomotorSurfaceTypeMask acceptableSurfaces, Bool crusher, Int cellX, Int cellY, PathfindCell **map) const;
 	void allocateBlocks(const IRegion2D &globalBounds);
 
-	void clearPassableFlags(void);
-	Bool isPassable(Int cellX, Int cellY) const;
-	Bool clipIsPassable(Int cellX, Int cellY) const;
-	void setPassable(Int cellX, Int cellY, Bool passable);
-
-	void setAllPassable(void);
-
 	/// Save game: zones are only recalculated now and then and patched in between, so a recalculation on
 	/// load would give other zones than the running game has.
-	void xferZones(Xfer *xfer);
+	void xferZones(Xfer *xfer, PathfindContext &context);
+	Int friend_getZonesAllocated(void) const {return m_groundCliffZones ? m_zonesAllocated : 0;}
 
 	void setBridge(Int cellX, Int cellY, Bool bridge);
 	Bool interactsWithBridge(Int cellX, Int cellY) const; 
@@ -626,12 +745,13 @@ private:
  */
 class PathfindServicesInterface {
 public:
-	virtual Path *findPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, 
+	virtual ~PathfindServicesInterface() = default;
+	virtual Path *findPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, 
 		const Coord3D *to )=0;	///< Find a short, valid path between given locations
 	/** Find a short, valid path to a location NEAR the to location.
 		This succeds when the destination is unreachable (like inside a building).
 		If the destination is unreachable, it will adjust the to point.  */
-	virtual Path *findClosestPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
+	virtual Path *findClosestPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
 		Coord3D *to, Bool blocked, Real pathCostMultiplier, Bool moveAllies )=0;	
 
 	/** Find a short, valid path to a location that obj can attack victim from.  */
@@ -647,6 +767,8 @@ public:
 	virtual Path *findSafePath( const Object *obj, const LocomotorSet& locomotorSet, 
 		const Coord3D *from, const Coord3D* repulsorPos1, const Coord3D* repulsorPos2, Real repulsorRadius ) = 0;	
 
+	/** Whether the last findPath looked through the map and found no way, rather than giving up at once. */
+	virtual Bool wasSearchedInVain( void ) const = 0;
 };
 
 /**
@@ -658,11 +780,11 @@ class Pathfinder : PathfindServicesInterface, public Snapshot
 {
 // The following routines are private, but available through the doPathfind callback to aiInterface. jba.
 private:
-	virtual Path *findPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to) override;	///< Find a short, valid path between given locations
+	virtual Path *findPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to) override;	///< Find a short, valid path between given locations
 	/** Find a short, valid path to a location NEAR the to location.
 		This succeds when the destination is unreachable (like inside a building).
 		If the destination is unreachable, it will adjust the to point.  */
-	virtual Path *findClosestPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
+	virtual Path *findClosestPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
 		Coord3D *to, Bool blocked, Real pathCostMultiplier, Bool moveAllies ) override;	
 
 	/** Find a short, valid path to a location that obj can attack victim from.  */
@@ -694,6 +816,7 @@ public:
 
 	/// Restore the unit markings of a loaded save game; call after everything else has been loaded
 	void friend_applyLoadedUnitMarks( void );
+	void checkLoadedZones( void );		///< throws if a loaded cell zone is outside the zone tables
 
 	Bool clientSafeQuickDoesPathExist( const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to );  ///< Can we build any path at all between the locations	(terrain & buildings check - fast)
 	Bool clientSafeQuickDoesPathExistForUI( const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to );  ///< Can we build any path at all between the locations	(terrain onlyk - fast)
@@ -702,15 +825,15 @@ public:
 
 	Bool queueForPath(ObjectID id);	 ///< The object wants to request a pathfind, so put it on the list to process.
 	void processPathfindQueue(void); ///< Process some or all of the queued pathfinds.
+	Bool wasSearchedInVain( void ) const override;
+	UnsignedInt getWayOpenedFrame( void ) const { return m_wayOpenedFrame; }	///< when an obstacle went or a bridge was repaired last
 	/// PATHFINDING line of the runner log: time of the queue per tick with requests, requests, cells, queue length,
-	/// requests per tick and the longest single request (empty if there were none).
+	/// requests per tick and the longest batch (empty if there were none).
 	void formatStatistics( char *text, size_t size ) const;
 	/// PATHFINDING_KINDS line: per kind of search (outermost call only) count, cells and time; the line of sight at
 	/// the start of each expansion (calls, steps, aborts) and searches that ran out of cell infos.
 	void formatSearchStatistics( char *text, size_t size ) const;
-	enum SearchKind { SEARCH_PATH, SEARCH_CLOSEST, SEARCH_ATTACK, SEARCH_SAFE, SEARCH_PATCH, SEARCH_COST,
-		SEARCH_GROUND, SEARCH_HIERARCHICAL, SEARCH_MOVE_AWAY, SEARCH_KINDS };
-	class SearchStatScope;
+	class SearchScope;
 	void forceMapRecalculation( );	///< Force pathfind map recomputation. If region is given, only that area is recomputed
 
 	/** Returns an aircraft path to the goal.  */
@@ -808,19 +931,22 @@ public:
 
 	void updateLayer(Object *obj, PathfindLayerEnum layer); ///< Updates object's layer.
 
-	static void classifyMapCell( Int x, Int y, PathfindCell *cell);					///< Classify the given map cell
+	void classifyMapCell( Int x, Int y, PathfindCell *cell);					///< Classify the given map cell
 	Int clearCellForDiameter( Bool crusher, Int cellX, Int cellY, PathfindLayerEnum layer, Int pathDiameter );		///< Return true if given position is a valid movement location
 
 protected:
-	virtual Path *internalFindPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to);	///< Find a short, valid path between given locations
+	Path *internalFindGroundPath( const Coord3D *from, const Coord3D *to, Int pathDiameter, Bool crusher );	///< findGroundPath within the blocks marked passable
+	virtual Path *internalFindPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to);	///< Find a short, valid path between given locations
 	Path *findHierarchicalPath( Bool isHuman, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to, Bool crusher);	
 	Path *findClosestHierarchicalPath( Bool isHuman, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to, Bool crusher);	
 	Path *internal_findHierarchicalPath( Bool isHuman, const LocomotorSurfaceTypeMask locomotorSurface, const Coord3D *from, const Coord3D *to, Bool crusher, Bool closestOK);	
-	void processHierarchicalCell( const ICoord2D &scanCell, const ICoord2D &deltaPathfindCell,
+	void processHierarchicalCell( LocomotorSurfaceTypeMask locomotorSurface,
+																const ICoord2D &scanCell, const ICoord2D &deltaPathfindCell,
 																PathfindCell *parentCell, 
 																PathfindCell *goalCell, zoneStorageType parentZone, 
 																zoneStorageType *examinedZones, Int &numExZones,
-																Bool crusher, Int &cellCount);
+																Bool crusher);
+	void openHierarchicalCell( PathfindCell *cell, const ICoord2D &pos, PathfindCell *parentCell, PathfindCell *goalCell, UnsignedInt extraCost );
 	Bool checkForAdjust(Object *, const LocomotorSet& locomotorSet, Bool isHuman, Int cellX, Int cellY, 
 		PathfindLayerEnum layer, Int iRadius, Bool center,Coord3D *dest, const Coord3D *groupDest) ;
 	Bool checkForLanding(Int cellX, Int cellY, 
@@ -873,7 +999,6 @@ protected:
  	static Int examineCellsCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData);
 	static Int examineCellsStep(PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, ExamineCellsStruct* d);
 	static Bool lineStepBlocked(PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, ExamineCellsStruct* d);
-	void nextLineMemoGeneration( void );
  	static Int groundCellsCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData);
  	static Int moveAlliesDestinationCallback(Pathfinder* pathfinder, PathfindCell* from, PathfindCell* to, Int to_x, Int to_y, void* userData);
 
@@ -921,20 +1046,19 @@ private:
 	IRegion2D m_extent;														///< Grid extent limits
 	IRegion2D m_logicalExtent;										///< Logical grid extent limits
 
-	PathfindOpenList m_openList;									///< Cells ready to be explored
-	PathfindCell *m_closedList;										///< Cells already explored
+	/// Notes of a search about the cells: this one, or the one the calling thread has activated.
+	PathfindContext m_context;
+	PathfindContext &currentContext( void ) { PathfindContext *active = PathfindContext::getActive(); return active ? *active : m_context; }
 
 	Bool m_isMapReady;														///< True if all cells of map have been classified
-	Bool m_isTunneling;														///< True if path started in an obstacle
 
 	Int m_frameToShowObstacles;										///< Time to redraw obstacles.  For debug output.
 
 	Coord3D debugPathPos;													///< Used for visual debugging
 	Path *debugPath;															///< Used for visual debugging
 
-	ObjectID m_ignoreObstacleID;									///< Ignore the given obstacle
-
 	PathfindZoneManager m_zoneManager;						///< Handles the pathfind zones.
+	UnsignedInt m_wayOpenedFrame = 0;							///< saved: units forget their failed searches by it
 
 	PathfindLayer m_layers[LAYER_LAST+1];
 
@@ -951,56 +1075,37 @@ private:
 	Int						m_queuePRTail;
 	Int						m_cumulativeCellsAllocated;
 
+	// The requests at the head of the queue are searched in batches: all searches of a batch at the same
+	// time on the resting map, each in its own slot, then the units take over their results in the order of the queue. The
+	// size must not depend on the number of cores, since it decides what the searches see of the requests before them.
+	enum { PATHFIND_BATCH_SIZE = 16 };	///< most requests in one batch
+	class BatchSlot;
+	std::vector<std::unique_ptr<BatchSlot>> m_batch;
+	void createBatchSlots( void );
+	UnsignedInt processBatch( Int count );		///< returns the number of requests taken from the queue
+
 	// Statistics of the pathfind queue over the whole run (not saved, not in the CRC).
 	double				m_statQueueMs;			///< time in processPathfindQueue on ticks with requests
 	double				m_statMaxMs;
 	double				m_statCells;
 	double				m_statQueueLength;		///< queue length at the start of the ticks with requests, summed
-	double				m_statRequestMaxMs;		///< longest single request
+	double				m_statBatchMaxMs;		///< longest batch
+	UnsignedInt		m_statBatches = 0;
+	UnsignedInt		m_statGoalTaken = 0;		///< searches repeated because their goal was taken within the batch
+	double				m_statSearchMs = 0.0;			///< time of the searches ahead; the rest of a batch is taking over
+	UnsignedInt		m_statResumed = 0;				///< attack searches that went on to the next free goal instead
+	UnsignedInt		m_statSearchedAgain = 0;	///< searches that were not foreseen or had other arguments by then
 	UnsignedInt		m_statQueueMax;
 	UnsignedInt		m_statLeftOver;			///< requests still queued after the ticks, summed
 	UnsignedInt		m_statPerTick[4];		///< ticks with 1, 2-3, 4-7, 8 and more requests
 	UnsignedInt		m_statTicks;
 	UnsignedInt		m_statRequests;
-	struct SearchStats
-	{
-		UnsignedInt searches = 0;
-		double cells = 0.0;
-		double ms = 0.0;
-		double maxMs = 0.0;
-	};
-	SearchStats		m_statSearch[SEARCH_KINDS];
-	UnsignedInt		m_statSearchDepth = 0;		///< nesting of searches; only the outermost is counted
-	double				m_statCellsReleased = 0.0;	///< cell infos released after searches, also outside the queue
-	double				m_statLineCalls = 0.0;			///< line of sight towards the goal, one per expansion
-	double				m_statLineSteps = 0.0;
-	double				m_statLineAborts = 0.0;
-
-	// The fixed checks of a line-of-sight step depend only on the search and on map state that does not change
-	// during a search; their result is remembered per cell for one generation. A new generation starts after
-	// every search (cleanOpenAndClosedLists) and whenever the search context below changes.
-	struct LineMemoContext
-	{
-		const Object *obj = nullptr;
-		ObjectID objID = INVALID_ID;
-		Int radius = 0;
-		Bool centerInCell = FALSE;
-		Bool isHuman = FALSE;
-		Bool isCrusher = FALSE;
-		LocomotorSurfaceTypeMask surfaces = 0;
-		ObjectID ignoreObstacleID = INVALID_ID;
-		IRegion2D logicalExtent{};
-		Bool sameAs(const LineMemoContext &o) const
-		{
-			return obj == o.obj && objID == o.objID && radius == o.radius && centerInCell == o.centerInCell
-				&& isHuman == o.isHuman && isCrusher == o.isCrusher && surfaces == o.surfaces
-				&& ignoreObstacleID == o.ignoreObstacleID
-				&& logicalExtent.lo.x == o.logicalExtent.lo.x && logicalExtent.lo.y == o.logicalExtent.lo.y
-				&& logicalExtent.hi.x == o.logicalExtent.hi.x && logicalExtent.hi.y == o.logicalExtent.hi.y;
-		}
-	};
-	LineMemoContext	m_lineMemoContext;
-	UnsignedInt		m_lineMemoGeneration = 1;
+	static constexpr UnsignedInt STAT_WAIT_TICKS = 601;
+	static constexpr UnsignedInt STAT_WAIT_UNKNOWN = 0xFFFFFFFFu;	///< request from a save game
+	UnsignedInt		m_statQueuedAt[PATHFIND_QUEUE_LEN] = {};	///< frame in which the request of a slot was queued
+	UnsignedInt		m_statWait[STAT_WAIT_TICKS] = {};	///< requests by ticks in the queue; the last entry: that long or longer
+	UnsignedInt		m_statQueueFull = 0;		///< requests refused because the queue was full
+	void addCounters( PathfindCounters &from );
 
 	// Unit markings of the cells from a save game. Where units overlap, the last one to mark a cell wins, so loading
 	// (which marks in load order) would give other markings than the running game.
@@ -1014,33 +1119,21 @@ private:
 	Bool m_loadedUnitMarksPending = FALSE;
 	PathfindCell *cellForSave( Int layer, Int i, Int j );
 	void xferUnitMarks( Xfer *xfer );
+	void markZonesDirty( Bool insert );						///< insert: something was added; otherwise ways may have opened
 
-	// Failed searches of findPath (statistics only): how many ran out of cell infos, and how many repeat a failed
-	// search of the same unit to the same goal cell within 300 frames.
-	void noteFailedPath( const Object *obj, const PathfindCell *goalCell );
-	struct FailedPath
-	{
-		ObjectID id = INVALID_ID;
-		Int x = 0, y = 0;
-		UnsignedInt frame = 0;
-	};
-	FailedPath		m_statLastFailed[1024];
-	UnsignedInt		m_statPathFailed = 0;
-	UnsignedInt		m_statPathFailedExhausted = 0;
-	UnsignedInt		m_statPathFailedRepeat = 0;
-	UnsignedInt		m_statExhaustedAtSearchStart = 0;
-	// Free cell infos when a findPath search starts (units hold infos outside searches).
-	UnsignedInt		m_statFreeAtSearchStart = 0;
-	UnsignedInt		m_statFreeMin = 0xFFFFFFFFu;
-	UnsignedInt		m_statFreeSamples = 0;
-	double			m_statFreeSum = 0.0;
-	double			m_statFreeSumExhausted = 0.0;
+	void noteFailedPath( Bool exhausted );
+	struct AttackSearch;
+	Path *findAttackPath( const Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from,
+		const Object *victim, const Coord3D* victimPos, const Weapon *weapon, AttackSearch *kept );	///< kept: may be resumed after a success
+	Path *resumeAttackSearch( AttackSearch &search );
+	Path *runAttackSearch( AttackSearch &search, Bool keep );
+	void examineAttackNeighbors( AttackSearch &search, PathfindCell *cell );
 };
 
 
 inline void Pathfinder::setIgnoreObstacleID( ObjectID objID )
 {
-	m_ignoreObstacleID = objID;
+	currentContext().setIgnoreObstacleID(objID);
 }
 
 inline void Pathfinder::worldToGrid( const Coord3D *pos, ICoord2D *cellIndex ) 
@@ -1142,8 +1235,7 @@ inline Bool PathfindCell::isObstaclePresent( ObjectID objID ) const
 {
 	if (objID != INVALID_ID && (getType() == PathfindCell::CELL_OBSTACLE))
 	{
-		DEBUG_ASSERTCRASH(m_info, ("Should have info to be obstacle."));
-		return (m_info && m_info->m_obstacleID == objID);
+		return m_obstacleID == objID;
 	}
 
 	return false;

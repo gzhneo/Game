@@ -485,7 +485,7 @@ void ParticlesWindow::fillParticleFields()
 				if (key == "ParticleName")
 				{
 					for (const MeTemplateInfo &info : EngineClient::instance().catalog())
-						names << QString::fromUtf8(info.name);
+						names << latin(info.name);
 				}
 				else
 				{

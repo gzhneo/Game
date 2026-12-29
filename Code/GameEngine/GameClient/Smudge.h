@@ -82,19 +82,11 @@ public:
 
 	SmudgeSet *addSmudgeSet(void);
 	void removeSmudgeSet(SmudgeSet &mySmudge);
-	inline Int getSmudgeCountLastFrame(void) {return m_smudgeCountLastFrame;} ///<return number of smudges submitted last frame.
-	inline void setSmudgeCountLastFrame(Int count) { m_smudgeCountLastFrame = count;} 
-	inline Bool getHardwareSupport(void) { return m_hardwareSupportStatus != HardwareSmudgeSupport::SMUDGE_SUPPORT_NO;}
 
 protected:
 
-	enum class HardwareSmudgeSupport {SMUDGE_SUPPORT_UNKNOWN,SMUDGE_SUPPORT_NO,SMUDGE_SUPPORT_YES};
-
-	HardwareSmudgeSupport m_hardwareSupportStatus;///< flag whether we verified that the effect is supported by hardware.
-
 	DLListClass<SmudgeSet> m_usedSmudgeSetList;	///<used SmudgeSets
 	DLListClass<SmudgeSet> m_freeSmudgeSetList;	///<unused SmudgeSets ready for re-use.
-	Int m_smudgeCountLastFrame;	//number of total smudges in manager last frame.
 };
 
 #include "Engine/EngineContext.h"

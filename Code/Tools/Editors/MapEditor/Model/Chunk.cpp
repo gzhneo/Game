@@ -348,6 +348,8 @@ void ChunkWriter::dict(const PropertyMap &map)
 	m_out.u16(static_cast<std::uint16_t>(map.size()));
 	for (const PropertyMap::Pair &pair : map.pairs())
 	{
+		if (pair.key.size() > MAX_NAME_LENGTH && m_error.empty())
+			m_error = "name longer than 255 characters: " + pair.key;
 		const std::uint32_t id = m_names.allocate(pair.key);
 		if (id > MAX_ID && m_error.empty())
 			m_error = "name table full";
@@ -372,6 +374,8 @@ void ChunkWriter::dict(const PropertyMap &map)
 void ChunkWriter::nameKey(std::string_view name)
 {
 	// Encoded like a dictionary key of type ascii string (DataChunkOutput::writeNameKey).
+	if (name.size() > MAX_NAME_LENGTH && m_error.empty())
+		m_error = "name longer than 255 characters: " + std::string(name);
 	const std::uint32_t id = m_names.allocate(name);
 	if (id > MAX_ID && m_error.empty())
 		m_error = "name table full";

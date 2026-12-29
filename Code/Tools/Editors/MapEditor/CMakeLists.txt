@@ -101,6 +101,9 @@ target_compile_options(MapTool PRIVATE ${ENGINE_STRICT_OPTIONS} $<$<CXX_COMPILER
 # preset x64-editor turns it on together with the vcpkg manifest feature "editor" that brings Qt.
 # Windows build script: tools/mapeditor/bauen_windows.cmd.
 option(BUILD_MAPEDITOR_APP "Build the map editor application (needs Qt 6, vcpkg feature 'editor')" OFF)
+if(BUILD_MAPEDITOR_APP AND NOT GZH_BUILD_GAME)
+	message(FATAL_ERROR "BUILD_MAPEDITOR_APP needs the engine libraries (GZH_BUILD_GAME), which this platform does not build yet.")
+endif()
 if(BUILD_MAPEDITOR_APP)
 	find_package(Qt6 REQUIRED COMPONENTS Widgets Svg)
 
@@ -124,6 +127,9 @@ if(BUILD_MAPEDITOR_APP)
 		Engine/EngineWindows.cpp
 		Engine/MemoryStream.h
 	)
+	if(NOT WIN32)
+		target_sources(MapEditorEngine PRIVATE Engine/EngineRenderWindowXcb.cpp)
+	endif()
 	target_compile_definitions(MapEditorEngine PRIVATE MAPEDITOR_ENGINE_BUILD)
 	target_include_directories(MapEditorEngine PRIVATE
 		${CMAKE_CURRENT_SOURCE_DIR}
@@ -132,12 +138,49 @@ if(BUILD_MAPEDITOR_APP)
 		${SHARED_ENGINE_DIR}
 		${SHARED_PLATFORM_DIR}
 	)
-	# Same include order as GameEngineDevice (windows.h before Lib/BaseType.h, see ForceOrder.h).
-	target_compile_options(MapEditorEngine PRIVATE /FI"${SHARED_PLATFORM_DIR}/ForceOrder.h")
 	# No GameEdition library: the DLL answers getGameEdition() itself (EngineStart.cpp).
 	# Texture thumbnails decode TGA and DDS with DirectXTex, as the renderer does.
 	find_package(directxtex CONFIG REQUIRED)
-	target_link_libraries(MapEditorEngine PRIVATE GameEngineDevice WWLib Microsoft::DirectXTex winmm imm32)
+	if(WIN32)
+		# Same include order as GameEngineDevice (windows.h before Lib/BaseType.h, see ForceOrder.h).
+		target_compile_options(MapEditorEngine PRIVATE /FI"${SHARED_PLATFORM_DIR}/ForceOrder.h")
+		target_link_libraries(MapEditorEngine PRIVATE GameEngineDevice WWLib Microsoft::DirectXTex winmm imm32)
+	else()
+		target_compile_options(MapEditorEngine PRIVATE "SHELL:-include ${SHARED_PLATFORM_DIR}/ForceOrder.h")
+		target_include_directories(MapEditorEngine PRIVATE
+			${SHARED_CORE_DIR}
+			${SHARED_RENDERER_DIR}
+			${SHARED_RENDERER_DIR}/WW3D2
+			${WW3D2_SCENE_DIRS}
+			${SHARED_CORE_DIR}/WWLib
+			${SHARED_CORE_DIR}/WWDebug
+			${SHARED_CORE_DIR}/WWMath
+			${SHARED_CORE_DIR}/WWSaveLoad
+			${SHARED_CORE_DIR}/EngineCore
+			"${GZH_VKDEPS_PREFIX}/Vulkan-Headers/include"
+		)
+		find_package(PkgConfig REQUIRED)
+		pkg_check_modules(GZH_XCB REQUIRED IMPORTED_TARGET xcb)
+		# The engine libraries refer to each other (as for the game, Code/App).
+		target_link_libraries(MapEditorEngine PRIVATE
+			"$<LINK_GROUP:RESCAN,GameEngineDevice,GameEngineGameNetwork,GameEngineGameLogic,GameEngineGameClient,GameEngineCommon>"
+			WWLib Microsoft::DirectXTex PkgConfig::GZH_XCB ${CMAKE_DL_LIBS})
+		# The engine replaces the global operator new: the library carries its own C++ runtime and exports the
+		# C interface only, so that nothing is allocated on one side and freed on the other (Qt uses the
+		# system's runtime). Every symbol must resolve when it is linked.
+		set(_exports "${CMAKE_CURRENT_SOURCE_DIR}/Engine/EngineExports.map")
+		target_link_options(MapEditorEngine PRIVATE
+			-static-libstdc++ -static-libgcc
+			"LINKER:--version-script=${_exports}" "LINKER:--exclude-libs,ALL" "LINKER:-Bsymbolic")
+		# With sanitizers the runtime is in the program that loads the library.
+		if(NOT GZH_SANITIZE)
+			target_link_options(MapEditorEngine PRIVATE "LINKER:-z,defs")
+		endif()
+		set_target_properties(MapEditorEngine PROPERTIES LINK_DEPENDS "${_exports}")
+		# The shader compiler of the renderer is loaded from the program's folder.
+		add_custom_command(TARGET MapEditorEngine POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E copy_if_different "${GZH_DXC_LIBRARY}" "$<TARGET_FILE_DIR:MapEditorEngine>")
+	endif()
 
 	# Shared by the map editor and the GUI editor: theme, widget helpers, languages, icons, self test lines.
 	set(EDITORCOMMON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../EditorCommon")
@@ -293,7 +336,7 @@ if(BUILD_MAPEDITOR_APP)
 	add_custom_command(TARGET MapEditor POST_BUILD
 		COMMAND ${CMAKE_COMMAND} -E copy_directory "${SHARED_DATA_DIR}/Shaders" "$<TARGET_FILE_DIR:MapEditor>/Shaders")
 	# The shader compiler of the Vulkan renderer (-vulkan, both editors), loaded from the exe's folder.
-	if(GZH_RENDER_VULKAN)
+	if(WIN32 AND GZH_RENDER_VULKAN)
 		add_custom_command(TARGET MapEditor POST_BUILD
 			COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:Microsoft::DirectXShaderCompiler>" "$<TARGET_FILE_DIR:MapEditor>")
 	endif()
@@ -370,4 +413,15 @@ if(BUILD_MAPEDITOR_APP)
 	target_link_libraries(Babylon PRIVATE BabylonModel EditorCommon Qt6::Widgets)
 	target_compile_options(Babylon PRIVATE ${ENGINE_STRICT_OPTIONS} $<$<CXX_COMPILER_ID:MSVC>:/WX /utf-8>)
 	add_dependencies(Babylon MapEditor)
+endif()
+
+# Linux: cmake --install puts the editors into one folder beside the games' folders (on Windows the
+# editors are not part of the installed package).
+if(BUILD_MAPEDITOR_APP AND NOT WIN32)
+	install(TARGETS MapEditor GuiEditor Babylon MapEditorEngine RUNTIME DESTINATION Editors LIBRARY DESTINATION Editors)
+	install(DIRECTORY "${SHARED_DATA_DIR}/Shaders" DESTINATION Editors)
+	install(DIRECTORY "${SHARED_DATA_DIR}/Textures" DESTINATION Editors/ProjectData)
+	if(GZH_DXC_LIBRARY)
+		install(FILES "${GZH_DXC_LIBRARY}" DESTINATION Editors)
+	endif()
 endif()

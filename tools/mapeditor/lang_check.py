@@ -7,7 +7,7 @@ Code/Tools/Editors/EditorCommon needs a line in the program's App/Resources/de.l
 still be used. Programs: the map editor (Code/Tools/Editors/MapEditor), the GUI editor (Code/Tools/Editors/GuiEditor) and the translation
 tool Babylon (Code/Tools/Editors/Babylon).
 
-Aufruf: python tools/mapeditor/lang_check.py   (Rueckgabewert 1 bei fehlenden Uebersetzungen)
+Usage: python tools/mapeditor/lang_check.py   (exit code 1 on missing translations)
 """
 import glob
 import os
@@ -48,10 +48,10 @@ def check(program):
     missing = sorted(used - set(known))
     unused = sorted(set(known) - used)
     for m in missing:
-        print(program + ': fehlt in de.lang:', m)
+        print(program + ': missing in de.lang:', m)
     for u in unused:
-        print(program + ': unbenutzt in de.lang:', u)
-    print(f'{program}: {len(used)} Texte, {len(known)} Uebersetzungen, {len(missing)} fehlen, {len(unused)} unbenutzt')
+        print(program + ': unused in de.lang:', u)
+    print(f'{program}: {len(used)} texts, {len(known)} translations, {len(missing)} missing, {len(unused)} unused')
     return not missing
 
 

@@ -4,7 +4,12 @@
 #
 # Builds the Windows setup (with and without the free content) and puts it into a draft release together with
 # the FFmpeg source code (LGPL) and checksums. Nothing is published automatically: the draft is checked and then
-# published by hand on GitHub.
+# published by hand on GitHub. A repeated run replaces the files of the draft; it stops if the release of this
+# version is already published.
+#
+# Everything that runs downloaded code (vcpkg, Inno Setup, the build) is in the job "setup", whose token can only
+# read. The job "release" gets the finished files through the Actions cache, checks them against a checksum from the
+# job outputs and is the only one that may write. Actions and Inno Setup are pinned; raise the versions by hand.
 #
 # Start: push a tag v<version> (for example v2.0-alpha-2, matching VERSION_TEXT in Code/App/BuildVersion.h; the
 # older form without "v", 2.0-alpha-1, is accepted as well), or "Run workflow" on the Actions page (the tag is then
@@ -21,7 +26,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -33,22 +38,32 @@ jobs:
     timeout-minutes: 240
     env:
       VCPKG_BINARY_CACHE: ${{ github.workspace }}\..\vcpkg-binary-cache
-      # For tools/release/vcpkg_download.ps1 (GitHub API fallback for downloads).
-      GH_TOKEN: ${{ github.token }}
       OUT: ${{ github.workspace }}\..\release-out
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      files_key: ${{ steps.files.outputs.key }}
+      sums: ${{ steps.files.outputs.sums }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Version and tag
         id: version
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           $line = Select-String -Path Code/App/BuildVersion.h -Pattern '^#define VERSION_TEXT "([^"]+)"'
           if (-not $line) { throw "VERSION_TEXT not found in Code/App/BuildVersion.h" }
           $version = $line.Matches[0].Groups[1].Value
           $tag = "v$version"
-          if ("${{ github.ref_type }}" -eq "tag") {
-            $tag = "${{ github.ref_name }}"
+          if ($env:REF_TYPE -eq "tag") {
+            $tag = $env:REF_NAME
             if ($tag -ne "v$version" -and $tag -ne $version) {
               throw "Tag $tag does not match VERSION_TEXT $version (expected v$version)"
             }
@@ -58,6 +73,7 @@ jobs:
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "prerelease=$pre" >> $env:GITHUB_OUTPUT
           "Version $version, tag $tag, prerelease $pre"
+          tools\release\release_state.ps1 $tag   # stops here, before the long build
 
       # vcpkg of the runner image (a git clone, needed for builtin-baseline); built packages are cached between runs.
       - name: vcpkg
@@ -70,7 +86,7 @@ jobs:
           "X_VCPKG_ASSET_SOURCES=x-script,pwsh -NoProfile -File $env:GITHUB_WORKSPACE\tools\release\vcpkg_download.ps1 {url} {sha512} {dst}" >> $env:GITHUB_ENV
 
       - name: Restore vcpkg cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ env.VCPKG_BINARY_CACHE }}
           key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
@@ -78,17 +94,33 @@ jobs:
 
       - name: Inno Setup
         shell: pwsh
+        env:
+          INNO_VERSION: "6.7.3"
+          INNO_SHA256: 9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732
         run: |
-          choco install innosetup --no-progress -y
-          "${env:ProgramFiles(x86)}\Inno Setup 6" >> $env:GITHUB_PATH
+          $setup = Join-Path $env:RUNNER_TEMP "innosetup.exe"
+          $url = "https://github.com/jrsoftware/issrc/releases/download/is-$($env:INNO_VERSION.Replace('.', '_'))/innosetup-$env:INNO_VERSION.exe"
+          Invoke-WebRequest -UseBasicParsing $url -OutFile $setup -MaximumRetryCount 5 -RetryIntervalSec 15
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash
+          if ($hash -ne $env:INNO_SHA256) { throw "Inno Setup ${env:INNO_VERSION}: wrong SHA-256 $hash" }
+          # A folder of its own: the runner image may bring another version, which CMake would find first.
+          $dir = Join-Path $env:RUNNER_TEMP "InnoSetup"
+          $process = Start-Process $setup -Wait -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/ALLUSERS", "/DIR=`"$dir`""
+          if ($process.ExitCode -ne 0) { throw "Inno Setup: installation failed ($($process.ExitCode))" }
+          $iscc = Join-Path $dir "ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "Inno Setup: $iscc is missing" }
+          "GZH_ISCC=$($iscc.Replace('\', '/'))" >> $env:GITHUB_ENV
 
+      # GH_TOKEN here and below: GitHub API fallback in tools/release/vcpkg_download.ps1.
       - name: Configure
         shell: pwsh
-        run: cmake --preset x64-debug "-DGENERALS_ASSETS_DIR=" "-DGENERALSZH_ASSETS_DIR="
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: cmake --preset x64-debug "-DGENERALS_ASSETS_DIR=" "-DGENERALSZH_ASSETS_DIR=" "-DGZH_ISCC=$env:GZH_ISCC"
 
       - name: Save vcpkg cache
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ env.VCPKG_BINARY_CACHE }}
           key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
@@ -108,42 +140,92 @@ jobs:
 
       - name: Setup without free content
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          cmake --preset x64-debug "-DGENERALS_ASSETS_DIR=" "-DGENERALSZH_ASSETS_DIR=" -DGZH_INSTALL_FREE_CONTENT=OFF
+          cmake --preset x64-debug "-DGENERALS_ASSETS_DIR=" "-DGENERALSZH_ASSETS_DIR=" "-DGZH_ISCC=$env:GZH_ISCC" -DGZH_INSTALL_FREE_CONTENT=OFF
+          if ($LASTEXITCODE -ne 0) { throw "cmake --preset failed" }   # pwsh only reports the last command
           cmake --build build-x64 --config Release --target GZHNeoSetup
 
       - name: FFmpeg source and checksums
+        id: files
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force $env:OUT | Out-Null
           Copy-Item build-x64\installer\*.exe $env:OUT
           tools\release\ffmpeg_quelle.ps1 -Ziel $env:OUT
           Push-Location $env:OUT
-          Get-ChildItem -File | Where-Object Name -ne "SHA256SUMS.txt" | Sort-Object Name | ForEach-Object {
+          Get-ChildItem -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | Sort-Object Name | ForEach-Object {
             "$((Get-FileHash $_.Name -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
           } | Set-Content -Encoding ascii SHA256SUMS.txt
           Get-Content SHA256SUMS.txt
           Pop-Location
+          "sums=$((Get-FileHash (Join-Path $env:OUT "SHA256SUMS.txt") -Algorithm SHA256).Hash)" >> $env:GITHUB_OUTPUT
+          "key=release-files-${{ github.run_id }}-${{ github.run_attempt }}" >> $env:GITHUB_OUTPUT
           Get-ChildItem $env:OUT | Select-Object Name, @{n = "MB"; e = { [math]::Round($_.Length / 1MB, 1) } } | Format-Table | Out-String
+
+      # The cache and not an artifact: artifacts of a private repository have too little storage for two setups.
+      - name: Hand over the files
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.OUT }}
+          key: ${{ steps.files.outputs.key }}
+
+  release:
+    needs: setup
+    runs-on: windows-2025-vs2026   # as setup: the cache is tied to the system and the path
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      OUT: ${{ github.workspace }}\..\release-out
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Take over the files
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.OUT }}
+          key: ${{ needs.setup.outputs.files_key }}
+          fail-on-cache-miss: true
+
+      - name: Check the files
+        shell: pwsh
+        env:
+          SUMS: ${{ needs.setup.outputs.sums }}
+        run: |
+          $list = Join-Path $env:OUT "SHA256SUMS.txt"
+          if (-not $env:SUMS -or (Get-FileHash $list -Algorithm SHA256).Hash -ne $env:SUMS) { throw "SHA256SUMS.txt is not the one that was built" }
+          $expected = @(Get-Content $list | Sort-Object)
+          $actual = @(Get-ChildItem $env:OUT -File | Where-Object Name -ne "SHA256SUMS.txt" | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Sort-Object)
+          if (($actual -join "`n") -ne ($expected -join "`n")) { throw "The files do not match SHA256SUMS.txt" }
+          "$($actual.Count) files checked"
 
       - name: Draft release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
-          TAG: ${{ steps.version.outputs.tag }}
-          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          VERSION: ${{ needs.setup.outputs.version }}
+          TAG: ${{ needs.setup.outputs.tag }}
+          PRERELEASE: ${{ needs.setup.outputs.prerelease }}
         run: |
           $changes = ""
           if (Test-Path ".github/changes/$env:VERSION.md") { $changes = "## What's new`n`n" + (Get-Content ".github/changes/$env:VERSION.md" -Raw).Trim() + "`n`n" }
           $notes = (Get-Content .github/release-notes.md -Raw).Replace("{CHANGES}", $changes).Replace("{VERSION}", $env:VERSION).Replace("{COMMIT}", "${{ github.sha }}")
           $notesFile = Join-Path $env:OUT "..\release-notes.md"
           Set-Content -Encoding utf8 $notesFile $notes
-          $files = Get-ChildItem $env:OUT -File | ForEach-Object FullName
-          gh release view $env:TAG *> $null
-          if ($LASTEXITCODE -eq 0) {
-            # The release exists (run repeated): replace the files, keep the text and the state.
+          $files = @(Get-ChildItem $env:OUT -File | ForEach-Object FullName)
+          # Checked again: the draft may have been published during the build.
+          if ((tools\release\release_state.ps1 $env:TAG) -eq "draft") {
+            # Run repeated: replace the files, keep the text.
+            gh release edit $env:TAG --target "${{ github.sha }}"
+            if ($LASTEXITCODE -ne 0) { throw "gh release edit failed" }
             gh release upload $env:TAG @files --clobber
+            "::warning::Files of the existing draft $env:TAG replaced. Its text is unchanged; check that it names commit ${{ github.sha }}."
           } else {
             $ghArgs = @($env:TAG) + $files + @("--draft", "--title", "GZH Neo $env:VERSION", "--notes-file", $notesFile, "--target", "${{ github.sha }}")
             if ($env:PRERELEASE -eq "true") { $ghArgs += "--prerelease" }

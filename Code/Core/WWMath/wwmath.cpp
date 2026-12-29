@@ -41,6 +41,7 @@
 #include <stdlib.h>
 #include "wwdebug.h"
 #include "wwprofile.h"
+#include "LogicMath/LogicMath.h"
 
 // TODO: convert to use loouptablemanager...
 float _FastAcosTable[ARC_TABLE_SIZE];
@@ -53,13 +54,13 @@ void		WWMath::Init(void)
 	int a;
 	for (a=0;a<ARC_TABLE_SIZE;++a) {
 		float cv=float(a-ARC_TABLE_SIZE/2)*(1.0f/(ARC_TABLE_SIZE/2));
-		_FastAcosTable[a]=static_cast<float>(acos(cv));
-		_FastAsinTable[a]=static_cast<float>(asin(cv));
+		_FastAcosTable[a]=static_cast<float>(LogicMath::acosf(cv));
+		_FastAsinTable[a]=static_cast<float>(LogicMath::asinf(cv));
 	}
 
 	for (a=0;a<SIN_TABLE_SIZE;++a) {
 		float cv= static_cast<float>(a) * 2.0f * WWMATH_PI / SIN_TABLE_SIZE; //float(a-SIN_TABLE_SIZE/2)*(1.0f/(SIN_TABLE_SIZE/2));
-		_FastSinTable[a]=static_cast<float>(sin(cv));
+		_FastSinTable[a]=static_cast<float>(LogicMath::sinf(cv));
 		
 		if (a>0) {
 			_FastInvSinTable[a]=1.0f/_FastSinTable[a];

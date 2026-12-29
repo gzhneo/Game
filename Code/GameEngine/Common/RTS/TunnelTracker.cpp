@@ -47,6 +47,14 @@
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/TunnelContain.h"
 
+namespace
+{
+	struct TunnelHealing
+	{
+		Real framesForFullHeal;
+		Real framesBefore;		///< full heal time already applied in this frame, 0 for none
+	};
+}
 
 // ------------------------------------------------------------------------
 TunnelTracker::TunnelTracker()
@@ -55,6 +63,8 @@ TunnelTracker::TunnelTracker()
 	m_containListSize = 0;
 	m_curNemesisID = INVALID_ID;
 	m_nemesisTimestamp = 0;
+	m_healFrame = 0xFFFFFFFFu;
+	m_healFrames = 0.0f;
 }
 
 // ------------------------------------------------------------------------
@@ -249,16 +259,25 @@ void TunnelTracker::destroyObject( Object *obj, void * )
 	// heal all the objects within the tunnel system using the iterateContained function
 void TunnelTracker::healObjects(Real frames)
 {
-	iterateContained(healObject, &frames, FALSE);
+	const UnsignedInt now = TheGameLogic->getFrame();
+	const Bool first = m_healFrame != now;
+	if (!first && frames >= m_healFrames)
+		return;
+
+	// a faster tunnel after a slower one adds only the difference
+	TunnelHealing healing = { frames, first ? 0.0f : m_healFrames };
+	m_healFrame = now;
+	m_healFrames = frames;
+	iterateContained(healObject, &healing, FALSE);
 }
 
 // ------------------------------------------------------------------------
 	// heal one object within the tunnel network system
-void TunnelTracker::healObject( Object *obj, void *frames)
+void TunnelTracker::healObject( Object *obj, void *healing)
 {
 	
 	//get the number of frames to heal
-	Real *framesForFullHeal = static_cast<Real*>(frames);
+	const TunnelHealing *heal = static_cast<const TunnelHealing*>(healing);
 
 	// setup the healing damageInfo structure with all but the amount
 	DamageInfo healInfo;
@@ -270,7 +289,7 @@ void TunnelTracker::healObject( Object *obj, void *frames)
 	BodyModuleInterface *body = obj->getBodyModule();
 
 	// if we've been in here long enough ... set our health to max
-	if( TheGameLogic->getFrame() - obj->getContainedByFrame() >= *framesForFullHeal )
+	if( TheGameLogic->getFrame() - obj->getContainedByFrame() >= heal->framesForFullHeal )
 	{
 	
 		// set the amount to max just to be sure we're at the top
@@ -287,7 +306,9 @@ void TunnelTracker::healObject( Object *obj, void *frames)
 		// object is at zero health ... and give it a sliver of health as if it were at 0 health
 		// and would be fully healed at 'framesForFullHeal'
 		//
-		healInfo.in.m_amount = body->getMaxHealth() / *framesForFullHeal;
+		healInfo.in.m_amount = body->getMaxHealth() / heal->framesForFullHeal;
+		if( heal->framesBefore > 0.0f )
+			healInfo.in.m_amount -= body->getMaxHealth() / heal->framesBefore;
 
 		// do the healing
 		body->attemptHealing( &healInfo );

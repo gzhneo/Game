@@ -115,6 +115,9 @@ GameClient::GameClient()
 	m_renderAlpha = 1.0f;
 	m_renderOnlyFrame = FALSE;
 	m_renderInterpolated = FALSE;
+	m_interpolatedSerial = 0;
+	m_interpolatedImage = 0;
+	m_drawablesInterpolated = FALSE;
 	m_drawPhase = DrawPhase::DRAW_PHASE_FULL;
 	m_deferTickDraw = FALSE;
 	m_deferredTickDrawPending = FALSE;
@@ -799,6 +802,55 @@ void GameClient::iterateDrawablesInRegion( Region3D *region, GameClientFuncPtr u
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The tick, the logic and picking only ever see the state of the tick, so the camera's approach applies here
+	* too: the render objects are moved for the frame and put back after it. */
+//-------------------------------------------------------------------------------------------------
+void GameClient::beginInterpolatedDrawables( void )
+{
+	if( !m_renderInterpolated || m_drawablesInterpolated )
+		return;
+	m_drawablesInterpolated = TRUE;
+	if( ++m_interpolatedImage == 0 )
+		m_interpolatedImage = 1;
+
+	if( m_interpolatedSerial != m_tickSerial )
+	{
+		m_interpolatedSerial = m_tickSerial;
+		m_interpolatedDrawables.clear();
+		std::vector<Drawable *> riders;	// take their place from a bone of their container
+		std::vector<Drawable *> lasers;	// start at a bone of their shooter, which can be a rider
+		for( Drawable *draw = m_drawableList; draw; draw = draw->getNextDrawable() )
+		{
+			if( !draw->wasDrawnInTick() )
+				continue;
+			const Object *obj = draw->getObject();
+			if( draw->isLaser() )
+				lasers.push_back( draw );
+			else if( obj && obj->getContainedBy() )
+				riders.push_back( draw );
+			else
+				m_interpolatedDrawables.push_back( draw );
+		}
+		m_interpolatedDrawables.insert( m_interpolatedDrawables.end(), riders.begin(), riders.end() );
+		m_interpolatedDrawables.insert( m_interpolatedDrawables.end(), lasers.begin(), lasers.end() );
+	}
+
+	for( Drawable *draw : m_interpolatedDrawables )
+		draw->showInterpolated();
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void GameClient::endInterpolatedDrawables( void )
+{
+	if( !m_drawablesInterpolated )
+		return;
+	m_drawablesInterpolated = FALSE;
+	for( Drawable *draw : m_interpolatedDrawables )
+		draw->endInterpolated();
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Copy the object values that drawing reads (icons over the units) into every drawable bound to an
 	* object. Runs after the logic tick, so the render-only frames until the next tick read the copy. */
 //-------------------------------------------------------------------------------------------------
@@ -834,6 +886,8 @@ void GameClient::updateFakeDrawables(void)
 void GameClient::destroyDrawable( Drawable *draw )
 {
 	ASSERT_MAIN_THREAD();	// the logic still calls this directly; must move to the sync point
+
+	std::erase( m_interpolatedDrawables, draw );
 
 	// remove any notion of the Drawable in the in-game user interface
 	TheInGameUI->disregardDrawable( draw );

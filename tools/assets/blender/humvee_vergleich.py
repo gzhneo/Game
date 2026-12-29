@@ -1,16 +1,16 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-# Vergleichsseite für den KI-3D-Humvee -- lokal, nicht versioniert.
-# Drei Fassungen: EA, Pilot 1 (2026-09-26 früh), nachgebessert (Kontrast, Felgen, Teamfarbe, beschädigte Fassung).
+# Comparison page for the AI 3D Humvee -- local, not versioned.
+# Three versions: EA, pilot 1 (2026-09-26 early), reworked (contrast, rims, team colour, damaged version).
 #
-#   python tools/assets/blender/humvee_vergleich.py <render-out/humvee-pilot> <arbeitsordner>
+#   python tools/assets/blender/humvee_vergleich.py <render-out/humvee-pilot> <work folder>
 #
-# Erwartet in <render-out/humvee-pilot> je Szene die Ordner <szene>-ea, <szene>-neu und <szene>-neu2 mit shot_*.bmp
-# (tools/render/run_render_test.py, Fahrten tests/render/paths/humvee_*.txt) und im Arbeitsordner die
-# Blender-Ansichten ansicht/<praefix>_*.png (humvee_bauen.py ansicht). Schreibt index.html (Umschalten der
-# Fassungen, alle nebeneinander, Lupe), bilder/ (JPG) und einzelbilder/ (wichtigste Ausschnitte je Fassung und
-# nebeneinander).
+# Expects in <render-out/humvee-pilot> per scene the folders <scene>-ea, <scene>-neu and <scene>-neu2 with shot_*.bmp
+# (tools/render/run_render_test.py, paths tests/render/paths/humvee_*.txt) and in the work folder the
+# Blender views ansicht/<prefix>_*.png (humvee_bauen.py ansicht). Writes index.html (switching between the
+# versions, all side by side, magnifier), bilder/ (JPG) and einzelbilder/ (most important sections per version and
+# side by side).
 import html
 import os
 import sys
@@ -18,51 +18,51 @@ import sys
 from PIL import Image, ImageDraw
 
 WURZEL, ARBEIT = sys.argv[1], sys.argv[2]
-FASSUNGEN = [('ea', 'EA'), ('neu', 'Pilot 1'), ('neu2', 'nachgebessert')]
+VERSIONS = [('ea', 'EA'), ('neu', 'Pilot 1'), ('neu2', 'reworked')]
 
 SZENEN = [
-    ('frueh', 'Früh: zwei Humvees mit MG-Turm (vor der TOW-Aufrüstung)',
-     'Replay Tournament Lake (3 KI, Seed 2), Basis von Player_2, Frame 4600 bis 5400: Spielsicht, dann nah mit '
-     'Kameradrehung. Fahrt tests/render/paths/humvee_frueh.txt.'),
-    ('nah', 'Basis: fünf Humvees mit TOW-Aufrüstung',
-     'Frame 7000 Spielsicht (Standardzoom), 7050/7100 näher, 7150 bis 7300 nah mit Kameradrehung, 7350/7400 flach '
-     'von der Seite. Der TOW-Aufsatz (TURRETUP01) ist das EA-Teil. Fahrt humvee_nah.txt.'),
-    ('fahrt', 'Fahrt und Gefecht (mit beschädigten Fahrzeugen)',
-     'Zwei Humvees fahren nach Westen und kämpfen um Frame 8350 bis 8700 (Turm dreht, Raketen, Treffer). Das Wrack '
-     'ab Frame 8600 ist ein eigenes EA-Modell (AvHummer_D1, Objekt AmericaVehicleHumveeDeadHull) und bleibt EA. '
-     'Fahrt humvee_fahrt.txt.'),
-    ('farben', 'Zweite Teamfarbe',
-     'Skirmish Tournament Lake, 3 KI, Seed 7: Laser-General auf zwei Seiten in verschiedenen Farben '
-     '(Lazr_AmericaVehicleHumvee, gleiches Modell AVHUMMER). Fahrt humvee_farben.txt.'),
-    ('beschaedigt', 'Schwer beschädigt (AvHummer_D)',
-     'Skirmish Tournament Lake, 3 KI, Seed 7: ein Humvee des Laser-Generals steht ab Frame 8480 mit 50 von 240 '
-     'Lebenspunkten (Zustand REALLYDAMAGED, Modell AvHummer_D). Pilot 1 fällt hier auf das EA-Modell zurück; '
-     'nachgebessert ist die beschädigte Fassung aus dem Meshy-Modell (dunkler, Ruß, Brandränder). '
-     'Fahrt humvee_beschaedigt.txt.'),
-    ('raeder', 'Räder in Bewegung',
-     'Bilder alle 4 Frames bei nahem Zoom (humvee_raeder.txt) -- die Felge wandert von Bild zu Bild.'),
+    ('frueh', 'Early: two Humvees with MG turret (before the TOW upgrade)',
+     'Replay Tournament Lake (3 AI, seed 2), base of Player_2, frames 4600 to 5400: game view, then close with '
+     'camera rotation. Path tests/render/paths/humvee_frueh.txt.'),
+    ('nah', 'Base: five Humvees with TOW upgrade',
+     'Frame 7000 game view (default zoom), 7050/7100 closer, 7150 to 7300 close with camera rotation, 7350/7400 flat '
+     'from the side. The TOW attachment (TURRETUP01) is the EA part. Path humvee_nah.txt.'),
+    ('fahrt', 'Driving and combat (with damaged vehicles)',
+     'Two Humvees drive west and fight around frames 8350 to 8700 (turret turns, rockets, hits). The wreck '
+     'from frame 8600 is an EA model of its own (AvHummer_D1, object AmericaVehicleHumveeDeadHull) and stays EA. '
+     'Path humvee_fahrt.txt.'),
+    ('farben', 'Second team colour',
+     'Skirmish Tournament Lake, 3 AI, seed 7: Laser General on two sides in different colours '
+     '(Lazr_AmericaVehicleHumvee, same model AVHUMMER). Path humvee_farben.txt.'),
+    ('beschaedigt', 'Heavily damaged (AvHummer_D)',
+     'Skirmish Tournament Lake, 3 AI, seed 7: a Humvee of the Laser General stands from frame 8480 with 50 of 240 '
+     'hit points (state REALLYDAMAGED, model AvHummer_D). Pilot 1 falls back to the EA model here; '
+     'reworked is the damaged version from the Meshy model (darker, soot, burnt edges). '
+     'Path humvee_beschaedigt.txt.'),
+    ('raeder', 'Wheels in motion',
+     'Images every 4 frames at close zoom (humvee_raeder.txt) -- the rim wanders from image to image.'),
 ]
 
-# Einzelbilder: (Name, Szene, Frame, Ausschnitt x, y, b, h im 1920x1080-Bild, Beschreibung)
+# Single images: (name, scene, frame, section x, y, w, h in the 1920x1080 image, description)
 EINZEL = [
-    ('01_spielsicht_frueh', 'frueh', 4600, (0, 0, 1920, 820), 'Spielsicht, Standardzoom, MG-Turm'),
-    ('02_nah_oben_teamfarbe', 'frueh', 4800, (450, 300, 700, 460), 'nah von oben, MG-Turm, Teamfarbe blau'),
-    ('03_spielsicht_tow', 'nah', 7000, (0, 0, 1920, 820), 'Spielsicht, Standardzoom, fünf Humvees mit TOW'),
-    ('04_nah_oben', 'nah', 7150, (500, 330, 720, 450), 'nah, Standardneigung'),
-    ('05_seite', 'nah', 7350, (250, 300, 1250, 420), 'flach von der Seite'),
-    ('06_gefecht', 'fahrt', 8350, (300, 100, 800, 400), 'Gefecht: Turm gedreht, Raketen'),
-    ('07_gefecht_beschaedigt', 'beschaedigt', 8520, (560, 200, 800, 450), 'Gefecht: schwer beschädigt (AvHummer_D)'),
-    ('08_fahrt', 'fahrt', 7600, (0, 150, 1100, 500), 'Kolonne in Fahrt'),
-    ('09_teamfarbe_gruen', 'farben', 7000, (450, 280, 600, 400), 'Teamfarbe grün (Laser-General, Player_1)'),
-    ('10_teamfarbe_blau', 'farben', 7050, (500, 150, 800, 450), 'Teamfarbe blau (Laser-General, Player_2)'),
+    ('01_spielsicht_frueh', 'frueh', 4600, (0, 0, 1920, 820), 'game view, default zoom, MG turret'),
+    ('02_nah_oben_teamfarbe', 'frueh', 4800, (450, 300, 700, 460), 'close from above, MG turret, team colour blue'),
+    ('03_spielsicht_tow', 'nah', 7000, (0, 0, 1920, 820), 'game view, default zoom, five Humvees with TOW'),
+    ('04_nah_oben', 'nah', 7150, (500, 330, 720, 450), 'close, default pitch'),
+    ('05_seite', 'nah', 7350, (250, 300, 1250, 420), 'flat from the side'),
+    ('06_gefecht', 'fahrt', 8350, (300, 100, 800, 400), 'combat: turret turned, rockets'),
+    ('07_gefecht_beschaedigt', 'beschaedigt', 8520, (560, 200, 800, 450), 'combat: heavily damaged (AvHummer_D)'),
+    ('08_fahrt', 'fahrt', 7600, (0, 150, 1100, 500), 'convoy on the move'),
+    ('09_teamfarbe_gruen', 'farben', 7000, (450, 280, 600, 400), 'team colour green (Laser General, Player_1)'),
+    ('10_teamfarbe_blau', 'farben', 7050, (500, 150, 800, 450), 'team colour blue (Laser General, Player_2)'),
 ]
 
-# Blender-Nahaufnahmen: (Stamm, Beschreibung, {Fassung: Bildpräfix in ansicht/})
+# Blender close-ups: (stem, description, {version: image prefix in ansicht/})
 BLENDER = [('blender_%s' % n, 'Blender, ' + n, {'ea': 'ea_' + n, 'neu': 'export_' + n, 'neu2': 'neu2_' + n})
            for n in ('vorne', 'hinten', 'seite', 'oben', 'rts')]
-BLENDER += [('blender_d_%s' % n, 'Blender, beschädigt, ' + n, {'ea': 'ead_' + n, 'neu2': 'neu2d_' + n})
+BLENDER += [('blender_d_%s' % n, 'Blender, damaged, ' + n, {'ea': 'ead_' + n, 'neu2': 'neu2d_' + n})
             for n in ('vorne', 'rts')]
-BLENDER += [('feuer_seite', 'Blender mit Mündungsfeuer (MUZZLEFX01), Seite',
+BLENDER += [('feuer_seite', 'Blender with muzzle flash (MUZZLEFX01), side',
              {'ea': 'feuer_ea_seite', 'neu': 'feuer_neu_seite', 'neu2': 'feuer_neu2_seite'})]
 
 
@@ -80,8 +80,8 @@ def main():
     os.makedirs(os.path.join(WURZEL, 'einzelbilder'), exist_ok=True)
     teile = []
     for szene, titel, text in SZENEN:
-        ordner = {v: os.path.join(WURZEL, '%s-%s' % (szene, v)) for v, _ in FASSUNGEN}
-        da = [v for v, _ in FASSUNGEN if os.path.isdir(ordner[v])]
+        ordner = {v: os.path.join(WURZEL, '%s-%s' % (szene, v)) for v, _ in VERSIONS}
+        da = [v for v, _ in VERSIONS if os.path.isdir(ordner[v])]
         if len(da) < 2:
             continue
         basis = ordner[da[-1]]
@@ -108,14 +108,14 @@ def main():
         if len(vs) >= 2:
             figs.append((stamm, unter, vs))
     if figs:
-        teile.append(('Nahaufnahme in Blender', 'Das exportierte W3D bzw. das EA-Original, mit dem Add-on io_mesh_w3d '
-                      'geladen, ohne Spielbeleuchtung (Workbench, Texturfarbe). Pilot 1 und EA: Teamfarbenflächen '
-                      'erscheinen weiß; nachgebessert: Vorschau der Teamfarbe in Blau, wie die Engine sie einfärbt.',
+        teile.append(('Close-up in Blender', 'The exported W3D or the EA original, loaded with the add-on io_mesh_w3d '
+                      'without game lighting (Workbench, texture colour). Pilot 1 and EA: team colour areas '
+                      'appear white; reworked: preview of the team colour in blue, as the engine tints it.',
                       figs))
     einzel = []
     for name, szene, frame, (x, y, b, h), txt in EINZEL:
         bilder = []
-        for v, etikett in FASSUNGEN:
+        for v, etikett in VERSIONS:
             p = os.path.join(WURZEL, '%s-%s' % (szene, v), 'shot_%06d.bmp' % frame)
             if os.path.exists(p):
                 ib = bild(p).crop((x, y, x + b, y + h))
@@ -129,7 +129,7 @@ def main():
             nb.paste(ib, (i * (b + 12), 34))
             d.text((i * (b + 12) + 8, 10), etikett + ('  --  ' + txt if i == 0 else ''), fill=(255, 255, 255))
         nb.save(os.path.join(WURZEL, 'einzelbilder', name + '_nebeneinander.png'))
-        einzel.append((name, txt, [v for v, _ in FASSUNGEN
+        einzel.append((name, txt, [v for v, _ in VERSIONS
                                    if os.path.exists(os.path.join(WURZEL, 'einzelbilder', '%s_%s.png' % (name, v)))]))
     schreibe_seite(teile, einzel)
 
@@ -162,34 +162,34 @@ body:not(.alle) .spalte.gewaehlt { display:block; }
         pointer-events:none; display:none; background-repeat:no-repeat; }
 .einzel a { color:var(--ak); }
 </style></head><body><main>
-<h1>Humvee-Pilot: EA, Pilot 1 und nachgebessert (KI-3D-Modell, Meshy)</h1>
+<h1>Humvee pilot: EA, pilot 1 and reworked (AI 3D model, Meshy)</h1>
 <p class="mu">1920x1080, D3D11 mit fxaa, sharpen, softparticles, colorgrade, ssao,
-shadowmap=4096, Texturstufe SD, -gamma 50. Alle Fassungen aus derselben Exe und demselben Replay bzw. Seed -- die Szene
-ist Bild für Bild dieselbe. Nachgebessert: Kontrast und Kanten aus dem feinen Modell, Farbton heller Sand wie EA, helle
-Felgen, Teamfarbe großflächig (Haube, Türen, Turmschilde), beschädigte Fassung aus dem Meshy-Modell.</p>
+shadowmap=4096, texture level SD, -gamma 50. All versions from the same exe and the same replay or seed -- the scene
+is the same image by image. Reworked: contrast and edges from the fine model, hue light sand like EA, light
+rims, team colour over large areas (bonnet, doors, turret shields), damaged version from the Meshy model.</p>
 <div class="leiste">
-  __KNOEPFE__ <span class="mu">Leertaste: weiter</span>
-  <button id="bAlle">alle nebeneinander</button>
-  <span class="mu">Lupe:</span><button data-z="0">aus</button><button data-z="2" class="an">2x</button><button data-z="4">4x</button>
+  __BUTTONS__ <span class="mu">Space: next</span>
+  <button id="bAlle">all side by side</button>
+  <span class="mu">Magnifier:</span><button data-z="0">off</button><button data-z="2" class="an">2x</button><button data-z="4">4x</button>
 </div>
 __INHALT__
-<h2>Einzelbilder</h2>
-<p class="mu">1:1-Ausschnitte im Ordner <code>einzelbilder/</code>: je Fassung (<code>_ea</code>, <code>_neu</code> = Pilot 1,
-<code>_neu2</code> = nachgebessert) und alle nebeneinander.</p>
+<h2>Single images</h2>
+<p class="mu">1:1 sections in the folder <code>einzelbilder/</code>: per version (<code>_ea</code>, <code>_neu</code> = pilot 1,
+<code>_neu2</code> = reworked) and all side by side.</p>
 <ul class="einzel">__EINZEL__</ul>
 </main>
 <script>
-const FASSUNGEN = __FASSUNGEN__;
-let fassung = FASSUNGEN[FASSUNGEN.length - 1][0], zoom = 2;
-function setzen(f) {
-  fassung = f;
+const VERSIONS = __VERSIONS__;
+let version = VERSIONS[VERSIONS.length - 1][0], zoom = 2;
+function choose(f) {
+  version = f;
   document.querySelectorAll('.spalte').forEach(s => s.classList.toggle('gewaehlt', s.dataset.f === f));
   document.querySelectorAll('button[data-f]').forEach(b => b.classList.toggle('an', b.dataset.f === f));
 }
-document.querySelectorAll('button[data-f]').forEach(b => b.onclick = () => setzen(b.dataset.f));
+document.querySelectorAll('button[data-f]').forEach(b => b.onclick = () => choose(b.dataset.f));
 document.getElementById('bAlle').onclick = e => { document.body.classList.toggle('alle'); e.target.classList.toggle('an'); };
 document.addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault();
-  const i = FASSUNGEN.findIndex(x => x[0] === fassung); setzen(FASSUNGEN[(i + 1) % FASSUNGEN.length][0]); } });
+  const i = VERSIONS.findIndex(x => x[0] === version); choose(VERSIONS[(i + 1) % VERSIONS.length][0]); } });
 document.querySelectorAll('button[data-z]').forEach(b => b.onclick = () => {
   zoom = +b.dataset.z; document.querySelectorAll('button[data-z]').forEach(x => x.classList.toggle('an', x === b)); });
 document.querySelectorAll('.bildrahmen').forEach(r => {
@@ -205,7 +205,7 @@ document.querySelectorAll('.bildrahmen').forEach(r => {
   });
   r.addEventListener('mouseleave', () => lupe.style.display = 'none');
 });
-setzen(fassung);
+choose(version);
 </script></body></html>
 '''
 
@@ -216,23 +216,23 @@ def schreibe_seite(teile, einzel):
         out.append('<h2>%s</h2><p class="mu">%s</p>' % (html.escape(titel), html.escape(text)))
         for stamm, unter, vs in figs:
             spalten = []
-            for v, etikett in FASSUNGEN:
+            for v, etikett in VERSIONS:
                 if v in vs:
                     spalten.append('<div class="spalte" data-f="%s"><div class="bildrahmen"><img loading="lazy" src="%s">'
                                    '<span class="etikett">%s</span><div class="lupe"></div></div></div>'
                                    % (v, vs[v], html.escape(etikett)))
                 else:
-                    spalten.append('<div class="spalte" data-f="%s"><div class="fehlt">%s: nicht aufgenommen</div></div>'
+                    spalten.append('<div class="spalte" data-f="%s"><div class="fehlt">%s: not captured</div></div>'
                                    % (v, html.escape(etikett)))
             out.append('<figure><figcaption>%s</figcaption><div class="reihe">%s</div></figure>'
                        % (html.escape(unter), ''.join(spalten)))
-    knoepfe = ''.join('<button data-f="%s">%s</button>' % (v, html.escape(e)) for v, e in FASSUNGEN)
+    knoepfe = ''.join('<button data-f="%s">%s</button>' % (v, html.escape(e)) for v, e in VERSIONS)
     liste = '\n'.join('<li><a href="einzelbilder/%s_nebeneinander.png">%s</a> (%s) -- %s</li>' % (
-        n, n, ', '.join('<a href="einzelbilder/%s_%s.png">%s</a>' % (n, v, dict(FASSUNGEN)[v]) for v in vs),
+        n, n, ', '.join('<a href="einzelbilder/%s_%s.png">%s</a>' % (n, v, dict(VERSIONS)[v]) for v in vs),
         html.escape(t)) for n, t, vs in einzel)
     import json
     seite = (SEITE.replace('__INHALT__', '\n'.join(out)).replace('__EINZEL__', liste)
-             .replace('__KNOEPFE__', knoepfe).replace('__FASSUNGEN__', json.dumps(FASSUNGEN)))
+             .replace('__BUTTONS__', knoepfe).replace('__VERSIONS__', json.dumps(VERSIONS)))
     with open(os.path.join(WURZEL, 'index.html'), 'w', encoding='utf-8') as f:
         f.write(seite)
     print('geschrieben', os.path.join(WURZEL, 'index.html'), sum(len(t[2]) for t in teile), 'Vergleiche,',

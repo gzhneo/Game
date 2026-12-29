@@ -78,6 +78,7 @@
 #include "boxrobj.h"
 #include "predlod.h"
 #include "camera.h"
+#include "mesh.h"
 #include "scene.h"
 #include "segline.h"
 #include "shader.h"
@@ -110,8 +111,10 @@
 #include "shdlib.h"
 
 // timeBeginPeriod/timeEndPeriod
+#if defined(_WIN32)
 #include <windows.h>
 #include <mmsystem.h>
+#endif
 #include "formatinto.h"
 
 
@@ -339,6 +342,7 @@ WW3DErrorType WW3D::Shutdown(void)
 	if (WW3DAssetManager::Get_Instance()) {
 		WW3DAssetManager::Get_Instance()->Free_Assets();
 	}
+	MeshClass::Free_Shared_Memory();
 
 	TextureManagerClass::Shutdown();
 	if (!Lite) {
@@ -1200,7 +1204,15 @@ void WW3D::Make_Screen_Shot( const char * filename_base , const float gamma, con
 	RenderDevice::Get_Surface_Desc(fb, &desc);
 
 	RECT bounds;
+#if defined(_WIN32)
 	GetWindowRect(_Hwnd,&bounds);
+#else
+	// The whole image; there is no window rectangle to ask for.
+	bounds.left = 0;
+	bounds.top = 0;
+	bounds.right = static_cast<LONG>(desc.Width);
+	bounds.bottom = static_cast<LONG>(desc.Height);
+#endif
 
 	WW3DLockedRect lrect;
 
@@ -1504,11 +1516,16 @@ void WW3D::Add_To_Static_Sort_List(RenderObjClass *robj, unsigned int sort_level
 
 void WW3D::Render_And_Clear_Static_Sort_Lists(RenderInfoClass & rinfo)
 {
+	Render_And_Clear_Static_Sort_Lists(rinfo, MAX_SORT_LEVEL, 1);
+}
+
+void WW3D::Render_And_Clear_Static_Sort_Lists(RenderInfoClass & rinfo, unsigned int highest, unsigned int lowest)
+{
 	// The ststic sort lists need to be disabled while we are rendering from them otherwise the
 	// Render() function will just dump the objects right back on the same lists.
 	bool old_enable = AreStaticSortListsEnabled;
 	AreStaticSortListsEnabled = false;
-	CurrentStaticSortLists->Render_And_Clear(rinfo);
+	CurrentStaticSortLists->Render_And_Clear(rinfo, highest, lowest);
 	AreStaticSortListsEnabled = old_enable;
 }
 

@@ -361,7 +361,7 @@ void FiringTracker::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -376,6 +376,10 @@ void FiringTracker::xfer( Xfer *xfer )
 
 	// frame to start cooldown
 	xfer->xferUnsignedInt( &m_frameToStartCooldown );
+
+	// frame to force a reload
+	if( version >= 2 )
+		xfer->xferUnsignedInt( &m_frameToForceReload );
 
 }  // end xfer
 

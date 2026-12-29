@@ -1,5 +1,5 @@
-# Skirmish (USA gegen eine KI), nach einer Minute ueber das Spielmenue verlassen ("Spiel beenden",
-# Rueckfrage mit Ja), Punkteanzeige, Hauptmenue, beenden.
+# Skirmish (USA against an AI), after a minute leave through the game menu ("End game",
+# confirm with Yes), score screen, main menu, quit.
 mainMenu
 click MainMenu.wnd:ButtonSinglePlayer
 click MainMenu.wnd:ButtonSkirmish

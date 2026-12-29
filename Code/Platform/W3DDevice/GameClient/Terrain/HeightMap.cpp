@@ -65,6 +65,7 @@
 #include "Common/PerfTimer.h"
 #include "Engine/JobSystem.h"
 
+#include <algorithm>
 #include <cfloat>
 #include <memory>
 #include <vector>
@@ -75,6 +76,7 @@
 
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/TerrainLogic.h"
+#include "W3DDevice/GameClient/RockMantleTiles.h"
 #include "W3DDevice/GameClient/TerrainTessMask.h"
 #include "W3DDevice/GameClient/TerrainTex.h"
 #include "W3DDevice/GameClient/W3DDynamicLight.h"
@@ -162,9 +164,12 @@ void HeightMapRenderObjClass::freeIndexVertexBuffers(void)
 Int HeightMapRenderObjClass::freeMapResources(void)
 {
 	BaseHeightMapRenderObjClass::freeMapResources();
+	m_rayTileVersions.clear();
 	freeIndexVertexBuffers();
 	delete m_tessMask;
 	m_tessMask = nullptr;
+	delete m_rockMantle;
+	m_rockMantle = nullptr;
 
 	return 0;
 }
@@ -1057,7 +1062,7 @@ The vertex coordinates and texture coordinates, as well as static lighting are u
 */
 Int HeightMapRenderObjClass::updateBlock(Int x0, Int y0, Int x1, Int y1,  WorldHeightMap *pMap, RefRenderObjListIterator *pLightsIterator)
 {	
-	++m_heightFieldVersion;
+	// No new height field version here: this also runs when the drawn window only scrolls over the same data.
 #ifdef _DEBUG
 	DEBUG_ASSERTCRASH(x0>=0,  ("HeightMapRenderObjClass::UpdateBlock parameters extend beyond left edge."));
 	DEBUG_ASSERTCRASH(y0>=0,  ("HeightMapRenderObjClass::UpdateBlock parameters extend beyond bottom edge."));
@@ -1295,6 +1300,7 @@ shaders, and materials.*/
 Int HeightMapRenderObjClass::initHeightData(Int x, Int y, WorldHeightMap *pMap, RefRenderObjListIterator *pLightsIterator, Bool updateExtraPassTiles)
 {	
 	++m_heightFieldVersion;
+	m_rayTileVersions.clear();
 	BaseHeightMapRenderObjClass::initHeightData(x, y, pMap, pLightsIterator, updateExtraPassTiles);
 	Int i,j;
 //	Int	vertsPerRow=x*2-2;
@@ -1415,9 +1421,14 @@ Int HeightMapRenderObjClass::initHeightData(Int x, Int y, WorldHeightMap *pMap, 
 #ifdef USE_NORMALS	 
 			m_vertexBufferTiles[i]=NEW_REF(DeviceVertexBufferClass,(RENDER_FVF_XYZNUV2,numVertex,DeviceVertexBufferClass::USAGE_DEFAULT));
 #else
-			m_vertexBufferTiles[i]=NEW_REF(DeviceVertexBufferClass,(DEVICE_VERTEX_FORMAT,static_cast<unsigned short>(numVertex),DeviceVertexBufferClass::USAGE_DEFAULT));
+			m_vertexBufferTiles[i]=NEW_REF(DeviceVertexBufferClass,(DEVICE_VERTEX_FORMAT,static_cast<unsigned>(numVertex),DeviceVertexBufferClass::USAGE_DEFAULT));
 #endif
 			m_vertexBufferBackup[i] = NEW char[numVertex*sizeof(VERTEX_FORMAT)];
+			// Tiles are drawn whole, but cells beyond the edge of the map are never written: all zero they are
+			// degenerate triangles.
+			memset(m_vertexBufferBackup[i], 0, numVertex*sizeof(VERTEX_FORMAT));
+			DeviceVertexBufferClass::WriteLockClass lockVtxBuffer(m_vertexBufferTiles[i]);
+			memset(lockVtxBuffer.Get_Vertex_Array(), 0, numVertex*sizeof(VERTEX_FORMAT));
 		} 
 
 		//go with a preset material for now.
@@ -1613,7 +1624,9 @@ void HeightMapRenderObjClass::On_Frame_Update(void)
 		// Same selection and values as doTheDynamicLight.
 		static_assert(MAX_ENABLED_DYNAMIC_LIGHTS <= RenderTerrainDynamicLight::MAX_LIGHTS, "too many dynamic lights");
 		RenderTerrainDynamicLight lights[MAX_ENABLED_DYNAMIC_LIGHTS];
-		UnsignedInt count = 0;
+		// The lights of the terrain first; those of the light pass behind them, which only the particles take from here.
+		std::stable_partition(enabledLights, enabledLights+numDynaLights, [](W3DDynamicLight *l) { return !l->isInLightPass(); });
+		UnsignedInt count = 0, terrainCount = 0;
 		for (k=0; k<numDynaLights; k++) {
 			W3DDynamicLight *pLight = enabledLights[k];
 			if (!pLight->isEnabled()) {
@@ -1653,8 +1666,11 @@ void HeightMapRenderObjClass::On_Frame_Update(void)
 			out.ambient[1] = ambient.Y;
 			out.ambient[2] = ambient.Z;
 			count++;
+			if (!pLight->isInLightPass()) {
+				terrainCount = count;
+			}
 		}
-		RenderDevice::Set_Terrain_Dynamic_Lights(lights, count);
+		RenderDevice::Set_Terrain_Dynamic_Lights(lights, count, terrainCount);
 		return;
 	}
 	if (numDynaLights > 0) {
@@ -1765,6 +1781,8 @@ void HeightMapRenderObjClass::On_Frame_Update(void)
 void HeightMapRenderObjClass::staticLightingChanged( void )
 {
 	BaseHeightMapRenderObjClass::staticLightingChanged();
+	// A loaded savegame replaces the heights and ends up here.
+	m_rayTileVersions.clear();
 }
 
 //=============================================================================
@@ -1776,6 +1794,7 @@ two cells), not the whole window. Scorches and road lighting follow as with a li
 void HeightMapRenderObjClass::heightsChanged( const IRegion2D &range )
 {
 	++m_heightFieldVersion;
+	invalidateRayTiles(range.lo.x, range.lo.y, range.hi.x, range.hi.y);
 	IRegion2D grown;
 	grown.lo.x = range.lo.x - 2;
 	grown.lo.y = range.lo.y - 2;
@@ -1892,6 +1911,142 @@ static Int clampDrawOrgToNear(Int org, Real nearMin, Real nearMax, Int size, Int
 	if (org > lo)
 		org = lo;
 	return org;
+}
+
+//=============================================================================
+// Ray tracing tiles
+//=============================================================================
+// The ray traced shadows (RenderDevice::Terrain_Ray_Tiles_Wanted) take the terrain from tiles fixed to the map instead of the
+// drawn vertex buffers: those are a window that moves with the camera and are rewritten as it moves. A tile is a square of
+// VERTEX_BUFFER_TILE_LENGTH cells at multiples of that length from the map's origin; its positions are the ones fillVB writes
+// for the same cells (same vertex order, same flipped diagonals, same arithmetic).
+// A tile's version moves when the heights of its cells change. The heights change in three places only: a building flattens
+// the ground (W3DTerrainVisual::setRawMapHeight, heightsChanged), a saved game replaces them (staticLightingChanged) and a
+// map is loaded (initHeightData, freeMapResources). The cell flips follow the heights and the texture blends, which stay
+// as they are in a running game.
+
+// Versions come from one counter, so one never comes up twice, not even for another map.
+static unsigned s_rayTileVersion = 0;
+
+void HeightMapRenderObjClass::invalidateRayTiles(Int x0, Int y0, Int x1, Int y1)
+{
+	if (m_rayTileVersions.empty() || !m_map) {
+		return;		// the tiles are made from the current heights when they are first asked for
+	}
+	const Int tilesX = (m_map->getXExtent() - 2) / VERTEX_BUFFER_TILE_LENGTH + 1;
+	const Int tilesY = (m_map->getYExtent() - 2) / VERTEX_BUFFER_TILE_LENGTH + 1;
+	// A cell reads the heights of its four corners, so a changed height touches the cell above and to the left as well.
+	// The range gets a margin on every side: the neighbors of the changed heights are not worth working out.
+	const Int margin = 2;
+	Int tx0 = (x0 - margin) / VERTEX_BUFFER_TILE_LENGTH;
+	Int ty0 = (y0 - margin) / VERTEX_BUFFER_TILE_LENGTH;
+	Int tx1 = (x1 + margin) / VERTEX_BUFFER_TILE_LENGTH;
+	Int ty1 = (y1 + margin) / VERTEX_BUFFER_TILE_LENGTH;
+	if (x0 - margin < 0) tx0 = 0;
+	if (y0 - margin < 0) ty0 = 0;
+	if (tx1 >= tilesX) tx1 = tilesX - 1;
+	if (ty1 >= tilesY) ty1 = tilesY - 1;
+	for (Int ty = ty0; ty <= ty1; ++ty) {
+		for (Int tx = tx0; tx <= tx1; ++tx) {
+			m_rayTileVersions[static_cast<size_t>(ty * tilesX + tx)] = ++s_rayTileVersion;
+		}
+	}
+}
+
+void HeightMapRenderObjClass::fillRayTileCallback(void *user, int originX, int originY, float *positions)
+{
+	static_cast<HeightMapRenderObjClass *>(user)->fillRayTile(originX, originY, positions);
+}
+
+void HeightMapRenderObjClass::fillRayTile(Int originX, Int originY, float *positions)
+{
+	const Int cells = VERTEX_BUFFER_TILE_LENGTH;
+	memset(positions, 0, static_cast<size_t>(cells) * cells * 4 * 3 * sizeof(float));
+	if (!m_map) {
+		return;
+	}
+	const UnsignedByte *data = m_map->getDataPtr();
+	const Int width = m_map->getXExtent();
+	const Int height = m_map->getYExtent();
+	for (Int row = 0; row < cells; ++row) {
+		const Int cy = originY + row;
+		for (Int col = 0; col < cells; ++col) {
+			const Int cx = originX + col;
+			float *v = positions + (static_cast<size_t>(row) * cells + col) * 12;
+			if (cx < 0 || cy < 0 || cx >= width - 1 || cy >= height - 1) {
+				continue;		// no cell on the map: the zero vertices make no triangle
+			}
+			// The corners in the order fillVB writes them: top-left, top-right, bottom-right, bottom-left.
+			float corner[4][3];
+			for (Int k = 0; k < 4; ++k) {
+				const Int dx = (k == 1 || k == 2) ? 1 : 0;
+				const Int dy = (k == 2 || k == 3) ? 1 : 0;
+				float x = static_cast<float>(cx + dx);
+				float y = static_cast<float>(cy + dy);
+				x = ADJUST_FROM_INDEX_TO_REAL(x);
+				y = ADJUST_FROM_INDEX_TO_REAL(y);
+				corner[k][0] = x;
+				corner[k][1] = y;
+				corner[k][2] = (static_cast<float>(data[(cx + dx) + width * (cy + dy)])) * MAP_HEIGHT_SCALE;
+			}
+			float U[4], V[4];
+			UnsignedByte alpha[4];
+			Bool flipForBlend = false;
+			m_map->getAlphaUVData(cx - m_map->getDrawOrgX(), cy - m_map->getDrawOrgY(), U, V, alpha, &flipForBlend, HALF_RES_MESH);
+			// A flipped cell rotates its vertices by one (FLIP_TRIANGLES), which turns the diagonal.
+			for (Int k = 0; k < 4; ++k) {
+				const Int from = flipForBlend ? (k + 1) % 4 : k;
+				v[k * 3] = corner[from][0];
+				v[k * 3 + 1] = corner[from][1];
+				v[k * 3 + 2] = corner[from][2];
+			}
+		}
+	}
+}
+
+Bool HeightMapRenderObjClass::reportRayTiles(void)
+{
+	if (HALF_RES_MESH || !m_map || !RenderDevice::Terrain_Ray_Tiles_Wanted()) {
+		return FALSE;
+	}
+	const Int cellsX = m_map->getXExtent() - 1;
+	const Int cellsY = m_map->getYExtent() - 1;
+	if (cellsX <= 0 || cellsY <= 0) {
+		return FALSE;
+	}
+	const Int tilesX = (cellsX - 1) / VERTEX_BUFFER_TILE_LENGTH + 1;
+	const Int tilesY = (cellsY - 1) / VERTEX_BUFFER_TILE_LENGTH + 1;
+	if (m_rayTileVersions.size() != static_cast<size_t>(tilesX) * static_cast<size_t>(tilesY)) {
+		m_rayTileVersions.assign(static_cast<size_t>(tilesX) * static_cast<size_t>(tilesY), ++s_rayTileVersion);
+	}
+	// The cells of the drawn window: m_x by m_y grid points from the draw origin.
+	Int firstX = m_map->getDrawOrgX();
+	Int firstY = m_map->getDrawOrgY();
+	Int lastX = firstX + m_x - 2;
+	Int lastY = firstY + m_y - 2;
+	if (firstX < 0) firstX = 0;
+	if (firstY < 0) firstY = 0;
+	if (lastX > cellsX - 1) lastX = cellsX - 1;
+	if (lastY > cellsY - 1) lastY = cellsY - 1;
+	if (lastX < firstX || lastY < firstY) {
+		return FALSE;
+	}
+	m_rayTiles.clear();
+	for (Int ty = firstY / VERTEX_BUFFER_TILE_LENGTH; ty <= lastY / VERTEX_BUFFER_TILE_LENGTH; ++ty) {
+		for (Int tx = firstX / VERTEX_BUFFER_TILE_LENGTH; tx <= lastX / VERTEX_BUFFER_TILE_LENGTH; ++tx) {
+			RenderTerrainRayTile tile;
+			tile.x = tx * VERTEX_BUFFER_TILE_LENGTH;
+			tile.y = ty * VERTEX_BUFFER_TILE_LENGTH;
+			tile.version = m_rayTileVersions[static_cast<size_t>(ty * tilesX + tx)];
+			m_rayTiles.push_back(tile);
+		}
+	}
+	RenderTerrainRayTiles tiles;
+	tiles.tiles = m_rayTiles.data();
+	tiles.count = static_cast<unsigned>(m_rayTiles.size());
+	tiles.fill = &HeightMapRenderObjClass::fillRayTileCallback;
+	tiles.user = this;
+	return RenderDevice::Set_Terrain_Ray_Tiles(&tiles);
 }
 
 //=============================================================================
@@ -2234,7 +2389,9 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 	
 	Int i,j,devicePasses;
 	W3DShaderManager::ShaderTypes st = W3DShaderManager::ST_TERRAIN_BASE;
-	Bool doCloud = TheGlobalData->m_useCloudMap;
+	// The cloud field of the renderer shades the whole picture and takes the place of the cloud texture.
+	const Bool cloudField = RenderDevice::Cloud_Field_Active();
+	Bool doCloud = TheGlobalData->m_useCloudMap && !cloudField;
 
 	Matrix3D tm(Transform);
 	// If there are trees, tell them to draw at the transparent time to draw.
@@ -2375,7 +2532,8 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 		}
 		m_tessMask->update(m_map, scorchDiscs, m_numScorches);
 	}
-	if (m_map && (terrainPixelLight || terrainTess || shaderLights))
+	const Bool groundMist = RenderDevice::Get_Effect_Settings().ground_mist > 0.0f && RenderDevice::Shadow_Maps_Active();
+	if (m_map && (terrainPixelLight || terrainTess || shaderLights || groundMist))
 	{
 		RenderDevice::Set_Terrain_Height_Field(m_map->getDataPtr(), m_map->getXExtent(), m_map->getYExtent(),
 			m_map->getBorderSize(), MAP_XY_FACTOR, MAP_HEIGHT_SCALE, m_heightFieldVersion);
@@ -2417,6 +2575,17 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 			if (tm[row][col] != ((row == col) ? 1.0f : 0.0f))
 				cullTiles = FALSE;
 	const Bool shadowMaps = RenderDevice::Shadow_Maps_Active();
+	// The ray traced scene (Terrain_Ray_Tiles_Wanted) takes tiles fixed to the map instead of the terrain's tile draws.
+	const Bool rayTiles = cullTiles && reportRayTiles();
+	// The rock mantle is lit per pixel from the prelighting constants and exists only for the terrain pixel shaders (one pass).
+	const Bool rockMantle = terrainDetail && cullTiles && m_map && m_gpuStaticLighting && !m_disableTextures && devicePasses == 1
+		&& Is_Hidden() == 0 && RenderDevice::Terrain_Mantle_Available();
+	if (rockMantle) {
+		if (!m_rockMantle)
+			m_rockMantle = NEW RockMantleTiles;
+		m_rockMantle->update(m_map, m_heightFieldVersion, m_stageZeroTexture, RenderDevice::Get_Effect_Settings().rock_mantle,
+			m_map->getDrawOrgX(), m_map->getDrawOrgY(), m_map->getDrawOrgX() + m_x - 2, m_map->getDrawOrgY() + m_y - 2);
+	}
  	for (pass=0; pass<devicePasses; pass++) {
 #ifdef TIMING_TESTS
 #endif
@@ -2449,19 +2618,38 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 				if (Is_Hidden() == 0) {
 					if (casterOnly)
 						RenderDevice::Set_Shadow_Caster_Only(true);
-					RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>(numPolys), 0,	static_cast<unsigned short>(numVertex));
+					RenderDevice::Draw_Triangles(	0,static_cast<unsigned>(numPolys), 0,	static_cast<unsigned>(numVertex));
 					if (casterOnly)
 						RenderDevice::Set_Shadow_Caster_Only(false);
 				}
 
 			}
 	}		
+	if (rayTiles)
+		RenderDevice::Set_Terrain_Ray_Tiles(nullptr);
 
 	if (terrainDetail)
-	{
 		RenderDevice::Set_Terrain_Tessellation(false);
-		RenderDevice::Set_Terrain_Detail(false);
+	// After the end of the ray tracing tiles: the mantle is a caster of its own, the tiles hold only the terrain.
+	if (rockMantle)
+	{
+		if (RenderDevice::Terrain_Mantle_Rays()) {
+			// The rays need the whole mantle in their scene and its visible points before it can be shaded.
+			RenderDevice::Set_Terrain_Mantle(RENDER_MANTLE_CASTERS);
+			m_rockMantle->draw(&rinfo.Camera, RockMantleTiles::DRAW_CASTERS);
+			RenderDevice::Set_Terrain_Mantle(RENDER_MANTLE_DEPTH);
+			m_rockMantle->draw(&rinfo.Camera, RockMantleTiles::DRAW_VISIBLE);
+			RenderDevice::Trace_Terrain_Mantle();
+			RenderDevice::Set_Terrain_Mantle(RENDER_MANTLE_COLOR);
+			m_rockMantle->draw(&rinfo.Camera, RockMantleTiles::DRAW_VISIBLE);
+		} else {
+			RenderDevice::Set_Terrain_Mantle(RENDER_MANTLE_COLOR);
+			m_rockMantle->draw(&rinfo.Camera, (shadowMaps || rayTiles) ? RockMantleTiles::DRAW_ALL : RockMantleTiles::DRAW_VISIBLE);
+		}
+		RenderDevice::Set_Terrain_Mantle(RENDER_MANTLE_OFF);
 	}
+	if (terrainDetail)
+		RenderDevice::Set_Terrain_Detail(false);
 	if (shaderLights)
 		RenderDevice::Enable_Terrain_Dynamic_Lights(false);
 
@@ -2543,6 +2731,12 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 			renderTerrainPass(&rinfo.Camera, true);
 			if (shroudTess)
 				RenderDevice::Set_Terrain_Tessellation(false);
+			if (rockMantle)
+			{
+				RenderDevice::Enable_Terrain_Dynamic_Lights(true);
+				m_rockMantle->draw(&rinfo.Camera, RockMantleTiles::DRAW_VISIBLE);
+				RenderDevice::Enable_Terrain_Dynamic_Lights(false);
+			}
 			rinfo.Peek_Additional_Pass(0)->UnInstall_Materials();
 		}
 
@@ -2550,7 +2744,7 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 		RenderDevice::Apply_Render_State_Changes();
 	}
 	else
-			m_bridgeBuffer->drawBridges(&rinfo.Camera, m_disableTextures, m_stageTwoTexture);
+			m_bridgeBuffer->drawBridges(&rinfo.Camera, m_disableTextures, cloudField ? nullptr : m_stageTwoTexture);
 
   if ( m_waypointBuffer ) 
 	  m_waypointBuffer->drawWaypoints(rinfo);
@@ -2595,7 +2789,7 @@ void HeightMapRenderObjClass::renderTerrainPass(CameraClass *pCamera, Bool cullT
 			}
 			RenderDevice::Set_Vertex_Buffer(m_vertexBufferTiles[j*m_numVBTilesX+i]);
 			if (Is_Hidden() == 0) {
-				RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>(numPolys), 0,	static_cast<unsigned short>(numVertex));
+				RenderDevice::Draw_Triangles(	0,static_cast<unsigned>(numPolys), 0,	static_cast<unsigned>(numVertex));
 			}
 		}
 	if (m_gpuDynamicLights || m_gpuStaticLighting)
@@ -2623,8 +2817,8 @@ void HeightMapRenderObjClass::renderExtraBlendTiles(void)
 	if (maxBlendTiles > 10000)	//we can only fit about 10000 tiles into a single VB.
 		maxBlendTiles = 10000;
 
-	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DEVICE,RENDER_FVF_XYZNDUV2,static_cast<unsigned short>(maxBlendTiles*4));
-	DynamicIBAccessClass ib_access(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned short>(maxBlendTiles*6));
+	DynamicVBAccessClass vb_access(BUFFER_TYPE_DYNAMIC_DEVICE,RENDER_FVF_XYZNDUV2,static_cast<unsigned>(maxBlendTiles*4));
+	DynamicIBAccessClass ib_access(BUFFER_TYPE_DYNAMIC_DEVICE,static_cast<unsigned>(maxBlendTiles*6));
 	{
 
 		DynamicVBAccessClass::WriteLockClass lock(&vb_access);
@@ -2776,7 +2970,7 @@ void HeightMapRenderObjClass::renderExtraBlendTiles(void)
 			RenderDevice::Set_Shader(shader);
 			RenderDevice::Set_Texture(0,nullptr);	//debug mode which draws terrain tiles in white.
 			if (Is_Hidden() == 0) {
-				RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>(indexCount/3), 0,	static_cast<unsigned short>(vertexCount));	//draw a quad, 2 triangles, 4 verts
+				RenderDevice::Draw_Triangles(	0,static_cast<unsigned>(indexCount/3), 0,	static_cast<unsigned>(vertexCount));	//draw a quad, 2 triangles, 4 verts
 				m_numVisibleExtraBlendTiles += indexCount/6;
 			}
 		}
@@ -2788,7 +2982,7 @@ void HeightMapRenderObjClass::renderExtraBlendTiles(void)
 
 			W3DShaderManager::ShaderTypes st = W3DShaderManager::ST_ROAD_BASE;
 
-			Bool doCloud = TheGlobalData->m_useCloudMap;
+			Bool doCloud = TheGlobalData->m_useCloudMap && !RenderDevice::Cloud_Field_Active();
 			if (TheGlobalData->m_timeOfDay == TIME_OF_DAY_NIGHT) {
 				doCloud = false;
 			}
@@ -2823,7 +3017,7 @@ void HeightMapRenderObjClass::renderExtraBlendTiles(void)
 			{
 				W3DShaderManager::setShader(st, pass);
 				if (Is_Hidden() == 0) {
-					RenderDevice::Draw_Triangles(	0,static_cast<unsigned short>(indexCount/3), 0,	static_cast<unsigned short>(vertexCount));	//draw a quad, 2 triangles, 4 verts
+					RenderDevice::Draw_Triangles(	0,static_cast<unsigned>(indexCount/3), 0,	static_cast<unsigned>(vertexCount));	//draw a quad, 2 triangles, 4 verts
 					m_numVisibleExtraBlendTiles += indexCount/6;
 				}
 			}

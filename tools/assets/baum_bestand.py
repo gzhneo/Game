@@ -3,16 +3,16 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour (Electronic Arts).
 # Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Bestand der Bäume, Büsche und Pflanzen: Messwerkzeug, liest EA-Archive nur lesend und
-erzeugt nichts fürs Paket.
+"""Stock of the trees, bushes and plants: measuring tool, reads EA archives read-only and
+produces nothing for the package.
 
-Je Spiel (Zero Hour, Generals) werden die Objekt-INIs gelesen (Object und ObjectReskin samt Erbe), alle Objekte mit
-KindOf/EditorSorting SHRUBBERY oder einem Modell PT* ausgewählt, ihre Modelle (Dreiecke, Ecken, Texturen, Alphatest,
-Knochen AFLAME*) und Texturen (Größe, Format) bestimmt und die Instanzen über alle Karten der Kartenarchive gezählt.
+Per game (Zero Hour, Generals) the object INIs are read (Object and ObjectReskin with inheritance), all objects with
+KindOf/EditorSorting SHRUBBERY or a model PT* selected, their models (triangles, vertices, textures, alpha test,
+bones AFLAME*) and textures (size, format) determined and the instances counted over all maps of the map archives.
 
-  python tools/assets/baum_bestand.py                 Markdown-Tabellen (Objekte, Arten, Texturen) auf stdout
-  python tools/assets/baum_bestand.py --json <datei>  zusätzlich alle Rohdaten als JSON
-  python tools/assets/baum_bestand.py --karten        dazu Bauminstanzen je Karte
+  python tools/assets/baum_bestand.py                 Markdown tables (objects, kinds, textures) on stdout
+  python tools/assets/baum_bestand.py --json <file>   additionally all raw data as JSON
+  python tools/assets/baum_bestand.py --karten        plus tree instances per map
 """
 import argparse
 import collections
@@ -32,7 +32,7 @@ import pfade  # noqa: E402
 ZH = pfade.assets('zh')
 GEN = pfade.assets('generals')
 SPIELE = {
-    # Reihenfolge je Liste: vorderes Archiv gewinnt (Zero Hour vor den Generals-Grunddaten)
+    # order per list: the front archive wins (Zero Hour before the Generals base data)
     'ZH': {
         'ini': [ZH + r'\INIZH.big'],
         'w3d': [ZH + r'\W3DZH.big', ZH + r'\ZH_Generals\W3D.big'],
@@ -49,16 +49,16 @@ SPIELE = {
     },
 }
 
-ARTEN = [  # (Muster im Objekt- oder Modellnamen, Art) -- erste Übereinstimmung gilt
-    (r'stump', 'Stumpf'),
-    (r'palm', 'Palme'),
-    (r'blossom|cherry', 'Blütenbaum'),
-    (r'bamboo', 'Bambus'),
-    (r'vine', 'Kletterpflanze'),
-    (r'bush|shrub|hedge', 'Busch'),
-    (r'grass|fern|flower', 'Gras/Farn'),
-    (r'pine|fir|spruce|cypress|arborvitae|cedar', 'Nadelbaum'),
-    (r'tree|oak|maple|dogwo|birch|willow|bonsai|orange|elm', 'Laubbaum'),
+ARTEN = [  # (pattern in the object or model name, kind) -- the first match applies
+    (r'stump', 'stump'),
+    (r'palm', 'palm'),
+    (r'blossom|cherry', 'blossom tree'),
+    (r'bamboo', 'bamboo'),
+    (r'vine', 'climber'),
+    (r'bush|shrub|hedge', 'bush'),
+    (r'grass|fern|flower', 'grass/fern'),
+    (r'pine|fir|spruce|cypress|arborvitae|cedar', 'conifer'),
+    (r'tree|oak|maple|dogwo|birch|willow|bonsai|orange|elm', 'broadleaf tree'),
 ]
 
 
@@ -209,7 +209,7 @@ def art(d):
     return 'Sonstiges'
 
 
-# --- W3D und Texturen ------------------------------------------------------------------------------
+# --- W3D and textures ------------------------------------------------------------------------------
 
 def abschnitte(daten):
     p = 0
@@ -264,7 +264,7 @@ def w3d_auswerten(daten):
 def modell(w3d, name, cache):
     if name.lower() in cache:
         return cache[name.lower()]
-    # 'Datei.Netz' nennt ein Netz in einer Datei
+    # 'File.Mesh' names a mesh in a file
     daten = w3d.lesen('art\\w3d\\%s.w3d' % name.split('.')[0])
     r = w3d_auswerten(daten) if daten else None
     if r and not r['knochen'] and r['hierarchie'] and r['hierarchie'].lower() != name.lower():
@@ -308,11 +308,11 @@ def karten_objekte(archiv):
             f.seek(off)
             try:
                 d = f.read(gr)
-                # 'ZL5\0' + Länge: zlib statt RefPack (eine Generals-Karte)
+                # 'ZL5\0' + length: zlib instead of RefPack (one Generals map)
                 d = zlib.decompress(d[8:]) if d[:2] == b'ZL' else unpack_map(d)
                 names, top = parse_chunks(d)
             except Exception as e:  # noqa: BLE001
-                print('Karte nicht lesbar: %s (%s)' % (schl, e), file=sys.stderr)
+                print('Map not readable: %s (%s)' % (schl, e), file=sys.stderr)
                 continue
         z = collections.Counter()
         if 'ObjectsList' in top:
@@ -330,7 +330,7 @@ def karten_objekte(archiv):
         yield orig.split('\\')[-2], z
 
 
-# --- Ablauf ------------------------------------------------------------------------------------------
+# --- Flow ------------------------------------------------------------------------------------------
 
 def bestand():
     erg = {}
@@ -352,7 +352,7 @@ def bestand():
                 mods.append(eintrag)
             baumtex = None
             if d['treetex']:
-                # wie W3DTreeBuffer::updateTexture: erst Art/Terrain, dann Art/Textures, nur die TGA selbst
+                # like W3DTreeBuffer::updateTexture: first Art/Terrain, then Art/Textures, only the TGA itself
                 g = bildgroesse(ter.lesen('art\\terrain\\' + d['treetex'].lower()))
                 if g is None:
                     g = bildgroesse(tex.lesen('art\\textures\\' + d['treetex'].lower()))
@@ -376,7 +376,7 @@ def bestand():
                 elif obj not in objs and re.search(r'tree|bush|shrub|palm|pine|grass|plant', obj):
                     unbekannt[obj] += n
             karten[karte] = je
-        # alle pt*-Texturen unter art/textures und Baum-TGAs unter art/terrain
+        # all pt* textures under art/textures and tree TGAs under art/terrain
         pt_tex = {}
         for schl in tex.namen('art\\textures\\pt'):
             pt_tex[schl.split('\\')[-1]] = bildgroesse(tex.lesen(schl))
@@ -411,7 +411,7 @@ def besonderheiten(o):
     if any(k.startswith('AFLAME') for m in o['modelle'] if m.get('knochen') for k in [x.upper() for x in m['knochen']]):
         b.append('AFLAME-Knochen')
     if o['stumpf']:
-        b.append('Stumpf ' + o['stumpf'])
+        b.append('stump ' + o['stumpf'])
     if o['name'].lower().startswith('cine'):
         b.append('Film')
     return ', '.join(b)
@@ -421,8 +421,8 @@ def ausgeben(erg, je_karte):
     for spiel, e in erg.items():
         objs = e['objekte']
         summe = sum(o['instanzen'] for o in objs.values())
-        print('\n## %s: %d Pflanzenobjekte, %d Instanzen auf %d Karten\n' % (spiel, len(objs), summe, len(e['karten'])))
-        print('| Objekt | Art | Modell(e) | Textur(en) | Dr. | Puffer | Instanzen | Anteil | Karten | Besonderheiten |')
+        print('\n## %s: %d plant objects, %d instances on %d maps\n' % (spiel, len(objs), summe, len(e['karten'])))
+        print('| Object | Kind | Model(s) | Texture(s) | Tris | Buffer | Instances | Share | Maps | Notes |')
         print('|---|---|---|---|---|---|---|---|---|---|')
         for o in sorted(objs.values(), key=lambda o: (-o['instanzen'], o['name'])):
             m0 = o['modelle'][0] if o['modelle'] else {}
@@ -433,33 +433,33 @@ def ausgeben(erg, je_karte):
                 for t, g in m.get('texturdateien', []):
                     texs.append('%s (%s)' % (t, groesse_text(g)))
             print('| %s | %s | %s | %s | %s | %s | %d | %.1f %% | %d | %s |' % (
-                o['name'], o['art'], ', '.join(m['name'] + ('' if m['gefunden'] else ' (fehlt)') for m in o['modelle']),
+                o['name'], o['art'], ', '.join(m['name'] + ('' if m['gefunden'] else ' (missing)') for m in o['modelle']),
                 '; '.join(texs), m0.get('dreiecke', '--'), 'ja' if o['puffer'] else 'nein', o['instanzen'],
                 100.0 * o['instanzen'] / summe if summe else 0, o['karten'], besonderheiten(o)))
         arten = collections.Counter()
         for o in objs.values():
             arten[o['art']] += o['instanzen']
-        print('\n| Art | Instanzen | Anteil |\n|---|---|---|')
+        print('\n| Kind | Instances | Share |\n|---|---|---|')
         for a, n in arten.most_common():
             print('| %s | %d | %.1f %% |' % (a, n, 100.0 * n / summe if summe else 0))
         if e['unbekannt']:
-            print('\nKartenobjekte ohne INI-Eintrag mit Pflanzennamen: %s' % e['unbekannt'])
-        print('\npt*-Texturen unter art/textures: %d; pt*-TGAs unter art/terrain: %d; pt*-Modelle: %d' % (
+            print('\nMap objects without an INI entry with plant names: %s' % e['unbekannt'])
+        print('\npt* textures under art/textures: %d; pt* TGAs under art/terrain: %d; pt* models: %d' % (
             len(e['pt_texturen']), len(e['pt_terrain']), len(e['pt_w3d'])))
         groessen = collections.Counter(groesse_text(g) for g in e['pt_texturen'].values())
-        print('Texturgrößen art/textures: %s' % dict(groessen.most_common()))
+        print('Texture sizes art/textures: %s' % dict(groessen.most_common()))
         groessen = collections.Counter(groesse_text(g) for g in e['pt_terrain'].values())
-        print('Texturgrößen art/terrain: %s' % dict(groessen.most_common()))
+        print('Texture sizes art/terrain: %s' % dict(groessen.most_common()))
         if je_karte:
-            print('\n| Karte | Bauminstanzen | Arten |\n|---|---|---|')
+            print('\n| Map | Tree instances | Kinds |\n|---|---|---|')
             for k, je in sorted(e['karten'].items(), key=lambda kv: -sum(kv[1].values())):
                 print('| %s | %d | %d |' % (k, sum(je.values()), len(je)))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--json', help='Rohdaten als JSON in diese Datei')
-    ap.add_argument('--karten', action='store_true', help='Bauminstanzen je Karte ausgeben')
+    ap.add_argument('--json', help='raw data as JSON into this file')
+    ap.add_argument('--karten', action='store_true', help='print tree instances per map')
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding='utf-8')
     erg = bestand()

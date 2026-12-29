@@ -105,7 +105,7 @@ public:
 
 	/// Number of blocks that ended with an exception. An exception from a job is caught and
 	/// logged (nobody on a worker thread could catch it), and the block counts as done --
-	/// otherwise the caller would wait forever.
+	/// otherwise the caller would wait forever. parallelFor then throws the first one to its caller.
 	unsigned long long jobExceptionCount() const;
 
 	/// Upper bound for the worker count. -workers and Options.ini are user input; without a cap

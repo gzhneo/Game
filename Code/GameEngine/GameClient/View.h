@@ -130,6 +130,7 @@ public:
 	virtual Int getWidth( void ) { return m_width; }
 	virtual void setHeight( Int height ) { m_height = height; }
 	virtual Int getHeight( void ) { return m_height; }
+	virtual Int getViewportHeight( void ) const { return m_height; }						///< drawn rows, at least getHeight()
 	virtual void setOrigin( Int x, Int y) { m_originX=x; m_originY=y;}				///< Sets location of top-left view corner on display 
 	virtual void getOrigin( Int *x, Int *y) { *x=m_originX; *y=m_originY;}			///< Return location of top-left view corner on display
 

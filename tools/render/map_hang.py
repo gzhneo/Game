@@ -2,17 +2,17 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour
 # (Electronic Arts). Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Steile Haenge einer Karte finden: Hoehenfeld aus den Kartendaten lesen, Neigung je Zelle rechnen, die
-groessten zusammenhaengenden Steilflaechen mit ihrer Lage (kartenrelativ wie in den
-Kamerafahrten) ausgeben -- Grundlage fuer die Aufnahmen der Berge.
+"""Find steep slopes of a map: read the height field from the map data, compute the slope per cell, print the
+largest connected steep areas with their position (map-relative as in the
+camera paths) -- basis for the captures of the mountains.
 
-Aufruf:
-  python tools/render/map_hang.py --map "alpine assault"                 (Zero Hour, sonst --spiel generals)
-  python tools/render/map_hang.py --map "fortress avalanche" --bild out.png   Neigungskarte als Bild
-  python tools/render/map_hang.py --alle                                  Anteil steiler Zellen je Karte
+Usage:
+  python tools/render/map_hang.py --map "alpine assault"                 (Zero Hour, otherwise --spiel generals)
+  python tools/render/map_hang.py --map "fortress avalanche" --bild out.png   slope map as an image
+  python tools/render/map_hang.py --alle                                  share of steep cells per map
 
-Neigung wie im Spiel: Hoehe * MAP_HEIGHT_SCALE (0,625), Zellen zu 10 Welteinheiten, zentrale Differenzen.
-Die Lage x, y ist (Index - Rand) / (Breite - 1 - 2 * Rand), also ueber TheTerrainLogic->getExtent().
+Slope as in the game: height * MAP_HEIGHT_SCALE (0.625), cells of 10 world units, central differences.
+The position x, y is (index - border) / (width - 1 - 2 * border), i.e. via TheTerrainLogic->getExtent().
 """
 import argparse
 import math
@@ -43,7 +43,7 @@ def height_map(data):
 
 
 def slopes(w, h, hts):
-    """Neigung in Grad je Gitterpunkt (zentrale Differenzen)."""
+    """Slope in degrees per grid point (central differences)."""
     out = [0.0] * (w * h)
     for y in range(h):
         for x in range(w):
@@ -62,11 +62,11 @@ def load(game, name):
         if nm.endswith(".map") and nm.split("/")[-2] == name.lower():
             f.seek(off)
             return f.read(size)
-    raise SystemExit(f"Karte {name} nicht in {path}")
+    raise SystemExit(f"Map {name} not in {path}")
 
 
 def clusters(w, h, border, sl, limit, grid=12):
-    """Steile Punkte in ein grobes Raster zaehlen; Felder mit den meisten steilen Punkten = Kandidaten."""
+    """Count steep points in a coarse grid; cells with the most steep points = candidates."""
     cols = rows = grid
     count = [[0] * cols for _ in range(rows)]
     hmax = [[0.0] * cols for _ in range(rows)]
@@ -90,7 +90,7 @@ def clusters(w, h, border, sl, limit, grid=12):
 def write_png(path, w, h, sl, hts):
     import zlib
     rows = []
-    for y in range(h - 1, -1, -1):			# Norden oben
+    for y in range(h - 1, -1, -1):			# north at the top
         row = bytearray([0])
         for x in range(w):
             s = min(sl[y * w + x] / 60.0, 1.0)
@@ -110,8 +110,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--map")
     ap.add_argument("--spiel", choices=("zh", "generals"), default="zh")
-    ap.add_argument("--grenze", type=float, default=35.0, help="ab dieser Neigung (Grad) steil")
-    ap.add_argument("--bild", help="Neigungskarte als PNG (rot = steil, gruen = Hoehe)")
+    ap.add_argument("--grenze", type=float, default=35.0, help="steep from this slope (degrees)")
+    ap.add_argument("--bild", help="slope map as PNG (red = steep, green = height)")
     ap.add_argument("--alle", action="store_true")
     a = ap.parse_args()
     if a.alle:
@@ -127,13 +127,13 @@ def main():
                     continue
                 sl = slopes(w, h, hts)
                 steep = sum(1 for s in sl if s >= a.grenze) / len(sl)
-                print(f"{game:9s} {nm.split('/')[-2]:40s} {w:4d}x{h:<4d} steil {100 * steep:5.1f} %  max {max(sl):4.1f} Grad")
+                print(f"{game:9s} {nm.split('/')[-2]:40s} {w:4d}x{h:<4d} steep {100 * steep:5.1f} %  max {max(sl):4.1f} deg")
         return
     w, h, b, hts = height_map(load(a.spiel, a.map))
     sl = slopes(w, h, hts)
-    print(f"{a.map}: {w} x {h}, Rand {b}, Hoehe {min(hts)}..{max(hts)}, max Neigung {max(sl):.1f} Grad")
+    print(f"{a.map}: {w} x {h}, border {b}, height {min(hts)}..{max(hts)}, max slope {max(sl):.1f} deg")
     for n, x, y, m in clusters(w, h, b, sl, a.grenze)[:10]:
-        print(f"  x {x:.3f}  y {y:.3f}  steile Punkte {n:4d}  max {m:4.1f} Grad")
+        print(f"  x {x:.3f}  y {y:.3f}  steep points {n:4d}  max {m:4.1f} deg")
     if a.bild:
         write_png(a.bild, w, h, sl, hts)
 

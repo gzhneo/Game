@@ -7,6 +7,7 @@
 // MainWindowMapSize.cpp -- a new map and a new size for the open one.
 
 #include "App/MainWindow.h"
+#include "App/Common.h"
 
 #include "App/EngineClient.h"
 #include "App/Language.h"
@@ -90,7 +91,7 @@ std::optional<MapEditorCore::NewMapOptions> MainWindow::newMapOptions(const QStr
 	{
 		if (info.blendEdge)
 			continue;
-		const QString name = QString::fromLatin1(info.name);
+		const QString name = latin(info.name);
 		if (name == texture || (!chosen && texture.isEmpty() && name.contains(QStringLiteral("Grass"), Qt::CaseInsensitive)))
 			chosen = &info;
 	}
@@ -155,9 +156,9 @@ void MainWindow::newMapDialog()
 	const std::optional<MapEditorCore::NewMapOptions> preset = newMapOptions(s_newMap.texture, nullptr);
 	for (const MeTerrainInfo &info : EngineClient::instance().terrains())
 		if (!info.blendEdge)
-			texture->addItem(QString::fromLatin1(info.name));
+			texture->addItem(latin(info.name));
 	if (preset)
-		texture->setCurrentText(QString::fromStdString(preset->texture));
+		texture->setCurrentText(latin(preset->texture));
 	form->addRow(T("Texture"), texture);
 	auto *water = new QCheckBox(T("Water area over the whole map"));
 	water->setChecked(s_newMap.water);

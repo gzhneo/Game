@@ -34,6 +34,7 @@
 // different .cpp files, so I bit the bullet and included it here.
 // PLEASE DO NOT ABUSE WINDOWS OR IT WILL BE REMOVED ENTIRELY. :-)
 //--------------------------------------------------------------------------------- System Includes 
+#if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -76,6 +77,28 @@
 #include <time.h>
 #include <winerror.h>
 #include <winreg.h>
+#else
+// Without the Windows headers: only the types and the C and C++ library headers the engine uses.
+#include "Lib/GzhTypes.h"
+#include "Lib/GzhSystem.h"
+#include "Lib/GzhFile.h"
+
+#include <assert.h>
+#include <ctype.h>
+#include <float.h>
+#include <fstream>
+#include <limits.h>
+#include <math.h>
+#include <memory.h>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <time.h>
+#endif // _WIN32
 
 //------------------------------------------------------------------------------------ STL Includes
 // srj sez: no, include STLTypesdefs below, instead, thanks

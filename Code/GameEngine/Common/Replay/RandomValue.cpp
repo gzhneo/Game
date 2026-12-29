@@ -35,6 +35,7 @@
 #include "Common/crc.h"
 #include "Common/Debug.h"
 #include "GameLogic/GameLogic.h"
+#include "LogicMath/LogicMath.h"
 
 //#define DETERMINISTIC				// to allow repetition for debugging
 
@@ -46,7 +47,7 @@
 //#define DEBUG_RANDOM_LOGIC
 //#define DEBUG_RANDOM_AUDIO
 
-static const Real theMultFactor = 1.0f / (powf(2, 8 * sizeof(UnsignedInt)) - 1.0f);
+static const Real theMultFactor = 1.0f / (LogicMath::powf(2.0f, static_cast<float>(8 * sizeof(UnsignedInt))) - 1.0f);
 
 // Initial seed values.
 static UnsignedInt theGameClientSeed[6] =

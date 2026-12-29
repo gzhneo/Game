@@ -87,6 +87,7 @@ public:
 	}
 
 	virtual Bool shouldExit(const StateMachine* machine) const override;
+	void xferConditions( Xfer *xfer );
 };
 
 
@@ -160,6 +161,7 @@ private:
 
 	ExitConditions m_exitConditions; 
 	AIAttackState *m_attackState;
+	Bool m_reenterAfterLoad = FALSE;		///< the save game does not hold the attack
 	AIEnterState *m_enterState;
 };
 
@@ -168,7 +170,7 @@ class AIGuardIdleState : public State
 {
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(AIGuardIdleState, "AIGuardIdleState")		
 public:
-	AIGuardIdleState( StateMachine *machine ) : State( machine, "AIGuardIdleState" ) { }
+	AIGuardIdleState( StateMachine *machine ) : State( machine, "AIGuardIdleState" ) { m_guardeePos.zero(); }
 	virtual Bool isAttack() const override { return FALSE; }
 	virtual Bool isGuardIdle() const override { return TRUE; }
 	virtual StateReturnType onEnter( void ) override;
@@ -210,6 +212,7 @@ private:
 
 	ExitConditions m_exitConditions; 
 	AIAttackState *m_attackState;
+	Bool m_reenterAfterLoad = FALSE;		///< the save game does not hold the attack
 };
 
 //--------------------------------------------------------------------------------------
@@ -222,6 +225,7 @@ public:
 	AIGuardReturnState( StateMachine *machine ) : AIInternalMoveToState( machine, "AIGuardReturn" ) 
 	{
 		m_nextReturnScanTime = 0;
+		m_reenterAfterLoad = FALSE;
 	}
 	virtual Bool isAttack() const override { return FALSE; }
 	virtual StateReturnType onEnter( void ) override;
@@ -234,6 +238,7 @@ protected:
 	virtual void loadPostProcess() override;
 private:
 	UnsignedInt m_nextReturnScanTime;
+	Bool m_reenterAfterLoad;			///< loaded from a game without the running move
 };
 EMPTY_DTOR(AIGuardReturnState)
 
@@ -270,6 +275,7 @@ private:
 	AIGuardMachine* getGuardMachine() { return static_cast<AIGuardMachine*>(getMachine()); }
 	ExitConditions m_exitConditions; 
 	AIAttackState *m_attackState;
+	Bool m_reenterAfterLoad = FALSE;		///< the save game does not hold the attack
 };
 
 //--------------------------------------------------------------------------------------

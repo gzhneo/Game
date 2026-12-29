@@ -112,7 +112,7 @@ class ObjectDefectionHelper;
 
 enum CommandSourceType : int;	// must match the underlying type of the definition
 enum HackerAttackMode : int;
-enum NameKeyType;
+enum NameKeyType : int;
 enum SpecialPowerType : int;	// must match the underlying type of the definition
 enum WeaponBonusConditionType : int;	// must match the underlying type of the definition
 enum class WeaponChoiceCriteria : int;	// must match the underlying type of the definition

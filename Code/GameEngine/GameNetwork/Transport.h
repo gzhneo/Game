@@ -156,8 +156,12 @@ private:
 	UnsignedInt m_emulatorLogTime;
 	UnsignedInt m_lastRecovery = 0;
 
-	// Packet budget per sender, so one flooding machine cannot crowd out the others
+	// Packet budget per sender, so one flooding machine cannot crowd out the others; a player's own
+	// budget is only charged for packets its keys open
 	::Engine::RateLimiter m_limiter;
+	/// Trying the keys of all peers on a packet from an unknown endpoint is the dearest thing a
+	/// stranger can ask for; a player that moved needs it once.
+	::Engine::RateLimiter m_trialLimiter;
 
 	struct SealedPeer
 	{
@@ -173,6 +177,7 @@ private:
 	Int m_numSealedPeers;
 	UnsignedInt m_unsealableSends;			///< packets not sent: no keys for the destination
 	SealedPeer *findSealedPeer( UnsignedInt addr );
+	static void releaseKeys( SealedPeer &peer );
 
 	// raw datagrams (ring)
 	std::vector<RawDatagram> m_raw;

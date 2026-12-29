@@ -118,6 +118,7 @@ QWidget *MainWindow::buildTopBar()
 		const WorkMode mode = i == 2 ? WorkMode::Objects : (i == 1 ? WorkMode::Terrain : WorkMode::View);
 		if (mode == m_workMode)
 			return;
+		finishToolDrag();
 		m_workMode = mode;
 		if (mode != WorkMode::Objects)
 			setPlacingTemplate(QString(), 0.0f);
@@ -171,6 +172,7 @@ void MainWindow::buildMenus(QMenuBar *bar)
 	QAction *buildListAct = file->addAction(T("Build list"), this, [this] {
 		if (m_workMode != WorkMode::Objects)
 		{
+			finishToolDrag();
 			m_workMode = WorkMode::Objects;
 			rebuild();
 		}

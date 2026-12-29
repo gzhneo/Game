@@ -22,7 +22,8 @@
 //   DO_HAZE   Distance haze: fades far terrain toward a light blue-grey by the distance along the
 //             view axis (depth copy in t1, valid only with the opaque-scene depth copy of this frame).
 //             Runs on the finished color of the pass, before grading. Skipped where nothing was drawn.
-//   DO_LIGHTS Dynamic point lights from explosions, fire and muzzle flashes: each pixel's camera space
+//   DO_LIGHTS Dynamic point lights from explosions, fire and muzzle flashes on the finished image, only while the
+//             light pass on the opaque scene (lights.ps.hlsl) does not run: each pixel's camera space
 //             position comes from the depth copy (t1), the surface normal from its screen space
 //             derivatives, and the lights (cbDynLights, camera space) are added, tinted by the color
 //             already in the image as a stand-in for the surface color. Runs before the haze.
@@ -240,14 +241,7 @@ float3 Haze(float3 c, int2 p)
 #endif // DO_HAZE
 
 #ifdef DO_LIGHTS
-#define DYN_LIGHT_MAX 32
-#include "slots.hlsli"
-cbuffer cbDynLights : register(SLOT_CB_DYN_LIGHTS)
-{
-	float4	dl_info;				///< x = count, y = strength
-	float4	dl_pos[DYN_LIGHT_MAX];	///< xyz camera space position, w = radius
-	float4	dl_color[DYN_LIGHT_MAX];///< rgb color times intensity
-};
+#include "dynlights.hlsli"
 
 float3 Dyn_Lights(float3 c, int2 p)
 {
@@ -262,21 +256,9 @@ float3 Dyn_Lights(float3 c, int2 p)
 	float3 sum = 0.0;
 	const int count = min((int)dl_info.x, DYN_LIGHT_MAX);
 	[loop]
-	for (int i = 0; i < count; ++i) {
-		const float3 to_light = dl_pos[i].xyz - pos;
-		const float dist2 = dot(to_light, to_light);
-		const float radius = dl_pos[i].w;
-		if (dist2 >= radius * radius) continue;
-		const float t = 1.0 - dist2 / (radius * radius);
-		// Soft falloff; the normal term is wrapped so walls and slopes facing away still get some light.
-		const float ndl = 0.35 + 0.65 * saturate(dot(n, to_light * rsqrt(dist2 + 1e-4)));
-		sum += dl_color[i].rgb * (t * t * ndl);
-	}
-	// The pixel's own color stands in for the surface color (dark ground stays darker than bright sand).
-	const float peak = max(c.r, max(c.g, c.b));
-	// Black (shrouded) pixels stay black.
-	const float3 albedo = (0.35 + 0.65 * (c / max(peak, 0.15))) * saturate(peak * 40.0);
-	return c + sum * albedo * dl_info.y;
+	for (int i = 0; i < count; ++i)
+		sum += Dyn_Light(i, pos, n);
+	return c + sum * Dyn_Surface(c) * dl_info.y;
 }
 #endif // DO_LIGHTS
 

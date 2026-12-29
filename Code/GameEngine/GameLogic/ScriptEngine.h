@@ -200,7 +200,7 @@ class ScriptEngine : public SubsystemInterface,
 {
 
 public:
-	enum {MAX_COUNTERS=256, MAX_FLAGS=256, MAX_ATTACK_PRIORITIES=256};
+	enum {MAX_COUNTERS=256, MAX_FLAGS=256, MAX_ATTACK_PRIORITIES=256, MAX_SCRIPT_DEPTH=32};
 	enum TFade {FADE_NONE, FADE_SUBTRACT, FADE_ADD, FADE_SATURATE, FADE_MULTIPLY};
 	ScriptEngine();
 	virtual ~ScriptEngine() override;
@@ -351,6 +351,8 @@ protected:
 
 	Int allocateCounter( const AsciiString& name);
 	Int allocateFlag( const AsciiString& name);
+	Int counterIndexFromParam( Parameter *pParm );
+	Int flagIndexFromParam( Parameter *pParm );
 	void executeScripts( Script *pScriptHead );
 	void executeScript( Script *pScript );
 	Script *findScript(const AsciiString& name);
@@ -392,6 +394,8 @@ protected:
 	using VecSequentialScriptPtrIt = VecSequentialScriptPtr::iterator;
 
 	VecSequentialScriptPtr m_sequentialScripts;
+	SequentialScript *m_runningSequentialScript = nullptr;	///< the one whose action runs now; null once that action has removed it
+	size_t m_runningSequentialIndex = 0;		///< its place in m_sequentialScripts
 	
 	void evaluateAndProgressAllSequentialScripts( void );
 	VecSequentialScriptPtrIt cleanupSequentialScript(VecSequentialScriptPtrIt it, Bool cleanDanglers);
@@ -415,6 +419,8 @@ protected:
 	Int								m_closeWindowTimer;
 	Team							*m_callingTeam;					///< Team that is calling script, used for THIS_TEAM
 	Object						*m_callingObject;					///< Object that is calling script, used for THIS_OBJECT
+	Int								m_scriptDepth;						///< Scripts currently nested in executeScript, 0 between scripts
+	Bool							m_scriptDepthExceeded;		///< Nesting limit hit, no further nested scripts until the outermost one ends
 	Team							*m_conditionTeam;				///< Team that is being used to evaluate conditions, used for THIS_TEAM
 	Object						*m_conditionObject;				///< Unit that is being used to evaluate conditions, used for THIS_OBJECT
 	VecNamedRequests	m_namedObjects;

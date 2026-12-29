@@ -39,6 +39,8 @@ Bool ResolveHostIPv4(const char *host, UnsignedInt &ip);
 namespace Engine { class NetAddressBook; }
 /// Identities versus network addresses, shared by all transports (see Engine/NetAddressBook.h).
 ::Engine::NetAddressBook &TheNetAddressBook();
+/// Gives back what Transport keeps about used session keys (at exit).
+void ReleaseUsedSessionKeys( void );
 /// Frees what the network code keeps in statics (shared packet, address book); for the end of the program.
 void ReleaseNetworkStatics();
 /// IPv6 address of a host name as a registered identity handle; FALSE if there is none.

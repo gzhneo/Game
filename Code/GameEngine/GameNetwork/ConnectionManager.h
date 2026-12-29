@@ -74,6 +74,7 @@ public:
 	void updateRunAhead(Int oldRunAhead, Int frameRate, Bool didSelfSlug, Int nextExecutionFrame);	///< Update the run ahead value.  If we are the current packet router, issue the command.
 
 	void attachTransport(Transport *transport);
+	Transport *getTransport() { return m_transport.get(); }
 	/// Where players leaving, chat and the map transfer are reported; the game's handler by default.
 	void setEvents(LockstepEvents &events) { m_events = &events; }
 	LockstepEvents &events() { return *m_events; }
@@ -144,6 +145,7 @@ public:
 	Bool isPacketRouter( void );
 
 	Bool isPlayerConnected( Int playerID );
+	Bool isFrameComplete( Int slot, UnsignedInt frame ) const;	///< the player's commands of this frame are here
 	Bool isObserver( Int slot ) const { return slot >= 0 && slot < MAX_SLOTS && ((m_observers >> slot) & 1) != 0; }
 
 	void notifyOthersOfCurrentFrame(Int frame);
@@ -212,6 +214,7 @@ private:
 	void processTimeOutGameStart( NetCommandMsg *msg );
 	void processWrapper(NetCommandRef *ref);
 	void processFrameResendRequest(NetFrameResendRequestCommandMsg *msg);
+	void answerFrameResendRequests();
 
 	void processFile(NetFileCommandMsg *ref);
 	void processFileAnnounce(NetFileAnnounceCommandMsg *ref);
@@ -268,6 +271,15 @@ private:
 
 	time_t m_keepAliveStart = 0;		///< keep-alives go to one slot per second from here
 	Int m_keepAliveNext = 0;
+
+	/// A player's request for past frames; answered at most once per FRAME_RESEND_INTERVAL.
+	struct FrameResend
+	{
+		Bool pending = FALSE;
+		UnsignedInt frame = 0;			///< earliest frame asked for
+		UnsignedInt answered = 0;		///< timeGetTime() of the last answer
+	};
+	std::array<FrameResend, MAX_SLOTS> m_frameResends;
 	LockstepEvents *m_events = &LockstepEvents::game();
 	std::array< ::Engine::RecentIds<128>, MAX_SLOTS > m_arrivedIds;	///< per sender: commands acted on when they arrived
 	time_t m_lastRunAheadSent = 0;		///< packet router: when the run ahead was last set

@@ -206,9 +206,10 @@ def main():
         sys.exit("no map archives: give --big or set GZH_ASSETS_GENERALS/GZH_ASSETS_ZH")
     # parameter type COORD3D from Scripts.h, as in check_map_scripts
     check_map_scripts.COORD3D = check_map_scripts.Tree("GeneralsMD", None).ptypes.index("COORD3D")
-    maps = rejected = conspicuous = 0
+    maps = rejected = conspicuous = unread = 0
     for big in archive:
         if not os.path.exists(big):
+            unread += 1
             print(f"MISSING {big}")
             continue
         f, ents = map_props.big_entries(big)
@@ -225,14 +226,16 @@ def main():
                 print(f"REJECTED {os.path.basename(big)} {map_name}: {e}")
                 continue
             except Exception as e:                         # reader of this tool, not of the game
+                unread += 1
                 print(f"NOT READ {os.path.basename(big)} {map_name}: {type(e).__name__} {e}")
                 continue
             if findings:
                 conspicuous += 1
                 for b in findings:
                     print(f"{b.split()[0]} {os.path.basename(big)} {map_name}: {' '.join(b.split()[1:])}")
-    print(f"{maps} maps, {rejected} rejected, {conspicuous} with clamped/discarded/patched values")
-    return 1 if rejected else 0
+    print(f"{maps} maps, {rejected} rejected, {conspicuous} with clamped/discarded/patched values, "
+          f"{unread} missing or not read")
+    return 1 if rejected or unread or not maps else 0
 
 
 if __name__ == "__main__":

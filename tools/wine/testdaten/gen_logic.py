@@ -5,9 +5,12 @@
 
 All names and numbers are made up for this data set. Field and keyword names are the ones the INI
 parsers of the engine define; the values are small and simple. Each side has the same set of
-objects (headquarters with supply dock, power plant, barracks, factory; dozer, collector, rifleman,
-tank), only the names and colours differ.
+objects: headquarters with supply dock, power plant, barracks, factory, laboratory (upgrade), bunker (garrison); dozer,
+collector, rifleman, rocketeer, tank, scout car, artillery, transport. The draw modules and effects of the detailed
+models come from gen_draw; disable_rich() goes back to one box model per object and the first eight objects.
 """
+import gen_draw
+import gen_sound
 
 SIDES = [
     # side name (Object "Side" value), template name, display name, colour (r, g, b)
@@ -15,11 +18,45 @@ SIDES = [
     ('TestBravo', 'FactionTestBravo', 'Bravo', (200, 80, 60)),
 ]
 
+# Detailed models (gen_models) and the objects of RICH_PARTS; generate.py --simple switches them off. SIMPLE_PARTS keep the
+# single box or photo model although the rest is detailed (--polyhaven, --rund, --teamfarbe).
+RICH = True
+SIMPLE_PARTS = set()
+RICH_PARTS = {
+    'Rocketeer': [(0, 0, 5, 3, 3, 10), (0, 0, 11, 3, 3, 3)],
+    'Scout': [(0, 0, 3, 13, 7, 5)],
+    'Artillery': [(0, 0, 3, 20, 11, 6), (4, 0, 8, 20, 2, 2)],
+    'Transport': [(0, 0, 4, 20, 8, 7)],
+    'Laboratory': [(0, 0, 8, 40, 34, 16)],
+    'Bunker': [(0, 0, 4, 26, 20, 9)],
+}
+RICH_UNITS = ('Rocketeer', 'Scout', 'Artillery', 'Transport')
+RICH_BUILDINGS = ('Laboratory', 'Bunker')
+UNITS = ('Dozer', 'Collector', 'Rifleman', 'Tank', 'Flyer', 'Flak', 'Shade', 'Seeker', 'Jet', 'Copter', 'Worker')
+
+
+def disable_rich():
+    global RICH
+    RICH = False
+    for part in RICH_PARTS:
+        del MODEL_PARTS[part]
+
+
+def rich(part):
+    """Whether an object of this kind has a detailed model."""
+    return RICH and part not in SIMPLE_PARTS
+
+
 # With SUPERWEAPON (generate.py --superwaffe) each side gets a superweapon building without a power
 # (FS_SUPERWEAPON, limited by the superweapon option) and two places for it in its build list; for tests
 # of the AI with limited superweapons. Off by default, so the usual data set stays the same.
 SUPERWEAPON = False
+STRIKE = False             # generate.py --schlag: the superweapon building has a power that hits a spot (reload 60 s)
+SUPERWEAPON_ENERGY = -2    # generate.py --grossverbraucher: more than a power plant gives (8)
 SUPERWEAPON_PARTS = [(0, 0, 10, 30, 30, 20), (0, 0, 26, 8, 8, 12)]
+
+# object TestBlock for the wall maps (generate.py --walls)
+WALLS = False
 
 
 def enable_superweapon():
@@ -77,11 +114,55 @@ def enable_variety():
     MODEL_PARTS.update(VARIETY_PARTS)
 
 
+# With AIRFIELD (generate.py --flugfeld, includes the variety) each side also gets an airfield with four parking places
+# a helicopter, and a jet that reloads there and also hits air. The jet needs no runway: it starts and lands on the spot.
+AIRFIELD = False
+
+
+# With SCIENCES (generate.py --generalspunkte) two sciences can be bought in two orders (SkillSet1, SkillSet2):
+# an area strike and a repair, both fired by the headquarters.
+SCIENCES = False
+BATTLE_PLANS = False       # generate.py --schlachtplan: the headquarters offers the three battle plans
+
+
+def enable_airfield():
+    global AIRFIELD, VARIETY_UNITS, VARIETY_BUILDINGS
+    AIRFIELD = True
+    VARIETY_PARTS['Jet'] = [(0, 0, 3, 22, 5, 5), (-3, 0, 4, 8, 20, 1)]
+    VARIETY_PARTS['Airfield'] = [(0, 0, 3, 60, 60, 6), (-20, 0, 12, 14, 40, 14)]
+    VARIETY_PARTS['Copter'] = [(0, 0, 3, 16, 5, 5), (0, 0, 9, 20, 20, 1)]
+    VARIETY_UNITS += ('Jet', 'Copter')
+    VARIETY_BUILDINGS += ('Airfield',)
+    enable_variety()
+
+
 # Model names of the generated W3D files: name -> (parts, size class)
 def model_name(side, part):
     # W3D mesh and container names hold 16 bytes: a long name is cut and the asset is not found
     short = {'Headquarters': 'HQ', 'PowerPlant': 'Power'}.get(part, part)
     return 'T%s_%s' % (side[4], short)
+
+
+# With SUSPENSION (generate.py --suspension) the vehicles have bones: treads and wheels that move, a turret that looks
+# around, a barrel with recoil, and a body that pitches and rolls. Each side also starts with a tank.
+SUSPENSION = False
+# With ATTACHED (generate.py --attached, on top of SUSPENSION) effects hang on the moving vehicles: particle systems at
+# bones, a rotating light, and a laser instead of the cannon shot.
+ATTACHED = False
+_WHEEL = [(0, 0, 0, 5, 2, 5)]
+_TREADS = [('TREADSL', 0, [(0, 6, 2, 20, 2, 4)]), ('TREADSR', 0, [(0, -6, 2, 20, 2, 4)])]
+# part -> (bones as in gen_util.model_w3d, meshes: name, bone index, boxes relative to the bone)
+BONE_MODELS = {
+    'Dozer': ([('ROOT', -1, (0, 0, 0))],
+              [('BODY', 0, [(0, 0, 4, 16, 10, 5), (-2, 0, 9, 8, 8, 4), (9, 0, 4, 3, 14, 7)])] + _TREADS),
+    'Collector': ([('ROOT', -1, (0, 0, 0)), ('TIREFL', 0, (7, 5, 2.5)), ('TIREFR', 0, (7, -5, 2.5)),
+                   ('TIRERL', 0, (-7, 5, 2.5)), ('TIRERR', 0, (-7, -5, 2.5))],
+                  [('BODY', 0, [(0, 0, 5, 18, 8, 5), (-5, 0, 10, 8, 8, 6), (6, 0, 8, 6, 8, 4)])]
+                  + [('WHEEL%d' % i, i, _WHEEL) for i in range(1, 5)]),
+    'Tank': ([('ROOT', -1, (0, 0, 0)), ('TURRET', 0, (0, 0, 7)), ('BARREL01', 1, (5, 0, 2))],
+             [('BODY', 0, [(0, 0, 4, 20, 11, 6)]), ('DOME', 1, [(0, 0, 2, 10, 8, 4)]),
+              ('GUN', 2, [(5, 0, 0, 12, 2, 2)])] + _TREADS),
+}
 
 
 # Object parts: id, model boxes (cx, cy, cz, sx, sy, sz); z up, lowest point at 0
@@ -96,15 +177,9 @@ MODEL_PARTS = {
     'Tank': [(0, 0, 3, 20, 12, 6), (0, 0, 8, 10, 8, 4), (9, 0, 8, 12, 2, 2)],
     'SupplyPile': [(0, 0, 6, 26, 26, 12), (0, 0, 15, 14, 14, 6)],
 }
-NEUTRAL_MODELS = ['SupplyPile', 'RallyMarker', 'Debris']
-
-# The rifleman is a skin with four bones (root with the legs, torso with the head, two arms) and a
-# looping animation: exercises the skinning path of the renderer.
-RIFLEMAN_PIVOTS = [(0, 0, 0), (0, 0, 6), (0, 2.2, 9.5), (0, -2.2, 9.5)]
-RIFLEMAN_PARENTS = [-1, 0, 1, 1]
-RIFLEMAN_BOXES = [(0, 0, 3, 2, 2.5, 6), (0, 0, 8, 2.5, 3, 5), (0, 0, 11.5, 2, 2, 2),
-                  (0, 2.2, 7.5, 1, 1, 4.5), (0, -2.2, 7.5, 1, 1, 4.5)]
-RIFLEMAN_BONES = [0, 1, 1, 2, 3]
+MODEL_PARTS.update(RICH_PARTS)
+# Boat for the wakes on TestWasser; only scene files place it (tools/wine/szenen)
+BOAT_PARTS = [(-2, 0, 1, 20, 7, 3), (10, 0, 1, 4, 3.5, 3), (-5, 0, 4.5, 7, 4.5, 4), (4, 0, 3.2, 4, 3, 1.6), (7, 0, 3.4, 4, 1, 1)]
 
 
 def header(name):
@@ -128,7 +203,7 @@ def game_data():
         'GroundStiffness = 0.5', 'StructureStiffness = 0.5', 'Gravity = -1.0',
         'StealthFriendlyOpacity = 50%', 'DefaultOcclusionDelay = 3000',
         'PartitionCellSize = 40.0', 'HistoricDamageLimit = 4000', 'MaxTerrainTracks = 100',
-        'TimeOfDay = AFTERNOON', 'Weather = NORMAL', 'MakeTrackMarks = No', 'HideGarrisonFlags = No',
+        'TimeOfDay = AFTERNOON', 'Weather = NORMAL', 'MakeTrackMarks = %s' % ('Yes' if RICH or TRACK_MARKS else 'No'), 'HideGarrisonFlags = No',
         'ForceModelsToFollowTimeOfDay = Yes', 'ForceModelsToFollowWeather = Yes',
         'NumberGlobalLights = 1')
     for tod, amb, dif in (('Morning', (110, 110, 120), (190, 180, 160)), ('Afternoon', (120, 120, 120), (220, 210, 190)),
@@ -153,20 +228,27 @@ def game_data():
         'KeyboardScrollSpeedFactor = 0.5', 'KeyboardDefaultScrollSpeedFactor = 0.5',
         'KeyboardCameraRotateSpeed = 0.1',
         'DefaultStructureRubbleHeight = 8.0', 'SellPercentage = 50%',
-        'ShellMapName = Maps\\TestShell\\TestShell.map', 'ShellMapOn = Yes', 'MoveHintName = TestMoveHint', 'PlayIntro = No',
-        'DefaultStartingCash = 5000',
+        'ShellMapName = Maps\\TestShell\\TestShell.map', 'ShellMapOn = Yes', 'MoveHintName = TestMoveHint', 'PlayIntro = %s' % ('Yes' if SOUND else 'No'),
+        'DefaultStartingCash = %d' % (9000 if RICH else 5000),
         'ShroudColor = R:0 G:0 B:0', 'ClearAlpha = 255', 'FogAlpha = 127', 'ShroudAlpha = 0',
         'PowerBarBase = 7', 'PowerBarIntervals = 3.0', 'PowerBarYellowRange = 5',
         'UnlookPersistDuration = 100', 'GroupSelectMinSelectSize = 5', 'MaxUnitSelectSounds = 8',
         'CameraAudibleRadius = 500.0', 'MaxShakeIntensity = 10.0', 'MaxShakeRange = 150.0',
         'MaxShellScreens = 8')
+    if BATTLE_PLANS:
+        add('WeaponBonus = BATTLEPLAN_BOMBARDMENT DAMAGE 120%', 'WeaponBonus = BATTLEPLAN_SEARCHANDDESTROY RANGE 120%')
     lines.append('End\n')
     return '\n'.join(lines)
 
 
+SOUND = False  # --sound: sounds at weapons and headquarters, the audio and video INI files (gen_sound.py)
+
+
 def weapons():
     out = [header('Weapon')]
-    for name, dmg, rng, delay, dtype in (('TestRifle', 14, 100, 500, 'SMALL_ARMS'), ('TestCannon', 60, 140, 1000, 'ARMOR_PIERCING')):
+    fire = {'TestRifle': 'FX_TestGunFire', 'TestCannon': 'FX_TestMuzzleLight' if ATTACHED else 'FX_TestCannonFire'} if RICH else {}
+    for name, dmg, rng, delay, dtype in (('TestRifle', 14, 100, 500, 'SMALL_ARMS'), ('TestCannon', 60, 140, 1000, 'ARMOR_PIERCING')) + (
+            (('TestLightGun', 8, 120, 250, 'SMALL_ARMS'),) if RICH else ()):
         out.append('''Weapon %(n)s
   PrimaryDamage = %(d)d.0
   PrimaryDamageRadius = 0.0
@@ -178,14 +260,21 @@ def weapons():
   ClipSize = 0
   ClipReloadTime = 0
   AcceptableAimDelta = 30
-  FireFX = FX_TestMuzzleLight
-End
-''' % dict(n=name, d=dmg, r=rng, dl=delay, t=dtype))
+  FireFX = %(fx)s
+%(l)s%(s)sEnd
+''' % dict(n=name, d=dmg, r=rng, dl=delay, t=dtype, fx=fire.get(name, 'FX_TestGunFire' if RICH else 'FX_TestMuzzleLight'),
+           l='  LaserName = TestLaserBeam\n  LaserBoneName = BARREL01\n' if ATTACHED and name == 'TestCannon' else '',
+           s='  FireSound = TestShot\n' if SOUND else ''))
+    if RICH:
+        out.append(rich_weapons())
     if VARIETY:
         # tower (turns on the spot, so any aim is fine), aircraft gun, anti-air gun (air targets only)
-        for name, dmg, rng, delay, extra in (('TestTowerGun', 40, 160, 800, '  AcceptableAimDelta = 180\n'),
-                                             ('TestRotorGun', 18, 110, 500, '  AcceptableAimDelta = 30\n'),
-                                             ('TestFlak', 35, 200, 500, '  AcceptableAimDelta = 30\n  AntiAirborneVehicle = Yes\n  AntiGround = No\n')):
+        beam = '  AcceptableAimDelta = 15\n  LaserName = TestLaserBeam\n  LaserBoneName = MUZZLE\n'
+        guns = (('TestTowerGun', 40, 160, 800, '  AcceptableAimDelta = 15\n'), ('TestTowerBeam', 40, 160, 800, beam)) if rich('Tower') else (
+            ('TestTowerGun', 40, 160, 800, '  AcceptableAimDelta = 180\n'),)
+        for name, dmg, rng, delay, extra in guns + (
+                                                    ('TestRotorGun', 18, 110, 500, '  AcceptableAimDelta = 30\n'),
+                                                    ('TestFlak', 35, 200, 500, '  AcceptableAimDelta = 30\n  AntiAirborneVehicle = Yes\n  AntiGround = No\n')):
             out.append('''Weapon %s
   PrimaryDamage = %d.0
   PrimaryDamageRadius = 0.0
@@ -196,9 +285,58 @@ End
   DelayBetweenShots = %d
   ClipSize = 0
   ClipReloadTime = 0
-%s  FireFX = FX_TestMuzzleLight
+%s  FireFX = %s
 End
-''' % (name, dmg, rng, delay, extra))
+''' % (name, dmg, rng, delay, extra, 'FX_TestMuzzleLight' if not RICH else 'FX_TestLaserFire' if name == 'TestTowerBeam' else
+                'FX_TestCannonFire' if name == 'TestTowerGun' else 'FX_TestGunFire'))
+    if AIRFIELD:
+        out.append('''Weapon TestJetMissile
+  PrimaryDamage = 120.0
+  PrimaryDamageRadius = 0.0
+  AttackRange = 200.0
+  DamageType = EXPLOSION
+  DeathType = EXPLODED
+  WeaponSpeed = 999999.0
+  DelayBetweenShots = 300
+  ClipSize = 4
+  ClipReloadTime = 4000
+  AutoReloadsClip = RETURN_TO_BASE
+  AntiAirborneVehicle = Yes
+  AntiGround = Yes
+  AcceptableAimDelta = 30
+  FireFX = FX_TestMuzzleLight
+End
+''')
+    for name, damage in (('Strike', 400),) * STRIKE + (('Barrage', 120),) * SCIENCES:
+        out.append('''Weapon Test%s
+  PrimaryDamage = %d.0
+  PrimaryDamageRadius = 120.0
+  RadiusDamageAffects = ALLIES ENEMIES NEUTRALS
+  AttackRange = 99999.0
+  DamageType = EXPLOSION
+  DeathType = EXPLODED
+  WeaponSpeed = 999999.0
+  DelayBetweenShots = 1000
+End
+''' % (name, damage))
+    # the boat hits without damage: a light and a scorch mark on the water around its target
+    out.append('''Weapon TestBoatGun
+  PrimaryDamage = 1.0
+  PrimaryDamageRadius = 0.0
+  AttackRange = 160.0
+  DamageType = EXPLOSION
+  DeathType = EXPLODED
+  WeaponSpeed = 150.0
+  ProjectileObject = TestShell
+  DelayBetweenShots = 1500
+  ClipSize = 0
+  ClipReloadTime = 0
+  AcceptableAimDelta = 180
+  AntiAirborneVehicle = Yes
+  AntiGround = Yes
+  ProjectileDetonationFX = FX_TestShellHit
+End
+''')
     # looked up by the AI at start
     for name, dmg in (('VehicleCrashesIntoBuildingWeapon', 100), ('VehicleCrashesIntoNonBuildingWeapon', 50)):
         out.append('''Weapon %s
@@ -211,6 +349,59 @@ End
   DelayBetweenShots = 1000
 End
 ''' % (name, dmg))
+    return '\n'.join(out)
+
+
+def rich_weapons():
+    """Weapons with projectiles: a missile per side that follows its target, and a howitzer shell on a high arc."""
+    out = []
+    for side in 'AB':
+        out.append('''Weapon TestRocket%s
+  PrimaryDamage = 55.0
+  PrimaryDamageRadius = 5.0
+  AttackRange = 150.0
+  MinimumAttackRange = 20.0
+  DamageType = EXPLOSION
+  DeathType = EXPLODED
+  WeaponSpeed = 260.0
+  ProjectileObject = TestMissile%s
+  ProjectileExhaust = TestMissileTrail
+  ProjectileDetonationFX = FX_TestImpact
+  RadiusDamageAffects = ENEMIES NEUTRALS
+  ProjectileCollidesWith = STRUCTURES
+  AntiAirborneVehicle = Yes
+  AntiGround = Yes
+  DelayBetweenShots = 1500
+  ClipSize = 0
+  ClipReloadTime = 0
+  AcceptableAimDelta = 20
+  FireFX = FX_TestMissileFire
+End
+''' % (side, side))
+    out.append('''Weapon TestHowitzer
+  PrimaryDamage = 90.0
+  PrimaryDamageRadius = 12.0
+  SecondaryDamage = 35.0
+  SecondaryDamageRadius = 28.0
+  AttackRange = 260.0
+  MinimumAttackRange = 80.0
+  ScatterRadius = 10.0
+  DamageType = EXPLOSION
+  DeathType = EXPLODED
+  WeaponSpeed = 220.0
+  ProjectileObject = TestArtilleryShell
+  ProjectileDetonationFX = FX_TestBlast
+  RadiusDamageAffects = ENEMIES NEUTRALS
+  ProjectileCollidesWith = STRUCTURES
+  DelayBetweenShots = 3000
+  ClipSize = 0
+  ClipReloadTime = 0
+  AcceptableAimDelta = 5
+  MinTargetPitch = 0
+  MaxTargetPitch = 70
+  FireFX = FX_TestHowitzerFire
+End
+''')
     return '\n'.join(out)
 
 
@@ -232,7 +423,36 @@ End
 
 
 def locomotor():
-    return header('Locomotor') + '''Locomotor TestInfantryLocomotor
+    # body motion: pitching when it accelerates, rolling in curves, bouncing at speed
+    body = '''  AccelerationPitchLimit = 8
+  DecelerationPitchLimit = 8
+  BounceAmount = 60
+  PitchStiffness = 0.1
+  RollStiffness = 0.1
+  PitchDamping = 0.9
+  RollDamping = 0.9
+  ForwardAccelerationPitchFactor = 0.6
+  LateralAccelerationRollFactor = 0.4
+''' if SUSPENSION else ''
+    wheels = '''  HasSuspension = Yes
+  FrontWheelTurnAngle = 25
+  MaximumWheelExtension = -1.0
+  MaximumWheelCompression = 1.0
+''' if SUSPENSION else ''
+    return header('Locomotor') + '''Locomotor TestBoatLocomotor
+  Surfaces = WATER
+  Speed = 40
+  SpeedDamaged = 40
+  TurnRate = 40
+  Acceleration = 30
+  Braking = 30
+  MinTurnSpeed = 5
+  ZAxisBehavior = SEA_LEVEL
+  Appearance = HOVER
+  AllowAirborneMotiveForce = Yes
+End
+
+Locomotor TestInfantryLocomotor
   Surfaces = GROUND
   Speed = 60
   SpeedDamaged = 20
@@ -256,7 +476,7 @@ Locomotor TestVehicleLocomotor
   ZAxisBehavior = NO_Z_MOTIVE_FORCE
   Appearance = TREADS
   StickToGround = Yes
-End
+''' + body + '''End
 
 Locomotor TestTruckLocomotor
   Surfaces = GROUND
@@ -269,7 +489,7 @@ Locomotor TestTruckLocomotor
   ZAxisBehavior = NO_Z_MOTIVE_FORCE
   Appearance = FOUR_WHEELS
   StickToGround = Yes
-End
+''' + body + wheels + '''End
 ''' + ('''
 Locomotor TestFlyerLocomotor
   Surfaces = AIR
@@ -287,7 +507,57 @@ Locomotor TestFlyerLocomotor
   Appearance = HOVER
   AllowAirborneMotiveForce = Yes
 End
-''' if VARIETY else '')
+''' if VARIETY else '') + ('''
+Locomotor TestJetLocomotor
+  Surfaces = AIR
+  Speed = 180
+  SpeedDamaged = 180
+  MinSpeed = 60
+  TurnRate = 180
+  Acceleration = 180
+  Lift = 180
+  LiftDamaged = 180
+  Braking = 50
+  MinTurnSpeed = 60
+  PreferredHeight = 100
+  AirborneTargetingHeight = 30
+  PreferredHeightDamping = 0.7
+  ZAxisBehavior = SURFACE_RELATIVE_HEIGHT
+  Appearance = WINGS
+  AllowAirborneMotiveForce = Yes
+End
+
+Locomotor TestCopterLocomotor
+  Surfaces = AIR
+  Speed = 100
+  SpeedDamaged = 100
+  TurnRate = 180
+  Acceleration = 80
+  Lift = 120
+  LiftDamaged = 120
+  Braking = 80
+  MinTurnSpeed = 0
+  PreferredHeight = 60
+  PreferredHeightDamping = 0.5
+  AirborneTargetingHeight = 30
+  ZAxisBehavior = SURFACE_RELATIVE_HEIGHT
+  Appearance = HOVER
+  AllowAirborneMotiveForce = Yes
+End
+''' if AIRFIELD else '') + ('''
+Locomotor TestMissileLocomotor
+  Surfaces = AIR
+  Speed = 260
+  MinSpeed = 120
+  Acceleration = 500
+  TurnRate = 540
+  MaxThrustAngle = 60
+  Braking = 0
+  AllowAirborneMotiveForce = Yes
+  ZAxisBehavior = NO_Z_MOTIVE_FORCE
+  Appearance = THRUST
+End
+''' if RICH else '')
 
 
 def upgrades_sciences():
@@ -302,6 +572,14 @@ Upgrade Upgrade_TestArmor
   BuildTime = 10.0
   BuildCost = 300
   DisplayName = UPGRADE:TestArmor
+  ButtonImage = Icon_Generic
+End
+
+Upgrade Upgrade_TestRadar
+  Type = OBJECT
+  BuildTime = 0.0
+  BuildCost = 0
+  DisplayName = UPGRADE:TestRadar
 End
 '''
 
@@ -312,7 +590,13 @@ def science():
   SciencePurchasePointCost = 0
   IsGrantable = No
 End
-'''
+''' + (''.join('''
+Science SCIENCE_Test%s
+  PrerequisiteSciences = SCIENCE_TestRank1
+  SciencePurchasePointCost = 1
+  IsGrantable = Yes
+End
+''' % n for n in ('Barrage', 'Repair')) if SCIENCES else '')
 
 
 def rank():
@@ -329,7 +613,28 @@ def special_power():
   ReloadTime = 60000
   PublicTimer = No
 End
-'''
+''' + ('''
+SpecialPower TestStrikePower
+  Enum = SPECIAL_SCUD_STORM
+  ReloadTime = 60000
+  PublicTimer = No
+  RadiusCursorRadius = 120
+End
+''' if STRIKE else '') + ('''
+SpecialPower TestBattlePlanPower
+  Enum = SPECIAL_CHANGE_BATTLE_PLANS
+  ReloadTime = 30000
+  PublicTimer = No
+End
+''' if BATTLE_PLANS else '') + (''.join('''
+SpecialPower Test%sPower
+  Enum = %s
+  ReloadTime = %d
+  RequiredScience = SCIENCE_Test%s
+  PublicTimer = No
+  RadiusCursorRadius = 120
+End
+''' % (n, e, r, n) for n, e, r in (('Barrage', 'SPECIAL_ARTILLERY_BARRAGE', 120000), ('Repair', 'SPECIAL_REPAIR_VEHICLES', 60000))) if SCIENCES else '')
 
 
 MP_COLORS = [('Blue', (60, 110, 200)), ('Red', (200, 80, 60)), ('Green', (60, 170, 80)), ('Yellow', (220, 200, 60)),
@@ -350,7 +655,7 @@ End
     for name, (r, g, b) in colors:
         out.append('MultiplayerColor Color%s\n  TooltipName = COLOR:%s\n  RGBColor = R:%d G:%d B:%d\n  RGBNightColor = R:%d G:%d B:%d\nEnd\n'
                    % (name, name, r, g, b, r // 2, g // 2, b // 2))
-    out.append('MultiplayerStartingMoneyChoice\n  Value = 5000\n  Default = Yes\nEnd\n')
+    out.append('MultiplayerStartingMoneyChoice\n  Value = %d\n  Default = Yes\nEnd\n' % (9000 if RICH else 5000))
     return '\n'.join(out)
 
 
@@ -369,7 +674,7 @@ def player_templates():
   StartingUnit1 = %(s)sCollector
   StartingUnit2 = %(s)sRifleman
   IntrinsicSciences = SCIENCE_TestRank1
-  IntrinsicSciencePurchasePoints = 0
+  IntrinsicSciencePurchasePoints = %(points)d
   LoadScreenImage = TestLoadScreen
   ScoreScreenImage = TestLoadScreen
   SideIconImage = Icon_Side_%(s)s
@@ -378,8 +683,11 @@ def player_templates():
   FlagWaterMark = Icon_Side_%(s)s
   ArmyTooltip = TOOLTIP:%(s)s
   Features = FEATURES:%(s)s
-%(beacon)sEnd
-''' % dict(t=tmpl, s=side, r=colour[0], g=colour[1], b=colour[2], beacon='  BeaconName = %sBeacon\n' % side if BEACONS else ''))
+  SpecialPowerShortcutCommandSet = %(s)sShortcutCommandSet
+  SpecialPowerShortcutWinName = GenPowersShortcutBar.wnd
+  SpecialPowerShortcutButtonCount = 10
+%(beacon)s%(tank)sEnd
+''' % dict(tank='  StartingUnit3 = %sTank\n' % side if SUSPENSION else '', t=tmpl, s=side, points=2 if SCIENCES else 0, r=colour[0], g=colour[1], b=colour[2], beacon='  BeaconName = %sBeacon\n' % side if BEACONS else ''))
     out.append('''PlayerTemplate FactionObserver
   Side = Observer
   BaseSide = Observer
@@ -404,6 +712,17 @@ End
 
 def superweapon_build_list(side):
     out = ''
+    # the bunker stands from the start: a team ordered into the nearest building does not wait for one under construction
+    for part, x, y in (('Laboratory', -90, -20), ('Bunker', 0, -95)) if RICH else ():
+        out += '''    Structure %(s)s%(p)s
+      Name = %(s)s%(p)s
+      Location = X:%(x)d Y:%(y)d
+      Rebuilds = 1
+      Angle = 0
+      InitiallyBuilt = %(b)s
+      AutomaticallyBuild = Yes
+    End
+''' % dict(s=side, p=part, x=x, y=y, b='Yes' if part == 'Bunker' else 'No')
     if REBUILD:
         out += '''    Structure %(s)sOutpost
       Name = %(s)sOutpost
@@ -493,8 +812,16 @@ def ai_data():
     ResourceGatherersNormal = 1
     ResourceGatherersHard = 2
     BaseDefenseStructure1 = %(s)s%(d)s
-  End
-''' % dict(s=side, d='Tower' if VARIETY else 'Barracks'))
+%(k)s  End
+''' % dict(s=side, d='Tower' if VARIETY else 'Barracks', k='''    SkillSet1
+      Science SCIENCE_TestRepair
+      Science SCIENCE_TestBarrage
+    End
+    SkillSet2
+      Science SCIENCE_TestBarrage
+      Science SCIENCE_TestRepair
+    End
+''' if SCIENCES else ''))
     for side, tmpl, disp, colour in SIDES:
         # The first entry must be the command center (positions of the others are relative to it).
         out.append('''  SkirmishBuildList %(s)s
@@ -575,6 +902,133 @@ End
     return '\n'.join(out)
 
 
+# --partikel: the structures emit the kinds of particle systems that no shot starts (more_particles)
+PARTICLES = False
+STRUCTURE_PARTICLES = {'Headquarters': ('TestStreak', 'TestHeat'), 'PowerPlant': ('TestWind',),
+                       'Barracks': ('TestVolume', 'TestAlphaTest'), 'Factory': ('TestMultiply', 'TestGlow', 'TestCrowd')}
+
+
+def particle_system(name, shader, kind, texture, at, *lines):
+    """A system that runs on without end; at: the emitter relative to its model or bone."""
+    return '''ParticleSystem %s
+  Priority = ALWAYS_RENDER
+  IsOneShot = No
+  Shader = %s
+  Type = %s
+  ParticleName = %s
+  SystemLifetime = 0
+  VelocityDamping = 1.00 1.00
+  SizeRateDamping = 1.00 1.00
+  AngularDamping = 1.00 1.00
+  VolumeType = LINE
+  VolLineStart = X:%.2f Y:%.2f Z:%.2f
+  VolLineEnd = X:%.2f Y:%.2f Z:%.2f
+%s
+End
+''' % ((name, shader, kind, texture) + at + at + ('\n'.join('  ' + line for line in lines),))
+
+
+def attached_particles():
+    """A glow of short-lived particles, a streak from the emitter backwards and free smoke, all at a vehicle's bones."""
+    here = (0.0, 0.0, 0.0)
+    return '\n' + '\n'.join((
+        particle_system('TestFlare', 'ADDITIVE', 'PARTICLE', 'testsmoke.tga', here,
+                        'Lifetime = 3.00 3.00', 'Size = 6.00 6.00', 'Alpha1 = 1.00 1.00 0', 'Color1 = R:255 G:220 B:120 0',
+                        'BurstDelay = 0.00 0.00', 'BurstCount = 1.00 1.00', 'VelocityType = NONE'),
+        particle_system('TestContrail', 'ALPHA', 'STREAK', 'testsmoke.tga', here,
+                        'Lifetime = 40.00 40.00', 'Size = 1.50 1.50', 'Alpha1 = 1.00 1.00 0', 'Alpha2 = 0.00 0.00 40',
+                        'Color1 = R:80 G:160 B:255 0', 'BurstDelay = 0.00 0.00', 'BurstCount = 1.00 1.00', 'VelocityType = NONE'),
+        particle_system('TestExhaust', 'ALPHA', 'PARTICLE', 'testsmoke.tga', here,
+                        'Lifetime = 30.00 30.00', 'Size = 2.00 2.00', 'SizeRate = 0.10 0.10', 'Alpha1 = 0.80 0.80 0', 'Alpha2 = 0.00 0.00 30',
+                        'Color1 = R:80 G:80 B:80 0', 'BurstDelay = 1.00 1.00', 'BurstCount = 1.00 1.00',
+                        'DriftVelocity = X:0.00 Y:0.00 Z:0.20', 'VelocityType = NONE')))
+
+
+def laser_beam():
+    return '''Object TestLaserBeam
+  KindOf = IMMOBILE
+  Draw = W3DLaserDraw ModuleTag_Draw
+    NumBeams = 2
+    InnerBeamWidth = 0.8
+    InnerColor = R:255 G:255 B:255 A:250
+    OuterBeamWidth = 2.5
+    OuterColor = R:255 G:0 B:0 A:150
+    Texture = exlaser.tga
+    ScrollRate = -1.0
+    Tile = Yes
+    TilingScalar = 0.25
+  End
+  ClientUpdate = LaserUpdate ModuleTag_Laser
+    MuzzleParticleSystem = TestFlare
+    TargetParticleSystem = TestFlare
+  End
+  Body = InactiveBody ModuleTag_Body
+  End
+  Behavior = DeletionUpdate ModuleTag_Deletion
+    MinLifetime = 900
+    MaxLifetime = 900
+  End
+End
+'''
+
+
+def more_particles():
+    """A streak longer than one chunk of the streak renderer (129 points), heat haze (texture name SMUD...), volume,
+    additive, multiplied and alpha tested particles, smoke that moves by drift and wind only, and a system of some 900
+    turning particles from a hollow box. All run on without end, from a point beside or above the structure."""
+    system = particle_system
+    return '\n' + '\n'.join((
+        system('TestStreak', 'ALPHA', 'STREAK', 'testsmoke.tga', (-40.0, -40.0, 30.0),
+               'Lifetime = 200.00 200.00', 'Size = 3.00 3.00', 'SizeRate = 0.02 0.02', 'Gravity = 0.004',
+               'Alpha1 = 1.00 1.00 0', 'Alpha2 = 0.70 0.70 200', 'Color1 = R:255 G:40 B:40 0', 'Color2 = R:40 G:255 B:40 100',
+               'Color3 = R:40 G:40 B:255 200', 'BurstDelay = 0.00 0.00', 'BurstCount = 1.00 1.00', 'VelocityType = ORTHO',
+               'VelOrthoX = 0.60 0.60', 'VelOrthoY = -0.20 -0.20', 'VelOrthoZ = 0.40 0.40'),
+        system('TestHeat', 'ALPHA', 'PARTICLE', 'SMUDGE.tga', (0.0, -32.0, 8.0),
+               'Lifetime = 60.00 60.00', 'Size = 20.00 20.00', 'Alpha1 = 1.00 1.00 0', 'Alpha2 = 1.00 1.00 60',
+               'Color1 = R:255 G:255 B:255 0', 'BurstDelay = 6.00 6.00', 'BurstCount = 1.00 1.00',
+               'DriftVelocity = X:0.00 Y:0.00 Z:0.50', 'VelocityType = SPHERICAL', 'VelSpherical = 0.10 0.30'),
+        system('TestWind', 'ALPHA', 'PARTICLE', 'testsmoke.tga', (0.0, 0.0, 30.0),
+               'Lifetime = 90.00 90.00', 'Size = 5.00 5.00', 'Alpha1 = 0.80 0.80 0', 'Alpha2 = 0.00 0.00 90',
+               'Color1 = R:90 G:200 B:90 0', 'BurstDelay = 3.00 3.00', 'BurstCount = 1.00 1.00',
+               'DriftVelocity = X:0.40 Y:0.00 Z:0.40', 'VelocityType = NONE', 'WindMotion = Circular',
+               'WindAngleChangeMin = 0.05', 'WindAngleChangeMax = 0.05'),
+        system('TestVolume', 'ALPHA', 'VOLUME_PARTICLE', 'testsmoke.tga', (0.0, 30.0, 25.0),
+               'Lifetime = 60.00 60.00', 'Size = 12.00 12.00', 'Alpha1 = 0.30 0.30 0', 'Alpha2 = 0.00 0.00 60',
+               'Color1 = R:200 G:200 B:120 0', 'BurstDelay = 8.00 8.00', 'BurstCount = 1.00 1.00',
+               'VelocityType = SPHERICAL', 'VelSpherical = 0.20 0.40'),
+        system('TestAlphaTest', 'ALPHA_TEST', 'PARTICLE', 'testsmoke.tga', (0.0, -30.0, 20.0),
+               'Lifetime = 60.00 60.00', 'Size = 4.00 6.00', 'Alpha1 = 1.00 1.00 0', 'Color1 = R:200 G:150 B:100 0',
+               'BurstDelay = 4.00 4.00', 'BurstCount = 1.00 1.00', 'Gravity = 0.02', 'VelocityType = SPHERICAL',
+               'VelSpherical = 0.30 0.60'),
+        system('TestMultiply', 'MULTIPLY', 'PARTICLE', 'testring.tga', (15.0, -35.0, 12.0),
+               'Lifetime = 60.00 60.00', 'Size = 10.00 10.00', 'Alpha1 = 1.00 1.00 0', 'Color1 = R:250 G:120 B:120 0',
+               'Color2 = R:255 G:255 B:255 60', 'BurstDelay = 20.00 20.00', 'BurstCount = 1.00 1.00',
+               'VelocityType = SPHERICAL', 'VelSpherical = 0.20 0.40'),
+        system('TestGlow', 'ADDITIVE', 'PARTICLE', 'testring.tga', (-10.0, -45.0, 10.0),
+               'Lifetime = 40.00 40.00', 'Size = 6.00 6.00', 'Alpha1 = 1.00 1.00 0', 'Color1 = R:255 G:140 B:40 0',
+               'Color2 = R:0 G:0 B:0 40', 'BurstDelay = 5.00 5.00', 'BurstCount = 1.00 1.00',
+               'VelocityType = SPHERICAL', 'VelSpherical = 0.20 0.40'),
+        system('TestCrowd', 'ALPHA', 'PARTICLE', 'testsmoke.tga', (0.0, 0.0, 0.0),
+               'Lifetime = 90.00 90.00', 'Size = 2.00 2.00', 'SizeRate = 0.02 0.02', 'AngleZ = 0.00 6.28',
+               'AngularRateZ = -0.05 0.05', 'Alpha1 = 0.90 0.90 0', 'Alpha2 = 0.20 0.20 90',
+               'Color1 = R:240 G:240 B:80 0', 'Color2 = R:200 G:60 B:200 90', 'BurstDelay = 0.00 0.00',
+               'BurstCount = 10.00 10.00', 'DriftVelocity = X:0.00 Y:0.00 Z:0.60', 'VelocityType = NONE',
+               'VolumeType = BOX', 'VolBoxHalfSize = X:25.00 Y:25.00 Z:5.00', 'IsHollow = Yes')))
+
+
+# Fires without end (TestWasserNacht): name of the object and of its particle system -> color
+FIRES = {'TestFireOrange': (255, 150, 50), 'TestFireBlue': (70, 130, 255)}
+
+
+def fires():
+    return '\n' + '\n'.join(
+        particle_system(name, 'ADDITIVE', 'PARTICLE', 'testglow.tga', (0.0, 0.0, 14.0),
+                        'Lifetime = 24.00 24.00', 'Size = 14.00 18.00', 'Alpha1 = 0.80 0.80 0', 'Alpha2 = 0.00 0.00 24',
+                        'Color1 = R:%d G:%d B:%d 0' % color, 'BurstDelay = 2.00 2.00', 'BurstCount = 1.00 1.00',
+                        'DriftVelocity = X:0.00 Y:0.00 Z:0.40', 'VelocityType = SPHERICAL', 'VelSpherical = 0.05 0.15')
+        for name, color in FIRES.items())
+
+
 def particle_systems():
     # Smoke: translucent camera facing particles (sorted, rotating); ring: additive, lying on the ground.
     return header('ParticleSystem') + (beacon_smoke() + '\n' if BEACONS else '') + '''ParticleSystem TestMuzzleSmoke
@@ -646,12 +1100,25 @@ ParticleSystem TestGroundRing
   IsEmitAboveGroundOnly = No
   IsParticleUpTowardsEmitter = No
 End
-'''
+''' + (more_particles() if PARTICLES else '') + (attached_particles() if ATTACHED else '') + (gen_draw.particle_systems() if RICH else '') + fires()
 
 
 def fx_ocl():
     # Muzzle flash as a dynamic light (W3DDynamicLight): lights the terrain around every shot.
     fx = header('FXList') + '''FXList FX_TestNone
+End
+
+FXList FX_TestShellHit
+  LightPulse
+    Color = R:255 G:200 B:120
+    Radius = 50
+    IncreaseTime = 0
+    DecreaseTime = 500
+  End
+  TerrainScorch
+    Type = RANDOM
+    Radius = 14
+  End
 End
 
 FXList FX_TestMuzzleLight
@@ -669,30 +1136,90 @@ FXList FX_TestMuzzleLight
   End
 End
 '''
-    return fx, header('ObjectCreationList') + 'ObjectCreationList OCL_TestNone\nEnd\n'
+    if RICH:
+        fx += gen_draw.fx_lists()
+    return fx, header('ObjectCreationList') + 'ObjectCreationList OCL_TestNone\nEnd\n\n' + (gen_draw.ocl_lists() if RICH else '') + (
+        ''.join('ObjectCreationList OCL_Test%s\n  FireWeapon\n    Weapon = Test%s\n  End\nEnd\n' % (n, n)
+                for n in ('Strike',) * STRIKE + ('Barrage',) * SCIENCES))
 
 
-def anim_name(model):
-    # W3D names hold 15 characters
-    return model[:6] + 'Walk'
-
-
-# Skinned models (see gen_assets.models): model -> looping animation "<hierarchy>.<animation>"
-ANIMATED = {model_name(side[0], 'Rifleman'): '%s.%s' % (model_name(side[0], 'Rifleman'), anim_name(model_name(side[0], 'Rifleman')))
-            for side in SIDES}
+TRACK_MARKS = False   # track marks also of the box models (generate.py --tracks)
 
 
 def _draw(model):
-    anim = ''
-    if model in ANIMATED:
-        anim = '      Animation = %s\n      AnimationMode = LOOP\n' % ANIMATED[model]
-    return '''  Draw = W3DModelDraw ModuleTag_Draw
+    emitters = ''
+    if PARTICLES:
+        emitters = ''.join('      ParticleSysBone = NONE %s\n' % name for part, names in STRUCTURE_PARTICLES.items()
+                           for name in names if model in [model_name(side[0], part) for side in SIDES])
+    module, bones, anim = 'W3DModelDraw', '', ''
+    if SUSPENSION:
+        part = {model_name(side[0], p): p for side in SIDES for p in BONE_MODELS}.get(model)
+        if part == 'Collector':
+            module = 'W3DTruckDraw'
+            bones = ('    LeftFrontTireBone = TIREFL\n    RightFrontTireBone = TIREFR\n    LeftRearTireBone = TIRERL\n'
+                     '    RightRearTireBone = TIRERR\n    TireRotationMultiplier = 0.4\n')
+        elif part:
+            module = 'W3DTankDraw'
+            bones = '    TreadAnimationRate = 3.0\n    TreadDriveSpeedFraction = 0.3\n    TreadPivotSpeedFraction = 0.6\n'
+        if ATTACHED and part == 'Collector':
+            # the two ways a system follows its model: placed once, or put to its bone again with every tick
+            module = 'W3DPoliceCarDraw'
+            emitters += '      ParticleSysBone = TIREFL TestFlare\n      ParticleSysBone = TIRERR TestContrail\n'
+        elif ATTACHED and part == 'Tank':
+            bones += '    ParticlesAttachedToAnimatedBones = Yes\n'
+            emitters += '      ParticleSysBone = BARREL01 TestFlare\n      ParticleSysBone = TURRET TestContrail\n'
+        elif ATTACHED and part:
+            emitters += '      ParticleSysBone = NONE TestExhaust\n'
+        if part == 'Tank':
+            bones += '    InitialRecoilSpeed = 60.0\n    MaxRecoilDistance = 3.0\n    RecoilSettleSpeed = 6.0\n'
+            anim += '      Turret = TURRET\n      WeaponRecoilBone = PRIMARY BARREL\n      WeaponFireFXBone = PRIMARY BARREL\n'
+    if TRACK_MARKS and model in [model_name(side[0], p) for side in SIDES for p in ('Collector', 'Tank', 'Dozer')]:
+        bones += '    TrackMarks = testtrack.tga\n'
+    return '''  Draw = %s ModuleTag_Draw
     OkToChangeModelColor = Yes
-    DefaultConditionState
+%s    DefaultConditionState
       Model = %s
-%s    End
+%s%s    End
   End
-''' % (model, anim)
+''' % (module, bones, model, anim, emitters)
+
+
+def rich_draw(side, part):
+    """Draw modules of an object with a detailed model."""
+    g = gen_draw.gen_models
+    model = model_name(side, part)
+    if part in g.BUILDINGS:
+        return gen_draw.building(model, g.BUILDINGS[part][1], emitters=STRUCTURE_PARTICLES.get(part, ()) if PARTICLES else ())
+    if part in g.VEHICLES:
+        return gen_draw.vehicle(model, g.VEHICLES[part][1])
+    if part in g.SOLDIERS:
+        return gen_draw.soldier(model)
+    return gen_draw.plain(model, True)
+
+
+TURRETS = {     # part -> (turn rate, pitch rate, weapon can be raised, idle scan)
+    'Tank': (90, 45, True, True), 'Scout': (180, 90, True, True), 'Artillery': (40, 30, True, False), 'Transport': (120, 60, True, True),
+    'Flak': (150, 90, True, False), 'Seeker': (120, 0, False, True), 'Tower': (120, 60, True, True)}
+
+
+def _turret(part):
+    turn, pitch, raises, scan = TURRETS[part]
+    return ('    Turret\n      TurretTurnRate = %d\n      ControlledWeaponSlots = PRIMARY\n%s%s    End\n') % (
+        turn, '      AllowsPitch = Yes\n      TurretPitchRate = %d\n      MinPhysicalPitch = -10\n%s' % (pitch, '      FirePitch = 55\n' if part == 'Artillery' else '') if raises else '',
+        '      MinIdleScanAngle = 10\n      MaxIdleScanAngle = 60\n      MinIdleScanInterval = 2000\n      MaxIdleScanInterval = 6000\n      RecenterTime = 5000\n' if scan else '')
+
+
+def _death(kind, keep=False):
+    """What happens to an object with a detailed model when it dies: soldiers fall and sink, structures burn as rubble for
+    a while, vehicles burst."""
+    if 'INFANTRY' in kind:
+        return ('  Behavior = SlowDeathBehavior ModuleTag_Die\n    SinkDelay = 3000\n    SinkRate = 1.5\n    DestructionDelay = 6000\n  End\n')
+    if 'STRUCTURE' in kind and not keep:
+        return ('  Behavior = SlowDeathBehavior ModuleTag_Die\n    SinkDelay = 6000\n    SinkRate = 3.0\n    DestructionDelay = 9000\n'
+                '    FX = INITIAL FX_TestStructureDeath\n    OCL = INITIAL OCL_TestStructureDebris\n  End\n')
+    return ('  Behavior = FXListDie ModuleTag_DieFX\n    DeathFX = FX_TestVehicleDeath\n  End\n'
+            '  Behavior = CreateObjectDie ModuleTag_DieDebris\n    CreationList = OCL_TestVehicleDebris\n  End\n'
+            '  Behavior = DestroyDie ModuleTag_Die\n  End\n')
 
 
 def _geom_box(major, minor, height):
@@ -704,20 +1231,33 @@ def _geom_box(major, minor, height):
 ''' % (major, minor, height)
 
 
-def _thing(name, side, lines, model, hp, kind, behaviors='', geom='', armor='TestStructureArmor', weapon=None, locomotor=None):
+def _thing(name, side, lines, model, hp, kind, behaviors='', geom='', armor='TestStructureArmor', weapon=None, locomotor=None,
+           draw=None, die=None):
     """One Object block; lines: plain header fields."""
+    part = name[len(side):] if side and name.startswith(side) else name
+    detailed = rich(part) and (part in MODEL_PARTS or part in ('Hole',)) and model != 'TestRock'
+    if detailed and part in TURRETS:
+        behaviors = behaviors.replace('AIUpdateInterface ModuleTag_AI\n', 'AIUpdateInterface ModuleTag_AI\n' + _turret(part), 1)
     out = ['Object %s' % name]
     out += ['  ' + l for l in lines]
+    if RICH and 'INFANTRY' in kind:
+        out.append('  TransportSlotCount = 1')      # 0, the default, cannot be carried
+    if RICH and part == 'Tank':
+        out.append('  CrusherLevel = 2')           # ToppleUpdate asks for more than 1
     out.append('  KindOf = %s' % kind)
     # every object needs a weapon set the engine can find, an empty one for unarmed things
     out.append('  WeaponSet\n    Conditions = None\n%s  End' % ('    Weapon = PRIMARY %s\n' % weapon if weapon else ''))
     out.append('  ArmorSet\n    Conditions = None\n    Armor = %s\n    DamageFX = %s\n  End' % (armor, 'TestStructureDamageFX' if 'STRUCTURE' in kind else 'TestUnitDamageFX'))
     body = 'StructureBody' if 'STRUCTURE' in kind else 'ActiveBody'
     out.append('  Body = %s ModuleTag_Body\n    MaxHealth = %d.0\n    InitialHealth = %d.0\n  End' % (body, hp, hp))
-    out.append(_draw(model).rstrip('\n'))
+    out.append((draw or (rich_draw(side, part) if detailed else _draw(model))).rstrip('\n'))
     if behaviors:
         out.append(behaviors.rstrip('\n'))
-    out.append('  Behavior = DestroyDie ModuleTag_Die\n  End')
+    out.append((die if die is not None else _death(kind, part in ('Outpost', 'Hole')) if detailed else '  Behavior = DestroyDie ModuleTag_Die\n  End').rstrip('\n'))
+    if RICH and 'INFANTRY' in kind:
+        out.append('  Behavior = SquishCollide ModuleTag_Squish\n  End')
+    if RICH:
+        out.append('  Shadow = SHADOW_VOLUME')
     if locomotor:
         out.append('  Locomotor = SET_NORMAL %s' % locomotor)
     out.append(geom.rstrip('\n'))
@@ -725,14 +1265,17 @@ def _thing(name, side, lines, model, hp, kind, behaviors='', geom='', armor='Tes
     return '\n'.join(out)
 
 
-def _production(exit_at, rally, queue=5):
-    return ('  Behavior = ProductionUpdate ModuleTag_Production\n    MaxQueueEntries = %d\n  End\n'
+def _production(exit_at, rally, queue=5, gate=False):
+    return ('  Behavior = ProductionUpdate ModuleTag_Production\n    MaxQueueEntries = %d\n' + ('    NumDoorAnimations = 1\n    DoorOpeningTime = 1000\n    DoorWaitOpenTime = 2500\n'
+                                                                                                '    DoorCloseTime = 1000\n    ConstructionCompleteDuration = 1500\n' if gate else '') + '  End\n'
             '  Behavior = DefaultProductionExitUpdate ModuleTag_Exit\n    UnitCreatePoint = X:%.1f Y:0.0 Z:0.0\n'
             '    NaturalRallyPoint = X:%.1f Y:0.0 Z:0.0\n  End\n') % (queue, exit_at, rally)
 
 
 def objects():
     out = [header('Object')]
+    if ATTACHED and not RICH:
+        out.append(laser_beam())
     for side, tmpl, disp, colour in SIDES:
         s = side
         # the second side is a little sturdier, so that a match has a winner
@@ -743,10 +1286,25 @@ def objects():
             'SelectPortrait = Cameo_%s' % model_name(s, label), 'ButtonImage = Cameo_%s' % model_name(s, label)] + list(extra)
         pre = lambda obj: ['Prerequisites\n    Object = %s%s\n  End' % (s, obj)]
         out.append(_thing('%sHeadquarters' % s, s, common('Headquarters', 1000, 20, 300,
-                          ['EditorSorting = STRUCTURE', 'BuildCompletion = PLACED_BY_PLAYER', 'RadarPriority = STRUCTURE', 'CommandSet = %sHeadquartersCommandSet' % s]),
+                          ['EditorSorting = STRUCTURE', 'BuildCompletion = PLACED_BY_PLAYER', 'RadarPriority = STRUCTURE', 'CommandSet = %sHeadquartersCommandSet' % s]
+                          + (['SoundAmbient = TestHum'] if SOUND else [])),
                           model_name(s, 'Headquarters'), 600,
                           'STRUCTURE SELECTABLE IMMOBILE COMMANDCENTER SCORE MP_COUNT_FOR_VICTORY FS_FACTORY FS_SUPPLY_CENTER CAPTURABLE',
                           _production(45, 80) +
+                          ('  Behavior = SpecialPowerCreate ModuleTag_PowerCreate\n  End\n' if SCIENCES or BATTLE_PLANS else '') +
+                          ('  Behavior = SpecialAbility ModuleTag_Plans\n    SpecialPowerTemplate = TestBattlePlanPower\n  End\n'
+                           '  Behavior = BattlePlanUpdate ModuleTag_PlanUpdate\n    SpecialPowerTemplate = TestBattlePlanPower\n'
+                           '    BombardmentPlanAnimationTime = 3000\n    HoldTheLinePlanAnimationTime = 3000\n'
+                           '    SearchAndDestroyPlanAnimationTime = 3000\n    TransitionIdleTime = 0\n    BattlePlanChangeParalyzeTime = 5000\n'
+                           '    HoldTheLinePlanArmorDamageScalar = 0.9\n    SearchAndDestroyPlanSightRangeScalar = 1.2\n'
+                           '    ValidMemberKindOf = INFANTRY VEHICLE\n    InvalidMemberKindOf = DOZER HARVESTER\n  End\n' if BATTLE_PLANS else '') +
+                          (''.join(
+                              '  Behavior = OCLSpecialPower ModuleTag_%s\n    SpecialPowerTemplate = Test%sPower\n    OCL = %s\n'
+                              '    CreateLocation = CREATE_AT_LOCATION\n  End\n' % (n, n, o)
+                              for n, o in (('Barrage', 'OCL_TestBarrage'), ('Repair', 'OCL_TestNone'))) if SCIENCES else '') +
+                          # the headquarters brings the radar of the control bar
+                          '  Behavior = GrantUpgradeCreate ModuleTag_GrantRadar\n    UpgradeToGrant = Upgrade_TestRadar\n    ExemptStatus = UNDER_CONSTRUCTION\n  End\n'
+                          '  Behavior = RadarUpgrade ModuleTag_RadarUpgrade\n    TriggeredBy = Upgrade_TestRadar\n    DisableProof = Yes\n  End\n'
                           '  Behavior = SupplyCenterCreate ModuleTag_SupplyCreate\n  End\n'
                           '  Behavior = SupplyCenterDockUpdate ModuleTag_Dock\n    NumberApproachPositions = 5\n  End\n',
                           _geom_box(30, 30, 20)))
@@ -763,7 +1321,7 @@ def objects():
                           ['EditorSorting = STRUCTURE', 'BuildCompletion = PLACED_BY_PLAYER', 'RadarPriority = STRUCTURE', 'EnergyProduction = -3', 'CommandSet = %sFactoryCommandSet' % s] + pre('PowerPlant')),
                           model_name(s, 'Factory'), 300,
                           'STRUCTURE SELECTABLE IMMOBILE FS_WARFACTORY SCORE MP_COUNT_FOR_VICTORY CAPTURABLE',
-                          _production(36, 70), _geom_box(26, 20, 18)))
+                          _production(36, 70, gate=rich('Factory')), _geom_box(26, 20, 18)))
         if REBUILD:
             out.append(_thing('%sOutpost' % s, s, common('Outpost', 200, 3, 150,
                               ['EditorSorting = STRUCTURE', 'BuildCompletion = PLACED_BY_PLAYER', 'RadarPriority = STRUCTURE'] + pre('Headquarters')),
@@ -787,9 +1345,12 @@ def objects():
         if SUPERWEAPON:
             out.append(_thing('%sSuperweapon' % s, s, common('Superweapon', 1500, 8, 200,
                               ['EditorSorting = STRUCTURE', 'BuildCompletion = PLACED_BY_PLAYER', 'RadarPriority = STRUCTURE',
-                               'EnergyProduction = -2', 'MaxSimultaneousOfType = DeterminedBySuperweaponRestriction'] + pre('Factory')),
+                               'EnergyProduction = %d' % SUPERWEAPON_ENERGY, 'MaxSimultaneousOfType = DeterminedBySuperweaponRestriction'] + pre('Factory')),
                               model_name(s, 'Superweapon'), 500,
-                              'STRUCTURE SELECTABLE IMMOBILE FS_SUPERWEAPON SCORE MP_COUNT_FOR_VICTORY CAPTURABLE', '', _geom_box(15, 15, 20)))
+                              'STRUCTURE SELECTABLE IMMOBILE FS_SUPERWEAPON SCORE MP_COUNT_FOR_VICTORY CAPTURABLE',
+                              ('  Behavior = SpecialPowerCreate ModuleTag_PowerCreate\n  End\n'
+                               '  Behavior = OCLSpecialPower ModuleTag_Strike\n    SpecialPowerTemplate = TestStrikePower\n    OCL = OCL_TestStrike\n'
+                               '    CreateLocation = CREATE_AT_LOCATION\n  End\n') if STRIKE else '', _geom_box(15, 15, 20)))
         out.append(_thing('%sDozer' % s, s, common('Dozer', 150, 2, 120,
                           ['RadarPriority = UNIT', 'EditorSorting = VEHICLE', 'CommandSet = %sDozerCommandSet' % s] + pre('Headquarters')),
                           model_name(s, 'Dozer'), 250, 'SELECTABLE VEHICLE DOZER SCORE',
@@ -813,16 +1374,24 @@ def objects():
         out.append(_thing('%sTank' % s, s, common('Tank', 350, 3, 180,
                           ['RadarPriority = UNIT', 'EditorSorting = VEHICLE'] + pre('Factory')),
                           model_name(s, 'Tank'), 400 * edge, 'SELECTABLE VEHICLE CAN_ATTACK SCORE',
-                          '  Behavior = AIUpdateInterface ModuleTag_AI\n    AutoAcquireEnemiesWhenIdle = Yes\n  End\n'
-                          '  Behavior = PhysicsBehavior ModuleTag_Physics\n    Mass = 60.0\n  End\n',
+                          '  Behavior = AIUpdateInterface ModuleTag_AI\n    AutoAcquireEnemiesWhenIdle = Yes\n' +
+                          ('    Turret\n      TurretTurnRate = 60\n      ControlledWeaponSlots = PRIMARY\n      MinIdleScanAngle = 40\n'
+                           '      MaxIdleScanAngle = 120\n      MinIdleScanInterval = 200\n      MaxIdleScanInterval = 400\n    End\n'
+                           if SUSPENSION else '') +
+                          '  End\n  Behavior = PhysicsBehavior ModuleTag_Physics\n    Mass = 60.0\n  End\n' +
+                          ('  Behavior = MaxHealthUpgrade ModuleTag_ArmorHealth\n    TriggeredBy = Upgrade_TestArmor\n    AddMaxHealth = 100.0\n'
+                           '    ChangeType = ADD_CURRENT_HEALTH_TOO\n  End\n' + ('  Behavior = SubObjectsUpgrade ModuleTag_ArmorPlates\n    TriggeredBy = Upgrade_TestArmor\n'
+                           '    ShowSubObjects = ARMOR01 ARMOR02\n  End\n' if rich('Tank') else '') if RICH else ''),
                           _geom_box(11, 6, 8), 'TestUnitArmor', 'TestCannon', 'TestVehicleLocomotor'))
+        if RICH:
+            out.append(rich_objects(s, common, pre))
         if VARIETY:
             ai = '  Behavior = AIUpdateInterface ModuleTag_AI\n    AutoAcquireEnemiesWhenIdle = Yes\n  End\n'
             out.append(_thing('%sTower' % s, s, common('Tower', 500, 4, 220,
                               ['EditorSorting = STRUCTURE', 'BuildCompletion = PLACED_BY_PLAYER', 'RadarPriority = STRUCTURE',
                                'MaxSimultaneousOfType = 5'] + pre('Barracks')),
                               model_name(s, 'Tower'), 400, 'STRUCTURE SELECTABLE IMMOBILE FS_BASE_DEFENSE CAN_ATTACK SCORE',
-                              ai, _geom_box(8, 8, 20), 'TestStructureArmor', 'TestTowerGun'))
+                              ai, _geom_box(8, 8, 20), 'TestStructureArmor', 'TestTowerBeam' if rich('Tower') and s == SIDES[1][0] else 'TestTowerGun'))
             out.append(_thing('%sRadar' % s, s, common('Radar', 400, 4, 220,
                               ['EditorSorting = STRUCTURE', 'BuildCompletion = PLACED_BY_PLAYER', 'RadarPriority = STRUCTURE',
                                'EnergyProduction = -1'] + pre('Barracks')),
@@ -853,16 +1422,78 @@ def objects():
                               '    InnateStealth = Yes\n  End\n',
                               '  Geometry = CYLINDER\n  GeometryMajorRadius = 3.0\n  GeometryHeight = 10.0\n  GeometryIsSmall = Yes\n',
                               'TestUnitArmor', 'TestRifle', 'TestInfantryLocomotor'))
+        if AIRFIELD:
+            out.append(_thing('%sAirfield' % s, s, common('Airfield', 1000, 8, 200,
+                              ['EditorSorting = STRUCTURE', 'BuildCompletion = PLACED_BY_PLAYER', 'RadarPriority = STRUCTURE',
+                               'EnergyProduction = -1', 'CommandSet = %sAirfieldCommandSet' % s] + pre('Factory')),
+                              model_name(s, 'Airfield'), 500, 'STRUCTURE SELECTABLE IMMOBILE FS_AIRFIELD SCORE MP_COUNT_FOR_VICTORY CAPTURABLE',
+                              '  Behavior = ProductionUpdate ModuleTag_Production\n    MaxQueueEntries = 5\n  End\n'
+                              '  Behavior = ParkingPlaceBehavior ModuleTag_Parking\n    HealAmountPerSecond = 20\n    NumRows = 2\n    NumCols = 2\n'
+                              '    ApproachHeight = 50\n    HasRunways = Yes\n    ParkInHangars = No\n  End\n',
+                              _geom_box(30, 30, 6)))
+            out.append(_thing('%sJet' % s, s, common('Jet', 800, 5, 200,
+                              ['RadarPriority = UNIT', 'EditorSorting = VEHICLE'] + pre('Airfield')),
+                              model_name(s, 'Jet'), 180, 'SELECTABLE VEHICLE AIRCRAFT CAN_ATTACK SCORE',
+                              '  Behavior = JetAIUpdate ModuleTag_AI\n    AutoAcquireEnemiesWhenIdle = No\n    TakeoffPause = 500\n    MinHeight = 5\n'
+                              '    NeedsRunway = No\n    KeepsParkingSpaceWhenAirborne = Yes\n    TakeoffDistForMaxLift = 0%\n    ReturnToBaseIdleTime = 3000\n  End\n'
+                              '  Behavior = PhysicsBehavior ModuleTag_Physics\n    Mass = 20.0\n  End\n',
+                              '  Locomotor = SET_TAXIING TestVehicleLocomotor\n' + _geom_box(11, 4, 5), 'TestUnitArmor', 'TestJetMissile', 'TestJetLocomotor'))
+            out.append(_thing('%sCopter' % s, s, common('Copter', 700, 5, 200,
+                              ['RadarPriority = UNIT', 'EditorSorting = VEHICLE'] + pre('Airfield')),
+                              model_name(s, 'Copter'), 220, 'SELECTABLE VEHICLE AIRCRAFT PRODUCED_AT_HELIPAD CAN_ATTACK SCORE',
+                              '  Behavior = JetAIUpdate ModuleTag_AI\n    AutoAcquireEnemiesWhenIdle = Yes\n    TakeoffPause = 500\n    MinHeight = 5\n'
+                              '    NeedsRunway = No\n    KeepsParkingSpaceWhenAirborne = No\n  End\n'
+                              '  Behavior = PhysicsBehavior ModuleTag_Physics\n    Mass = 20.0\n  End\n',
+                              '  Locomotor = SET_TAXIING TestCopterLocomotor\n' + _geom_box(10, 4, 6), 'TestUnitArmor', 'TestRotorGun', 'TestCopterLocomotor'))
     out.append(_thing('TestSupplyPile', '', ['DisplayName = OBJECT:TestSupplyPile', 'EditorSorting = STRUCTURE', 'VisionRange = 50.0'],
                       'TestSupplyPile', 100, 'STRUCTURE IMMOBILE SUPPLY_SOURCE SUPPLY_SOURCE_ON_PREVIEW',
                       '  Behavior = SupplyWarehouseCreate ModuleTag_Create\n  End\n'
                       '  Behavior = SupplyWarehouseDockUpdate ModuleTag_Dock\n    NumberApproachPositions = 3\n'
-                      '    StartingBoxes = 60\n    DeleteWhenEmpty = No\n  End\n', _geom_box(13, 13, 15)))
+                      '    StartingBoxes = 60\n    DeleteWhenEmpty = No\n  End\n', _geom_box(13, 13, 15),
+                      draw=gen_draw.plain('TestSupplyPile', module='W3DSupplyDraw', more='    SupplyBonePrefix = SUPPLY\n') if rich('SupplyPile') else None,
+                      die='  Behavior = DestroyDie ModuleTag_Die\n  End\n'))
     out.append(_thing('TestRock', '', ['DisplayName = OBJECT:TestRock', 'EditorSorting = SHRUBBERY'], 'TestRock', 100,
                       'IMMOBILE OBSTACLE', '', _geom_box(8, 8, 12)))
-    for name, model in (('RallyPointMarker', 'TestRallyMarker'), ('GenericDebris', 'TestDebris')):
-        out.append('Object %s\n  EditorSorting = MISC_MAN_MADE\n  KindOf = NO_COLLIDE IMMOBILE DRAWABLE_ONLY\n%sEnd\n'
-                   % (name, _draw(model)))
+    out.append('Object RallyPointMarker\n  EditorSorting = MISC_MAN_MADE\n  KindOf = NO_COLLIDE IMMOBILE DRAWABLE_ONLY\n%sEnd\n'
+               % _draw('TestRallyMarker'))
+    # CreateDebris makes real objects of this template: they need a body (the CRC reads it), physics to fly,
+    # a lifetime (the creation list sets it) and something that removes them
+    out.append('Object GenericDebris\n  EditorSorting = MISC_MAN_MADE\n  KindOf = NO_COLLIDE\n'
+               '  Draw = W3DDebrisDraw ModuleTag_Draw\n  End\n  Body = InactiveBody ModuleTag_Body\n  End\n'
+               '  Behavior = PhysicsBehavior ModuleTag_Physics\n    Mass = 5.0\n  End\n'
+               '  Behavior = LifetimeUpdate ModuleTag_Lifetime\n    MinLifetime = 2000\n    MaxLifetime = 4000\n  End\n'
+               '  Behavior = DestroyDie ModuleTag_Die\n  End\n'
+               '  Geometry = SPHERE\n  GeometryMajorRadius = 1.0\n  GeometryIsSmall = Yes\nEnd\n')
+    out.append(_thing('TestBoat', '', ['DisplayName = OBJECT:TestBoat', 'EditorSorting = VEHICLE', 'VisionRange = 300.0', 'ShroudClearingRange = 300.0'],
+                      'TestBoat', 5000, 'SELECTABLE VEHICLE BOAT CAN_ATTACK SCORE',
+                      '  Behavior = AIUpdateInterface ModuleTag_AI\n    AutoAcquireEnemiesWhenIdle = Yes\n  End\n'
+                      '  Behavior = PhysicsBehavior ModuleTag_Physics\n    Mass = 50.0\n  End\n',
+                      _geom_box(12, 3.5, 6), 'TestUnitArmor', 'TestBoatGun', 'TestBoatLocomotor'))
+    # a tree of the tree buffer (wind, one texture for all trees) and a wire fence with holes
+    out.append(_thing('TestTree', '', ['DisplayName = OBJECT:TestTree', 'EditorSorting = SHRUBBERY'], 'TestTree', 100,
+                      'SHRUBBERY IMMOBILE NO_COLLIDE', '', _geom_box(2, 2, 30))
+               .replace(_draw('TestTree').rstrip('\n'), '  Draw = W3DTreeDraw ModuleTag_Draw\n    ModelName = TestTree\n'
+                        '    TextureName = testtree.tga\n    DoShadow = Yes\n  End'))
+    out.append(_thing('TestFence', '', ['DisplayName = OBJECT:TestFence', 'EditorSorting = MISC_MAN_MADE'], 'TestFence', 100,
+                      'IMMOBILE NO_COLLIDE', '', _geom_box(1, 24, 12)))
+    # the shell of the boat: flies an arc and goes off where it lands
+    out.append('Object TestShell\n  EditorSorting = SYSTEM\n  KindOf = PROJECTILE\n  VisionRange = 0.0\n%s'
+               '  Body = ActiveBody ModuleTag_Body\n    MaxHealth = 100.0\n    InitialHealth = 100.0\n  End\n'
+               '  Behavior = DestroyDie ModuleTag_Die\n  End\n'
+               '  Behavior = DumbProjectileBehavior ModuleTag_Flight\n    FirstHeight = 12\n    SecondHeight = 12\n'
+               '    FirstPercentIndent = 30%%\n    SecondPercentIndent = 70%%\n  End\n'
+               '  Behavior = PhysicsBehavior ModuleTag_Physics\n    Mass = 1.0\n  End\n'
+               '  Geometry = SPHERE\n  GeometryMajorRadius = 1.0\n  GeometryIsSmall = Yes\nEnd\n' % _draw('TestDebris'))
+    if WALLS:
+        # only structures block ground paths
+        out.append(_thing('TestBlock', '', ['DisplayName = OBJECT:TestRock', 'EditorSorting = STRUCTURE'], 'TestRock', 100000,
+                          'IMMOBILE STRUCTURE', '', _geom_box(8, 8, 12)))
+    for name in FIRES:
+        out.append('Object %s\n  EditorSorting = MISC_MAN_MADE\n  KindOf = NO_COLLIDE IMMOBILE\n%s'
+                   '  Body = InactiveBody ModuleTag_Body\n  End\nEnd\n'
+                   % (name, _draw('TestDebris').replace('    End\n', '      ParticleSysBone = NONE %s\n    End\n' % name)))
+    if RICH:
+        out += [gen_draw.effect_objects(laser_beam() if ATTACHED else None), civil_objects()]
     if BEACONS:
         # like the EA beacons: an inactive body (effectively dead, not attackable) and the client update
         # that shows or hides it
@@ -878,12 +1509,90 @@ def objects():
     return '\n'.join(out)
 
 
+def rich_objects(s, common, pre):
+    """Laboratory, bunker, rocketeer, scout car, artillery and transport of a side."""
+    letter = s[4]
+    ai = '  Behavior = AIUpdateInterface ModuleTag_AI\n    AutoAcquireEnemiesWhenIdle = Yes\n  End\n'
+    physics = lambda mass: '  Behavior = PhysicsBehavior ModuleTag_Physics\n    Mass = %.1f\n  End\n' % mass
+    structure = ['EditorSorting = STRUCTURE', 'BuildCompletion = PLACED_BY_PLAYER', 'RadarPriority = STRUCTURE']
+    unit = lambda sorting, *more: ['RadarPriority = UNIT', 'EditorSorting = ' + sorting] + list(more)
+    return '\n'.join((
+        _thing('%sLaboratory' % s, s, common('Laboratory', 500, 5, 200, structure + ['EnergyProduction = -2', 'CommandSet = %sLaboratoryCommandSet' % s] + pre('Factory')),
+               model_name(s, 'Laboratory'), 300, 'STRUCTURE SELECTABLE IMMOBILE FS_TECHNOLOGY SCORE MP_COUNT_FOR_VICTORY CAPTURABLE',
+               '  Behavior = ProductionUpdate ModuleTag_Production\n    MaxQueueEntries = 3\n  End\n', _geom_box(20, 17, 16)),
+        _thing('%sBunker' % s, s, common('Bunker', 300, 4, 220, structure + ['CommandSet = TestBunkerCommandSet'] + pre('Barracks')),
+               model_name(s, 'Bunker'), 500, 'STRUCTURE SELECTABLE IMMOBILE FS_BASE_DEFENSE GARRISONABLE_UNTIL_DESTROYED SCORE CAPTURABLE',
+               '  Behavior = GarrisonContain ModuleTag_Contain\n    ContainMax = 5\n    AllowInsideKindOf = INFANTRY\n    DamagePercentToUnits = 50%\n'
+               '    ImmuneToClearBuildingAttacks = No\n    IsEnclosingContainer = Yes\n  End\n', _geom_box(13, 10, 9)),
+        _thing('%sRocketeer' % s, s, common('Rocketeer', 200, 3, 170, unit('INFANTRY') + pre('Barracks')),
+               model_name(s, 'Rocketeer'), 100, 'SELECTABLE INFANTRY CAN_ATTACK SCORE', ai + physics(5),
+               '  Geometry = CYLINDER\n  GeometryMajorRadius = 3.0\n  GeometryHeight = 10.0\n  GeometryIsSmall = Yes\n',
+               'TestUnitArmor', 'TestRocket' + letter, 'TestInfantryLocomotor'),
+        _thing('%sScout' % s, s, common('Scout', 200, 2, 240, unit('VEHICLE') + pre('Factory')),
+               model_name(s, 'Scout'), 180, 'SELECTABLE VEHICLE CAN_ATTACK SCORE', ai + physics(20), _geom_box(7, 4, 6),
+               'TestUnitArmor', 'TestLightGun', 'TestTruckLocomotor'),
+        _thing('%sArtillery' % s, s, common('Artillery', 600, 5, 200, unit('VEHICLE') + pre('Laboratory')),
+               model_name(s, 'Artillery'), 220, 'SELECTABLE VEHICLE CAN_ATTACK SCORE', ai + physics(60), _geom_box(11, 6, 8),
+               'TestUnitArmor', 'TestHowitzer', 'TestVehicleLocomotor'),
+        _thing('%sTransport' % s, s, common('Transport', 300, 3, 180, unit('VEHICLE', 'CommandSet = TestTransportCommandSet') + pre('Factory')),
+               model_name(s, 'Transport'), 320, 'SELECTABLE VEHICLE CAN_ATTACK TRANSPORT SCORE',
+               ai + physics(50) + '  Behavior = TransportContain ModuleTag_Contain\n    Slots = 5\n    ScatterNearbyOnExit = Yes\n'
+               '    HealthRegen%PerSec = 5\n    DamagePercentToUnits = 20%\n    AllowInsideKindOf = INFANTRY\n    ExitBone = EXITSTART01\n'
+               '    ExitDelay = 250\n    NumberOfExitPaths = 1\n    PassengersAllowedToFire = No\n  End\n', _geom_box(11, 5, 7),
+               'TestUnitArmor', 'TestLightGun', 'TestTruckLocomotor')))
+
+
+def civil_objects():
+    """Neutral objects: houses to garrison that collapse, a fuel depot, street furniture that topples, trees, wrecks."""
+    out = []
+    collapse = ('  Behavior = StructureCollapseUpdate ModuleTag_Die\n    MinCollapseDelay = 300\n    MaxCollapseDelay = 900\n    MinBurstDelay = 200\n'
+                '    MaxBurstDelay = 500\n    CollapseDamping = 0.8\n    MaxShudder = 0.6\n    BigBurstFrequency = 2\n'
+                '    FXList = INITIAL FX_TestStructureDeath\n    FXList = BURST FX_TestDust\n    FXList = FINAL FX_TestDust\n    OCL = INITIAL OCL_TestStructureDebris\n  End\n')
+    g = gen_draw.gen_models
+    for name, hp, box, slots in (('TestHouse', 300, (12, 9, 14), 5), ('TestShop', 400, (13, 11, 14), 6), ('TestFlats', 700, (14, 11, 33), 8),
+                                 ('TestSilo', 200, (11, 7, 14), 0), ('TestWaterTower', 150, (5, 5, 28), 0)):
+        garrison = ('  Behavior = GarrisonContain ModuleTag_Contain\n    ContainMax = %d\n    AllowInsideKindOf = INFANTRY\n    DamagePercentToUnits = 100%%\n'
+                    '    IsEnclosingContainer = Yes\n  End\n' % slots) if slots else ''
+        lines = ['DisplayName = OBJECT:' + name, 'EditorSorting = STRUCTURE', 'VisionRange = 100.0', 'RadarPriority = STRUCTURE'] + (
+            ['CommandSet = TestBunkerCommandSet'] if slots else [])
+        kind = 'STRUCTURE SELECTABLE IMMOBILE' + (' GARRISONABLE_UNTIL_DESTROYED' if slots else '')
+        out.append(_thing(name, '', lines, name, hp, kind, garrison, _geom_box(*box), draw=gen_draw.building(gen_draw.civil_model(name), collapse=True), die=collapse))
+    burst = ('  Behavior = FXListDie ModuleTag_DieFX\n    DeathFX = FX_TestDust\n  End\n  Behavior = CreateObjectDie ModuleTag_DieDebris\n'
+             '    CreationList = OCL_TestCratesDebris\n  End\n  Behavior = DestroyDie ModuleTag_Die\n  End\n')
+    topple = ('  Behavior = ToppleUpdate ModuleTag_Topple\n    ToppleFX = FX_TestDust\n    BounceFX = FX_TestDust\n    KillWhenStartToppling = No\n'
+              '    KillWhenFinishedToppling = Yes\n  End\n')
+    for name, hp, box, behaviour, draw in (
+            ('TestLamp', 20, (1, 1, 13), topple, gen_draw.building(gen_draw.civil_model('TestLamp'))),
+            ('TestFencePanel', 20, (0.6, 10, 6), topple, gen_draw.plain('TestFencePanel')), ('TestCrates', 40, (5, 3, 7), '', gen_draw.plain('TestCrates')),
+            ('TestWreck', 100, (6, 3, 5), '', gen_draw.plain('TestWreck', more='').replace('      Model = TestWreck\n', '      Model = TestWreck\n      ParticleSysBone = SMOKE01 TestDamageSmoke\n'))):
+        out.append(_thing(name, '', ['DisplayName = OBJECT:' + name, 'EditorSorting = MISC_MAN_MADE', 'CrusherLevel = 0', 'CrushableLevel = 0'], name, hp, 'IMMOBILE OBSTACLE',
+                          behaviour, _geom_box(*box), draw=draw, die=burst))
+    for name, (texture, kind, seed) in g.TREES.items():
+        out.append('Object %s\n  DisplayName = OBJECT:%s\n  EditorSorting = SHRUBBERY\n  KindOf = SHRUBBERY IMMOBILE OPTIMIZED_TREE\n%s'
+                   '  Geometry = CYLINDER\n  GeometryMajorRadius = 2.0\n  GeometryHeight = 20.0\n  GeometryIsSmall = Yes\nEnd\n' % (name, name, gen_draw.tree(name, texture)))
+    return '\n'.join(out)
+
+
+SILENT_EVENTS = ('BeaconPlaced', 'BeaconPlacementFailed', 'GUIBlip', 'GUIBoarderFadeIn', 'GUIButtonsFadeIn', 'GUIClick', 'GUIClickDisabled', 'GUICommandBarClick',
+                 'GUIComboBoxClick', 'GUICommunicatorIncoming', 'GUILogoMouseOver', 'GUILogoSelect', 'GUIMessageReceived',
+                 'GUIScoreScreenPictures', 'GUIScoreScreenTick', 'GUITransitionFade', 'GUITypeText', 'MilitarySubtitlesTyping',
+                 'NoCanDoSound', 'PlaceBuilding', 'RadarEvent', 'RallyPointSet', 'UnableToSetRallyPoint')
+
+
 def default_object():
     return header('Default Object') + '''Object DefaultThingTemplate
   Scale = 1.0
   VisionRange = 100.0
   ShroudClearingRange = 100.0
   RadarPriority = NOT_ON_RADAR
+  WeaponSet
+    Conditions = None
+  End
+  ArmorSet
+    Conditions = None
+    Armor = DefaultArmor
+    DamageFX = TestUnitDamageFX
+  End
 End
 '''
 
@@ -900,14 +1609,17 @@ def command_buttons():
 
     for side, tmpl, disp, colour in SIDES:
         s = side
-        for unit in ('Dozer', 'Collector', 'Rifleman', 'Tank') + (VARIETY_UNITS if VARIETY else ()):
+        for unit in ('Dozer', 'Collector', 'Rifleman', 'Tank') + (RICH_UNITS if RICH else ()) + (VARIETY_UNITS if VARIETY else ()):
             btn('Command_Build%s%s' % (s, unit), 'UNIT_BUILD', Object='%s%s' % (s, unit),
                 TextLabel='OBJECT:%s%s' % (s, unit), ButtonImage='Cameo_' + model_name(s, unit), ButtonBorderType='BUILD',
                 DescriptLabel='TOOLTIP:Unit')
-        for bld in ('PowerPlant', 'Barracks', 'Factory') + (('Superweapon',) if SUPERWEAPON else ()) + (VARIETY_BUILDINGS if VARIETY else ()) + (('Outpost',) if REBUILD else ()):
+        for bld in ('PowerPlant', 'Barracks', 'Factory') + (RICH_BUILDINGS if RICH else ()) + (('Superweapon',) if SUPERWEAPON else ()) + (VARIETY_BUILDINGS if VARIETY else ()) + (('Outpost',) if REBUILD else ()):
             btn('Command_Construct%s%s' % (s, bld), 'DOZER_CONSTRUCT', Object='%s%s' % (s, bld),
                 TextLabel='OBJECT:%s%s' % (s, bld), ButtonImage='Cameo_' + model_name(s, bld), ButtonBorderType='BUILD',
                 DescriptLabel='TOOLTIP:Structure')
+    if RICH:
+        btn('Command_UpgradeTestArmor', 'PLAYER_UPGRADE', Upgrade='Upgrade_TestArmor', TextLabel='UPGRADE:TestArmor', ButtonImage='Icon_Generic',
+            ButtonBorderType='UPGRADE', DescriptLabel='TOOLTIP:Structure')
     btn('Command_CancelConstruction', 'DOZER_CONSTRUCT_CANCEL', TextLabel='GUI:Cancel', ButtonImage='Icon_Cancel', ButtonBorderType='SYSTEM')
     btn('Command_CancelUnitCreate', 'CANCEL_UNIT_BUILD', TextLabel='GUI:Cancel', ButtonImage='Icon_Cancel', ButtonBorderType='SYSTEM')
     btn('Command_CancelUpgradeCreate', 'CANCEL_UPGRADE', TextLabel='GUI:Cancel', ButtonImage='Icon_Cancel', ButtonBorderType='SYSTEM')
@@ -921,24 +1633,44 @@ def command_buttons():
     btn('Command_PlaceBeacon', 'PLACE_BEACON', TextLabel='GUI:Beacon', ButtonImage='Icon_Beacon', ButtonBorderType='SYSTEM')
     for name in ('Communicator', 'Options', 'IdleWorker', 'Beacon', 'GeneralsExperience', 'UpDown', 'BriefingHistory'):
         btn('NonCommand_%s' % name, 'NONE', TextLabel='GUI:%s' % name, ButtonImage='Icon_Generic', ButtonBorderType='SYSTEM')
+    for side, tmpl, disp, colour in SIDES:
+        for idx in range(1, 13):
+            btn('Command_Shortcut%s%d' % (side, idx), 'SELECT_ALL_UNITS_OF_TYPE', Object='%sHeadquarters' % side,
+                TextLabel='GUI:UpDown', ButtonImage='Icon_Generic', ButtonBorderType='SYSTEM')
     return '\n'.join(out)
 
 
 def command_sets():
     out = [header('CommandSet')]
+    if RICH:
+        for name, exit_button, slots in (('TestTransport', 'Command_TransportExit', 5), ('TestBunker', 'Command_StructureExit', 8)):
+            out.append('CommandSet %sCommandSet\n%s  12 = Command_Evacuate\n  14 = Command_Stop\nEnd\n' % (
+                name, ''.join('  %d = %s\n' % (k + 1, exit_button) for k in range(slots))))
     for side, tmpl, disp, colour in SIDES:
         s = side
         out.append('CommandSet %sHeadquartersCommandSet\n  1 = Command_Build%sDozer\n  2 = Command_Build%sCollector\n  3 = Command_Build%sRifleman\n  13 = Command_SetRallyPoint\n  14 = Command_Sell\nEnd\n' % (s, s, s, s))
+        if RICH:
+            out.append('CommandSet %sLaboratoryCommandSet\n  1 = Command_UpgradeTestArmor\n  14 = Command_Sell\nEnd\n' % s)
         shade = '  2 = Command_Build%sShade\n' % s if VARIETY else ''
         air = '  2 = Command_Build%sFlyer\n  3 = Command_Build%sFlak\n  4 = Command_Build%sSeeker\n' % (s, s, s) if VARIETY else ''
+        if RICH:
+            shade += '  3 = Command_Build%sRocketeer\n' % s
+            air += '  5 = Command_Build%sScout\n  6 = Command_Build%sArtillery\n  7 = Command_Build%sTransport\n' % (s, s, s)
         out.append('CommandSet %sBarracksCommandSet\n  1 = Command_Build%sRifleman\n%s  13 = Command_SetRallyPoint\n  14 = Command_Sell\nEnd\n' % (s, s, shade))
         out.append('CommandSet %sFactoryCommandSet\n  1 = Command_Build%sTank\n%s  13 = Command_SetRallyPoint\n  14 = Command_Sell\nEnd\n' % (s, s, air))
         extra = '  4 = Command_Construct%sSuperweapon\n' % s if SUPERWEAPON else ''
         if VARIETY:
             extra += '  5 = Command_Construct%sTower\n  6 = Command_Construct%sRadar\n' % (s, s)
+        if AIRFIELD:
+            extra += '  8 = Command_Construct%sAirfield\n' % s
+            out.append('CommandSet %sAirfieldCommandSet\n  1 = Command_Build%sJet\n  2 = Command_Build%sCopter\n  14 = Command_Sell\nEnd\n' % (s, s, s))
+        if RICH:
+            extra += '  9 = Command_Construct%sLaboratory\n  10 = Command_Construct%sBunker\n' % (s, s)
         if REBUILD:
             extra += '  7 = Command_Construct%sOutpost\n' % s
         out.append('CommandSet %sDozerCommandSet\n  1 = Command_Construct%sPowerPlant\n  2 = Command_Construct%sBarracks\n  3 = Command_Construct%sFactory\n%s  14 = Command_Stop\nEnd\n' % (s, s, s, s, extra))
+        shortcut_lines = ''.join('  %d = Command_Shortcut%s%d\n' % (idx, s, idx) for idx in range(1, 13))
+        out.append('CommandSet %sShortcutCommandSet\n%sEnd\n' % (s, shortcut_lines))
     return '\n'.join(out)
 
 
@@ -954,11 +1686,16 @@ def strings():
         ('GUI:BriefingHistory', 'History'),
         ('TOOLTIP:Unit', 'A unit.'), ('TOOLTIP:Structure', 'A structure.'),
         ('SIDE:Observer', 'Observer'), ('SIDE:Civilian', 'Civilian'),
-        ('UPGRADE:TestArmor', 'Armor Upgrade'),
+        ('UPGRADE:TestArmor', 'Armor Upgrade'), ('UPGRADE:TestRadar', 'Radar'),
         ('COLOR:Blue', 'Blue'), ('COLOR:Red', 'Red'), ('COLOR:Green', 'Green'), ('COLOR:Yellow', 'Yellow'),
         ('COLOR:Orange', 'Orange'), ('COLOR:Purple', 'Purple'), ('COLOR:Cyan', 'Cyan'), ('COLOR:Grey', 'Grey'),
-        ('OBJECT:TestSupplyPile', 'Supply Pile'), ('OBJECT:TestRock', 'Rock'),
-        ('MAP:TestSkirmish', 'Test Skirmish'), ('MAP:TestVersus', 'Test Versus'), ('MAP:TestWeit', 'Test Wide'), ('MAP:TestShell', 'Test Shell'),
+        ('OBJECT:TestSupplyPile', 'Supply Pile'), ('OBJECT:TestRock', 'Rock'), ('OBJECT:TestBoat', 'Boat'), ('OBJECT:TestTree', 'Tree'), ('OBJECT:TestFence', 'Wire Fence'),
+        ('OBJECT:TestHouse', 'House'), ('OBJECT:TestShop', 'Shop'), ('OBJECT:TestFlats', 'Block of Flats'), ('OBJECT:TestSilo', 'Fuel Depot'),
+        ('OBJECT:TestWaterTower', 'Water Tower'), ('OBJECT:TestLamp', 'Street Lamp'), ('OBJECT:TestFencePanel', 'Fence'), ('OBJECT:TestCrates', 'Crates'),
+        ('OBJECT:TestWreck', 'Car Wreck'), ('OBJECT:TestTreeA', 'Tree'), ('OBJECT:TestTreeB', 'Conifer'), ('OBJECT:TestTreeC', 'Autumn Tree'),
+        ('OBJECT:TestBush', 'Bush'),
+        ('MAP:TestTown', 'Test Town'), ('MAP:TestTownNight', 'Test Town Night'), ('MAP:TestTownSnow', 'Test Town Snow'),
+        ('MAP:TestSkirmish', 'Test Skirmish'), ('MAP:TestVersus', 'Test Versus'), ('MAP:TestWasser', 'Test Water'), ('MAP:TestWasserNacht', 'Test Water Night'), ('MAP:TestWeit', 'Test Wide'), ('MAP:TestSzene', 'Test Scene'), ('MAP:TestLang', 'Test Long'), ('MAP:TestBerge', 'Test Mountains'), ('MAP:TestShell', 'Test Shell'),
         ('GUI:Closed', 'Closed'), ('GUI:Open', 'Open'), ('GUI:EasyAI', 'Easy AI'), ('GUI:MediumAI', 'Medium AI'),
         ('GUI:HardAI', 'Hard AI'), ('CONTROLBAR:UnderConstructionDesc', 'Under construction'),
         ('0', '0'), ('Test data', 'Test data'), ('Exit', 'Exit'), ('Options', 'Options'), ('Skirmish', 'Skirmish'),
@@ -987,7 +1724,7 @@ def strings():
         rows.append(('SIDE:%s' % side, disp))
         rows.append(('TOOLTIP:%s' % side, 'The %s side.' % disp))
         rows.append(('FEATURES:%s' % side, 'Simple units, simple buildings.'))
-        for part in ('Headquarters', 'PowerPlant', 'Barracks', 'Factory', 'Dozer', 'Collector', 'Rifleman', 'Tank') + (('Superweapon',) if SUPERWEAPON else ()) + ((VARIETY_UNITS + VARIETY_BUILDINGS) if VARIETY else ()) + (('Outpost',) if REBUILD else ()) + (('Hole', 'Worker') if REBUILD_HOLE else ()):
+        for part in ('Headquarters', 'PowerPlant', 'Barracks', 'Factory', 'Dozer', 'Collector', 'Rifleman', 'Tank') + (RICH_UNITS + RICH_BUILDINGS if RICH else ()) + (('Superweapon',) if SUPERWEAPON else ()) + ((VARIETY_UNITS + VARIETY_BUILDINGS) if VARIETY else ()) + (('Outpost',) if REBUILD else ()) + (('Hole', 'Worker') if REBUILD_HOLE else ()):
             rows.append(('OBJECT:%s%s' % (side, part), '%s %s' % (disp, part)))
     # the engine compares labels without case: GUI:TEAM (category) and GUI:Team (window label) are one label
     have = {label.lower() for label, text in rows}
@@ -1024,6 +1761,7 @@ FORMAT_TEXTS = {
 UI_TEXTS = {
     'GUI:QuitPopupTitle': 'Leave Game', 'GUI:QuitPopupMessage': 'Do you really want to leave the game?',
     'GUI:InternetDisconnectionMenuBody1': 'A player is not responding. Wait or drop the player.',
+    'GUI:LoadReplay': 'Load / Replays', 'GUI:CopyToDesktop': 'Copy to Desktop',
     'GUI:SkirmishGameSetup': 'Skirmish Setup', 'GUI:SaveLoad': 'Save / Load', 'GUI:OK': 'OK',
     'GUI:ReturnToGame': 'Return to Game', 'GUI:ExitToMenu': 'Exit to Main Menu', 'GUI:GameMenu': 'Game Menu',
     'GUI:LimitSuperweapons': 'Limit superweapons', 'GUI:SystemMaps': 'Built-in maps', 'GUI:UserMaps': 'My maps',
@@ -1099,8 +1837,15 @@ def logic_files():
         'Data/INI/ParticleSystem.ini': particle_systems(),
         'Data/INI/ObjectCreationList.ini': ocl,
     }
-    if BEACONS:
-        # the notice of a placed beacon plays these events (and its message); an entry without sounds is enough
+    if BEACONS or RICH:
+        # sounds the code asks for by name (clicks, notices, menus); an entry without sound files is enough
         files['Data/INI/SoundEffects.ini'] = header('SoundEffects') + ''.join(
-            'AudioEvent %s\n  Volume = 0\n  Type = ui player\nEnd\n\n' % n for n in ('BeaconPlaced', 'BeaconPlacementFailed', 'GUIMessageReceived'))
+            'AudioEvent %s\n  Volume = 0\n  Type = ui player\nEnd\n\n' % n for n in SILENT_EVENTS
+            if not (SOUND and n == 'GUIClick'))
+    if SOUND:
+        notices = files.get('Data/INI/SoundEffects.ini', header('SoundEffects'))
+        files['Data/INI/SoundEffects.ini'] = notices + gen_sound.sound_effects()
+        files['Data/INI/Music.ini'] = header('Music') + gen_sound.music()
+        files['Data/INI/Speech.ini'] = header('Speech') + gen_sound.speech()
+        files['Data/INI/Video.ini'] = header('Video') + gen_sound.video()
     return files

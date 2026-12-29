@@ -1,5 +1,5 @@
-# LAN-Partie mit mehreren Instanzen, Beitretender: das Spiel des Gastgebers in der Lobby waehlen, beitreten,
-# bestaetigen, mitspielen, verlassen. {WARTE} = Wartezeit, bis der Gastgeber sein Spiel angekuendigt hat.
+# LAN game with several instances, joiner: choose the host's game in the lobby, join,
+# confirm, play along, leave. {WARTE} = wait time until the host has announced its game.
 mainMenu
 click MainMenu.wnd:ButtonMultiplayer
 click MainMenu.wnd:ButtonNetwork
@@ -9,7 +9,7 @@ select LanLobbyMenu.wnd:ListboxGames 0
 click LanLobbyMenu.wnd:ButtonJoin
 window LanGameOptionsMenu.wnd:TextEntryChat
 wait 900
-# Der Host meldet sich bereit, dann wird der Knopf "Annehmen" (ButtonStart beim Beitretenden) bedienbar
+# The host reports ready, then the "Accept" button (ButtonStart for the joiner) becomes operable
 click LanGameOptionsMenu.wnd:ButtonStart 9000
 game 2000000
 logic 900

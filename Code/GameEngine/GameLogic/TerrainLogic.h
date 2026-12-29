@@ -198,6 +198,7 @@ public:
 	Bool isPointOnBridge(const Coord3D *pLoc);
 	Drawable *pickBridge(const Vector3 &from, const Vector3 &to, Vector3 *pos);
 	void updateDamageState(void); ///< Updates a bridge's damage info.
+	void clearDamageStateChanged(void) { m_bridgeInfo.damageStateChanged = false; }	///< The change was visible for one script pass.
 	inline const BridgeInfo *peekBridgeInfo(void) const {return &m_bridgeInfo;}
 	inline PathfindLayerEnum getLayer(void) const {return m_layer;}
 	inline void setLayer(PathfindLayerEnum layer) {m_layer = layer;}

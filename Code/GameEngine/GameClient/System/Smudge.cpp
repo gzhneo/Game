@@ -35,8 +35,6 @@ DLListClass<Smudge> SmudgeSet::m_freeSmudgeList;	///<list of unused smudges for 
 
 SmudgeManager::SmudgeManager(void)
 {
-	m_smudgeCountLastFrame=0;
-	m_hardwareSupportStatus = HardwareSmudgeSupport::SMUDGE_SUPPORT_UNKNOWN;
 }
 
 SmudgeManager::~SmudgeManager()

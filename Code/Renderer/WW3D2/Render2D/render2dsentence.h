@@ -53,6 +53,9 @@
 ** FontCharsClass
 */
 class	SurfaceClass;
+#if !defined(_WIN32)
+class	FontRaster;
+#endif
 
 //
 //	Private data structures
@@ -128,12 +131,17 @@ private:
 	int									PixelOverlap;
 	int									PointSize;
 	StringClass							GDIFontName;
+#if defined(_WIN32)
 	HFONT									OldGDIFont;
 	HBITMAP								OldGDIBitmap;
 	HBITMAP								GDIBitmap;	
 	HFONT									GDIFont;
 	uint8 *								GDIBitmapBits;
 	HDC									MemDC;
+#else
+	FontRaster *						Raster = nullptr;			// FreeType in place of the device context
+	uint8 *								GDIBitmapBits = nullptr;	// the character image, as the DIB section holds it
+#endif
 	FontCharsClassCharDataStruct *					ASCIICharArray[256];
 	FontCharsClassCharDataStruct **					UnicodeCharArray;
 	uint16								FirstUnicodeChar;

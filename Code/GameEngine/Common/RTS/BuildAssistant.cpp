@@ -57,6 +57,7 @@
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/ParkingPlaceBehavior.h"
+#include "LogicMath/LogicMath.h"
 
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
 
@@ -817,8 +818,8 @@ LegalBuildCode BuildAssistant::isLocationClearOfObjects( const Coord3D *worldPos
 	if (myFactoryExitWidth>0) {
 		myExitPos = *worldPos;
 		checkMyExit = true;
-		Real c = static_cast<Real>(cos(angle));
-		Real s = static_cast<Real>(sin(angle));
+		Real c = static_cast<Real>(LogicMath::cosf(angle));
+		Real s = static_cast<Real>(LogicMath::sinf(angle));
 		Real offset = build->getTemplateGeometryInfo().getMajorRadius() + myFactoryExitWidth/2.0f;
 		myExitPos.x += c*offset;
 		myExitPos.y += s*offset;
@@ -855,7 +856,7 @@ LegalBuildCode BuildAssistant::isLocationClearOfObjects( const Coord3D *worldPos
 		if (hisBounds.getGeomType() != GEOMETRY_BOX) {
 			hisBounds.set(GEOMETRY_BOX, false, 40, hisBounds.getMajorRadius(), hisBounds.getMajorRadius());
 		} else {
-			hisBounds.setMinorRadius(hisBounds.getMinorRadius()+myExtraWidth);
+			hisBounds.setMinorRadius(hisBounds.getMinorRadius()+hisExtraWidth);
 		}
 		GeometryInfo hisGeom = them->getGeometryInfo();
 		hisGeom.setMajorRadius(themFactoryExitWidth/2.0f);
@@ -865,8 +866,8 @@ LegalBuildCode BuildAssistant::isLocationClearOfObjects( const Coord3D *worldPos
 		if (themFactoryExitWidth>0) {
 			hisExitPos = *them->getPosition();
 			checkHisExit = true;
-			Real c = static_cast<Real>(cos(them->getOrientation()));
-			Real s = static_cast<Real>(sin(them->getOrientation()));
+			Real c = static_cast<Real>(LogicMath::cosf(them->getOrientation()));
+			Real s = static_cast<Real>(LogicMath::sinf(them->getOrientation()));
 			Real offset = them->getGeometryInfo().getMajorRadius() + themFactoryExitWidth/2.0f;
 			hisExitPos.x += c*offset;
 			hisExitPos.y += s*offset;
@@ -1366,9 +1367,9 @@ Bool BuildAssistant::isRemovableForConstruction( Object *obj )
 	if( obj == nullptr )
 		return FALSE;
 
+	// Inert objects (radiation fields, pings, projectile streams) are never removed by construction.
 	if (obj->isKindOf(KINDOF_INERT))
 	{
-		DEBUG_CRASH(("should not have gotten here."));
 		return FALSE;
 	}
 
@@ -1437,7 +1438,7 @@ Bool BuildAssistant::moveObjectsForConstruction( const ThingTemplate *whatToBuil
 	Bool anyUnmovables = false;
 	MemoryPoolObjectHolder hold( iter );
 
-	Real radius = static_cast<Real>(sqrt(pow(gi.getMajorRadius(), 2) + pow(gi.getMinorRadius(), 2))); 
+	Real radius = static_cast<Real>(sqrt(LogicMath::pow(gi.getMajorRadius(), 2) + LogicMath::pow(gi.getMinorRadius(), 2))); 
 	radius *= 1.4f;	// Fudge the distance,
 
 	for( Object *them = iter->first(); them; them = iter->next() )

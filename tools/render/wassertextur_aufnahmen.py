@@ -2,17 +2,17 @@
 # Copyright (C) 2026 GZH Neo
 # Part of GZH Neo, a modified version of Command & Conquer Generals / Zero Hour (Electronic Arts).
 # Licensed under the GNU GPL v3 or later; see LICENSE.md and NOTICE.md.
-"""Bildaufnahmen fuer die freie Wassertextur: dieselben Szenen mit der
-EA-Wasserfarbe und mit -waterTexture free, je Wasserstufe.
+"""Image captures for the free water texture: the same scenes with the
+EA water colour and with -waterTexture free, per water level.
 
-  python tools/render/wassertextur_aufnahmen.py [--build build-x64] [--config Release] [--nur z-see,z-insel]
+  python tools/render/wassertextur_aufnahmen.py [--build build-x64] [--config Release] [--nur `z-see,z-insel`]
       [--stufen 2,0] [--varianten ea,frei] [--parallel 3]
 
-Jeder Lauf wartet auf die Spielstart-Warteschlange (tools/abnahme/slot.py) und startet run_render_test.py mit
---multiInstance im Fenster. Ergebnis: <out>/<variante>_q<stufe>/<szene>/shot_*.bmp samt Protokoll.
-Szenen: Meer (Tournament Island, Shell-Map Zero Hour), See (Tournament Lake), Fluss (Winding River, Heartland
-Shield), Winter (Bitter Winter mit truebem Wasser, Whiteout), Wueste (Golden Oasis, Barren Badlands mit truebem
-Wasser), Nacht (Silent River).
+Every run waits for the game start queue (tools/abnahme/slot.py) and starts run_render_test.py with
+--multiInstance in a window. Result: <out>/<variant>_q<level>/<scene>/shot_*.bmp with log.
+Scenes: sea (Tournament Island, shell map Zero Hour), lake (Tournament Lake), river (Winding River, Heartland
+Shield), winter (Bitter Winter with murky water, Whiteout), desert (Golden Oasis, Barren Badlands with murky
+water), night (Silent River).
 """
 import argparse
 import os
@@ -44,7 +44,7 @@ SZENEN = {
     "g-nacht":    karte("g", "Silent River", "wasser_nacht.txt"),
     "z-shell":    ("z", ["--scene", "shellmap", "--frames", "300,900"]),
 }
-# "ohne": kein Schalter (Vorgabe aus Options.ini); mit einer Exe ohne den Schalter fuer den Nachweis "pixelgleich zur Basis".
+# "ohne": no switch (default from Options.ini); with an exe without the switch for the proof "pixel-identical to the base".
 VARIANTEN = {"ea": ["-waterTexture", "ea"], "frei": ["-waterTexture", "free"], "ohne": []}
 
 
@@ -72,10 +72,10 @@ def main():
     ap.add_argument("--build", default=os.path.join(WURZEL, "build-x64"))
     ap.add_argument("--config", default="Release")
     ap.add_argument("--out", default=os.path.join(WURZEL, "render-out", "wassertextur", "raw"))
-    ap.add_argument("--nur", help="kommagetrennte Szenen (Vorgabe: alle)")
+    ap.add_argument("--nur", help="comma-separated scenes (default: all)")
     ap.add_argument("--stufen", default="2", help="Wasserstufen (-waterQuality), kommagetrennt")
-    ap.add_argument("--varianten", default="ea,frei", help="ea, frei, ohne (Marke des Ordners mit --marke aendern)")
-    ap.add_argument("--marke", help="Ordnername statt der Variante, etwa basis fuer die Exe des Ausgangsstands")
+    ap.add_argument("--varianten", default="ea,frei", help="`ea`, `frei`, `ohne` (change the folder label with --marke)")
+    ap.add_argument("--marke", help="folder name instead of the variant, for example basis for the exe of the original state")
     ap.add_argument("--parallel", type=int, default=3)
     ap.add_argument("--xres", type=int, default=1920)
     ap.add_argument("--yres", type=int, default=1080)
@@ -91,11 +91,11 @@ def main():
             t = threading.Thread(target=lauf, args=(*auftraege.pop(0), a, ergebnisse))
             t.start()
             faeden.append(t)
-            t.join(timeout=20)		# der naechste Start wartet ohnehin in der Schlange; kurz versetzt anmelden
+            t.join(timeout=20)		# the next start waits in the queue anyway; register slightly staggered
         for t in faeden:
             t.join(timeout=5)
     fehler = {k: v for k, v in ergebnisse.items() if v != 0}
-    print("fertig, %d Laeufe, Fehler: %s" % (len(ergebnisse), fehler or "keine"))
+    print("done, %d runs, errors: %s" % (len(ergebnisse), fehler or "none"))
     return 1 if fehler else 0
 
 

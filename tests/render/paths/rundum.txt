@@ -1,7 +1,7 @@
-# Volle Drehung in der Kartenmitte, danach um 90 Grad gedreht und ganz herausgezoomt scrollen.
-# Der zweite Teil ist die Probe fuer die Hauptvermutung zum fehlenden Gelaende-Nachschub: das Gelaendefenster ist nur in
-# Welt-X verbreitert (W-05), bei 90 Grad liegt die breite Bildachse in Welt-Y
-# (Phase 4 "Gelaende G0-G5 und Kamera-API"). Karte beliebig.
+# Full rotation in the center of the map, then scroll rotated by 90 degrees and zoomed all the way out.
+# The second part is the test for the main suspicion about the missing terrain streaming: the terrain window is only
+# widened in world X (W-05), at 90 degrees the wide image axis lies in world Y
+# (camera API). Any map.
 0       0.50  0.50  standard  0    standard
 900     0.50  0.50  standard  360  standard
 1000    0.50  0.50  1.30      450  standard
